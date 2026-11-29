@@ -70,6 +70,7 @@ object YuanbaoPlatformApi : BuiltInPlatformApi {
                     name = m.displayName,
                     vendor = "元宝",
                     tools = true,
+                    reasoning = m.supportsReasoning == true,
                 )
             },
         )

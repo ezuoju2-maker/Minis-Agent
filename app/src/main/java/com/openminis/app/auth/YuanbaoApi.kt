@@ -152,6 +152,26 @@ object YuanbaoApi {
                                 maxOutputTokens = null,
                             ),
                         )
+                        val subs = o.optJSONArray("subModelList")
+                        if (subs != null) {
+                            for (j in 0 until subs.length()) {
+                                val sub = subs.optJSONObject(j) ?: continue
+                                val subId = sub.optString("chatModelId")
+                                if (subId.isBlank()) continue
+                                val subName = sub.optString("modelName").ifBlank { "深度思考" }
+                                val subDesc = sub.optString("modelDesc")
+                                add(
+                                    LLMModel(
+                                        id = subId,
+                                        displayName = "$name $subName",
+                                        provider = "元宝",
+                                        contextWindow = null,
+                                        maxOutputTokens = null,
+                                        supportsReasoning = true,
+                                    ),
+                                )
+                            }
+                        }
                     }
                 }.distinctBy { it.id }
             }
@@ -297,6 +317,16 @@ object YuanbaoApi {
                                     stopReason = json.optString("stopReason").ifBlank { "stop" },
                                 ),
                             )
+                        }
+                        "deepSearch" -> {
+                            val contents = json.optJSONArray("contents")
+                            if (contents != null) {
+                                for (i in 0 until contents.length()) {
+                                    val c = contents.optJSONObject(i) ?: continue
+                                    val t = c.optString("msg").ifBlank { c.optString("text") }
+                                    if (t.isNotEmpty()) trySend(Delta(reasoning = t))
+                                }
+                            }
                         }
                         "deepSearchAgent" -> {
                             val contents = json.optJSONArray("contents")

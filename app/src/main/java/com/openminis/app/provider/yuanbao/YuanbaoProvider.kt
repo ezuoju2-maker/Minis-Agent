@@ -62,7 +62,7 @@ class YuanbaoProvider(
             sb.append("【系统指令】\n").append(systemPrompt.trim()).append("\n\n")
         }
         sb.append(toolProtocol(tools))
-        val recent = messages.takeLast(30)
+        val recent = messages.takeLast(12)
         for (m in recent) {
             val who = if (m.role == LLMMessage.Role.USER) "用户" else "助手"
             if (m.content.isBlank()) continue
