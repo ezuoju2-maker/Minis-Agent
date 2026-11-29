@@ -26,7 +26,8 @@ object LocaleWrap {
             @Suppress("DEPRECATION")
             config.locale = locale
         }
-        if (locale.isRtl()) config.setLayoutDirection(Locale.ENGLISH)
+        val rtl = android.text.TextUtils.getLayoutDirectionFromLocale(locale) == View.LAYOUT_DIRECTION_RTL
+        if (rtl) config.setLayoutDirection(Locale.ENGLISH)
         return base.createConfigurationContext(config)
     }
 
