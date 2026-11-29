@@ -2587,4 +2587,14 @@
     <string name="learning_show_more">再显示 %1$d 条</string>
     <string name="learning_how_it_works">这些条目怎么来的</string>
     <string name="learning_how_it_works_body">Agent 在干活时会自己记四本账：做错的事（失败与报错）、被你纠正过的话（偏好与口径）、更好的做法（可复用的解法）、知识盲区（不知道但需要知道的）。写入前会去重合并，相似条目只留一条并累加命中次数。下次遇到同类任务，它会先翻这几本账再动手，不额外打扰你。</string>
+
+    <string name="add_provider_api_format_title">接口形态</string>
+    <string name="add_provider_api_format_messages_path">Messages API · POST /v1/messages</string>
+    <string name="add_provider_api_format_gemini_path">generateContent · POST /v1beta/models/{model}:generateContent</string>
+    <string name="add_provider_api_format_fixed_messages">该平台协议固定，始终使用 Messages API。</string>
+    <string name="add_provider_api_format_fixed_gemini">该平台协议固定，始终使用 generateContent。</string>
+    <string name="add_provider_endpoint_hint_gemini">留空则使用 Google 默认端点；自定义端点须包含版本路径（以 /v1beta 结尾）。</string>
+    <string name="add_provider_endpoint_hint_openai_v1">留空则使用默认端点。会自动追加“/v1”，只需填基础主机地址。</string>
+    <string name="add_provider_endpoint_hint_verbatim">按原样使用该地址，请填到接口路径之前（不含接口名）。</string>
+    <string name="add_provider_v1_gemini_note">Gemini 固定走 /v1beta，不使用 /v1 后缀。</string>
 </resources>

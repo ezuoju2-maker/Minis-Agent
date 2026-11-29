@@ -236,7 +236,7 @@ fun SettingsScreen(
                     onClick = onLearningClick,
                 )
                 SettingsItem(
-                    icon = Icons.Outlined.Code,
+                    icon = com.openminis.app.ui.icons.GitHubMark.Filled,
                     iconColor = Color(0xFF1F2328),
                     title = stringResource(R.string.settings_github),
                     subtitle = stringResource(R.string.settings_github_subtitle),

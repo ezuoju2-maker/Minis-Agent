@@ -537,14 +537,14 @@ private fun ColumnScope.ApiKeyConfigSection(
             ProviderType.openAI -> "https://api.openai.com"
             else -> "https://api.example.com"
         }
-        val baseUrlFooter = if (providerType == ProviderType.gemini) {
-            "Leave empty to use the default Google endpoint. Enter the full base URL including version path."
-        } else if (providerType == ProviderType.anthropic) {
-            stringResource(R.string.add_provider_endpoint_anthropic_hint)
-        } else if (appendV1Suffix) {
-            "Leave empty to use the default endpoint. \"/v1\" is appended automatically — enter the base host only."
-        } else {
-            "The URL is used verbatim. Include the full path up to (but not including) the endpoint."
+        val baseUrlFooter = when (providerType) {
+            ProviderType.gemini -> stringResource(R.string.add_provider_endpoint_hint_gemini)
+            ProviderType.anthropic -> stringResource(R.string.add_provider_endpoint_hint_anthropic)
+            else -> if (appendV1Suffix) {
+                stringResource(R.string.add_provider_endpoint_hint_openai_v1)
+            } else {
+                stringResource(R.string.add_provider_endpoint_hint_verbatim)
+            }
         }
         SettingsSection(
             header = stringResource(R.string.add_provider_endpoint),
@@ -559,42 +559,25 @@ private fun ColumnScope.ApiKeyConfigSection(
                     singleLine = true,
                 )
             }
-            if (providerType != ProviderType.gemini) {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.add_provider_auto_append_v1_quoted),
-                    checked = appendV1Suffix,
-                    onCheckedChange = { appendV1Suffix = it },
-                    showDivider = false,
-                )
-            }
+            SettingsSwitchRow(
+                title = stringResource(R.string.add_provider_auto_append_v1_quoted),
+                subtitle = if (providerType == ProviderType.gemini) {
+                    stringResource(R.string.add_provider_v1_gemini_note)
+                } else null,
+                checked = appendV1Suffix,
+                enabled = providerType != ProviderType.gemini,
+                onCheckedChange = { appendV1Suffix = it },
+                showDivider = false,
+            )
         }
     }
 
-    if (providerType == ProviderType.openAI) {
-        SettingsSection(
-            header = stringResource(R.string.provider_detail_api_format),
-            footer = if (useResponsesAPI) {
-                stringResource(R.string.provider_detail_api_format_footer_responses)
-            } else {
-                stringResource(R.string.provider_detail_api_format_footer_chat)
-            },
-        ) {
-            SettingsCardBlock {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = !useResponsesAPI,
-                        onClick = { useResponsesAPI = false },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                    ) { Text(stringResource(R.string.provider_detail_chat_completions)) }
-                    SegmentedButton(
-                        selected = useResponsesAPI,
-                        onClick = { useResponsesAPI = true },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                    ) { Text(stringResource(R.string.provider_detail_responses_api)) }
-                }
-            }
-        }
-    }
+    providerApiFormatSection(
+        providerType = providerType,
+        useResponsesAPI = useResponsesAPI,
+        onUseResponsesAPI = { useResponsesAPI = it },
+    )
+
 
     Spacer(Modifier.height(20.dp))
     val saveOnce = rememberSaveOnce()
@@ -971,3 +954,54 @@ internal class SaveOnce {
 
 @Composable
 private fun rememberSaveOnce(): SaveOnce = remember { SaveOnce() }
+
+@Composable
+private fun providerApiFormatSection(
+    providerType: ProviderType,
+    useResponsesAPI: Boolean,
+    onUseResponsesAPI: (Boolean) -> Unit,
+) {
+    val isBuiltIn = providerType == ProviderType.openAI ||
+        providerType == ProviderType.anthropic ||
+        providerType == ProviderType.gemini
+    if (!isBuiltIn) return
+    SettingsSection(
+        header = stringResource(R.string.add_provider_api_format_title),
+        footer = when {
+            providerType == ProviderType.openAI && useResponsesAPI ->
+                stringResource(R.string.provider_detail_api_format_footer_responses)
+            providerType == ProviderType.openAI ->
+                stringResource(R.string.provider_detail_api_format_footer_chat)
+            providerType == ProviderType.anthropic ->
+                stringResource(R.string.add_provider_api_format_fixed_messages)
+            else -> stringResource(R.string.add_provider_api_format_fixed_gemini)
+        },
+    ) {
+        SettingsCardBlock {
+            when (providerType) {
+                ProviderType.openAI -> SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = !useResponsesAPI,
+                        onClick = { onUseResponsesAPI(false) },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                    ) { Text(stringResource(R.string.provider_detail_chat_completions)) }
+                    SegmentedButton(
+                        selected = useResponsesAPI,
+                        onClick = { onUseResponsesAPI(true) },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                    ) { Text(stringResource(R.string.provider_detail_responses_api)) }
+                }
+                ProviderType.anthropic -> Text(
+                    text = stringResource(R.string.add_provider_api_format_messages_path),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                )
+                else -> Text(
+                    text = stringResource(R.string.add_provider_api_format_gemini_path),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                )
+            }
+        }
+    }
+}

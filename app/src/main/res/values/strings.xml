@@ -2641,4 +2641,14 @@
     <string name="learning_show_more">Show %1$d more</string>
     <string name="learning_how_it_works">Where these entries come from</string>
     <string name="learning_how_it_works_body">While working, the agent keeps four journals by itself: things that went wrong (failures and errors), things you corrected (preferences and wording), better approaches (reusable solutions) and knowledge gaps (what it did not know but had to). Entries are merged before they are written, so similar ones collapse into a single line with a rising hit count. Next time a similar task shows up it reads these journals first, silently.</string>
+
+    <string name="add_provider_api_format_title">API format</string>
+    <string name="add_provider_api_format_messages_path">Messages API · POST /v1/messages</string>
+    <string name="add_provider_api_format_gemini_path">generateContent · POST /v1beta/models/{model}:generateContent</string>
+    <string name="add_provider_api_format_fixed_messages">This platform uses a fixed protocol — Messages API is always used.</string>
+    <string name="add_provider_api_format_fixed_gemini">This platform uses a fixed protocol — generateContent is always used.</string>
+    <string name="add_provider_endpoint_hint_gemini">Leave empty to use Google\'s default endpoint. A custom endpoint must include the version path (ending in /v1beta).</string>
+    <string name="add_provider_endpoint_hint_openai_v1">Leave empty to use the default endpoint. \"/v1\" is appended automatically — enter the base host only.</string>
+    <string name="add_provider_endpoint_hint_verbatim">The URL is used verbatim. Include the full path up to (but not including) the endpoint.</string>
+    <string name="add_provider_v1_gemini_note">Gemini always uses /v1beta, so the /v1 suffix does not apply.</string>
 </resources>
