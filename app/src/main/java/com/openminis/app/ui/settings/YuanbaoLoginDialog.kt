@@ -69,6 +69,14 @@ fun YuanbaoLoginDialog(
                                     val ok = refreshCookie()
                                     if (ok != null) hints = "已检测到登录态，可以点下方「完成」保存。"
                                 }
+
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    detail: android.webkit.RenderProcessGoneDetail?,
+                                ): Boolean {
+                                    hints = "登录页渲染进程已退出，请关掉重试。"
+                                    return true
+                                }
                             }
                             loadUrl("https://yuanbao.tencent.com/chat/naQivTmsDa")
                             webView = this

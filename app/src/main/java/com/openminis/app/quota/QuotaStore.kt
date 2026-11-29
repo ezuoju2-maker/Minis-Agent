@@ -764,7 +764,7 @@ object QuotaStore {
         ProviderType.kimiCode, ProviderType.githubCopilot ->
             com.openminis.app.provider.OpenCodeSessionHeader.matches(instance.customBaseURL)
         ProviderType.anthropic, ProviderType.gemini, ProviderType.antigravity, ProviderType.unsupported,
-        ProviderType.workBuddy, ProviderType.qoder, ProviderType.minimaxCode,
+        ProviderType.workBuddy, ProviderType.qoder, ProviderType.minimaxCode -> false
         ProviderType.yuanbao -> false
     }
 
