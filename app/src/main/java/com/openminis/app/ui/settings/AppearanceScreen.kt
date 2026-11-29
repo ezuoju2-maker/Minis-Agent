@@ -184,7 +184,9 @@ fun AppearanceScreen(
     var chatInputLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_CHAT_INPUT, 0)) }
     var messageLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_MESSAGE, 0)) }
     var appBaseLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_APP_BASE, 0)) }
-    var selectedLanguage by remember { mutableStateOf(prefs.getString(KEY_LANGUAGE, "") ?: "") }
+    var selectedLanguage by remember {
+        mutableStateOf(prefs.getString(KEY_LANGUAGE, com.openminis.app.i18n.AppLocale.DEFAULT_LANGUAGE) ?: "")
+    }
     var selectedAppIcon by remember { mutableStateOf(AppIconRepository.current(context)) }
 
     val fontsModified = chatInputLevel != 0 || messageLevel != 0 || appBaseLevel != 0
@@ -630,15 +632,8 @@ fun AppearanceScreen(
                     selected = selectedLanguage == lang.code,
                     onSelect = {
                         selectedLanguage = lang.code
-                        prefs.edit().putString(KEY_LANGUAGE, lang.code).apply()
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            val lm = context.getSystemService(LocaleManager::class.java)
-                            lm?.applicationLocales = if (lang.code.isEmpty()) {
-                                LocaleList.getEmptyLocaleList()
-                            } else {
-                                LocaleList.forLanguageTags(lang.code)
-                            }
-                        } else {
+                        com.openminis.app.i18n.AppLocale.apply(context, lang.code)
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                             (context as? android.app.Activity)?.recreate()
                         }
                     },

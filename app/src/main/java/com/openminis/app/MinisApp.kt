@@ -149,6 +149,8 @@ class MinisApp : Application(), ImageLoaderFactory {
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        runCatching { com.openminis.app.i18n.AppLocale.ensureApplied(this) }
+            .onFailure { android.util.Log.w("MinisApp", "AppLocale init failed: ${it.message}") }
         com.openminis.app.service.OAuthWaitKeepAlive.install(this)
         com.openminis.app.data.model.CertificateErrorText.resolver = { kind, host ->
             getString(
