@@ -277,7 +277,8 @@ class AnthropicProvider(
 
     internal fun resolveSystemPrompt(userPrompt: String?): JSONArray? {
         if (isOAuth) {
-            val claudeCodePrefix = com.openminis.app.auth.ClaudeOAuthManager.ANTHROPIC_OAUTH_IDENTIFIER_PROMPT
+            val claudeCodePrefix =
+                com.openminis.app.auth.ClaudeOAuthManager.requireAnthropicOAuthIdentifierPrompt()
             val tail = when {
                 userPrompt == null -> ""
                 userPrompt.startsWith(claudeCodePrefix) ->

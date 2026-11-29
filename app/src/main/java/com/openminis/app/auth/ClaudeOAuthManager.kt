@@ -22,7 +22,10 @@ class ClaudeOAuthManager(context: Context, instanceId: String) : OAuthManager(co
         private const val TAG = "ClaudeOAuth"
 
         val ANTHROPIC_OAUTH_IDENTIFIER_PROMPT: String
-            get() = BuildConfig.ANTHROPIC_OAUTH_IDENTIFIER_PROMPT.ifEmpty {
+            get() = BuildConfig.ANTHROPIC_OAUTH_IDENTIFIER_PROMPT
+
+        fun requireAnthropicOAuthIdentifierPrompt(): String =
+            BuildConfig.ANTHROPIC_OAUTH_IDENTIFIER_PROMPT.ifEmpty {
                 throw IllegalStateException(
                     "ANTHROPIC_OAUTH_IDENTIFIER_PROMPT is not configured. Copy "
                         + "app/provider-customization.properties.example to "

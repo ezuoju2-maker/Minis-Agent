@@ -121,6 +121,14 @@ object YuanbaoApi {
                 .post(body.toRequestBody(plain))
             baseHeaders(rb, session)
             rb.header("content-type", "application/json;charset=UTF-8")
+            rb.header("x-id", session.userId)
+            rb.header("x-exp-params", "enableNewPcStyle=2")
+            rb.header("x-ybuitest", "0")
+            rb.header("x-sequence", "1")
+            rb.header("x-device-id", DEVICE_ID)
+            rb.header("x-hy92", QIMEI)
+            rb.header("x-hy93", DEVICE_ID)
+            rb.header("x-uskey", USKEY)
             val resp = com.openminis.app.network.NetworkHttp
                 .client(netTag, client).newCall(rb.build()).execute()
             resp.use { r ->
@@ -138,7 +146,7 @@ object YuanbaoApi {
                         add(
                             LLMModel(
                                 id = id,
-                                displayName = if (name.equals("Hunyuan", ignoreCase = true)) "混元" else name,
+                                displayName = name,
                                 provider = "元宝",
                                 contextWindow = null,
                                 maxOutputTokens = null,
@@ -304,11 +312,11 @@ object YuanbaoApi {
                             }
                         }
                         "text" -> {
-                            val t = json.optString("text")
-                            if (t.isNotEmpty()) emitText("main", t)
+                            val t = json.optString("msg").ifBlank { json.optString("text") }
+                            if (t.isNotEmpty()) trySend(Delta(text = t))
                         }
                         "think" -> {
-                            val t = json.optString("text")
+                            val t = json.optString("msg").ifBlank { json.optString("text") }
                             if (t.isNotEmpty()) trySend(Delta(reasoning = t))
                         }
                     }
