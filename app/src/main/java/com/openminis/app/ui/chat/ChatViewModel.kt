@@ -6503,10 +6503,6 @@ class ChatViewModel(
 
         val allToolInputs = mutableMapOf<String, String>()
 
-        val reasoningAlwaysOn = provider.name == "元宝" || provider.javaClass.simpleName.contains("Yuanbao")
-        if (reasoningAlwaysOn && !_thinkingLevel.value.isEnabled) {
-            _thinkingLevel.value = ThinkingLevel.MEDIUM
-        }
         val turnThinkingLevel = _thinkingLevel.value
         withContext(Dispatchers.Main) {
             _messages.value = _messages.value + ChatMessage(

@@ -195,7 +195,7 @@ class YuanbaoProvider(
                     val e = s.indexOf("</thinking>")
                     if (e >= 0) {
                         val body = stripDirectives(s.substring(0, e))
-                        if (body.isNotEmpty()) emit(LLMStreamChunk.ThinkingDelta(body))
+                        if (body.isNotEmpty()) emit(LLMStreamChunk.Text(body))
                         pending.delete(0, e + "</thinking>".length)
                         inThink = false
                         continue
@@ -203,7 +203,7 @@ class YuanbaoProvider(
                     val cut = if (force) s.length else partialTagCut(s, "</thinking>")
                     if (cut <= 0) return
                     val body = stripDirectives(s.substring(0, cut))
-                    if (body.isNotEmpty()) emit(LLMStreamChunk.ThinkingDelta(body))
+                    if (body.isNotEmpty()) emit(LLMStreamChunk.Text(body))
                     pending.delete(0, cut)
                     if (!force) return
                     continue
@@ -226,7 +226,7 @@ class YuanbaoProvider(
 
         YuanbaoApi.chatStream(session, conv, prompt, chatModelId, netTag).collect { d ->
             d.text?.takeIf { it.isNotEmpty() }?.let { feed(it, false) }
-            d.reasoning?.takeIf { it.isNotEmpty() }?.let { emit(LLMStreamChunk.ThinkingDelta(it)) }
+            d.reasoning?.takeIf { it.isNotEmpty() }?.let { feed("", false) }
             if (d.promptTokens > 0 || d.completionTokens > 0) {
                 emit(
                     LLMStreamChunk.Usage(
@@ -302,6 +302,8 @@ class YuanbaoProvider(
 
         private fun stripDirectives(raw: String): String =
             DIRECTIVE.replace(raw, "")
+                .replace("<thinking>", "")
+                .replace("</thinking>", "")
 
         private fun trailingBackticks(s: String): Int {
             var i = s.length - 1
