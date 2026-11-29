@@ -2566,4 +2566,25 @@
     <string name="settings_learning_subtitle">四本账，看它到底记住了什么</string>
     <string name="skill_enable_bundled_all">一键启用全部内置技能</string>
     <string name="skill_enable_bundled_all_subtitle">已安装 %1$d 个内置技能但处于关闭状态，点一下全部启用。</string>
+    <string name="learning_overview_title">学习概览</string>
+    <string name="learning_stat_total">累计条目</string>
+    <string name="learning_stat_total_value">%1$d 条</string>
+    <string name="learning_stat_promoted">已晋升为长期记忆</string>
+    <string name="learning_stat_promoted_value">%1$d 条</string>
+    <string name="learning_stat_pending">待晋升</string>
+    <string name="learning_stat_pending_value">%1$d 条（命中满 3 次）</string>
+    <string name="learning_stat_last">最近一次学习</string>
+    <string name="learning_stat_none">还没有记录</string>
+    <string name="learning_search_placeholder">搜索条目、标签或分类</string>
+    <string name="learning_search_empty">没有匹配「%1$s」的条目</string>
+    <string name="learning_search_empty_hint">换个关键词试试，或者直接清空搜索框看全部。</string>
+    <string name="learning_pending_title">待晋升 · %1$d 条</string>
+    <string name="learning_pending_footer">同一个做法被重复命中 3 次以上就可以晋升；晋升后它会被写进长期记忆，后续每次对话都会带上。</string>
+    <string name="learning_promote_all">全部晋升</string>
+    <string name="learning_promote_all_hint">把这批条目一次性写入长期记忆</string>
+    <string name="learning_promote_all_toast">已晋升 %1$d 条</string>
+    <string name="learning_entry_meta">命中 %1$d · 使用 %2$d</string>
+    <string name="learning_show_more">再显示 %1$d 条</string>
+    <string name="learning_how_it_works">这些条目怎么来的</string>
+    <string name="learning_how_it_works_body">Agent 在干活时会自己记四本账：做错的事（失败与报错）、被你纠正过的话（偏好与口径）、更好的做法（可复用的解法）、知识盲区（不知道但需要知道的）。写入前会去重合并，相似条目只留一条并累加命中次数。下次遇到同类任务，它会先翻这几本账再动手，不额外打扰你。</string>
 </resources>

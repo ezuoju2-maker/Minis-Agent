@@ -2620,4 +2620,25 @@
     <string name="settings_learning_subtitle">Four journals — see exactly what it remembered</string>
     <string name="skill_enable_bundled_all">Enable all bundled skills</string>
     <string name="skill_enable_bundled_all_subtitle">%1$d bundled skills are installed but off. Tap to enable them all.</string>
+    <string name="learning_overview_title">Learning overview</string>
+    <string name="learning_stat_total">Entries</string>
+    <string name="learning_stat_total_value">%1$d</string>
+    <string name="learning_stat_promoted">Promoted to long-term memory</string>
+    <string name="learning_stat_promoted_value">%1$d</string>
+    <string name="learning_stat_pending">Waiting for promotion</string>
+    <string name="learning_stat_pending_value">%1$d (hit 3+ times)</string>
+    <string name="learning_stat_last">Last learned</string>
+    <string name="learning_stat_none">Nothing recorded yet</string>
+    <string name="learning_search_placeholder">Search entries, tags or categories</string>
+    <string name="learning_search_empty">Nothing matches “%1$s”</string>
+    <string name="learning_search_empty_hint">Try another keyword, or clear the search to see everything.</string>
+    <string name="learning_pending_title">Ready to promote · %1$d</string>
+    <string name="learning_pending_footer">Anything that keeps coming up three times or more can be promoted; promoted entries are written into long-term memory and ride along with every later conversation.</string>
+    <string name="learning_promote_all">Promote all</string>
+    <string name="learning_promote_all_hint">Write this batch into long-term memory in one go</string>
+    <string name="learning_promote_all_toast">Promoted %1$d entries</string>
+    <string name="learning_entry_meta">hit %1$d · used %2$d</string>
+    <string name="learning_show_more">Show %1$d more</string>
+    <string name="learning_how_it_works">Where these entries come from</string>
+    <string name="learning_how_it_works_body">While working, the agent keeps four journals by itself: things that went wrong (failures and errors), things you corrected (preferences and wording), better approaches (reusable solutions) and knowledge gaps (what it did not know but had to). Entries are merged before they are written, so similar ones collapse into a single line with a rising hit count. Next time a similar task shows up it reads these journals first, silently.</string>
 </resources>
