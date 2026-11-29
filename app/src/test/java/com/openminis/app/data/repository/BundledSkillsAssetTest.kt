@@ -63,9 +63,9 @@ class BundledSkillsAssetTest {
     @Test
     fun companionFilesArePresent() {
         val required = mapOf(
-            "references/teach" to "GLOSSARY-FORMAT.md",
-            "references/writing-for-agents" to "SKILL-MECHANICS.md",
-            "references/wizard" to "template.sh",
+            "cn-skill-hub/references/teach" to "GLOSSARY-FORMAT.md",
+            "cn-skill-hub/references/writing-for-agents" to "SKILL-MECHANICS.md",
+            "cn-skill-hub/references/wizard" to "template.sh",
         )
         for ((folder, file) in required) {
             assertTrue("$folder should ship $file", File(root, "$folder/$file").isFile)
