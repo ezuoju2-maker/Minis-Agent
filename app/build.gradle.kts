@@ -15,6 +15,15 @@ val appCustomization = Properties().apply {
 fun customizationValue(key: String): String =
     (appCustomization.getProperty(key) ?: "").replace("\"", "\\\"")
 
+val stableKeystore = layout.buildDirectory.file("signing/minis-signing.jks").get().asFile
+run {
+    val packed = rootProject.file("app/signing/minis-signing.b64")
+    if (packed.exists()) {
+        stableKeystore.parentFile?.mkdirs()
+        stableKeystore.writeBytes(java.util.Base64.getDecoder().decode(packed.readText().trim()))
+    }
+}
+
 android {
     namespace = "com.openminis.app"
     compileSdk = 36
@@ -23,8 +32,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 111
-        versionName = "2.0-final-2026-11-29-zh-yuanbao-thinking-minis"
+        versionCode = 112
+        versionName = "2.0-final-2026-11-29-zh-yuanbao-thinkui-stable-signature"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -58,9 +67,19 @@ android {
         }
     }
 
+    signingConfigs {
+        create("stable") {
+            storeFile = stableKeystore
+            storePassword = "minis2026stable"
+            keyAlias = "minis"
+            keyPassword = "minis2026stable"
+        }
+    }
+
     buildTypes {
         getByName("debug") {
             buildConfigField("boolean", "DEV_TOOLS", "true")
+            signingConfig = signingConfigs.getByName("stable")
         }
         create("perf") {
             initWith(getByName("debug"))
@@ -68,7 +87,7 @@ android {
             isProfileable = true
             matchingFallbacks += listOf("debug")
             buildConfigField("boolean", "DEV_TOOLS", "true")
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("stable")
         }
         release {
             ndk {
@@ -79,7 +98,7 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("stable")
         }
     }
 

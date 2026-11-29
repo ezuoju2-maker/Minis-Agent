@@ -400,7 +400,7 @@ internal fun AssistantMessageView(
                 "thinking" -> {
                     val effectiveLevel = message.thinkingLevel
                         ?: com.openminis.app.data.model.ThinkingLevel.MEDIUM
-                    if (effectiveLevel.isEnabled) {
+                    if (effectiveLevel.isEnabled || block.content.isNotEmpty()) {
                         val isTrailingThinking = block.id == lastBlockIdOverall
                         ThinkingBlock(
                             block,

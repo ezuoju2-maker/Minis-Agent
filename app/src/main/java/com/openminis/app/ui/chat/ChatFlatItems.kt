@@ -700,7 +700,7 @@ internal fun buildFlatChatItems(
         val hasVisibleContent = message.content.isNotEmpty() || blocks.any {
             when (it.kind) {
                 "info" -> false
-                "thinking" -> message.thinkingLevel?.isEnabled ?: true
+                "thinking" -> it.content.isNotEmpty() || (message.thinkingLevel?.isEnabled ?: true)
                 "text" -> it.content.isNotEmpty()
                 else -> true
             }

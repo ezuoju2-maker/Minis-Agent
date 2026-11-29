@@ -6503,6 +6503,10 @@ class ChatViewModel(
 
         val allToolInputs = mutableMapOf<String, String>()
 
+        val reasoningAlwaysOn = provider.name == "元宝" || provider.javaClass.simpleName.contains("Yuanbao")
+        if (reasoningAlwaysOn && !_thinkingLevel.value.isEnabled) {
+            _thinkingLevel.value = ThinkingLevel.MEDIUM
+        }
         val turnThinkingLevel = _thinkingLevel.value
         withContext(Dispatchers.Main) {
             _messages.value = _messages.value + ChatMessage(
@@ -6890,7 +6894,7 @@ class ChatViewModel(
                                 id = "thinking_$turn",
                                 kind = "thinking",
                                 content = turnThinking.toString(),
-                                toolTitle = "Thinking",
+                                toolTitle = "思考过程",
                             ))
                         } else {
                             allToolBlocks[thinkIdx] = allToolBlocks[thinkIdx].copy(content = turnThinking.toString())
