@@ -191,6 +191,7 @@ private val providerDisplayOrder = listOf(
     ProviderType.xAI,
     ProviderType.kimiCode,
     ProviderType.minimaxCode,
+    ProviderType.yuanbao,
     ProviderType.qoder,
     ProviderType.workBuddy,
     ProviderType.openRouter,
@@ -210,6 +211,7 @@ private fun providerIcon(type: ProviderType): Pair<ImageVector, Color> = when (t
     ProviderType.workBuddy -> Icons.Default.Person to Color(0xFF4D6BFE)
     ProviderType.qoder -> Icons.Default.Cloud to Color(0xFF111111)
     ProviderType.minimaxCode -> Icons.Default.Cloud to Color(0xFFE73562)
+    ProviderType.yuanbao -> Icons.Default.Bolt to Color(0xFF0052D9)
     ProviderType.antigravity,
     ProviderType.unsupported -> Icons.Default.Cloud to Color(0xFF9E9E9E)
 }
@@ -226,6 +228,7 @@ private fun availableCredentials(type: ProviderType): List<ProviderCredential> {
         ProviderType.openAIResponses -> listOf(ProviderCredential.apiKey, ProviderCredential.oauth)
         ProviderType.workBuddy -> listOf(ProviderCredential.oauth)
         ProviderType.qoder, ProviderType.minimaxCode -> listOf(ProviderCredential.oauth)
+        ProviderType.yuanbao -> listOf(ProviderCredential.apiKey)
         ProviderType.antigravity,
         ProviderType.unsupported -> listOf(ProviderCredential.apiKey)
     }
@@ -264,6 +267,7 @@ private fun ChooseProviderScreen(
                     ProviderType.workBuddy -> "WorkBuddy"
                     ProviderType.qoder -> "Qoder"
                     ProviderType.minimaxCode -> "MiniMax Code"
+                    ProviderType.yuanbao -> "元宝 · 混元"
                 }
                 val subtitleRes = when (type) {
                     ProviderType.openAI -> R.string.add_provider_subtitle_openai
@@ -276,6 +280,7 @@ private fun ChooseProviderScreen(
                     ProviderType.openAIResponses -> R.string.add_provider_subtitle_openai
                     ProviderType.workBuddy -> R.string.add_provider_subtitle_openai
                     ProviderType.qoder, ProviderType.minimaxCode -> R.string.add_provider_subtitle_openai
+                    ProviderType.yuanbao -> R.string.add_provider_subtitle_openai
                     ProviderType.antigravity,
                     ProviderType.unsupported -> R.string.add_provider_subtitle_openai
                 }
@@ -365,6 +370,7 @@ private fun ChooseCredentialScreen(
     }
 }
 
+@Composable
 private fun apiKeyDescription(type: ProviderType): String = when (type) {
     ProviderType.openAI -> "Supports OpenAI official API and compatible third-party endpoints"
     ProviderType.anthropic -> "Use an API key from your Anthropic account"
@@ -377,6 +383,7 @@ private fun apiKeyDescription(type: ProviderType): String = when (type) {
     ProviderType.workBuddy -> "WorkBuddy uses account sign-in; no API key needed"
     ProviderType.antigravity,
     ProviderType.qoder, ProviderType.minimaxCode -> "This platform uses account sign-in; no API key is needed"
+    ProviderType.yuanbao -> stringResource(R.string.add_provider_yuanbao_key_desc)
     ProviderType.unsupported -> "This provider type is not supported on Android"
 }
 
@@ -510,6 +517,7 @@ private fun ColumnScope.ApiKeyConfigSection(
         ProviderType.openAIResponses -> "sk-..."
         ProviderType.workBuddy -> ""
         ProviderType.qoder, ProviderType.minimaxCode -> ""
+        ProviderType.yuanbao -> "hunyuan-..."
         ProviderType.antigravity,
         ProviderType.unsupported -> "API Key..."
     }
@@ -542,6 +550,7 @@ private fun ColumnScope.ApiKeyConfigSection(
             ProviderType.gemini -> "https://generativelanguage.googleapis.com/v1beta"
             ProviderType.anthropic -> "https://api.anthropic.com"
             ProviderType.openAI -> "https://api.openai.com"
+            ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
             else -> "https://api.example.com"
         }
         val baseUrlFooter = when (providerType) {
@@ -958,6 +967,7 @@ private fun ColumnScope.OAuthConfigSection(
             ProviderType.workBuddy -> com.openminis.app.auth.WorkBuddyApi.DOMESTIC_BACKEND
             ProviderType.qoder -> com.openminis.app.auth.QoderApi.DEFAULT_CHAT_BASE
             ProviderType.minimaxCode -> com.openminis.app.auth.MiniMaxCodeApi.DEFAULT_CHAT_BASE
+            ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
             ProviderType.antigravity,
             ProviderType.unsupported -> ""
         }

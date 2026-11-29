@@ -1709,6 +1709,7 @@ class ProviderRepository(private val context: Context) {
                             }
                         }
                     }
+                    ProviderType.yuanbao -> com.openminis.app.data.model.LLMModel.allHunyuan
                     ProviderType.qoder, ProviderType.minimaxCode -> {
                         val platform = when (instance.providerType) {
                             ProviderType.qoder -> "qoder"
@@ -1908,6 +1909,7 @@ class ProviderRepository(private val context: Context) {
             ProviderType.workBuddy -> "https://copilot.tencent.com/v1"
             ProviderType.qoder -> com.openminis.app.auth.QoderApi.DEFAULT_CHAT_BASE
             ProviderType.minimaxCode -> com.openminis.app.auth.MiniMaxCodeApi.DEFAULT_CHAT_BASE
+            ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
             ProviderType.antigravity, ProviderType.unsupported -> "https://api.openai.com/v1"
         }
     }

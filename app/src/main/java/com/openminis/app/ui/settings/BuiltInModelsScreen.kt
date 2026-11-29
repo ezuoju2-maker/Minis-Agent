@@ -53,6 +53,15 @@ val builtInPlatforms: List<BuiltInPlatform> = listOf(
         regions = listOf("国内版", "国际版"),
     ),
     BuiltInPlatform(
+        id = "yuanbao",
+        name = "元宝 · 混元",
+        subtitle = "腾讯混元 Hy3 / T1 · 官方 OpenAI 兼容接口",
+        logoRes = R.drawable.ic_yuanbao,
+        accent = androidx.compose.ui.graphics.Color(0xFF0052D9),
+        platformId = null,
+        providerType = ProviderType.yuanbao,
+    ),
+    BuiltInPlatform(
         id = "qoder",
         name = "Qoder",
         subtitle = "阿里 Qoder（qoder.cn / qoder.com）",

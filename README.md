@@ -11,7 +11,7 @@
 ![compose](https://img.shields.io/badge/Compose-Material%203-4285f4?style=flat-square)
 ![build](https://img.shields.io/badge/build-passing-2ea043?style=flat-square)
 
-<sub>2433 个文件 · 848 份主源码 · 784 个测试类 · 30 个工具 · 38 个功能包</sub>
+<sub>2434 个文件 · 848 份主源码 · 784 个测试类 · 30 个工具 · 38 个功能包</sub>
 
 [中文](#中文) · [English](#english)
 
@@ -25,7 +25,7 @@
 
 一个把工具执行放在设备上而不是云端的 Android Agent。模型只负责决定下一步做什么，文件读写、命令执行、网页操作、记忆检索都在手机本地完成，命令跑在 Ubuntu 24.04 的 PRoot 沙箱里，命令在 PRoot 沙箱里真实执行，不经过任何云端执行环境。
 
-源码 2433 个文件，不含任何构建产物；包名 `com.openminis.app`，versionCode 97，构建自发布时的 `main` HEAD。
+源码 2434 个文件，不含任何构建产物；包名 `com.openminis.app`，versionCode 98，构建自发布时的 `main` HEAD。
 
 ### 能做什么
 
@@ -115,7 +115,7 @@ gradle/                            版本目录与 wrapper
 
 | | |
 |---|---|
-| 安装包 | `Minis-Agent-2.0-final.apk`（versionCode 97 · `2.0-final-2026-11-29-zh-builtin-accounts-minis`） |
+| 安装包 | `Minis-Agent-2.0-final.apk`（versionCode 98 · `2.0-final-2026-11-29-zh-yuanbao-minis`） |
 | 大小 | 102,524,665 字节 |
 | SHA-256 | `b3fc2293bc4a8b4ce6e77e20304f4d96662b91603540568702a4b2339e37d768` |
 | 来源 | 提交 `b6424dd` 的 CI 构建，`assemble` 与 `unit-tests` 均通过 |
@@ -130,7 +130,7 @@ gradle/                            版本目录与 wrapper
 
 An Android agent that executes on the device instead of in the cloud. The model only decides what to do next; file access, command execution, page automation and memory retrieval all happen locally, with commands running inside an Ubuntu 24.04 PRoot sandbox and no cloud execution environment involved.
 
-2433 files tracked, no build output in the tree. Package `com.openminis.app`, versionCode 97, built from `main` HEAD at release time.
+2434 files tracked, no build output in the tree. Package `com.openminis.app`, versionCode 98, built from `main` HEAD at release time.
 
 ### What it does
 
@@ -220,7 +220,7 @@ gradle/                            version catalog and wrapper
 
 | | |
 |---|---|
-| Artifact | `Minis-Agent-2.0-final.apk` (versionCode 97, `2.0-final-2026-11-29-zh-builtin-accounts-minis`) |
+| Artifact | `Minis-Agent-2.0-final.apk` (versionCode 98, `2.0-final-2026-11-29-zh-yuanbao-minis`) |
 | Size | 102,524,665 bytes |
 | SHA-256 | `b3fc2293bc4a8b4ce6e77e20304f4d96662b91603540568702a4b2339e37d768` |
 | Built from | commit `b6424dd`, CI `assemble` and `unit-tests` both green |

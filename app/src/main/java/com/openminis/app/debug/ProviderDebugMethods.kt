@@ -63,6 +63,7 @@ internal object ProviderDebugMethods {
         ProviderType.workBuddy -> com.openminis.app.auth.WorkBuddyApi.DOMESTIC_BACKEND
         ProviderType.qoder -> com.openminis.app.auth.QoderApi.DEFAULT_CHAT_BASE
         ProviderType.minimaxCode -> com.openminis.app.auth.MiniMaxCodeApi.DEFAULT_CHAT_BASE
+        ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
         ProviderType.antigravity, ProviderType.unsupported -> ""
     }
 

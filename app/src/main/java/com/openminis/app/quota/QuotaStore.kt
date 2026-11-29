@@ -748,6 +748,7 @@ object QuotaStore {
             ProviderType.kimiCode -> QuotaInstanceDescriptor.ProviderKind.kimiCode
             ProviderType.githubCopilot -> QuotaInstanceDescriptor.ProviderKind.githubCopilot
             ProviderType.workBuddy -> QuotaInstanceDescriptor.ProviderKind.unsupported
+            ProviderType.yuanbao,
             ProviderType.qoder, ProviderType.minimaxCode ->
                 QuotaInstanceDescriptor.ProviderKind.unsupported
             ProviderType.unsupported -> QuotaInstanceDescriptor.ProviderKind.unsupported
@@ -763,7 +764,8 @@ object QuotaStore {
         ProviderType.kimiCode, ProviderType.githubCopilot ->
             com.openminis.app.provider.OpenCodeSessionHeader.matches(instance.customBaseURL)
         ProviderType.anthropic, ProviderType.gemini, ProviderType.antigravity, ProviderType.unsupported,
-        ProviderType.workBuddy, ProviderType.qoder, ProviderType.minimaxCode -> false
+        ProviderType.workBuddy, ProviderType.qoder, ProviderType.minimaxCode,
+        ProviderType.yuanbao -> false
     }
 
     private fun credential(instance: ProviderInstance): String? {

@@ -33,12 +33,14 @@ enum class ProviderType(val displayName: String) {
 
     minimaxCode("MiniMax Code"),
 
+    yuanbao("元宝 · 混元"),
+
     unsupported("Unsupported");
 
     val isUsable: Boolean
         get() = when (this) {
             anthropic, gemini, openAI, openRouter, xAI, kimiCode, openAIResponses,
-            githubCopilot, workBuddy, qoder, minimaxCode -> true
+            githubCopilot, workBuddy, qoder, minimaxCode, yuanbao -> true
             antigravity, unsupported -> false
         }
 
@@ -50,6 +52,7 @@ enum class ProviderType(val displayName: String) {
             openRouter -> LLMModel.allOpenRouter
             xAI -> LLMModel.allXAI
             kimiCode -> LLMModel.allKimi
+            yuanbao -> LLMModel.allHunyuan
             githubCopilot, openAIResponses, antigravity, unsupported,
             workBuddy, qoder, minimaxCode -> emptyList()
         }
