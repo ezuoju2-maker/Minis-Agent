@@ -14,6 +14,7 @@ object BuiltInAccountStore {
     fun api(platform: String): BuiltInPlatformApi? = when (platform) {
         "qoder" -> QoderApi
         "minimax" -> MiniMaxCodeApi
+        "workbuddy" -> WorkBuddyPlatformApi
         else -> null
     }
 

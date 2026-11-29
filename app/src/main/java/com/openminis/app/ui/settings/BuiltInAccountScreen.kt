@@ -81,6 +81,9 @@ fun BuiltInAccountScreen(
         "workbuddy" -> ProviderType.workBuddy
         else -> spec?.providerType ?: ProviderType.unsupported
     }
+    if (platform == "workbuddy") {
+        com.openminis.app.auth.WorkBuddyPlatformApi.bind(context)
+    }
     val regions = remember(platform) { BuiltInAccountStore.regions(platform) }
 
     var region by remember(platform) {

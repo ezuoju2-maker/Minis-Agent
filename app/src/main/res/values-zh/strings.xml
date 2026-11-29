@@ -2597,4 +2597,13 @@
     <string name="add_provider_endpoint_hint_openai_v1">留空则使用默认端点。会自动追加“/v1”，只需填基础主机地址。</string>
     <string name="add_provider_endpoint_hint_verbatim">按原样使用该地址，请填到接口路径之前（不含接口名）。</string>
     <string name="add_provider_v1_gemini_note">Gemini 固定走 /v1beta，不使用 /v1 后缀。</string>
+
+    <string name="add_provider_sign_in_with">登录 %1$s</string>
+    <string name="add_provider_account_sign_in_desc">使用 %1$s 账号登录，调用其套餐内置额度。</string>
+    <string name="add_provider_account_region">站点</string>
+    <string name="add_provider_account_region_cn">国内版</string>
+    <string name="add_provider_account_region_intl">国际版</string>
+    <string name="add_provider_account_verify_title">完成登录授权</string>
+    <string name="add_provider_account_verify_body">在刚打开的浏览器页面里输入此验证码，并点确认完成授权。</string>
+    <string name="add_provider_account_timeout">等待授权超时（5 分钟）。请重新点登录并在浏览器里确认；若反复失败，切换站点后重试。</string>
 </resources>

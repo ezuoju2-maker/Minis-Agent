@@ -380,6 +380,7 @@ private fun apiKeyDescription(type: ProviderType): String = when (type) {
     ProviderType.unsupported -> "This provider type is not supported on Android"
 }
 
+@Composable
 private fun oauthDescription(type: ProviderType): String = when (type) {
     ProviderType.anthropic -> "Sign in with your Claude account"
     ProviderType.gemini -> "Sign in with Google for Cloud Code Assist"
@@ -389,12 +390,18 @@ private fun oauthDescription(type: ProviderType): String = when (type) {
     ProviderType.kimiCode -> "Sign in with your Kimi account (Coding Plan)"
     ProviderType.githubCopilot -> "Sign in with GitHub (requires a Copilot subscription)"
     ProviderType.openAIResponses -> "Sign in with OpenAI Codex"
-    ProviderType.workBuddy -> "Sign in with your WorkBuddy / CodeBuddy account to use its included model quota"
-    ProviderType.qoder -> "Sign in with your Qoder account to use its included model quota"
-    ProviderType.minimaxCode -> "Sign in with your MiniMax account (M Plan) to use its included quota"
+    ProviderType.workBuddy,
+    ProviderType.qoder,
+    ProviderType.minimaxCode -> builtInAccountDescription(type)
     ProviderType.antigravity,
     ProviderType.unsupported -> "This provider type is not supported on Android"
 }
+
+@Composable
+private fun builtInAccountDescription(type: ProviderType): String = stringResource(
+    R.string.add_provider_account_sign_in_desc,
+    type.displayName,
+)
 
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -632,21 +639,28 @@ private fun ColumnScope.OAuthConfigSection(
     var customBaseURL by remember { mutableStateOf("") }
     var appendV1Suffix by remember { mutableStateOf(providerType != ProviderType.gemini) }
 
-    val signInLabel = when (providerType) {
-        ProviderType.anthropic -> "Sign in with Claude"
-        ProviderType.gemini -> "Sign in with Google"
-        ProviderType.openAI -> "Sign in with OpenAI"
-        ProviderType.openRouter -> "Sign in with OpenRouter"
-        ProviderType.xAI -> "Sign in with xAI"
-        ProviderType.kimiCode -> "Sign in with Kimi Code"
-        ProviderType.githubCopilot -> "Sign in with GitHub"
-        ProviderType.openAIResponses -> "Sign in with OpenAI"
-        ProviderType.workBuddy -> "Sign in with WorkBuddy"
-        ProviderType.qoder -> "Sign in with Qoder"
-        ProviderType.minimaxCode -> "Sign in with MiniMax"
-        ProviderType.antigravity,
-        ProviderType.unsupported -> "Sign in"
+    val signInLabel = stringResource(
+        R.string.add_provider_sign_in_with,
+        providerType.displayName,
+    )
+
+    val builtInPlatform = when (providerType) {
+        ProviderType.workBuddy -> "workbuddy"
+        ProviderType.qoder -> "qoder"
+        ProviderType.minimaxCode -> "minimax"
+        else -> null
     }
+    var regionId by remember(builtInPlatform) {
+        mutableStateOf(
+            when {
+                builtInPlatform == null -> ""
+                builtInPlatform == "workbuddy" -> "domestic"
+                else -> com.openminis.app.auth.BuiltInAccountStore.activeRegion(context, builtInPlatform)
+            },
+        )
+    }
+    var builtInUserCode by remember { mutableStateOf<String?>(null) }
+    var builtInAuthUrl by remember { mutableStateOf<String?>(null) }
 
     var kimiDeviceAuth by remember {
         mutableStateOf<com.openminis.app.auth.KimiDeviceFlow.DeviceAuthorization?>(null)
@@ -678,6 +692,19 @@ private fun ColumnScope.OAuthConfigSection(
             },
             title = stringResource(R.string.copilot_login_title),
             instructions = stringResource(R.string.copilot_login_instructions),
+        )
+    }
+
+    builtInUserCode?.let { code ->
+        KimiDeviceLoginDialog(
+            userCode = code,
+            verificationUrl = builtInAuthUrl.orEmpty(),
+            onCancel = {
+                kimiLoginJob?.cancel()
+                builtInUserCode = null
+            },
+            title = stringResource(R.string.add_provider_account_verify_title),
+            instructions = stringResource(R.string.add_provider_account_verify_body),
         )
     }
 
@@ -735,6 +762,24 @@ private fun ColumnScope.OAuthConfigSection(
             footer = stringResource(R.string.add_provider_opens_the_provider_s_web_sign_in_flow_af),
         ) {
             SettingsCardBlock {
+                if (builtInPlatform != null) {
+                    RowLabel(text = stringResource(R.string.add_provider_account_region))
+                    val domesticId = if (builtInPlatform == "workbuddy") "domestic" else "cn"
+                    val intlId = if (builtInPlatform == "workbuddy") "international" else "intl"
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = regionId == domesticId,
+                            onClick = { regionId = domesticId },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        ) { Text(stringResource(R.string.add_provider_account_region_cn)) }
+                        SegmentedButton(
+                            selected = regionId == intlId,
+                            onClick = { regionId = intlId },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        ) { Text(stringResource(R.string.add_provider_account_region_intl)) }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
                 val beginSignIn: () -> Unit = {
                     isAuthenticating = true
                     errorMessage = null
@@ -773,20 +818,56 @@ private fun ColumnScope.OAuthConfigSection(
                                         val key = com.openminis.app.auth.XAIOAuthManager.login(context, pendingInstanceId, providerRepository)
                                         maskedToken = maskOAuthToken(key)
                                     }
-                                    ProviderType.workBuddy -> {
-                                        val manager = com.openminis.app.auth.WorkBuddyOAuthManager(context, pendingInstanceId)
-                                        val account = manager.login(
-                                            repo = providerRepository,
-                                            region = "domestic",
-                                            onAuthUrl = { session ->
-                                                val intent = android.content.Intent(
-                                                    android.content.Intent.ACTION_VIEW,
-                                                    android.net.Uri.parse(session.authUrl),
-                                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                runCatching { context.startActivity(intent) }
-                                            },
-                                        )
-                                        maskedToken = maskOAuthToken(account.accessToken)
+                                    ProviderType.workBuddy,
+                                    ProviderType.qoder,
+                                    ProviderType.minimaxCode -> {
+                                        val platform = builtInPlatform ?: throw Exception("Unknown account platform")
+                                        val openInBrowser: (String) -> Unit = { url ->
+                                            runCatching {
+                                                context.startActivity(
+                                                    android.content.Intent(
+                                                        android.content.Intent.ACTION_VIEW,
+                                                        android.net.Uri.parse(url),
+                                                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                )
+                                            }
+                                        }
+                                        if (platform == "workbuddy") {
+                                            val manager = com.openminis.app.auth.WorkBuddyOAuthManager(
+                                                context, pendingInstanceId,
+                                            )
+                                            val account = manager.login(
+                                                repo = providerRepository,
+                                                region = regionId,
+                                                onAuthUrl = { session -> openInBrowser(session.authUrl) },
+                                            )
+                                            maskedToken = maskOAuthToken(account.accessToken)
+                                        } else {
+                                            com.openminis.app.auth.BuiltInAccountStore
+                                                .setActiveRegion(context, platform, regionId)
+                                            val api = com.openminis.app.auth.BuiltInAccountStore.api(platform)
+                                                ?: throw Exception("Account API unavailable")
+                                            val start = api.beginLogin(regionId)
+                                            builtInAuthUrl = start.authUrl
+                                            builtInUserCode = start.userCode
+                                            openInBrowser(start.authUrl)
+                                            var account: com.openminis.app.auth.BuiltInAccount? = null
+                                            val deadline = System.currentTimeMillis() + 5 * 60 * 1000L
+                                            while (System.currentTimeMillis() < deadline) {
+                                                kotlinx.coroutines.delay(3000)
+                                                account = runCatching { api.pollLogin(start.session) }.getOrNull()
+                                                if (account != null) break
+                                            }
+                                            val result = account
+                                                ?: context.getString(R.string.add_provider_account_timeout)
+                                                    .let { throw Exception(it) }
+                                            com.openminis.app.auth.BuiltInAccountStore.save(context, result)
+                                            com.openminis.app.auth.BuiltInAccountStore
+                                                .setActiveRegion(context, platform, result.region)
+                                            maskedToken = maskOAuthToken(result.accessToken)
+                                        }
+                                        builtInUserCode = null
+                                        builtInAuthUrl = null
                                     }
                                     else -> {
                                         throw Exception("OAuth not yet implemented for ${providerType.displayName}")
@@ -864,7 +945,7 @@ private fun ColumnScope.OAuthConfigSection(
             }
         }
 
-        if (providerType != ProviderType.githubCopilot) {
+        if (providerType == ProviderType.minimaxCode) {
         val defaultUrl = when (providerType) {
             ProviderType.gemini -> "https://generativelanguage.googleapis.com/v1beta"
             ProviderType.anthropic -> "https://api.anthropic.com"

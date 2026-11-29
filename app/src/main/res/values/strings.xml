@@ -2651,4 +2651,13 @@
     <string name="add_provider_endpoint_hint_openai_v1">Leave empty to use the default endpoint. \"/v1\" is appended automatically — enter the base host only.</string>
     <string name="add_provider_endpoint_hint_verbatim">The URL is used verbatim. Include the full path up to (but not including) the endpoint.</string>
     <string name="add_provider_v1_gemini_note">Gemini always uses /v1beta, so the /v1 suffix does not apply.</string>
+
+    <string name="add_provider_sign_in_with">Sign in with %1$s</string>
+    <string name="add_provider_account_sign_in_desc">Sign in with your %1$s account to use the quota included in its plan.</string>
+    <string name="add_provider_account_region">Region</string>
+    <string name="add_provider_account_region_cn">China</string>
+    <string name="add_provider_account_region_intl">International</string>
+    <string name="add_provider_account_verify_title">Complete sign-in</string>
+    <string name="add_provider_account_verify_body">Enter this code on the page that just opened in your browser, then confirm to authorize.</string>
+    <string name="add_provider_account_timeout">Timed out waiting for authorization (5 minutes). Open sign-in again and confirm in the browser; if it keeps failing, switch Region and retry.</string>
 </resources>

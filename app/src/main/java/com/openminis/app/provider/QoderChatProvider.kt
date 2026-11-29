@@ -93,10 +93,18 @@ internal class QoderChatProvider(
     ): Flow<LLMStreamChunk> = flow {
         emit(LLMStreamChunk.Started)
         val account = accountOrThrow()
-        val qMessages = toQoderMessages(messages, systemPrompt, imageParts)
+        val qMessages = toQoderMessages(messages, null, imageParts)
+        val toolsJson = if (tools.isEmpty()) null else org.json.JSONArray().apply {
+            tools.forEach { put(it.toOpenAIJson()) }
+        }
         try {
             var finished = false
-            QoderApi.chatStream(account, upstreamId(), qMessages).collect { d ->
+            QoderApi.chatStream(
+                account, upstreamId(), qMessages,
+                tools = toolsJson,
+                systemText = systemPrompt,
+                enableThinking = thinkingLevel != ThinkingLevel.OFF,
+            ).collect { d ->
                 if (d.content.isNotEmpty()) emit(LLMStreamChunk.Text(d.content))
                 if (d.reasoning.isNotEmpty()) emit(LLMStreamChunk.ReasoningContent(d.reasoning))
                 d.toolCalls?.let { arr ->

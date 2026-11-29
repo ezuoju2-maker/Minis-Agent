@@ -782,8 +782,21 @@ object QoderApi : BuiltInPlatformApi {
         )
     }
 
-    private fun buildChatBody(modelKey: String, messages: List<QoderChatMessage>, stream: Boolean): String {
-        val sysText = "You are a Qoder agent. Use the instructions below and the tools available to you to assist the user."
+    private fun buildChatBody(
+        modelKey: String,
+        messages: List<QoderChatMessage>,
+        stream: Boolean,
+        tools: JSONArray? = null,
+        systemText: String? = null,
+        enableThinking: Boolean = false,
+    ): String {
+        val sysText = buildString {
+            append("You are a Qoder agent. Use the instructions below and the tools available to you to assist the user.")
+            if (!systemText.isNullOrBlank()) {
+                append("\n\n")
+                append(systemText)
+            }
+        }
         fun textBlock(t: String) = JSONObject().put("type", "text").put("text", t)
         val sysBlock = textBlock(sysText)
 
@@ -830,7 +843,7 @@ object QoderApi : BuiltInPlatformApi {
             .put("chat_record_id", req)
             .put("session_id", sessionId)
             .put("parameters", JSONObject()
-                .put("enable_thinking", false)
+                .put("enable_thinking", enableThinking)
                 .put("max_tokens", maxTokens))
             .put("business", JSONObject()
                 .put("product", "app")
@@ -848,6 +861,9 @@ object QoderApi : BuiltInPlatformApi {
             .put("system", JSONArray().put(sysBlock))
             .put("messages", qoderMsgs)
             .put("stream", stream)
+            .apply {
+                if (tools != null && tools.length() > 0) put("tools", tools)
+            }
             .toString()
     }
 
@@ -886,7 +902,10 @@ object QoderApi : BuiltInPlatformApi {
     }
 
     internal fun chatStream(account: BuiltInAccount, modelKey: String,
-                            messages: List<QoderChatMessage>): Flow<QoderChatDelta> = channelFlow {
+                            messages: List<QoderChatMessage>,
+                            tools: JSONArray? = null,
+                            systemText: String? = null,
+                            enableThinking: Boolean = false): Flow<QoderChatDelta> = channelFlow {
         val uid = resolveUid(account)
         if (uid.isBlank()) throw QoderChatException("无法获取账号 uid，无法进行对话")
         val token = withContext(Dispatchers.IO) { chatToken(account) }
@@ -894,7 +913,10 @@ object QoderApi : BuiltInPlatformApi {
         val mid = account.extra["machineId"].orEmpty().ifBlank { randId() }
         val gateway = gatewayBase(account.region).removeSuffix("/qsvr")
         val url = gateway + chatPath()
-        val body = buildChatBody(modelKey, messages, stream = true)
+        val body = buildChatBody(
+            modelKey, messages, stream = true,
+            tools = tools, systemText = systemText, enableThinking = enableThinking,
+        )
         val encoded = cosyEncode(body.toByteArray(Charsets.UTF_8))
         val headers = chatHeaders(url, encoded, token, uid, mid, modelKey, account.nickname.orEmpty())
         val rb = Request.Builder().url(url)
