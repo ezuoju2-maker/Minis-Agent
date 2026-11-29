@@ -23,8 +23,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 94
-        versionName = "2.0-final-2026-11-29-zh-ubuntu24.04-minis"
+        versionCode = 95
+        versionName = "2.0-final-2026-11-29-zh-learning-ubuntu24.04-minis"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
