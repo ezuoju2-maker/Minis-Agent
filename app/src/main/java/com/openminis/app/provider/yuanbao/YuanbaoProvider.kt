@@ -13,6 +13,8 @@ import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.failOnSilentEmptyCompletion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import org.json.JSONObject
+import java.util.UUID
 
 class YuanbaoProvider(
     cookie: String,
@@ -52,6 +54,10 @@ class YuanbaoProvider(
         return sb.toString()
     }
 
+    private fun reasoningProtocol(): String =
+        "【输出格式】你的内部推理必须写在 <thinking> 与 </thinking> 之间，" +
+            "最终给用户的回答写在标签之外，且不要重复推理内容。简单问题可以省略推理标签。\n\n"
+
     private fun buildPrompt(
         messages: List<LLMMessage>,
         systemPrompt: String?,
@@ -61,6 +67,7 @@ class YuanbaoProvider(
         if (!systemPrompt.isNullOrBlank()) {
             sb.append("【系统指令】\n").append(systemPrompt.trim()).append("\n\n")
         }
+        sb.append(reasoningProtocol())
         sb.append(toolProtocol(tools))
         val recent = messages.takeLast(12)
         for (m in recent) {
@@ -92,20 +99,120 @@ class YuanbaoProvider(
     ): Flow<LLMStreamChunk> = flow {
         emit(LLMStreamChunk.Started)
         val conv = conversationId()
-        val useTools = tools.isNotEmpty()
         val prompt = buildPrompt(messages, systemPrompt, tools)
         val chatModelId = model.id.ifBlank { YuanbaoApi.DEFAULT_MODEL }
-        var textLen = 0
         var stop: String? = null
-        val buffered = StringBuilder()
+
+        val pending = StringBuilder()
+        val fenceBuf = StringBuilder()
+        val tickBuf = StringBuilder()
+        var inThink = false
+        var inFence = false
+        var toolCalls = 0
+
+        suspend fun handleFence(raw: String) {
+            val body = raw.removePrefix("```").removeSuffix("```").trim()
+            val obj = runCatching { JSONObject(body) }.getOrNull()
+            val name = obj?.optString("name").orEmpty().ifBlank { obj?.optString("tool").orEmpty() }
+            if (obj != null && name.isNotBlank()) {
+                val args = obj.optJSONObject("arguments") ?: obj.optJSONObject("args") ?: JSONObject()
+                val id = "yb_" + UUID.randomUUID().toString().take(8)
+                emit(LLMStreamChunk.ToolUseStart(id, name))
+                emit(LLMStreamChunk.ToolInputDelta(id, args.toString()))
+                emit(LLMStreamChunk.ToolCallComplete(id, name, args))
+                toolCalls += 1
+            } else {
+                emit(LLMStreamChunk.Text(raw))
+            }
+        }
+
+        suspend fun pushText(rawIn: String) {
+            if (rawIn.isEmpty() && tickBuf.isEmpty()) return
+            val merged = StringBuilder()
+            if (tickBuf.isNotEmpty()) {
+                merged.append(tickBuf)
+                tickBuf.setLength(0)
+            }
+            merged.append(rawIn)
+            val raw = merged.toString()
+            if (raw.isEmpty()) return
+            if (inFence) {
+                fenceBuf.append(raw)
+                val s = fenceBuf.toString()
+                val close = s.indexOf("```", 3)
+                if (close >= 0) {
+                    val block = s.substring(0, close + 3)
+                    fenceBuf.setLength(0)
+                    inFence = false
+                    handleFence(block)
+                    pushText(s.substring(close + 3))
+                }
+                return
+            }
+            val clean = stripDirectives(raw)
+            if (clean.isEmpty()) return
+            val idx = clean.indexOf("```")
+            if (idx >= 0) {
+                val head = clean.substring(0, idx)
+                if (head.isNotEmpty()) emit(LLMStreamChunk.Text(head))
+                inFence = true
+                fenceBuf.append("```")
+                pushText(clean.substring(idx + 3))
+                return
+            }
+            val tail = trailingBackticks(clean)
+            if (tail > 0) {
+                val body = clean.substring(0, clean.length - tail)
+                if (body.isNotEmpty()) emit(LLMStreamChunk.Text(body))
+                tickBuf.append(clean.substring(clean.length - tail))
+            } else {
+                emit(LLMStreamChunk.Text(clean))
+            }
+        }
+
+        suspend fun feed(raw: String, force: Boolean) {
+            if (raw.isNotEmpty()) pending.append(raw)
+            var guard = 0
+            while (guard < 128) {
+                guard += 1
+                val s = pending.toString()
+                if (s.isEmpty()) return
+                if (inThink) {
+                    val e = s.indexOf("</thinking>")
+                    if (e >= 0) {
+                        val body = stripDirectives(s.substring(0, e))
+                        if (body.isNotEmpty()) emit(LLMStreamChunk.ThinkingDelta(body))
+                        pending.delete(0, e + "</thinking>".length)
+                        inThink = false
+                        continue
+                    }
+                    val cut = if (force) s.length else partialTagCut(s, "</thinking>")
+                    if (cut <= 0) return
+                    val body = stripDirectives(s.substring(0, cut))
+                    if (body.isNotEmpty()) emit(LLMStreamChunk.ThinkingDelta(body))
+                    pending.delete(0, cut)
+                    if (!force) return
+                    continue
+                }
+                val b = s.indexOf("<thinking>")
+                if (b >= 0) {
+                    val head = s.substring(0, b)
+                    if (head.isNotEmpty()) pushText(head)
+                    pending.delete(0, b + "<thinking>".length)
+                    inThink = true
+                    continue
+                }
+                val cut = if (force) s.length else partialTagCut(s, "<thinking>")
+                if (cut <= 0) return
+                pushText(s.substring(0, cut))
+                pending.delete(0, cut)
+                if (!force) return
+            }
+        }
+
         YuanbaoApi.chatStream(session, conv, prompt, chatModelId, netTag).collect { d ->
-            d.text?.takeIf { it.isNotEmpty() }?.let {
-                textLen += it.length
-                if (useTools) buffered.append(it) else emit(LLMStreamChunk.Text(it))
-            }
-            d.reasoning?.takeIf { it.isNotEmpty() }?.let {
-                emit(LLMStreamChunk.ThinkingDelta(it))
-            }
+            d.text?.takeIf { it.isNotEmpty() }?.let { feed(it, false) }
+            d.reasoning?.takeIf { it.isNotEmpty() }?.let { emit(LLMStreamChunk.ThinkingDelta(it)) }
             if (d.promptTokens > 0 || d.completionTokens > 0) {
                 emit(
                     LLMStreamChunk.Usage(
@@ -118,6 +225,25 @@ class YuanbaoProvider(
             }
             d.stopReason?.let { stop = it }
         }
+
+        feed("", true)
+        if (inFence && fenceBuf.isNotEmpty()) {
+            val block = fenceBuf.toString()
+            fenceBuf.setLength(0)
+            inFence = false
+            handleFence(block)
+        }
+        if (pending.isNotEmpty()) {
+            val rest = pending.toString()
+            pending.setLength(0)
+            if (rest.isNotEmpty()) emit(LLMStreamChunk.Text(stripDirectives(rest)))
+        }
+        if (tickBuf.isNotEmpty()) {
+            val rest = tickBuf.toString()
+            tickBuf.setLength(0)
+            emit(LLMStreamChunk.Text(rest))
+        }
+
         val finish = stop.orEmpty()
         if (finish.contains("error:") || finish.startsWith("http_")) {
             convCache.remove(instanceId)
@@ -128,21 +254,7 @@ class YuanbaoProvider(
                 else -> LLMError.ProviderError(finish.removePrefix("error:").ifBlank { "元宝请求失败" })
             }
         }
-        if (useTools) {
-            val raw = buffered.toString()
-            val calls = parseToolBlocks(raw)
-            val clean = stripToolBlocks(raw).trim()
-            if (clean.isNotEmpty()) emit(LLMStreamChunk.Text(clean))
-            calls.forEach { (name, args) ->
-                val id = "yb_" + java.util.UUID.randomUUID().toString().take(8)
-                emit(LLMStreamChunk.ToolUseStart(id, name))
-                emit(LLMStreamChunk.ToolInputDelta(id, args.toString()))
-                emit(LLMStreamChunk.ToolCallComplete(id, name, args))
-            }
-            emit(LLMStreamChunk.Finished(if (calls.isEmpty()) "stop" else "tool_use"))
-        } else {
-            emit(LLMStreamChunk.Finished("stop"))
-        }
+        emit(LLMStreamChunk.Finished(if (toolCalls > 0) "tool_use" else "stop"))
     }.failOnSilentEmptyCompletion(name)
 
     override suspend fun sendMessageClamped(
@@ -169,27 +281,31 @@ class YuanbaoProvider(
         return LLMResponse(text = text.toString(), stopReason = "stop", usage = usage)
     }
 
-    private fun parseToolBlocks(raw: String): List<Pair<String, org.json.JSONObject>> {
-        val out = mutableListOf<Pair<String, org.json.JSONObject>>()
-        val fence = Regex("""```(?:tool|json)?\s*([\s\S]*?)```""")
-        for (m in fence.findAll(raw)) {
-            val body = m.groupValues[1].trim()
-            val obj = runCatching { org.json.JSONObject(body) }.getOrNull() ?: continue
-            val name = obj.optString("name")
-                .ifBlank { obj.optString("tool") }
-            if (name.isBlank()) continue
-            val args = obj.optJSONObject("arguments")
-                ?: obj.optJSONObject("args")
-                ?: org.json.JSONObject()
-            out.add(name to args)
-        }
-        return out
-    }
-
-    private fun stripToolBlocks(raw: String): String =
-        raw.replace(Regex("""```(?:tool|json)?\s*[\s\S]*?```"""), "")
-
     companion object {
         private val convCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+        private val DIRECTIVE = Regex("""\(\s*@[A-Za-z0-9_]+\s*=\s*[^)]*\)""")
+
+        private fun stripDirectives(raw: String): String =
+            DIRECTIVE.replace(raw, "")
+
+        private fun trailingBackticks(s: String): Int {
+            var i = s.length - 1
+            var n = 0
+            while (i >= 0 && s[i] == '`' && n < 3) {
+                i -= 1
+                n += 1
+            }
+            return n
+        }
+
+        private fun partialTagCut(s: String, tag: String): Int {
+            var i = s.length - 1
+            while (i >= 0 && s.length - i < tag.length) {
+                if (s[i] == '<' && tag.startsWith(s.substring(i))) return i
+                i -= 1
+            }
+            return s.length
+        }
     }
 }

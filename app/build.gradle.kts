@@ -33,8 +33,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 112
-        versionName = "2.0-final-2026-11-29-zh-yuanbao-thinkui-stable-signature"
+        versionCode = 113
+        versionName = "2.0-final-2026-11-29-zh-yuanbao-stream-thinking"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
