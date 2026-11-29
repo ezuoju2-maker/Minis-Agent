@@ -23,6 +23,21 @@ object YuanbaoApi {
     const val AGENT_ID = "naQivTmsDa"
     const val DEFAULT_MODEL = "hunyuan_omnipotent_hy4"
 
+    private const val DEVICE_ID = "1ab0712372310014e0be7a9d6cac79ea48252092b9"
+    private const val QIMEI = "7e3e0772e0be7a9d6cac79ea00000003f1ab07"
+    private const val USKEY =
+        "DCAxFeb05pDmvvCtOP3B8IOqDrUH5%2F8iba2rGlUpGHRtKIb47nMQesTDg30q2WNwYweR85Vp52Fp%0A" +
+            "vrekG7RB%2FIOoXrNY4vR3bMujZpBICN7jK3Ag2vJoGx%2B%2F4TQ3sXJ1eqyAkc%2Fp4IDwudOpN8OG8Vmi%0A" +
+            "DKUMy%2BP3ab1sPIdWXoc5dQUl2LVmdxrv4TQ3sXJ1eS4X7cw052X5%2B9tnYHHXnwtzBrIK9%2BZ9bLxi%0A" +
+            "PxJCUf4qbX%2BgwbA7OBMwkpFq002mcl7G8GJ061DmrvH8OOgT8VQvD%2FIE4N8iZ62rGlSQC%2FejLXJw%0A" +
+            "h%2Ba3e16%2FyBCq2WN2eT7G5kwWmAZrskEsZHQV8Cm%2FJ%2BKO4%2FF5fL%2F9NArCWdRzNsLxq%2Bxte2wl8xWt%0A" +
+            "03rmeJtR7Huq5VFnrdY3PeFQ7hQzWaUKz%2BkpaMw0ZxLHDKc3GQJ3l%2BboeBw18wiqsFTmdx7R9G%2Fq%0A" +
+            "4UDmubZbP7DSpVQkCd2dhdD2bPBiOx2eCnjwLiMfhM%2FoYJKz4BOqw3BoYwsL5kfp%2F1Drzre%2BPc3B%0A" +
+            "8JE%2FAdLYjuy1Kr%2BpNhudEuHiaXolm6%2BpHxBzzIyugQSkHqgczGM3rA8t0LzgfYXMzTX7R6qd%2BbCo%0A" +
+            "K%2BI%2BcwoHC4m2L1w11Lh2LSxQnI3kjClkeh5L8Ylp5qRq9uC0NeiA8U82QNoO9MF0bufjGhqTW%2Fcl%0A" +
+            "GsNyq%2BTqYISz4xE8002mewiR%2Bn%2BjnSXs3Lnpb4QAypFMZYf7vLkrN%2FvsYFaFE67rdp9hmfTgcJw3%0A" +
+            "82cpish1PT7f5k%2Fg7Vgrk%2Fe1NcPb810%2FCfpf9MZvfLxjGl%2FDTdRwLDJ6lKy%3D"
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.MINUTES)
@@ -63,6 +78,10 @@ object YuanbaoApi {
             .header("x-source", "web")
             .header("x-instance-id", "5")
             .header("x-language", "zh-CN")
+            .header("x-os_version", "iOS(18.7)-WebKit")
+            .header("x-commit-tag", "bb1b57ff")
+            .header("x-web-third-source", "main")
+            .header("x-webdriver", "0")
             .header(
                 "user-agent",
                 "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) " +
@@ -119,7 +138,7 @@ object YuanbaoApi {
                         add(
                             LLMModel(
                                 id = id,
-                                displayName = name,
+                                displayName = if (desc.isNotBlank()) "$name · $desc" else name,
                                 provider = "元宝",
                                 contextWindow = null,
                                 maxOutputTokens = null,
@@ -189,7 +208,7 @@ object YuanbaoApi {
             put(
                 "chatModelExtInfo",
                 JSONObject()
-                    .put("modelId", "hunyuan_quick_hy4")
+                    .put("modelId", chatModelId)
                     .put("agentModeModelSetting", JSONObject().put("modelId", chatModelId))
                     .put("supportFunctions", JSONObject().put("internetSearch", ""))
                     .put("internetSearch", "autoInternetSearch")
@@ -211,7 +230,12 @@ object YuanbaoApi {
         rb.header("content-type", "text/plain;charset=UTF-8")
         rb.header("chat_version", "v1")
         rb.header("x-input-type", "text")
+        rb.header("x-event-input-type", "11")
         rb.header("x-timestamp", System.currentTimeMillis().toString())
+        rb.header("x-device-id", DEVICE_ID)
+        rb.header("x-hy92", QIMEI)
+        rb.header("x-hy93", DEVICE_ID)
+        rb.header("x-uskey", USKEY)
 
         val call = com.openminis.app.network.NetworkHttp.client(netTag, client).newCall(rb.build())
         val seen = HashMap<String, String>()
