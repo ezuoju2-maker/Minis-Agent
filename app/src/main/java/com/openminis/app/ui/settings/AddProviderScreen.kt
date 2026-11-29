@@ -539,7 +539,7 @@ private fun ColumnScope.ApiKeyConfigSection(
         }
         val baseUrlFooter = when (providerType) {
             ProviderType.gemini -> stringResource(R.string.add_provider_endpoint_hint_gemini)
-            ProviderType.anthropic -> stringResource(R.string.add_provider_endpoint_hint_anthropic)
+            ProviderType.anthropic -> stringResource(R.string.add_provider_endpoint_anthropic_hint)
             else -> if (appendV1Suffix) {
                 stringResource(R.string.add_provider_endpoint_hint_openai_v1)
             } else {

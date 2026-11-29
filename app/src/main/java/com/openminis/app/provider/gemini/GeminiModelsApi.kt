@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject
 
 object GeminiModelsApi {
@@ -40,7 +41,7 @@ object GeminiModelsApi {
             builder.url("$resolvedBase/models")
             builder.header("Authorization", "Bearer ${com.openminis.app.provider.WireSanitize.token(apiKey)}")
         } else {
-            val url = okhttp3.HttpUrl.get("$resolvedBase/models").newBuilder()
+            val url = ("$resolvedBase/models").toHttpUrl().newBuilder()
                 .addQueryParameter("key", com.openminis.app.provider.WireSanitize.token(apiKey))
                 .build()
             builder.url(url)
