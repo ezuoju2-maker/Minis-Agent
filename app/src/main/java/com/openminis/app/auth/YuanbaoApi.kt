@@ -138,7 +138,7 @@ object YuanbaoApi {
                         add(
                             LLMModel(
                                 id = id,
-                                displayName = if (desc.isNotBlank()) "$name · $desc" else name,
+                                displayName = if (name.equals("Hunyuan", ignoreCase = true)) "混元" else name,
                                 provider = "元宝",
                                 contextWindow = null,
                                 maxOutputTokens = null,

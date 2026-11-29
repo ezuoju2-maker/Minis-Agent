@@ -97,6 +97,7 @@ private fun YuanbaoWebLoginContent(
     var progress by remember { mutableStateOf(0.08f) }
     var hint by remember { mutableStateOf("扫码或输入手机验证码，登录成功后自动返回") }
     var saved by remember { mutableStateOf(false) }
+    var retries by remember { mutableStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     LaunchedEffect(Unit) {
@@ -192,8 +193,9 @@ private fun YuanbaoWebLoginContent(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
         AndroidView(
-            modifier = Modifier.fillMaxWidth().weight(1f),
+            modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 WebView(ctx).apply {
                     setBackgroundColor(android.graphics.Color.WHITE)
@@ -209,7 +211,7 @@ private fun YuanbaoWebLoginContent(
                     settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
                     settings.userAgentString =
                         "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-                            "(KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+                            "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webViewClient = object : WebViewClient() {
@@ -244,7 +246,14 @@ private fun YuanbaoWebLoginContent(
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             progress = 0.95f
-                            if (view != null && view.contentHeight < 40) {
+                            val h = view?.contentHeight ?: 0
+                            if (h < 60 && retries < 2) {
+                                retries += 1
+                                hint = "页面加载较慢，正在第 " + retries + " 次重试"
+                                view?.postDelayed({ view.reload() }, 1500L)
+                            } else if (h >= 60) {
+                                hint = "扫码或输入手机验证码，登录成功后自动返回"
+                            } else {
                                 hint = "页面没有加载出来，点右上角刷新重试"
                             }
                         }
@@ -274,24 +283,33 @@ private fun YuanbaoWebLoginContent(
                             }
                         }
                     }
-                    loadUrl(YUANBAO_LOGIN_URL)
                     webView = this
+                    post { loadUrl(YUANBAO_LOGIN_URL) }
                 }
             },
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = "元宝的登录凭证只存在网页 Cookie 里，只能在这一页完成登录才能回传给应用",
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (progress < 0.9f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(26.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = "正在打开元宝…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }
