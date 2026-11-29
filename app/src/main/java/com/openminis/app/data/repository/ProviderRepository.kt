@@ -1646,7 +1646,7 @@ class ProviderRepository(private val context: Context) {
                         customUserAgent = instance.customUserAgent,
                         netTag = netTag,
                     )
-                    ProviderType.gemini -> GeminiModelsApi.fetchModels(apiKey, netTag = netTag)
+                    ProviderType.gemini -> GeminiModelsApi.fetchModels(apiKey, baseURL, netTag = netTag)
                     ProviderType.openAI, ProviderType.openAIResponses ->
                         OpenAIModelsApi.fetchModelsDetailed(apiKey, baseURL, customUserAgent = instance.customUserAgent, netTag = netTag)
                             .also { r -> r.error?.let(reportVendorError) }

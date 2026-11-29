@@ -17,6 +17,7 @@ object GeminiModelsApi {
 
     suspend fun fetchModels(
         apiKey: String,
+        baseURL: String? = null,
         isOAuth: Boolean = false,
         cloudCodeFallback: Boolean = false,
         context: Context? = null,
@@ -25,17 +26,24 @@ object GeminiModelsApi {
     ): List<LLMModel> = withContext(Dispatchers.IO) {
         if (cloudCodeFallback) return@withContext LLMModel.allGemini
 
-        val cacheKey = (if (isOAuth) "oauth|" else "key|") + apiKey
+        val resolvedBase = (baseURL?.takeIf { it.isNotBlank() }
+            ?: "https://generativelanguage.googleapis.com/v1beta")
+            .trimEnd('/')
+            .let { if (it.contains("/v1beta")) it else "$it/v1beta" }
+        val cacheKey = (if (isOAuth) "oauth|" else "key|") + resolvedBase + "|" + apiKey
         if (context != null && !forceRefresh) {
             cache.load(context, cacheKey)?.let { return@withContext it }
         }
 
         val builder = Request.Builder()
         if (isOAuth) {
-            builder.url("https://generativelanguage.googleapis.com/v1beta/models")
+            builder.url("$resolvedBase/models")
             builder.header("Authorization", "Bearer ${com.openminis.app.provider.WireSanitize.token(apiKey)}")
         } else {
-            builder.url("https://generativelanguage.googleapis.com/v1beta/models?key=$apiKey")
+            val url = okhttp3.HttpUrl.get("$resolvedBase/models").newBuilder()
+                .addQueryParameter("key", com.openminis.app.provider.WireSanitize.token(apiKey))
+                .build()
+            builder.url(url)
         }
 
         builder.applyUserAgentOverride(null)
