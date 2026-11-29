@@ -67,6 +67,10 @@ interface BuiltInPlatformApi {
 
     val regions: List<BuiltInRegion> get() = listOf(BuiltInRegion.SINGLE)
 
+    val webLoginUrl: String? get() = null
+
+    suspend fun loginWithCookie(cookie: String): BuiltInAccount? = null
+
     suspend fun beginLogin(region: String = BuiltInRegion.DEFAULT): BuiltInLoginStart
 
     val pollNote: String? get() = null

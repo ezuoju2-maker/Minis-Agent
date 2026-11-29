@@ -46,7 +46,7 @@ val builtInPlatforms: List<BuiltInPlatform> = listOf(
     BuiltInPlatform(
         id = "workbuddy",
         name = "WorkBuddy",
-        subtitle = "账号登录取额度 · 国内 / 国际双站点",
+        subtitle = "账号登录 · 国内 / 国际双站点",
         logoRes = R.drawable.ic_workbuddy,
         accent = androidx.compose.ui.graphics.Color(0xFF0EC8A9),
         platformId = "workbuddy",
@@ -54,17 +54,16 @@ val builtInPlatforms: List<BuiltInPlatform> = listOf(
     ),
     BuiltInPlatform(
         id = "yuanbao",
-        name = "元宝 · 混元",
-        subtitle = "腾讯混元 Hy3 / T1 · 官方 OpenAI 兼容接口",
+        name = "元宝",
+        subtitle = "腾讯元宝 · 账号登录",
         logoRes = R.drawable.ic_yuanbao,
         accent = androidx.compose.ui.graphics.Color(0xFF0052D9),
-        platformId = null,
-        providerType = ProviderType.yuanbao,
+        platformId = "yuanbao",
     ),
     BuiltInPlatform(
         id = "qoder",
         name = "Qoder",
-        subtitle = "阿里 Qoder（qoder.cn / qoder.com）",
+        subtitle = "阿里 Qoder · 账号登录",
         logoRes = R.drawable.ic_qoder,
         accent = androidx.compose.ui.graphics.Color(0xFF111111),
         platformId = "qoder",
@@ -73,7 +72,7 @@ val builtInPlatforms: List<BuiltInPlatform> = listOf(
     BuiltInPlatform(
         id = "minimax",
         name = "MiniMax Code",
-        subtitle = "MiniMax M 系列（minimax.cn / minimax.io）",
+        subtitle = "MiniMax Code · 账号登录",
         logoRes = R.drawable.ic_minimax,
         accent = androidx.compose.ui.graphics.Color(0xFFE73562),
         platformId = "minimax",
@@ -89,13 +88,6 @@ fun BuiltInModelsScreen(
     onOpenProviderType: (ProviderType) -> Unit,
 ) {
     SettingsScaffold(title = "内置模型", onBack = onBack) {
-        Text(
-            text = "选择一个平台，登录账号即可直接使用其内置模型额度，无需填写 API Key 或接口地址。" +
-                "分国内外两站的平台可在详情页里切换，两个站点的账号互不通用。",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
-        )
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             builtInPlatforms.forEach { platform ->
                 PlatformCard(
@@ -111,14 +103,6 @@ fun BuiltInModelsScreen(
                 )
             }
         }
-        Text(
-            text = "以上平台都由本应用直接对接其官方登录协议，用你的账号登录即可使用其内置额度，不需要手动配置接口地址或模型列表。" +
-                "这些均为第三方非官方对接，接口可能随官方客户端更新而变化。",
-            style = MaterialTheme.typography.bodySmall,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
     }
 }
 

@@ -30,6 +30,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 fun YuanbaoLoginDialog(
+    title: String = "登录元宝",
     onCancel: () -> Unit,
     onLoggedIn: (cookie: String) -> Unit,
 ) {
@@ -61,7 +62,7 @@ fun YuanbaoLoginDialog(
         Surface(modifier = Modifier.fillMaxSize().padding(10.dp)) {
             Column {
                 Text(
-                    "登录元宝",
+                    title,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp),
                 )

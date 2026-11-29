@@ -15,6 +15,7 @@ object BuiltInAccountStore {
         "qoder" -> QoderApi
         "minimax" -> MiniMaxCodeApi
         "workbuddy" -> WorkBuddyPlatformApi
+        "yuanbao" -> com.openminis.app.auth.YuanbaoPlatformApi
         else -> null
     }
 

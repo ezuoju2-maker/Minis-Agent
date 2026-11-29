@@ -23,8 +23,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 101
-        versionName = "2.0-final-2026-11-29-zh-yuanbao-login-sso-minis"
+        versionCode = 102
+        versionName = "2.0-final-2026-11-29-zh-yuanbao-builtin-minis"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

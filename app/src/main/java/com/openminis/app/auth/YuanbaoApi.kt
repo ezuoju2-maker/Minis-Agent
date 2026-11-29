@@ -63,6 +63,21 @@ object YuanbaoApi {
             )
     }
 
+    suspend fun nicknameOf(session: Session, netTag: String?): String? =
+        withContext(Dispatchers.IO) {
+            val rb = Request.Builder().url("$BASE/api/getuserinfo").get()
+            baseHeaders(rb, session)
+            val resp = com.openminis.app.network.NetworkHttp
+                .client(netTag, client).newCall(rb.build()).execute()
+            resp.use { r ->
+                if (!r.isSuccessful) return@withContext null
+                val txt = r.body?.string().orEmpty()
+                val o = runCatching { JSONObject(txt) }.getOrNull() ?: return@withContext null
+                val name = o.optString("nickName").ifBlank { o.optString("userName") }
+                name.ifBlank { null }
+            }
+        }
+
     suspend fun fetchModels(session: Session, netTag: String?): List<LLMModel> =
         withContext(Dispatchers.IO) {
             val body = JSONObject().put("agentId", AGENT_ID).toString()
@@ -90,8 +105,8 @@ object YuanbaoApi {
                                 id = id,
                                 displayName = if (desc.isBlank()) name else "$name · $desc",
                                 provider = "元宝",
-                                contextWindow = 128_000,
-                                maxOutputTokens = 8_192,
+                                contextWindow = null,
+                                maxOutputTokens = null,
                             ),
                         )
                     }

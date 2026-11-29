@@ -95,33 +95,7 @@ data class LLMModel(
 
         val allKimi = listOf(kimiK3, kimiK2)
 
-        val hunyuanTurboS = LLMModel(
-            "hunyuan-turbos-latest", "Hunyuan TurboS", "Hunyuan",
-            contextWindow = 32_000, maxOutputTokens = 8_192,
-        )
-        val hunyuanLarge = LLMModel(
-            "hunyuan-large", "Hunyuan Large", "Hunyuan",
-            contextWindow = 32_000, maxOutputTokens = 8_192,
-        )
-        val hunyuanVision = LLMModel(
-            "hunyuan-vision", "Hunyuan Vision", "Hunyuan",
-            contextWindow = 8_192, maxOutputTokens = 4_096,
-            inputModalities = listOf("text", "image"),
-        )
-        val hunyuanT1 = LLMModel(
-            "hunyuan-t1-latest", "Hunyuan T1", "Hunyuan",
-            contextWindow = 128_000, maxOutputTokens = 32_000,
-            supportsReasoning = true,
-        )
-        val hunyuanHy3Preview = LLMModel(
-            "hy3-preview", "Hunyuan Hy3 Preview", "Hunyuan",
-            contextWindow = 256_000, maxOutputTokens = 32_000,
-            supportsReasoning = true,
-        )
-
-        val allHunyuan = listOf(hunyuanHy3Preview, hunyuanT1, hunyuanTurboS, hunyuanLarge, hunyuanVision)
-
-        val allModels = allAnthropic + allGemini + allOpenAI + allOpenRouter + allXAI + allKimi + allHunyuan
+        val allModels = allAnthropic + allGemini + allOpenAI + allOpenRouter + allXAI + allKimi
 
         fun modelDisplayName(fromId: String): String {
             if (fromId.isBlank()) return fromId

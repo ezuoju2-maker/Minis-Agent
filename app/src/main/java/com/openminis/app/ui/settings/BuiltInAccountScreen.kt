@@ -79,6 +79,7 @@ fun BuiltInAccountScreen(
         "qoder" -> ProviderType.qoder
         "minimax" -> ProviderType.minimaxCode
         "workbuddy" -> ProviderType.workBuddy
+        "yuanbao" -> ProviderType.yuanbao
         else -> spec?.providerType ?: ProviderType.unsupported
     }
     if (platform == "workbuddy") {
@@ -104,6 +105,7 @@ fun BuiltInAccountScreen(
     var query by remember { mutableStateOf("") }
     var checkin by remember { mutableStateOf<BuiltInCheckin?>(null) }
     var checkinBusy by remember { mutableStateOf(false) }
+    var showWebLogin by remember { mutableStateOf(false) }
 
     val supportsCheckin = api?.supportsCheckin == true
 
@@ -194,9 +196,30 @@ fun BuiltInAccountScreen(
         region = next
     }
 
+    fun applyLogin(acc: BuiltInAccount) {
+        BuiltInAccountStore.save(context, acc)
+        account = acc
+        ensureProviderInstance(acc.accessToken)
+        providerRepository.triggerAsyncModelReconcile(instanceId, forceRefresh = true)
+        status = "登录成功，正在拉取模型目录…"
+        userCode = null
+        scope.launch {
+            runCatching { reload() }
+            status = null
+            loadedOnce = true
+            loadedAt = System.currentTimeMillis()
+        }
+    }
+
     fun startLogin() {
         val a = api ?: return
         if (busy) return
+        if (!a.webLoginUrl.isNullOrBlank()) {
+            error = null
+            status = null
+            showWebLogin = true
+            return
+        }
         busy = true
         error = null
         status = null
@@ -319,6 +342,28 @@ fun BuiltInAccountScreen(
         else -> null
     }
     val progress: Float? = qRemainPct?.let { (it / 100.0).toFloat() }
+
+    if (showWebLogin) {
+        YuanbaoLoginDialog(
+            title = spec?.name ?: "元宝",
+            onCancel = { showWebLogin = false },
+            onLoggedIn = { cookie ->
+                showWebLogin = false
+                scope.launch {
+                    busy = true
+                    error = null
+                    val acc = runCatching { api?.loginWithCookie(cookie) }.getOrNull()
+                    if (acc == null) {
+                        error = "读取到的登录态无效，请重新登录。"
+                        busy = false
+                    } else {
+                        applyLogin(acc)
+                        busy = false
+                    }
+                }
+            },
+        )
+    }
 
     SettingsScaffold(title = spec?.name ?: platform, onBack = onBack) {
         if (regions.size > 1) {

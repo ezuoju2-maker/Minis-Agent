@@ -191,7 +191,6 @@ private val providerDisplayOrder = listOf(
     ProviderType.xAI,
     ProviderType.kimiCode,
     ProviderType.minimaxCode,
-    ProviderType.yuanbao,
     ProviderType.qoder,
     ProviderType.workBuddy,
     ProviderType.openRouter,
@@ -267,7 +266,7 @@ private fun ChooseProviderScreen(
                     ProviderType.workBuddy -> "WorkBuddy"
                     ProviderType.qoder -> "Qoder"
                     ProviderType.minimaxCode -> "MiniMax Code"
-                    ProviderType.yuanbao -> "元宝 · 混元"
+                    ProviderType.yuanbao -> "元宝"
                 }
                 val subtitleRes = when (type) {
                     ProviderType.openAI -> R.string.add_provider_subtitle_openai

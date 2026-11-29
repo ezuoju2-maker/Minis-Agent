@@ -33,7 +33,7 @@ enum class ProviderType(val displayName: String) {
 
     minimaxCode("MiniMax Code"),
 
-    yuanbao("元宝 · 混元"),
+    yuanbao("元宝"),
 
     unsupported("Unsupported");
 
@@ -52,7 +52,7 @@ enum class ProviderType(val displayName: String) {
             openRouter -> LLMModel.allOpenRouter
             xAI -> LLMModel.allXAI
             kimiCode -> LLMModel.allKimi
-            yuanbao -> LLMModel.allHunyuan
+            yuanbao -> emptyList()
             githubCopilot, openAIResponses, antigravity, unsupported,
             workBuddy, qoder, minimaxCode -> emptyList()
         }

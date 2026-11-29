@@ -1711,9 +1711,8 @@ class ProviderRepository(private val context: Context) {
                     }
                     ProviderType.yuanbao -> {
                         val s = com.openminis.app.auth.YuanbaoApi.sessionOf(apiKey)
-                        if (s == null) com.openminis.app.data.model.LLMModel.allHunyuan
+                        if (s == null) emptyList()
                         else com.openminis.app.auth.YuanbaoApi.fetchModels(s, netTag)
-                            .ifEmpty { com.openminis.app.data.model.LLMModel.allHunyuan }
                     }
                     ProviderType.qoder, ProviderType.minimaxCode -> {
                         val platform = when (instance.providerType) {
@@ -1914,7 +1913,7 @@ class ProviderRepository(private val context: Context) {
             ProviderType.workBuddy -> "https://copilot.tencent.com/v1"
             ProviderType.qoder -> com.openminis.app.auth.QoderApi.DEFAULT_CHAT_BASE
             ProviderType.minimaxCode -> com.openminis.app.auth.MiniMaxCodeApi.DEFAULT_CHAT_BASE
-            ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
+            ProviderType.yuanbao -> "https://yuanbao.tencent.com"
             ProviderType.antigravity, ProviderType.unsupported -> "https://api.openai.com/v1"
         }
     }
