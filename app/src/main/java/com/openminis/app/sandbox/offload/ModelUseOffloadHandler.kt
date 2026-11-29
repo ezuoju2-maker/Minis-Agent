@@ -1118,7 +1118,7 @@ class ModelUseOffloadHandler(
             ProviderType.anthropic, ProviderType.xAI, ProviderType.kimiCode,
             ProviderType.githubCopilot,
             ProviderType.antigravity, ProviderType.unsupported, ProviderType.workBuddy,
-            ProviderType.qoder, ProviderType.minimaxCode, ProviderType.yuanbao, null -> """"
+            ProviderType.qoder, ProviderType.minimaxCode, ProviderType.yuanbao, null -> ""
         }
     }
 
