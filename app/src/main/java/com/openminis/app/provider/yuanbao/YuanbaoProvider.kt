@@ -39,17 +39,22 @@ class YuanbaoProvider(
     private fun toolProtocol(tools: List<AgentToolDefinition>): String {
         if (tools.isEmpty()) return ""
         val sb = StringBuilder()
-        sb.append("【可用工具】你可以在需要时调用下面的工具来完成实际操作，工具由宿主 App 执行。\n")
+        sb.append("【可用工具】调用下面的工具可以完成实际操作，工具由宿主 App 执行。\n")
         for (t in tools) {
-            val schema = runCatching { t.toOpenAIJson() }.getOrNull() ?: continue
-            sb.append("- ").append(schema.toString()).append("\n")
+            val desc = t.description.replace("\n", " ").trim().take(90)
+            val params = t.parameters.entries.joinToString(", ") { (k, v) ->
+                val type = runCatching { v.toJson().optString("type") }.getOrNull().orEmpty()
+                if (type.isBlank() || type == "string") k else "$k:$type"
+            }.ifBlank { "无" }
+            val need = if (t.required.isEmpty()) "" else "（必填：${t.required.joinToString(",")}）"
+            sb.append("- ").append(t.name).append("：").append(desc)
+                .append(" 参数：").append(params).append(need).append("\n")
         }
         sb.append(
-            "【调用格式】需要调用工具时，只输出如下代码块（可多个），不要在代码块外解释参数：\n" +
-                "```tool\n" +
-                "{\"name\":\"工具名\",\"arguments\":{...参数...}}\n" +
-                "```\n" +
-                "调用后你会收到工具执行结果，再继续回答或继续调用。不需要工具时正常回答即可。\n\n",
+            "【调用格式】需要调用工具时，单独输出一个代码块，格式为 ```tool 加一行 JSON：\n" +
+                "{\"name\":\"工具名\",\"arguments\":{参数}}\n" +
+                "一次可以输出多个这样的代码块。输出工具代码块后立即停止，等待工具结果返回，" +
+                "不要自行编造结果。不需要工具时用正常文字回答。\n\n",
         )
         return sb.toString()
     }
@@ -106,11 +111,25 @@ class YuanbaoProvider(
         var toolCalls = 0
 
         suspend fun handleFence(raw: String) {
-            val body = raw.removePrefix("```").removeSuffix("```").trim()
-            val obj = runCatching { JSONObject(body) }.getOrNull()
+            var body = raw.removePrefix("```").removeSuffix("```").trim()
+            val nl = body.indexOf('\n')
+            if (nl > 0) {
+                val first = body.substring(0, nl).trim()
+                if (!first.startsWith("{") && !first.startsWith("[")) body = body.substring(nl + 1).trim()
+            }
+            var obj = runCatching { JSONObject(body) }.getOrNull()
+            if (obj == null) {
+                val m = Regex("""\{[\s\S]*\}""").find(body)
+                if (m != null) obj = runCatching { JSONObject(m.value) }.getOrNull()
+            }
             val name = obj?.optString("name").orEmpty().ifBlank { obj?.optString("tool").orEmpty() }
             if (obj != null && name.isNotBlank()) {
-                val args = obj.optJSONObject("arguments") ?: obj.optJSONObject("args") ?: JSONObject()
+                val rawArgs = obj.opt("arguments") ?: obj.opt("args")
+                val args = when (rawArgs) {
+                    is JSONObject -> rawArgs
+                    is String -> runCatching { JSONObject(rawArgs) }.getOrNull() ?: JSONObject()
+                    else -> JSONObject()
+                }
                 val id = "yb_" + UUID.randomUUID().toString().take(8)
                 emit(LLMStreamChunk.ToolUseStart(id, name))
                 emit(LLMStreamChunk.ToolInputDelta(id, args.toString()))

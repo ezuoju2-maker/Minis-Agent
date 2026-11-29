@@ -203,8 +203,7 @@ object YuanbaoApi {
     )
 
     private fun modelAlias(chatModelId: String): String = when {
-        chatModelId.startsWith("deep_seek_v") -> "deep_seek"
-        chatModelId.contains("deep") -> chatModelId
+        chatModelId.startsWith("deep_seek") -> "deep_seek"
         else -> "gpt_175B_0404"
     }
 
