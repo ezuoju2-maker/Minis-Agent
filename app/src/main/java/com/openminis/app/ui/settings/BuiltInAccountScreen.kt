@@ -352,7 +352,8 @@ fun BuiltInAccountScreen(
     val progress: Float? = qRemainPct?.let { (it / 100.0).toFloat() }
 
     if (showWebLogin) {
-        YuanbaoLoginDialog(
+        androidx.activity.compose.BackHandler(enabled = true) { showWebLogin = false }
+        YuanbaoWebLoginPage(
             title = spec?.name ?: "元宝",
             validate = { cookie ->
                 runCatching { api?.loginWithCookie(cookie) != null }.getOrDefault(false)
@@ -365,7 +366,7 @@ fun BuiltInAccountScreen(
                     error = null
                     val acc = runCatching { api?.loginWithCookie(cookie) }.getOrNull()
                     if (acc == null) {
-                        error = "读取到的登录态无效，请重新登录。"
+                        error = "登录态无效，请重新登录。"
                         busy = false
                     } else {
                         applyLogin(acc)
@@ -374,6 +375,7 @@ fun BuiltInAccountScreen(
                 }
             },
         )
+        return
     }
 
     SettingsScaffold(title = spec?.name ?: platform, onBack = onBack) {
