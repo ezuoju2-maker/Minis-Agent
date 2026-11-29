@@ -1,0 +1,279 @@
+package com.openminis.app.auth
+
+import com.openminis.app.data.model.LLMModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.util.concurrent.TimeUnit
+
+object YuanbaoApi {
+
+    const val BASE = "https://yuanbao.tencent.com"
+    const val AGENT_ID = "naQivTmsDa"
+    const val DEFAULT_MODEL = "hunyuan_omnipotent_hy4"
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(5, TimeUnit.MINUTES)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .build()
+
+    private val plain = "application/json;charset=UTF-8".toMediaType()
+    private val textPlain = "text/plain;charset=UTF-8".toMediaType()
+
+    data class Session(val cookie: String, val userId: String) {
+        val isValid: Boolean get() = cookie.contains("hy_token=") && cookie.contains("hy_user=")
+    }
+
+    fun sessionOf(cookie: String): Session? {
+        val c = cookie.trim()
+        if (c.isEmpty()) return null
+        val user = Regex("hy_user=([^;\\s]+)").find(c)?.groupValues?.getOrNull(1).orEmpty()
+        val s = Session(c, user)
+        return if (s.isValid) s else null
+    }
+
+    private fun baseHeaders(builder: Request.Builder, session: Session) {
+        builder
+            .header("cookie", session.cookie)
+            .header("origin", BASE)
+            .header("referer", "$BASE/chat/$AGENT_ID")
+            .header("x-requested-with", "XMLHttpRequest")
+            .header("x-agentid", AGENT_ID)
+            .header("x-platform", "iOS")
+            .header("x-webversion", "2.95.0")
+            .header("x-source", "web")
+            .header("x-instance-id", "5")
+            .header("x-language", "zh-CN")
+            .header(
+                "user-agent",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) " +
+                    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Mobile/15E148 Safari/604.1",
+            )
+    }
+
+    suspend fun fetchModels(session: Session, netTag: String?): List<LLMModel> =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("agentId", AGENT_ID).toString()
+            val rb = Request.Builder()
+                .url("$BASE/api/agent/model/list")
+                .post(body.toRequestBody(plain))
+            baseHeaders(rb, session)
+            rb.header("content-type", "application/json;charset=UTF-8")
+            val resp = com.openminis.app.network.NetworkHttp
+                .client(netTag, client).newCall(rb.build()).execute()
+            resp.use { r ->
+                val txt = r.body?.string().orEmpty()
+                if (!r.isSuccessful) return@withContext emptyList()
+                val arr = runCatching { JSONObject(txt).optJSONArray("modelList") }.getOrNull()
+                    ?: return@withContext emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val id = o.optString("chatModelId")
+                        if (id.isBlank()) continue
+                        val name = o.optString("modelName").ifBlank { id }
+                        val desc = o.optString("modelDesc")
+                        add(
+                            LLMModel(
+                                id = id,
+                                displayName = if (desc.isBlank()) name else "$name · $desc",
+                                provider = "元宝",
+                                contextWindow = 128_000,
+                                maxOutputTokens = 8_192,
+                            ),
+                        )
+                    }
+                }.distinctBy { it.id }
+            }
+        }
+
+    suspend fun createConversation(session: Session, netTag: String?): String? =
+        withContext(Dispatchers.IO) {
+            val body = JSONObject().put("agentId", AGENT_ID).toString()
+            val rb = Request.Builder()
+                .url("$BASE/api/user/agent/conversation/create")
+                .post(body.toRequestBody(plain))
+            baseHeaders(rb, session)
+            rb.header("content-type", "application/json;charset=UTF-8")
+            val resp = com.openminis.app.network.NetworkHttp
+                .client(netTag, client).newCall(rb.build()).execute()
+            resp.use { r ->
+                val txt = r.body?.string().orEmpty()
+                if (!r.isSuccessful) return@withContext null
+                runCatching { JSONObject(txt).optString("id") }.getOrNull()?.takeIf { it.isNotBlank() }
+            }
+        }
+
+    data class Delta(
+        val text: String? = null,
+        val reasoning: String? = null,
+        val promptTokens: Int = 0,
+        val completionTokens: Int = 0,
+        val stopReason: String? = null,
+    )
+
+    fun chatStream(
+        session: Session,
+        conversationId: String,
+        prompt: String,
+        chatModelId: String,
+        netTag: String?,
+    ): Flow<Delta> = callbackFlow {
+        val body = JSONObject().apply {
+            put("model", "gpt_175B_0404")
+            put("prompt", prompt)
+            put("plugin", "")
+            put("displayPrompt", prompt)
+            put("displayPromptType", 1)
+            put("agentId", AGENT_ID)
+            put("isTemporary", false)
+            put("projectId", "")
+            put("chatModelId", chatModelId)
+            put("supportFunctions", JSONArray().put("openAutoSearchSwitch").put("autoInternetSearch"))
+            put("docOpenid", "")
+            put(
+                "options",
+                JSONObject().put(
+                    "imageIntention",
+                    JSONObject()
+                        .put("needIntentionModel", true)
+                        .put("backendUpdateFlag", 2)
+                        .put("intentionStatus", true),
+                ),
+            )
+            put("multimedia", JSONArray())
+            put("supportHint", 1)
+            put(
+                "chatModelExtInfo",
+                JSONObject()
+                    .put("modelId", "hunyuan_quick_hy4")
+                    .put("agentModeModelSetting", JSONObject().put("modelId", chatModelId))
+                    .put("supportFunctions", JSONObject().put("internetSearch", ""))
+                    .put("internetSearch", "autoInternetSearch")
+                    .toString(),
+            )
+            put("applicationIdList", JSONArray())
+            put("version", "v2")
+            put("extReportParams", null)
+            put("isAtomInput", false)
+            put("conversationId", conversationId)
+            put("offsetOfHour", 8)
+            put("offsetOfMinute", 0)
+        }.toString()
+
+        val rb = Request.Builder()
+            .url("$BASE/api/chat/$conversationId")
+            .post(body.toRequestBody(textPlain))
+        baseHeaders(rb, session)
+        rb.header("content-type", "text/plain;charset=UTF-8")
+        rb.header("chat_version", "v1")
+        rb.header("x-input-type", "text")
+        rb.header("x-timestamp", System.currentTimeMillis().toString())
+
+        val call = com.openminis.app.network.NetworkHttp.client(netTag, client).newCall(rb.build())
+        val seen = HashMap<String, String>()
+
+        fun emitText(cmpid: String, raw: String) {
+            if (raw.isEmpty()) return
+            val prev = seen[cmpid].orEmpty()
+            when {
+                raw.startsWith(prev) -> {
+                    val suffix = raw.substring(prev.length)
+                    if (suffix.isNotEmpty()) trySend(Delta(text = suffix))
+                    seen[cmpid] = raw
+                }
+                prev.startsWith(raw) -> Unit
+                else -> {
+                    if (prev.isNotEmpty()) trySend(Delta(text = raw))
+                    else trySend(Delta(text = raw))
+                    seen[cmpid] = prev + raw
+                }
+            }
+        }
+
+        try {
+            call.execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    trySend(Delta(text = null, stopReason = "http_${resp.code}"))
+                    close()
+                    return@use
+                }
+                val reader = BufferedReader(InputStreamReader(resp.body!!.byteStream(), Charsets.UTF_8))
+                var line: String?
+                while (true) {
+                    line = reader.readLine() ?: break
+                    val trimmed = line.trim()
+                    if (!trimmed.startsWith("data:")) continue
+                    val payload = trimmed.removePrefix("data:").trim()
+                    if (payload == "[DONE]") break
+                    if (payload.startsWith("[")) continue
+                    val json = runCatching { JSONObject(payload) }.getOrNull() ?: continue
+                    when (json.optString("type")) {
+                        "error" -> {
+                            trySend(Delta(stopReason = "error:" + json.optString("msg")))
+                            break
+                        }
+                        "meta" -> {
+                            val u = json.optJSONObject("tokenUsageInfo")
+                            trySend(
+                                Delta(
+                                    promptTokens = u?.optInt("promptTokens", 0) ?: 0,
+                                    completionTokens = u?.optInt("completionTokens", 0) ?: 0,
+                                    stopReason = json.optString("stopReason").ifBlank { "stop" },
+                                ),
+                            )
+                        }
+                        "deepSearchAgent" -> {
+                            val contents = json.optJSONArray("contents")
+                            if (contents != null) {
+                                for (i in 0 until contents.length()) {
+                                    val c = contents.optJSONObject(i) ?: continue
+                                    val type = c.optString("type")
+                                    val t = c.optString("text")
+                                    val id = c.optString("cmpid").ifBlank { "0" }
+                                    if (type == "text") emitText("t$id", t)
+                                    else if (type == "think") emitText("r$id", t)
+                                }
+                            }
+                        }
+                        "text" -> {
+                            val t = json.optString("text")
+                            if (t.isNotEmpty()) emitText("main", t)
+                        }
+                        "think" -> {
+                            val t = json.optString("text")
+                            if (t.isNotEmpty()) trySend(Delta(reasoning = t))
+                        }
+                    }
+                }
+                close()
+            }
+        } catch (e: Exception) {
+            trySend(Delta(stopReason = "exception:" + (e.message ?: e.javaClass.simpleName)))
+            close()
+        }
+        awaitClose { call.cancel() }
+    }
+
+    suspend fun retryConversation(session: Session, netTag: String?, old: String?): String? {
+        if (!old.isNullOrBlank()) return old
+        repeat(3) { i ->
+            val id = createConversation(session, netTag)
+            if (id != null) return id
+            delay(1_500L * (i + 1))
+        }
+        return null
+    }
+}

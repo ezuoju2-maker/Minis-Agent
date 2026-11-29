@@ -198,14 +198,11 @@ object ProviderFactory {
                 )
             }
 
-            ProviderType.yuanbao -> {
-                OpenAIProvider(
-                    apiKey = apiKey,
-                    model = model,
-                    basePath = basePath ?: "https://api.hunyuan.cloud.tencent.com/v1",
-                    customUserAgent = instance.customUserAgent,
-                )
-            }
+            ProviderType.yuanbao -> com.openminis.app.provider.yuanbao.YuanbaoProvider(
+                cookie = apiKey,
+                instanceId = instance.id,
+                model = model,
+            )
 
             ProviderType.antigravity, ProviderType.unsupported -> {
                 throw com.openminis.app.data.model.LLMError.InvalidApiKey()

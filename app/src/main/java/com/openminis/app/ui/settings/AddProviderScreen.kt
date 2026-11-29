@@ -643,6 +643,8 @@ private fun ColumnScope.OAuthConfigSection(
     var isAuthenticating by remember { mutableStateOf(false) }
     var isAuthenticated by remember { mutableStateOf(false) }
     var maskedToken by remember { mutableStateOf<String?>(null) }
+    var showYuanbaoLogin by remember { mutableStateOf(false) }
+    var yuanbaoCookie by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var manualToken by remember { mutableStateOf("") }
@@ -718,6 +720,18 @@ private fun ColumnScope.OAuthConfigSection(
         )
     }
 
+    if (showYuanbaoLogin) {
+        YuanbaoLoginDialog(
+            onCancel = { showYuanbaoLogin = false },
+            onLoggedIn = { cookie ->
+                yuanbaoCookie = cookie
+                maskedToken = maskOAuthToken(cookie)
+                showYuanbaoLogin = false
+                isAuthenticated = true
+            },
+        )
+    }
+
     if (isAuthenticated) {
         SettingsSection(
             header = stringResource(R.string.add_provider_authentication),
@@ -757,6 +771,9 @@ private fun ColumnScope.OAuthConfigSection(
                     credentialType = ProviderCredential.oauth,
                 )
                 providerRepository.addInstance(instance)
+                if (providerType == ProviderType.yuanbao && yuanbaoCookie.isNotBlank()) {
+                    providerRepository.saveApiKey(instance.id, yuanbaoCookie)
+                }
                 providerRepository.triggerAsyncModelReconcile(instance.id)
                 onSaved()
             },
@@ -921,7 +938,9 @@ private fun ColumnScope.OAuthConfigSection(
 
                 MinisButton(
                     onClick = {
-                        if (providerType == ProviderType.githubCopilot &&
+                        if (providerType == ProviderType.yuanbao) {
+                            showYuanbaoLogin = true
+                        } else if (providerType == ProviderType.githubCopilot &&
                             !com.openminis.app.util.CopilotFeatureFlag.hasAcceptedConsent(context)
                         ) {
                             showCopilotDisclaimer = true
