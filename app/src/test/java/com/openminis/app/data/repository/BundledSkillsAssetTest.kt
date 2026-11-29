@@ -25,7 +25,9 @@ class BundledSkillsAssetTest {
     @Test
     fun bundledSkillTreeExists() {
         assertTrue("missing ${root.absolutePath}", root.isDirectory)
-        assertTrue("expected bundled skills, found ${folders().size}", folders().size >= 30)
+        assertEquals("bundled skills should collapse into one Chinese hub", listOf("cn-skill-hub"), folders())
+        val refs = File(root, "cn-skill-hub/references").listFiles()?.count { it.isDirectory } ?: 0
+        assertTrue("expected original playbooks under references, found $refs", refs >= 30)
         assertTrue("license must ship with the bundled skills", File(root, "LICENSE-mattpocock-skills.txt").isFile)
     }
 
@@ -61,9 +63,9 @@ class BundledSkillsAssetTest {
     @Test
     fun companionFilesArePresent() {
         val required = mapOf(
-            "teach" to "GLOSSARY-FORMAT.md",
-            "writing-for-agents" to "SKILL-MECHANICS.md",
-            "wizard" to "template.sh",
+            "references/teach" to "GLOSSARY-FORMAT.md",
+            "references/writing-for-agents" to "SKILL-MECHANICS.md",
+            "references/wizard" to "template.sh",
         )
         for ((folder, file) in required) {
             assertTrue("$folder should ship $file", File(root, "$folder/$file").isFile)

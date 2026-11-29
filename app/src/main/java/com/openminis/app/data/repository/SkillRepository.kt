@@ -47,19 +47,10 @@ class SkillRepository(private val context: Context) {
         private const val EXPORT_TTL_MS = 24L * 3600 * 1000
 
         private const val BUNDLED_ASSET_ROOT = "bundled_skills"
-        private const val BUNDLED_ASSET_VERSION = "2026.11.28"
+        private const val BUNDLED_ASSET_VERSION = "2026.11.30"
 
         private val BUNDLED_DEFAULT_ENABLED = setOf(
-            "tdd",
-            "code-review",
-            "diagnosing-bugs",
-            "to-spec",
-            "to-tickets",
-            "research",
-            "retro",
-            "implement",
-            "handoff",
-            "writing-for-agents",
+            "cn-skill-hub",
         )
 
         internal fun parseSkillMd(content: String): ParsedSkill? {

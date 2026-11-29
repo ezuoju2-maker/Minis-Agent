@@ -1,6 +1,7 @@
 package com.openminis.app.browser.lightpanda
 
 import android.content.Context
+import com.openminis.app.browser.cdp.CdpClient
 import com.openminis.app.browser.cdp.CdpCodec
 import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.data.model.AgentToolParam
@@ -20,29 +21,49 @@ object LightPandaTool {
             "It never shares cookies or logins with the on-device browser.\n\n" +
             "First use downloads a 74 MB arm64 build from the Lightpanda project (AGPL-3.0), checks " +
             "its SHA-256, and installs it inside the sandbox, so the first call needs network.\n\n" +
-            "Use `open` to load a URL (returns title plus the first part of the page text), `read` for more " +
-            "text, `click`/`type` with a CSS selector, `eval` to run JavaScript and get the value back, " +
-            "and `screenshot` to see the rendered page as an image. `start`/`stop` control the engine; " +
-            "any browsing action starts it automatically, so you rarely need `start`. " +
-            "Prefer this for scraping, JS-heavy pages, and anything you want to run without showing the user a browser.",
+            "Reading tools: `open` (navigate + readable text), `read` (more text, supports `start` paging), " +
+            "`links` (list anchors with their hrefs), `html` (raw markup), `find` (keyword with context). " +
+            "Interaction: `click`, `type`, `press` (keyboard), `scroll`, `wait` (selector or text appears). " +
+            "`eval` runs JavaScript, `screenshot` returns PNG. `toolchain` installs curl/jq/html2text/base64 " +
+            "helpers into the sandbox once so shell scripts can fetch and post-process pages. " +
+            "`start`/`stop`/`status` control the engine. Prefer this for scraping, JS-heavy pages, and " +
+            "anything you want to run without showing the user a browser.",
+
         parameters = mapOf(
             "tool_title" to AgentToolParam("string", "A concise 5-10 word summary of this call, shown to the user. Use the same language as the user."),
             "action" to AgentToolParam(
                 "string",
-                "open: load `url`. read: return the visible text of the current page (`max_chars`). " +
+                "open: load `url`. read: visible text of the current page (`max_chars`, `start`). " +
+                    "links: list anchors (`max_links`). html: raw outerHTML (`max_chars`). " +
+                    "find: locate `text` in the page and return surrounding snippets. " +
                     "click: click the element matched by `selector`. type: put `text` into `selector`. " +
+                    "press: dispatch a key (`key`, e.g. Enter/Tab/Escape/PageDown). " +
+                    "scroll: move the viewport (`scroll_y`, negative for up). " +
+                    "wait: wait until `selector` exists or `text` appears (`timeout_ms`). " +
                     "eval: evaluate `expression` and return its value. screenshot: capture the page as PNG. " +
+                    "toolchain: install curl/jq/html2text/base64 inside the sandbox. " +
                     "start / stop: control the engine. status: report install and connection state.",
-                enumValues = listOf("open", "read", "click", "type", "eval", "screenshot", "start", "stop", "status"),
+                enumValues = listOf(
+                    "open", "read", "links", "html", "find", "click", "type", "press", "scroll",
+                    "wait", "eval", "screenshot", "toolchain", "start", "stop", "status",
+                ),
             ),
             "url" to AgentToolParam("string", "action=open. Absolute http/https URL to load."),
             "selector" to AgentToolParam("string", "action=click/type. CSS selector, e.g. `#submit` or `button[type=submit]`. The first match is used."),
             "text" to AgentToolParam("string", "action=type. Text to write into the matched field. It is set directly, then input/change events are dispatched so frameworks notice."),
             "expression" to AgentToolParam("string", "action=eval. JavaScript expression; the awaited value is returned. Wrap statements in an IIFE, e.g. `(() => document.querySelectorAll('a').length)()`."),
-            "max_chars" to AgentToolParam("integer", "action=read/open. Cap on returned characters (default 6000, max 20000). Long pages are truncated with a marker."),
+            "max_chars" to AgentToolParam("integer", "action=read/open/html. Cap on returned characters (default 6000, max 20000). Long pages are truncated with a marker."),
+            "start" to AgentToolParam("integer", "action=read. Character offset to continue reading a long page (default 0). The reply says where the next chunk begins."),
+            "max_links" to AgentToolParam("integer", "action=links. Maximum anchors to list (default 60, max 200)."),
+            "key" to AgentToolParam("string", "action=press. Key name: Enter, Tab, Escape, ArrowDown, ArrowUp, PageDown, PageUp, Backspace, Space."),
+            "scroll_y" to AgentToolParam("integer", "action=scroll. Pixels to scroll vertically; negative scrolls up (default 600)."),
+            "timeout_ms" to AgentToolParam("integer", "action=wait. Maximum wait in milliseconds (default 8000, max 30000)."),
         ),
         required = listOf("tool_title", "action"),
-        propertyOrdering = listOf("tool_title", "action", "url", "selector", "text", "expression", "max_chars"),
+        propertyOrdering = listOf(
+            "tool_title", "action", "url", "selector", "text", "expression",
+            "max_chars", "start", "max_links", "key", "scroll_y", "timeout_ms",
+        ),
     )
 
     suspend fun execute(context: Context, argsJson: String, toolTitle: String): ToolExecutionResult =
@@ -77,7 +98,7 @@ object LightPandaTool {
                     if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"
                     client.navigate(url)
                     val title = client.evaluateString("document.title")
-                    val text = client.evaluateString("document.body ? document.body.innerText : ''")
+                    val text = readable(client)
                     val head = buildString {
                         append("Loaded ").append(url)
                         if (title.isNotBlank()) append(" — \"").append(title.trim().take(120)).append('"')
@@ -90,14 +111,160 @@ object LightPandaTool {
                 "read" -> {
                     val title = client.evaluateString("document.title")
                     val href = client.evaluateString("location.href")
-                    val text = client.evaluateString("document.body ? document.body.innerText : ''")
+                    val text = readable(client)
+                    val start = args.optInt("start", 0).coerceAtLeast(0)
+                    val slice = if (start < text.length) text.substring(start) else ""
+                    val body = CdpCodec.clamp(slice.trim(), maxChars)
+                    val nextStart = start + body.length
                     val head = buildString {
                         append(href)
                         if (title.isNotBlank()) append(" — \"").append(title.trim().take(120)).append('"')
+                        append("  (").append(text.length).append(" chars)")
+                        if (start > 0) append("  [from ").append(start).append(']')
                         append('\n')
-                        append(CdpCodec.clamp(text.trim(), maxChars))
+                        append(body)
+                        if (nextStart < text.length) {
+                            append("\n\n[... ").append(text.length - nextStart)
+                                .append(" more chars, continue with start=").append(nextStart).append(']')
+                        }
                     }
                     ToolExecutionResult(head, true, toolTitle = toolTitle, pageURL = href)
+                }
+
+                "links" -> {
+                    val cap = args.optInt("max_links", 60).coerceIn(1, 200)
+                    val js = """
+                        (() => {
+                          const out = [];
+                          const anchors = document.querySelectorAll('a[href]');
+                          for (const a of anchors) {
+                            const href = a.href || a.getAttribute('href') || '';
+                            if (!href || href.startsWith('javascript:')) continue;
+                            const label = (a.innerText || a.getAttribute('aria-label') || a.title || '').trim().replace(/\s+/g, ' ');
+                            out.push(label.slice(0, 80) + ' -> ' + href);
+                            if (out.length >= $cap) break;
+                          }
+                          return out.join('
+');
+                        })()
+                    """.trimIndent()
+                    val list = client.evaluateString(js)
+                    val href = runCatching { client.evaluateString("location.href") }.getOrDefault("")
+                    if (list.isBlank()) {
+                        return ToolExecutionResult("No links on $href", true, toolTitle = toolTitle, pageURL = href)
+                    }
+                    ToolExecutionResult(list, true, toolTitle = toolTitle, pageURL = href)
+                }
+
+                "html" -> {
+                    val href = client.evaluateString("location.href")
+                    val html = client.evaluateString("document.documentElement ? document.documentElement.outerHTML : ''")
+                    ToolExecutionResult(
+                        CdpCodec.clamp(html.trim(), maxChars),
+                        true,
+                        toolTitle = toolTitle,
+                        pageURL = href,
+                    )
+                }
+
+                "find" -> {
+                    val needle = args.optString("text", "").trim()
+                    if (needle.isEmpty()) return fail("action=find needs `text`")
+                    val js = """
+                        (() => {
+                          const needle = ${JSONObject.quote(needle)};
+                          const hay = (document.body ? document.body.innerText : '') || '';
+                          const lowHay = hay.toLowerCase();
+                          const lowNeedle = needle.toLowerCase();
+                          let idx = lowHay.indexOf(lowNeedle);
+                          if (idx < 0) return 'NOT-FOUND';
+                          const out = [];
+                          let hits = 0;
+                          while (idx >= 0 && hits < 12) {
+                            const from = Math.max(0, idx - 60);
+                            const to = Math.min(hay.length, idx + needle.length + 60);
+                            out.push(hay.slice(from, to).replace(/\s+/g, ' ').trim());
+                            hits++;
+                            idx = lowHay.indexOf(lowNeedle, idx + needle.length);
+                          }
+                          return hits + ' hit(s):
+- ' + out.join('
+- ');
+                        })()
+                    """.trimIndent()
+                    val r = client.evaluateString(js)
+                    val href = runCatching { client.evaluateString("location.href") }.getOrDefault("")
+                    val ok = r != "NOT-FOUND"
+                    ToolExecutionResult(
+                        CdpCodec.clamp(if (ok) r else "\"$needle\" not found on $href", maxChars),
+                        ok,
+                        toolTitle = toolTitle,
+                        pageURL = href,
+                    )
+                }
+
+                "press" -> {
+                    val key = args.optString("key", "Enter").trim()
+                    val code = keyCodeOf(key)
+                    if (code == 0) return fail("Unknown key: $key")
+                    client.call(
+                        "Input.dispatchKeyEvent",
+                        JSONObject()
+                            .put("type", "keyDown")
+                            .put("key", key)
+                            .put("windowsVirtualKeyCode", code)
+                            .put("nativeVirtualKeyCode", code),
+                    )
+                    client.call(
+                        "Input.dispatchKeyEvent",
+                        JSONObject()
+                            .put("type", "keyUp")
+                            .put("key", key)
+                            .put("windowsVirtualKeyCode", code)
+                            .put("nativeVirtualKeyCode", code),
+                    )
+                    ToolExecutionResult("Pressed $key.", true, toolTitle = toolTitle)
+                }
+
+                "scroll" -> {
+                    val dy = args.optInt("scroll_y", 600)
+                    val js = "window.scrollBy(0, $dy); (window.scrollY || 0) + '/' + (document.body ? document.body.scrollHeight : 0)"
+                    val pos = client.evaluateString(js)
+                    ToolExecutionResult("Scrolled to $pos px.", true, toolTitle = toolTitle)
+                }
+
+                "wait" -> {
+                    val selector = args.optString("selector", "").trim()
+                    val needle = args.optString("text", "").trim()
+                    if (selector.isEmpty() && needle.isEmpty()) return fail("action=wait needs `selector` or `text`")
+                    val budget = args.optInt("timeout_ms", 8000).coerceIn(500, 30_000)
+                    val deadline = System.currentTimeMillis() + budget
+                    var ok = false
+                    while (System.currentTimeMillis() < deadline) {
+                        val probe = if (selector.isNotEmpty()) {
+                            "!!document.querySelector(${JSONObject.quote(selector)})"
+                        } else {
+                            "((document.body ? document.body.innerText : '').includes(${JSONObject.quote(needle)}))"
+                        }
+                        if (client.evaluateString(probe) == "true") { ok = true; break }
+                        kotlinx.coroutines.delay(250)
+                    }
+                    val what = selector.ifEmpty { "text: $needle" }
+                    if (!ok) return fail("Timed out after ${budget}ms waiting for $what")
+                    ToolExecutionResult("Appeared: $what", true, toolTitle = toolTitle)
+                }
+
+                "toolchain" -> {
+                    val cmd = "export DEBIAN_FRONTEND=noninteractive; " +
+                        "apt-get update -qq && apt-get install -y -qq curl jq html2text ca-certificates 2>&1 | tail -15; " +
+                        "echo; for b in curl jq html2text; do command -v \$b >/dev/null && echo \"\$b ok\" || echo \"\$b missing\"; done"
+                    val r = com.openminis.app.sandbox.ShellExecutor.execute(context, cmd, timeout = 420_000)
+                    val tail = r.output.trim().takeLast(1200)
+                    ToolExecutionResult(
+                        "exit=${r.exitCode} in ${r.durationMs}ms\n$tail",
+                        r.exitCode == 0,
+                        toolTitle = toolTitle,
+                    )
                 }
 
                 "click" -> {
@@ -169,6 +336,46 @@ object LightPandaTool {
         } catch (e: Exception) {
             fail("Lightpanda error: ${e.message ?: e::class.java.simpleName}")
         }
+    }
+
+    private suspend fun readable(client: CdpClient): String {
+        val js = """
+            (() => {
+              const drop = ['script','style','noscript','svg','nav','footer','aside','iframe'];
+              const clone = document.body ? document.body.cloneNode(true) : null;
+              if (!clone) return '';
+              for (const tag of drop) {
+                for (const el of clone.querySelectorAll(tag)) el.remove();
+              }
+              const main = clone.querySelector('main, article, [role=main]');
+              const pick = main || clone;
+              const text = (pick.innerText !== undefined) ? pick.innerText : (pick.textContent || '');
+              return text.replace(/ /g, ' ').replace(/[ 	]+/g, ' ').replace(/
+{3,}/g, '
+
+').trim();
+            })()
+        """.trimIndent()
+        val text = runCatching { client.evaluateString(js) }.getOrNull()
+        if (!text.isNullOrBlank()) return text
+        return runCatching { client.evaluateString("document.body ? document.body.innerText : ''") }.getOrDefault("")
+    }
+
+    private fun keyCodeOf(key: String): Int = when (key) {
+        "Enter" -> 13
+        "Tab" -> 9
+        "Escape", "Esc" -> 27
+        "Backspace" -> 8
+        "Space", " " -> 32
+        "ArrowLeft" -> 37
+        "ArrowUp" -> 38
+        "ArrowRight" -> 39
+        "ArrowDown" -> 40
+        "PageUp" -> 33
+        "PageDown" -> 34
+        "Home" -> 36
+        "End" -> 35
+        else -> 0
     }
 
     private fun humanSize(bytes: Int): String = if (bytes < 1024) "$bytes B" else "${bytes / 1024} KB"
