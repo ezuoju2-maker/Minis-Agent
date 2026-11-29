@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -98,6 +99,8 @@ private fun YuanbaoWebLoginContent(
     var hint by remember { mutableStateOf("扫码或输入手机验证码，登录成功后自动返回") }
     var saved by remember { mutableStateOf(false) }
     var retries by remember { mutableStateOf(0) }
+    var crashed by remember { mutableStateOf(false) }
+    var pageKey by remember { mutableStateOf(0) }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     LaunchedEffect(Unit) {
@@ -194,6 +197,7 @@ private fun YuanbaoWebLoginContent(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+        key(pageKey) {
         AndroidView(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
@@ -208,10 +212,9 @@ private fun YuanbaoWebLoginContent(
                     settings.javaScriptCanOpenWindowsAutomatically = true
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-                    settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                    settings.userAgentString =
-                        "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
-                            "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                    settings.cacheMode = android.webkit.WebSettings.LOAD_NO_CACHE
+                    settings.userAgentString = settings.userAgentString.replace("; wv)", ")")
+                    clearCache(true)
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webViewClient = object : WebViewClient() {
@@ -242,20 +245,29 @@ private fun YuanbaoWebLoginContent(
 
                         override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                             progress = 0.3f
+                            crashed = false
                         }
 
                         override fun onPageFinished(view: WebView?, url: String?) {
                             progress = 0.95f
-                            val h = view?.contentHeight ?: 0
-                            if (h < 60 && retries < 2) {
-                                retries += 1
-                                hint = "页面加载较慢，正在第 " + retries + " 次重试"
-                                view?.postDelayed({ view.reload() }, 1500L)
-                            } else if (h >= 60) {
-                                hint = "扫码或输入手机验证码，登录成功后自动返回"
-                            } else {
-                                hint = "页面没有加载出来，点右上角刷新重试"
-                            }
+                            if (view == null) return
+                            view.postDelayed({
+                                view.evaluateJavascript(
+                                    "(function(){try{var b=document.body;if(!b){return 0;}" +
+                                        "return b.innerText.trim().length;}catch(e){return -1;}})()",
+                                ) { value ->
+                                    val n = value?.trim('"')?.toIntOrNull() ?: 0
+                                    if (n > 20) {
+                                        hint = "扫码或输入手机验证码，登录成功后自动返回"
+                                    } else if (retries < 2) {
+                                        retries += 1
+                                        hint = "页面没有显示出来，正在第 " + retries + " 次重试"
+                                        view.postDelayed({ view.reload() }, 1200L)
+                                    } else {
+                                        hint = "网页脚本没有运行，请把系统的 Android System WebView 更新到最新版后重试"
+                                    }
+                                }
+                            }, 1500L)
                         }
 
                         override fun onReceivedError(
@@ -272,7 +284,10 @@ private fun YuanbaoWebLoginContent(
                             view: WebView?,
                             detail: android.webkit.RenderProcessGoneDetail?,
                         ): Boolean {
-                            hint = "网页进程已退出，请返回后重试"
+                            hint = "网页渲染进程崩溃，正在重新加载"
+                            crashed = true
+                            webView = null
+                            pageKey += 1
                             return true
                         }
                     }
@@ -288,7 +303,8 @@ private fun YuanbaoWebLoginContent(
                 }
             },
         )
-            if (progress < 0.9f) {
+        }
+            if (progress < 0.9f || crashed) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
