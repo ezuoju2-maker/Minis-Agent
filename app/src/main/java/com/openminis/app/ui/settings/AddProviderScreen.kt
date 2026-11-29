@@ -211,7 +211,7 @@ private fun providerIcon(type: ProviderType): Pair<ImageVector, Color> = when (t
     ProviderType.workBuddy -> Icons.Default.Person to Color(0xFF4D6BFE)
     ProviderType.qoder -> Icons.Default.Cloud to Color(0xFF111111)
     ProviderType.minimaxCode -> Icons.Default.Cloud to Color(0xFFE73562)
-    ProviderType.yuanbao -> Icons.Default.Bolt to Color(0xFF0052D9)
+    ProviderType.yuanbao -> Icons.Default.FlashOn to Color(0xFF0052D9)
     ProviderType.antigravity,
     ProviderType.unsupported -> Icons.Default.Cloud to Color(0xFF9E9E9E)
 }
@@ -400,6 +400,7 @@ private fun oauthDescription(type: ProviderType): String = when (type) {
     ProviderType.workBuddy,
     ProviderType.qoder,
     ProviderType.minimaxCode -> builtInAccountDescription(type)
+    ProviderType.yuanbao -> stringResource(R.string.add_provider_yuanbao_key_desc)
     ProviderType.antigravity,
     ProviderType.unsupported -> "This provider type is not supported on Android"
 }
