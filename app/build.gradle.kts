@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -20,7 +21,7 @@ run {
     val packed = rootProject.file("app/signing/minis-signing.b64")
     if (packed.exists()) {
         stableKeystore.parentFile?.mkdirs()
-        stableKeystore.writeBytes(java.util.Base64.getDecoder().decode(packed.readText().trim()))
+        stableKeystore.writeBytes(Base64.getDecoder().decode(packed.readText().trim()))
     }
 }
 
