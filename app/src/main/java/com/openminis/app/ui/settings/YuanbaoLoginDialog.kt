@@ -14,7 +14,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.weight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -24,13 +27,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
 
 @Composable
 fun YuanbaoLoginDialog(
     onCancel: () -> Unit,
     onLoggedIn: (cookie: String) -> Unit,
 ) {
-    var hints by remember { mutableStateOf("在下面的页面里用微信扫码或手机号登录元宝，登录完成后会自动读取登录态。") }
+    var hints by remember { mutableStateOf("在下面的页面里用微信扫码或手机号登录元宝，登录完成后会自动保存并关闭。") }
     var cookieText by remember { mutableStateOf("") }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
@@ -40,8 +44,22 @@ fun YuanbaoLoginDialog(
         return raw.takeIf { it.contains("hy_token=") && it.contains("hy_user=") }
     }
 
+    var saved by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (!saved) {
+            delay(1000)
+            val raw = CookieManager.getInstance().getCookie("https://yuanbao.tencent.com").orEmpty()
+            if (raw.contains("hy_token=") && raw.contains("hy_user=")) {
+                hints = "已检测到登录态，正在保存…"
+                delay(600)
+                saved = true
+                onLoggedIn(CookieManager.getInstance().getCookie("https://yuanbao.tencent.com").orEmpty())
+                break
+            }
+        }
+    }
     Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+        Surface(modifier = Modifier.fillMaxSize().padding(10.dp)) {
             Column {
                 Text(
                     "登录元宝",
@@ -66,8 +84,7 @@ fun YuanbaoLoginDialog(
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             webViewClient = object : WebViewClient() {
                                 override fun onPageFinished(view: WebView?, url: String?) {
-                                    val ok = refreshCookie()
-                                    if (ok != null) hints = "已检测到登录态，可以点下方「完成」保存。"
+                                    refreshCookie()
                                 }
 
                                 override fun onRenderProcessGone(
@@ -82,7 +99,7 @@ fun YuanbaoLoginDialog(
                             webView = this
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().height(520.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),

@@ -228,7 +228,7 @@ private fun availableCredentials(type: ProviderType): List<ProviderCredential> {
         ProviderType.openAIResponses -> listOf(ProviderCredential.apiKey, ProviderCredential.oauth)
         ProviderType.workBuddy -> listOf(ProviderCredential.oauth)
         ProviderType.qoder, ProviderType.minimaxCode -> listOf(ProviderCredential.oauth)
-        ProviderType.yuanbao -> listOf(ProviderCredential.apiKey)
+        ProviderType.yuanbao -> listOf(ProviderCredential.oauth)
         ProviderType.antigravity,
         ProviderType.unsupported -> listOf(ProviderCredential.apiKey)
     }
@@ -290,6 +290,7 @@ private fun ChooseProviderScreen(
                     subtitle = stringResource(subtitleRes),
                     icon = icon,
                     iconColor = iconColor,
+                    logoRes = if (type == ProviderType.yuanbao) R.drawable.ic_yuanbao else 0,
                     onClick = { onSelect(type) },
                     showDivider = index < offeredTypes.size - 1,
                 )

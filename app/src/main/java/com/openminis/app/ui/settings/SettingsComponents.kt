@@ -190,6 +190,7 @@ fun SettingsRow(
     subtitle: String? = null,
     icon: ImageVector? = null,
     iconColor: Color = MaterialTheme.colorScheme.primary,
+    logoRes: Int = 0,
     onClick: (() -> Unit)? = null,
     showChevron: Boolean = onClick != null,
     showDivider: Boolean = true,
@@ -214,7 +215,15 @@ fun SettingsRow(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (icon != null) {
+            if (logoRes != 0) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(logoRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(30.dp),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                )
+                Spacer(Modifier.width(14.dp))
+            } else if (icon != null) {
                 Box(
                     modifier = Modifier
                         .size(30.dp)
@@ -270,7 +279,7 @@ fun SettingsRow(
         }
 
         if (showDivider) {
-            val insetStart = if (icon != null) 58.dp else 14.dp
+            val insetStart = if (icon != null || logoRes != 0) 58.dp else 14.dp
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
