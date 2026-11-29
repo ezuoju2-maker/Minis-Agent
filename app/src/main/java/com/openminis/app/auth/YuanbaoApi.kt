@@ -32,9 +32,16 @@ object YuanbaoApi {
     private val plain = "application/json;charset=UTF-8".toMediaType()
     private val textPlain = "text/plain;charset=UTF-8".toMediaType()
 
-    data class Session(val cookie: String, val userId: String) {
+    data class Session(
+        val cookie: String,
+        val userId: String,
+        val anonymous: Boolean = userId.startsWith("a_did_"),
+    ) {
         val isValid: Boolean get() = cookie.contains("hy_token=") && cookie.contains("hy_user=")
+        val isSignedIn: Boolean get() = isValid && !anonymous
     }
+
+    data class UserInfo(val userId: String, val nickname: String, val anonymous: Boolean)
 
     fun sessionOf(cookie: String): Session? {
         val c = cookie.trim()
@@ -63,7 +70,7 @@ object YuanbaoApi {
             )
     }
 
-    suspend fun nicknameOf(session: Session, netTag: String?): String? =
+    suspend fun userInfo(session: Session, netTag: String?): UserInfo? =
         withContext(Dispatchers.IO) {
             val rb = Request.Builder().url("$BASE/api/getuserinfo").get()
             baseHeaders(rb, session)
@@ -73,10 +80,19 @@ object YuanbaoApi {
                 if (!r.isSuccessful) return@withContext null
                 val txt = r.body?.string().orEmpty()
                 val o = runCatching { JSONObject(txt) }.getOrNull() ?: return@withContext null
+                val uid = o.optString("userId")
+                val type = o.optString("userType")
                 val name = o.optString("nickName").ifBlank { o.optString("userName") }
-                name.ifBlank { null }
+                UserInfo(
+                    userId = uid,
+                    nickname = name,
+                    anonymous = type == "anonUser" || uid.startsWith("a_did_") || uid.isBlank(),
+                )
             }
         }
+
+    suspend fun nicknameOf(session: Session, netTag: String?): String? =
+        userInfo(session, netTag)?.nickname?.ifBlank { null }
 
     suspend fun fetchModels(session: Session, netTag: String?): List<LLMModel> =
         withContext(Dispatchers.IO) {
@@ -103,7 +119,7 @@ object YuanbaoApi {
                         add(
                             LLMModel(
                                 id = id,
-                                displayName = if (desc.isBlank()) name else "$name · $desc",
+                                displayName = name,
                                 provider = "元宝",
                                 contextWindow = null,
                                 maxOutputTokens = null,

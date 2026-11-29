@@ -26,8 +26,13 @@ class YuanbaoProvider(
     override val defaultMaxOutputTokens: Int = 8_192
 
     private val session: YuanbaoApi.Session =
-        YuanbaoApi.sessionOf(cookie)
-            ?: throw LLMError.InvalidApiKey("元宝登录态无效，请重新网页登录")
+        (YuanbaoApi.sessionOf(cookie)
+            ?: throw LLMError.InvalidApiKey("元宝登录态无效，请到设置里重新登录"))
+            .also {
+                if (!it.isSignedIn) {
+                    throw LLMError.InvalidApiKey("元宝还没有完成登录（现在是匿名状态），请到设置 · 内置模型 · 元宝 里扫码或验证码登录")
+                }
+            }
 
     private fun toolProtocol(tools: List<AgentToolDefinition>): String {
         if (tools.isEmpty()) return ""

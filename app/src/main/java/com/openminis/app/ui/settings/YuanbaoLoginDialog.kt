@@ -1,6 +1,9 @@
 package com.openminis.app.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -35,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,29 +49,41 @@ import kotlinx.coroutines.delay
 
 private const val YUANBAO_LOGIN_URL = "https://yuanbao.tencent.com/chat/naQivTmsDa"
 
+private fun hyUser(raw: String): String =
+    Regex("hy_user=([^;\\s]+)").find(raw)?.groupValues?.getOrNull(1).orEmpty()
+
+private fun looksSignedIn(raw: String): Boolean =
+    raw.contains("hy_token=") && hyUser(raw).let { it.isNotBlank() && !it.startsWith("a_did_") }
+
 @Composable
 fun YuanbaoLoginDialog(
     title: String = "登录元宝",
+    validate: (suspend (String) -> Boolean)? = null,
     onCancel: () -> Unit,
     onLoggedIn: (cookie: String) -> Unit,
 ) {
+    val context = LocalContext.current
     var progress by remember { mutableStateOf(0.06f) }
-    var hint by remember { mutableStateOf("") }
+    var hint by remember { mutableStateOf("在下方页面里扫码或输入手机验证码登录，成功后自动返回") }
     var saved by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     LaunchedEffect(Unit) {
         while (!saved) {
-            delay(1000)
+            delay(1200)
             val raw = CookieManager.getInstance().getCookie("https://yuanbao.tencent.com").orEmpty()
-            if (raw.contains("hy_token=") && raw.contains("hy_user=")) {
-                saved = true
-                progress = 1f
-                hint = "登录成功，正在保存…"
-                delay(400)
-                onLoggedIn(raw)
-                break
+            if (!looksSignedIn(raw)) continue
+            val accepted = validate?.invoke(raw) ?: true
+            if (!accepted) {
+                hint = "登录没有完成，请在页面里真正扫码或输入验证码"
+                continue
             }
+            saved = true
+            progress = 1f
+            hint = "登录成功，正在保存…"
+            delay(300)
+            onLoggedIn(raw)
+            break
         }
     }
 
@@ -142,14 +158,12 @@ fun YuanbaoLoginDialog(
                 } else {
                     Spacer(Modifier.height(2.dp))
                 }
-                if (hint.isNotEmpty()) {
-                    Text(
-                        text = hint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                    )
-                }
+                Text(
+                    text = hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                )
                 AndroidView(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     factory = { ctx ->
@@ -158,23 +172,45 @@ fun YuanbaoLoginDialog(
                             settings.domStorageEnabled = true
                             settings.databaseEnabled = true
                             settings.loadsImagesAutomatically = true
+                            settings.javaScriptCanOpenWindowsAutomatically = true
+                            settings.setSupportMultipleWindows(false)
                             settings.userAgentString =
                                 "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
                                     "(KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                ): Boolean {
+                                    val u = request?.url?.toString().orEmpty()
+                                    val external = listOf(
+                                        "weixin://", "weixinsdk://", "intent://",
+                                        "mqq://", "weixin1111://", "wxopensdk://",
+                                    ).any { u.startsWith(it) }
+                                    if (!external) return false
+                                    runCatching {
+                                        val intent = Intent.parseUri(u, Intent.URI_INTENT_SCHEME)
+                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        ctx.startActivity(intent)
+                                    }.onFailure {
+                                        runCatching {
+                                            ctx.startActivity(
+                                                Intent(Intent.ACTION_VIEW, Uri.parse(u))
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        }
+                                    }
+                                    return true
+                                }
+
                                 override fun onPageCommitVisible(view: WebView?, url: String?) {
                                     progress = 0.8f
                                 }
 
                                 override fun onPageFinished(view: WebView?, url: String?) {
                                     progress = 0.98f
-                                    val raw = CookieManager.getInstance()
-                                        .getCookie("https://yuanbao.tencent.com").orEmpty()
-                                    if (raw.contains("hy_token=") && raw.contains("hy_user=")) {
-                                        hint = "登录成功，正在保存…"
-                                    }
                                 }
 
                                 override fun onRenderProcessGone(
@@ -202,7 +238,7 @@ fun YuanbaoLoginDialog(
                     horizontalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = "在页面内用微信扫码或手机号登录，成功后自动返回",
+                        text = "元宝的登录凭证只存在网页 Cookie 里，登录必须在这一页完成才能回传给应用",
                         style = MaterialTheme.typography.bodySmall,
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -173,7 +173,15 @@ fun BuiltInAccountScreen(
     }
 
     LaunchedEffect(platform, region) {
-        val acc0 = BuiltInAccountStore.load(context, platform, region)
+        var acc0 = BuiltInAccountStore.load(context, platform, region)
+        if (platform == "yuanbao" && acc0 != null) {
+            val signedIn = com.openminis.app.auth.YuanbaoPlatformApi.isSignedIn(acc0)
+            if (signedIn == false) {
+                BuiltInAccountStore.clear(context, platform, region)
+                acc0 = null
+                error = "上一次的元宝登录没有真正完成（匿名状态），请重新登录并在页面里扫码或输入验证码。"
+            }
+        }
         account = acc0
         models = emptyList()
         quotaRows = emptyList()
@@ -346,6 +354,9 @@ fun BuiltInAccountScreen(
     if (showWebLogin) {
         YuanbaoLoginDialog(
             title = spec?.name ?: "元宝",
+            validate = { cookie ->
+                runCatching { api?.loginWithCookie(cookie) != null }.getOrDefault(false)
+            },
             onCancel = { showWebLogin = false },
             onLoggedIn = { cookie ->
                 showWebLogin = false
@@ -553,9 +564,11 @@ fun BuiltInAccountScreen(
                         )
                     }
                 }
+                val siteName = quotaRows.firstOrNull { it.first == "站点" }?.second
+                    ?: regionLabel(regions, region)
                 Text(
-                    text = "站点 ${quotaRows.firstOrNull { it.first == "站点" }?.second ?: regionLabel(regions, region)}" +
-                        " · ${regionLabel(regions, region)}",
+                    text = if (regions.size > 1) "站点 $siteName · ${regionLabel(regions, region)}"
+                    else "站点 $siteName",
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
