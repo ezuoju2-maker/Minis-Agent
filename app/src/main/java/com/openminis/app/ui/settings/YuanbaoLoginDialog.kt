@@ -3,30 +3,47 @@ package com.openminis.app.ui.settings
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+
+private const val YUANBAO_LOGIN_URL = "https://yuanbao.tencent.com/chat/naQivTmsDa"
 
 @Composable
 fun YuanbaoLoginDialog(
@@ -34,93 +51,162 @@ fun YuanbaoLoginDialog(
     onCancel: () -> Unit,
     onLoggedIn: (cookie: String) -> Unit,
 ) {
-    var hints by remember { mutableStateOf("在下面的页面里用微信扫码或手机号登录元宝，登录完成后会自动保存并关闭。") }
-    var cookieText by remember { mutableStateOf("") }
+    var progress by remember { mutableStateOf(0.06f) }
+    var hint by remember { mutableStateOf("") }
+    var saved by remember { mutableStateOf(false) }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
-    fun refreshCookie(): String? {
-        val raw = CookieManager.getInstance().getCookie("https://yuanbao.tencent.com").orEmpty()
-        cookieText = raw
-        return raw.takeIf { it.contains("hy_token=") && it.contains("hy_user=") }
-    }
-
-    var saved by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (!saved) {
             delay(1000)
             val raw = CookieManager.getInstance().getCookie("https://yuanbao.tencent.com").orEmpty()
             if (raw.contains("hy_token=") && raw.contains("hy_user=")) {
-                hints = "已检测到登录态，正在保存…"
-                delay(600)
                 saved = true
-                onLoggedIn(CookieManager.getInstance().getCookie("https://yuanbao.tencent.com").orEmpty())
+                progress = 1f
+                hint = "登录成功，正在保存…"
+                delay(400)
+                onLoggedIn(raw)
                 break
             }
         }
     }
-    Dialog(onDismissRequest = onCancel, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(modifier = Modifier.fillMaxSize().padding(10.dp)) {
-            Column {
-                Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(16.dp, 12.dp, 16.dp, 4.dp),
-                )
-                Text(
-                    hints,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
+
+    Dialog(
+        onDismissRequest = onCancel,
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(onClick = onCancel),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "关闭",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "yuanbao.tencent.com",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable { webView?.reload() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "刷新",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                if (progress < 1f) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.Transparent,
+                    )
+                } else {
+                    Spacer(Modifier.height(2.dp))
+                }
+                if (hint.isNotEmpty()) {
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
                 AndroidView(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     factory = { ctx ->
                         WebView(ctx).apply {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            settings.databaseEnabled = true
+                            settings.loadsImagesAutomatically = true
                             settings.userAgentString =
                                 "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
                                     "(KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             webViewClient = object : WebViewClient() {
+                                override fun onPageCommitVisible(view: WebView?, url: String?) {
+                                    progress = 0.8f
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
-                                    refreshCookie()
+                                    progress = 0.98f
+                                    val raw = CookieManager.getInstance()
+                                        .getCookie("https://yuanbao.tencent.com").orEmpty()
+                                    if (raw.contains("hy_token=") && raw.contains("hy_user=")) {
+                                        hint = "登录成功，正在保存…"
+                                    }
                                 }
 
                                 override fun onRenderProcessGone(
                                     view: WebView?,
                                     detail: android.webkit.RenderProcessGoneDetail?,
                                 ): Boolean {
-                                    hints = "登录页渲染进程已退出，请关掉重试。"
+                                    hint = "网页进程已退出，请关闭后重试。"
                                     return true
                                 }
                             }
-                            loadUrl("https://yuanbao.tencent.com/chat/naQivTmsDa")
+                            webChromeClient = object : android.webkit.WebChromeClient() {
+                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                    if (newProgress > 0) {
+                                        progress = (newProgress / 100f).coerceIn(0.06f, 1f)
+                                    }
+                                }
+                            }
+                            loadUrl(YUANBAO_LOGIN_URL)
                             webView = this
                         }
                     },
-                    modifier = Modifier.fillMaxWidth().weight(1f),
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.Center,
                 ) {
-                    OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                        Text("取消")
-                    }
-                    Button(
-                        onClick = {
-                            val ok = refreshCookie()
-                            if (ok != null) {
-                                onLoggedIn(ok)
-                            } else {
-                                hints = "还没有读到登录态。请确认页面里已经登录成功（能看到对话输入框），再点一次。"
-                            }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("完成")
-                    }
+                    Text(
+                        text = "在页面内用微信扫码或手机号登录，成功后自动返回",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         }

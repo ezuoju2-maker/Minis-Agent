@@ -474,7 +474,7 @@ fun AppNavigation(
                     providerRepository = providerRepository,
                     onBack = { navController.safePopBackStack() },
                 )
-                "qoder", "minimax" -> com.openminis.app.ui.settings.BuiltInAccountScreen(
+                "qoder", "minimax", "yuanbao" -> com.openminis.app.ui.settings.BuiltInAccountScreen(
                     platform = platformId,
                     providerRepository = providerRepository,
                     onBack = { navController.safePopBackStack() },
