@@ -54,10 +54,6 @@ class YuanbaoProvider(
         return sb.toString()
     }
 
-    private fun reasoningProtocol(): String =
-        "【输出格式】你的内部推理必须写在 <thinking> 与 </thinking> 之间，" +
-            "最终给用户的回答写在标签之外，且不要重复推理内容。简单问题可以省略推理标签。\n\n"
-
     private fun buildPrompt(
         messages: List<LLMMessage>,
         systemPrompt: String?,
@@ -67,7 +63,6 @@ class YuanbaoProvider(
         if (!systemPrompt.isNullOrBlank()) {
             sb.append("【系统指令】\n").append(systemPrompt.trim()).append("\n\n")
         }
-        sb.append(reasoningProtocol())
         sb.append(toolProtocol(tools))
         val recent = messages.takeLast(12)
         for (m in recent) {

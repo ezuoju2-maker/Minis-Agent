@@ -202,6 +202,12 @@ object YuanbaoApi {
         val stopReason: String? = null,
     )
 
+    private fun modelAlias(chatModelId: String): String = when {
+        chatModelId.startsWith("deep_seek_v") -> "deep_seek"
+        chatModelId.contains("deep") -> chatModelId
+        else -> "gpt_175B_0404"
+    }
+
     fun chatStream(
         session: Session,
         conversationId: String,
@@ -210,7 +216,7 @@ object YuanbaoApi {
         netTag: String?,
     ): Flow<Delta> = callbackFlow {
         val body = JSONObject().apply {
-            put("model", "gpt_175B_0404")
+            put("model", modelAlias(chatModelId))
             put("prompt", prompt)
             put("plugin", "")
             put("displayPrompt", prompt)
