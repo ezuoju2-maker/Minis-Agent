@@ -166,7 +166,7 @@ class YuanbaoProvider(
 
     private fun parseToolBlocks(raw: String): List<Pair<String, org.json.JSONObject>> {
         val out = mutableListOf<Pair<String, org.json.JSONObject>>()
-        val fence = Regex("```(?:tool|json)?\s*([\s\S]*?)```")
+        val fence = Regex("""```(?:tool|json)?\s*([\s\S]*?)```""")
         for (m in fence.findAll(raw)) {
             val body = m.groupValues[1].trim()
             val obj = runCatching { org.json.JSONObject(body) }.getOrNull() ?: continue
@@ -182,7 +182,7 @@ class YuanbaoProvider(
     }
 
     private fun stripToolBlocks(raw: String): String =
-        raw.replace(Regex("```(?:tool|json)?\s*[\s\S]*?```"), "")
+        raw.replace(Regex("""```(?:tool|json)?\s*[\s\S]*?```"""), "")
 
     companion object {
         private val convCache = java.util.concurrent.ConcurrentHashMap<String, String>()
