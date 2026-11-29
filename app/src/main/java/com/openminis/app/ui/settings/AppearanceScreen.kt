@@ -185,7 +185,7 @@ fun AppearanceScreen(
     var messageLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_MESSAGE, 0)) }
     var appBaseLevel by remember { mutableIntStateOf(prefs.getInt(KEY_FONT_APP_BASE, 0)) }
     var selectedLanguage by remember {
-        mutableStateOf(prefs.getString(KEY_LANGUAGE, com.openminis.app.i18n.AppLocale.DEFAULT_LANGUAGE) ?: "")
+        mutableStateOf(com.openminis.app.i18n.AppLocale.resolve(context))
     }
     var selectedAppIcon by remember { mutableStateOf(AppIconRepository.current(context)) }
 

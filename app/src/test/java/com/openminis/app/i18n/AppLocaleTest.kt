@@ -10,8 +10,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "zh-rCN")
 class AppLocaleTest {
 
     private val context: Context
@@ -25,24 +27,25 @@ class AppLocaleTest {
     }
 
     @Test
-    fun freshInstallDefaultsToSimplifiedChinese() {
+    fun chineseSystemWithoutChoiceResolvesToSimplifiedChinese() {
         assertFalse(AppLocale.hasExplicitChoice(context))
+        assertEquals("zh", AppLocale.systemPick(context))
         assertEquals("zh", AppLocale.resolve(context))
     }
 
     @Test
-    fun ensureAppliedStoresTheDefaultOnFirstRun() {
+    fun ensureAppliedStoresTheSystemPickOnFirstRun() {
         AppLocale.ensureApplied(context)
-        assertTrue(AppLocale.hasExplicitChoice(context))
         assertEquals("zh", prefs().getString(KEY_LANGUAGE, null))
         assertEquals("zh", AppLocale.resolve(context))
+        assertFalse(AppLocale.hasExplicitChoice(context))
     }
 
     @Test
     fun explicitChoiceWins() {
         AppLocale.ensureApplied(context)
         AppLocale.apply(context, "en")
-        assertEquals("en", prefs().getString(KEY_LANGUAGE, null))
+        assertTrue(AppLocale.hasExplicitChoice(context))
         assertEquals("en", AppLocale.resolve(context))
     }
 

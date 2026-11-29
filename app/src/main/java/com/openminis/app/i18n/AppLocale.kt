@@ -10,28 +10,53 @@ import com.openminis.app.ui.settings.PREF_APPEARANCE
 object AppLocale {
 
     const val DEFAULT_LANGUAGE = "zh"
+    const val KEY_EXPLICIT = "app_language_explicit"
+
+    private val SUPPORTED = setOf(
+        "en", "zh", "zh-Hant", "ja", "ko", "fr", "de", "ru", "es", "id", "ms", "fil",
+        "th", "tr", "pl", "ro", "pt-BR", "hr", "it", "nl", "hu", "cs", "fa",
+    )
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREF_APPEARANCE, Context.MODE_PRIVATE)
 
-    fun resolve(context: Context): String {
-        val stored = prefs(context).getString(KEY_LANGUAGE, null) ?: return DEFAULT_LANGUAGE
-        return stored
+    fun hasExplicitChoice(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_EXPLICIT, false)
+
+    fun systemPick(context: Context): String {
+        val sys = runCatching { context.resources.configuration.locales[0] }.getOrNull()
+            ?: return DEFAULT_LANGUAGE
+        val language = sys.language.lowercase()
+        val tag = when {
+            language == "zh" ->
+                if (sys.script == "Hant" || sys.country in setOf("TW", "HK", "MO")) "zh-Hant" else "zh"
+            language == "pt" -> "pt-BR"
+            else -> language
+        }
+        return if (tag in SUPPORTED) tag else "en"
     }
 
-    fun hasExplicitChoice(context: Context): Boolean =
-        prefs(context).contains(KEY_LANGUAGE)
+    fun resolve(context: Context): String {
+        if (hasExplicitChoice(context)) {
+            return prefs(context).getString(KEY_LANGUAGE, "").orEmpty()
+        }
+        return systemPick(context)
+    }
 
     fun apply(context: Context, code: String) {
-        prefs(context).edit().putString(KEY_LANGUAGE, code).apply()
+        prefs(context).edit()
+            .putString(KEY_LANGUAGE, code)
+            .putBoolean(KEY_EXPLICIT, true)
+            .apply()
         applyToFramework(context, code)
     }
 
     fun ensureApplied(context: Context) {
         val prefs = prefs(context)
-        if (!prefs.contains(KEY_LANGUAGE)) {
-            prefs.edit().putString(KEY_LANGUAGE, DEFAULT_LANGUAGE).apply()
-            applyToFramework(context, DEFAULT_LANGUAGE)
+        if (!prefs.getBoolean(KEY_EXPLICIT, false)) {
+            val code = systemPick(context)
+            prefs.edit().putString(KEY_LANGUAGE, code).apply()
+            applyToFramework(context, code)
             return
         }
         val stored = prefs.getString(KEY_LANGUAGE, "").orEmpty()

@@ -13,10 +13,7 @@ object LocaleWrap {
 
     fun wrap(base: Context): Context {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return forceLtr(base)
-        val code = base
-            .getSharedPreferences(PREF_APPEARANCE, Context.MODE_PRIVATE)
-            .getString(KEY_LANGUAGE, AppLocale.DEFAULT_LANGUAGE)
-            .orEmpty()
+        val code = AppLocale.resolve(base)
         if (code.isEmpty()) return forceLtr(base)
         val locale = parseLocale(code) ?: return forceLtr(base)
         val config = Configuration(base.resources.configuration)
@@ -29,7 +26,7 @@ object LocaleWrap {
             @Suppress("DEPRECATION")
             config.locale = locale
         }
-        config.setLayoutDirection(Locale.ENGLISH)
+        if (locale.isRtl()) config.setLayoutDirection(Locale.ENGLISH)
         return base.createConfigurationContext(config)
     }
 
