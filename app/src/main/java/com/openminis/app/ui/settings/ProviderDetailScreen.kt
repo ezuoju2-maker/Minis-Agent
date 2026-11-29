@@ -272,7 +272,8 @@ fun ProviderDetailScreen(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
                 )
                 val showUserAgentField = instance.providerType == ProviderType.openAI ||
-                    instance.providerType == ProviderType.anthropic
+                    instance.providerType == ProviderType.anthropic ||
+                    instance.providerType == ProviderType.gemini
                 if (showUserAgentField) {
                     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(
@@ -350,6 +351,30 @@ fun ProviderDetailScreen(
                             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
                         ) { Text(stringResource(R.string.provider_detail_responses_api)) }
                     }
+                }
+            }
+        }
+
+        if (instance.credentialType != com.openminis.app.data.model.ProviderCredential.oauth &&
+            (instance.providerType == ProviderType.anthropic || instance.providerType == ProviderType.gemini)
+        ) {
+            val isGemini = instance.providerType == ProviderType.gemini
+            SettingsSection(
+                header = stringResource(R.string.add_provider_api_format_title),
+                footer = stringResource(
+                    if (isGemini) R.string.add_provider_api_format_fixed_gemini
+                    else R.string.add_provider_api_format_fixed_messages,
+                ),
+            ) {
+                SettingsCardBlock {
+                    Text(
+                        text = stringResource(
+                            if (isGemini) R.string.add_provider_api_format_gemini_path
+                            else R.string.add_provider_api_format_messages_path,
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    )
                 }
             }
         }

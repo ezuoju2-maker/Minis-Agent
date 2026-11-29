@@ -32,8 +32,11 @@ object ProviderFactory {
                 anthropic
             }
             ProviderType.gemini -> {
-                if (basePath != null) GeminiProvider(apiKey, model, basePath)
-                else GeminiProvider(apiKey, model)
+                if (basePath != null) {
+                    GeminiProvider(apiKey, model, basePath, instance.customUserAgent)
+                } else {
+                    GeminiProvider(apiKey, model, customUserAgent = instance.customUserAgent)
+                }
             }
             ProviderType.openAI, ProviderType.openAIResponses -> {
                 val manualBearer = if (context != null &&

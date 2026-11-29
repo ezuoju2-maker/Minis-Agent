@@ -38,6 +38,7 @@ class GeminiProvider(
     private val apiKey: String,
     override var model: LLMModel = LLMModel.gemini25Flash,
     private val basePath: String = "https://generativelanguage.googleapis.com/v1beta",
+    private val customUserAgent: String? = null,
 ) : LLMProvider, com.openminis.app.network.NetworkTagged {
     override val name = "Google"
 
@@ -114,7 +115,7 @@ class GeminiProvider(
             Request.Builder()
                 .url(url)
                 .post(body.toString().toRequestBody("application/json".toMediaType()))
-                .applyUserAgentOverride(null)
+                .applyUserAgentOverride(customUserAgent)
                 .build(),
         ).execute()
 
