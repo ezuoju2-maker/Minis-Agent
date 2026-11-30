@@ -247,7 +247,7 @@ object YuanbaoApi {
                         val id = o.optString("chatModelId")
                         if (id.isBlank()) continue
                         val name = o.optString("modelName").ifBlank { id }
-                        val desc = o.optString("modelDesc")
+                        if (name.contains("深度思考")) continue
                         add(
                             LLMModel(
                                 id = id,
@@ -255,28 +255,9 @@ object YuanbaoApi {
                                 provider = "元宝",
                                 contextWindow = null,
                                 maxOutputTokens = null,
+                                supportsReasoning = false,
                             ),
                         )
-                        val subs = o.optJSONArray("subModelList")
-                        if (subs != null) {
-                            for (j in 0 until subs.length()) {
-                                val sub = subs.optJSONObject(j) ?: continue
-                                val subId = sub.optString("chatModelId")
-                                if (subId.isBlank()) continue
-                                val subName = sub.optString("modelName").ifBlank { "深度思考" }
-                                val subDesc = sub.optString("modelDesc")
-                                add(
-                                    LLMModel(
-                                        id = subId,
-                                        displayName = "$name $subName",
-                                        provider = "元宝",
-                                        contextWindow = null,
-                                        maxOutputTokens = null,
-                                        supportsReasoning = true,
-                                    ),
-                                )
-                            }
-                        }
                     }
                 }.distinctBy { it.id }
             }

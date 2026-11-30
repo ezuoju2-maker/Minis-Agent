@@ -148,7 +148,10 @@ private fun ImaLoginContent(onCancel: () -> Unit, onLoggedIn: (String) -> Unit) 
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
                     settings.cacheMode = WebSettings.LOAD_NO_CACHE
-                    settings.userAgentString = settings.userAgentString.replace("; wv)", ")")
+                    settings.userAgentString =
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+                            "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+                    settings.textZoom = 82
                     CookieManager.getInstance().setAcceptCookie(true)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                     webViewClient = object : WebViewClient() {
@@ -173,7 +176,7 @@ private fun ImaLoginContent(onCancel: () -> Unit, onLoggedIn: (String) -> Unit) 
                             return true
                         }
                     }
-                    loadUrl(IMA_LOGIN_URL)
+                    loadUrl("$IMA_LOGIN_URL?from=minis")
                     webView = this
                 }
             },

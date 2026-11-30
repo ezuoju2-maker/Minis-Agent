@@ -102,6 +102,7 @@ class YuanbaoProvider(
         val prompt = buildPrompt(messages, systemPrompt, tools)
         val chatModelId = model.id.ifBlank { YuanbaoApi.DEFAULT_MODEL }
         var stop: String? = null
+        var reasoningSeen = false
 
         val pending = StringBuilder()
         val fenceBuf = StringBuilder()
@@ -226,7 +227,7 @@ class YuanbaoProvider(
 
         YuanbaoApi.chatStream(session, conv, prompt, chatModelId, netTag).collect { d ->
             d.text?.takeIf { it.isNotEmpty() }?.let { feed(it, false) }
-            d.reasoning?.takeIf { it.isNotEmpty() }?.let { feed("", false) }
+            d.reasoning?.let { reasoningSeen = true }
             if (d.promptTokens > 0 || d.completionTokens > 0) {
                 emit(
                     LLMStreamChunk.Usage(
