@@ -79,7 +79,6 @@ fun BuiltInAccountScreen(
         "qoder" -> ProviderType.qoder
         "minimax" -> ProviderType.minimaxCode
         "workbuddy" -> ProviderType.workBuddy
-        "yuanbao" -> ProviderType.yuanbao
         else -> spec?.providerType ?: ProviderType.unsupported
     }
     if (platform == "workbuddy") {
@@ -172,15 +171,7 @@ fun BuiltInAccountScreen(
     }
 
     LaunchedEffect(platform, region) {
-        var acc0 = BuiltInAccountStore.load(context, platform, region)
-        if (platform == "yuanbao" && acc0 != null) {
-            val signedIn = com.openminis.app.auth.YuanbaoPlatformApi.isSignedIn(acc0)
-            if (signedIn == false) {
-                BuiltInAccountStore.clear(context, platform, region)
-                acc0 = null
-                error = "上一次的元宝登录没有真正完成（匿名状态），请重新登录并在页面里扫码或输入验证码。"
-            }
-        }
+        val acc0 = BuiltInAccountStore.load(context, platform, region)
         account = acc0
         models = emptyList()
         quotaRows = emptyList()
@@ -218,43 +209,9 @@ fun BuiltInAccountScreen(
         }
     }
 
-    val loginLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        val cookie = result.data?.getStringExtra(YuanbaoLoginActivity.EXTRA_COOKIE)
-        if (result.resultCode == android.app.Activity.RESULT_OK && !cookie.isNullOrBlank()) {
-            scope.launch {
-                busy = true
-                error = null
-                val acc = runCatching { api?.loginWithCookie(cookie) }.getOrNull()
-                if (acc == null) {
-                    error = "登录态无效，请重新登录。"
-                    busy = false
-                } else {
-                    applyLogin(acc)
-                    busy = false
-                }
-            }
-        }
-    }
-
-    fun launchLoginPage() {
-        runCatching {
-            loginLauncher.launch(
-                android.content.Intent(context, YuanbaoLoginActivity::class.java),
-            )
-        }.onFailure { error = "无法打开登录页：" + (it.message ?: "未知错误") }
-    }
-
     fun startLogin() {
         val a = api ?: return
         if (busy) return
-        if (!a.webLoginUrl.isNullOrBlank()) {
-            error = null
-            status = null
-            launchLoginPage()
-            return
-        }
         busy = true
         error = null
         status = null

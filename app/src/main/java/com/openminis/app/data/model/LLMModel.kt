@@ -21,22 +21,6 @@ data class LLMModel(
 ) {
     companion object {
 
-        val imaAuto = LLMModel("official_100000#100000", "自动选择最优模型", "IMA", supportsReasoning = true)
-        val imaHy4 = LLMModel("official_paid_hy4#110000", "Hy4", "IMA", supportsReasoning = true)
-        val imaHy4Flash = LLMModel("official_paid_hy4-flash#110000", "Hy4 flash", "IMA", supportsReasoning = true)
-        val imaDeepSeek = LLMModel("official_paid_ep-i2azx8ko#110000", "DeepSeek-V4.1-Flash", "IMA", supportsReasoning = true)
-        val imaGlm54 = LLMModel("official_paid_ep-7p0bes20#110000", "GLM-5.4", "IMA", supportsReasoning = true)
-        val imaGlm53 = LLMModel("official_paid_ep-orngvu1u#110000", "GLM-5.3-Flash", "IMA", supportsReasoning = true)
-        val imaMinimaxM3 = LLMModel("official_paid_ep-41wf1s9g#110000", "MiniMax-M3", "IMA", supportsReasoning = true)
-        val imaKimiK31 = LLMModel("official_paid_ep-1y46e89n#110000", "Kimi-K3.1-Pro", "IMA", supportsReasoning = true)
-        val imaKimiK28 = LLMModel("official_paid_ep-4zyh6vvm#110000", "Kimi-K2.8-Preview", "IMA", supportsReasoning = true)
-        val imaMiMoPro = LLMModel("official_paid_ep-8ab4w2pt#110000", "MiMo-V2.6-Pro", "IMA", supportsReasoning = true)
-        val imaMiMoFlash = LLMModel("official_paid_ep-mkoeiyvs#110000", "MiMo-V2.6-Flash", "IMA", supportsReasoning = true)
-
-        val allIma = listOf(
-            imaAuto, imaHy4, imaHy4Flash, imaDeepSeek, imaGlm54, imaGlm53,
-            imaMinimaxM3, imaKimiK31, imaKimiK28, imaMiMoPro, imaMiMoFlash,
-        )
         val claudeFable51 = LLMModel("claude-fable-5-1", "Claude Fable 5.1", "Anthropic", contextWindow = 1_000_000, maxOutputTokens = 128_000, supportsReasoning = true)
         val claudeFable5 = LLMModel("claude-fable-5", "Claude Fable 5", "Anthropic", contextWindow = 1_000_000, maxOutputTokens = 128_000, supportsReasoning = true)
         val claudeOpus55 = LLMModel("claude-opus-5-5", "Claude Opus 5.5", "Anthropic", contextWindow = 1_000_000, maxOutputTokens = 128_000, supportsReasoning = true)

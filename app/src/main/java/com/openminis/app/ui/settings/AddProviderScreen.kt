@@ -210,8 +210,6 @@ private fun providerIcon(type: ProviderType): Pair<ImageVector, Color> = when (t
     ProviderType.workBuddy -> Icons.Default.Person to Color(0xFF4D6BFE)
     ProviderType.qoder -> Icons.Default.Cloud to Color(0xFF111111)
     ProviderType.minimaxCode -> Icons.Default.Cloud to Color(0xFFE73562)
-    ProviderType.yuanbao -> Icons.Default.FlashOn to Color(0xFF0052D9)
-    ProviderType.ima -> Icons.Default.Cloud to Color(0xFF00A4FF)
     ProviderType.antigravity,
     ProviderType.unsupported -> Icons.Default.Cloud to Color(0xFF9E9E9E)
 }
@@ -228,8 +226,6 @@ private fun availableCredentials(type: ProviderType): List<ProviderCredential> {
         ProviderType.openAIResponses -> listOf(ProviderCredential.apiKey, ProviderCredential.oauth)
         ProviderType.workBuddy -> listOf(ProviderCredential.oauth)
         ProviderType.qoder, ProviderType.minimaxCode -> listOf(ProviderCredential.oauth)
-        ProviderType.yuanbao -> listOf(ProviderCredential.oauth)
-        ProviderType.ima -> listOf(ProviderCredential.oauth)
         ProviderType.antigravity,
         ProviderType.unsupported -> listOf(ProviderCredential.apiKey)
     }
@@ -268,8 +264,6 @@ private fun ChooseProviderScreen(
                     ProviderType.workBuddy -> "WorkBuddy"
                     ProviderType.qoder -> "Qoder"
                     ProviderType.minimaxCode -> "MiniMax Code"
-                    ProviderType.yuanbao -> "元宝"
-                    ProviderType.ima -> "IMA"
                 }
                 val subtitleRes = when (type) {
                     ProviderType.openAI -> R.string.add_provider_subtitle_openai
@@ -282,8 +276,6 @@ private fun ChooseProviderScreen(
                     ProviderType.openAIResponses -> R.string.add_provider_subtitle_openai
                     ProviderType.workBuddy -> R.string.add_provider_subtitle_openai
                     ProviderType.qoder, ProviderType.minimaxCode -> R.string.add_provider_subtitle_openai
-                    ProviderType.yuanbao -> R.string.add_provider_subtitle_openai
-                    ProviderType.ima -> R.string.add_provider_subtitle_openai
                     ProviderType.antigravity,
                     ProviderType.unsupported -> R.string.add_provider_subtitle_openai
                 }
@@ -293,11 +285,7 @@ private fun ChooseProviderScreen(
                     subtitle = stringResource(subtitleRes),
                     icon = icon,
                     iconColor = iconColor,
-                    logoRes = when (type) {
-                        ProviderType.yuanbao -> R.drawable.ic_yuanbao
-                        ProviderType.ima -> R.drawable.ic_ima
-                        else -> 0
-                    },
+                    logoRes = 0,
                     onClick = { onSelect(type) },
                     showDivider = index < offeredTypes.size - 1,
                 )
@@ -391,8 +379,6 @@ private fun apiKeyDescription(type: ProviderType): String = when (type) {
     ProviderType.workBuddy -> "WorkBuddy uses account sign-in; no API key needed"
     ProviderType.antigravity,
     ProviderType.qoder, ProviderType.minimaxCode -> "This platform uses account sign-in; no API key is needed"
-    ProviderType.yuanbao -> stringResource(R.string.add_provider_yuanbao_key_desc)
-    ProviderType.ima -> "IMA uses WeChat sign-in; no API key needed"
     ProviderType.unsupported -> "This provider type is not supported on Android"
 }
 
@@ -409,8 +395,6 @@ private fun oauthDescription(type: ProviderType): String = when (type) {
     ProviderType.workBuddy,
     ProviderType.qoder,
     ProviderType.minimaxCode -> builtInAccountDescription(type)
-    ProviderType.yuanbao -> stringResource(R.string.add_provider_yuanbao_key_desc)
-    ProviderType.ima -> "Scan with WeChat to sign in to IMA"
     ProviderType.antigravity,
     ProviderType.unsupported -> "This provider type is not supported on Android"
 }
@@ -528,8 +512,6 @@ private fun ColumnScope.ApiKeyConfigSection(
         ProviderType.openAIResponses -> "sk-..."
         ProviderType.workBuddy -> ""
         ProviderType.qoder, ProviderType.minimaxCode -> ""
-        ProviderType.yuanbao -> "hunyuan-..."
-        ProviderType.ima -> "ima-..."
         ProviderType.antigravity,
         ProviderType.unsupported -> "API Key..."
     }
@@ -562,7 +544,6 @@ private fun ColumnScope.ApiKeyConfigSection(
             ProviderType.gemini -> "https://generativelanguage.googleapis.com/v1beta"
             ProviderType.anthropic -> "https://api.anthropic.com"
             ProviderType.openAI -> "https://api.openai.com"
-            ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
             else -> "https://api.example.com"
         }
         val baseUrlFooter = when (providerType) {
@@ -654,10 +635,6 @@ private fun ColumnScope.OAuthConfigSection(
     var isAuthenticating by remember { mutableStateOf(false) }
     var isAuthenticated by remember { mutableStateOf(false) }
     var maskedToken by remember { mutableStateOf<String?>(null) }
-    var showYuanbaoLogin by remember { mutableStateOf(false) }
-    var yuanbaoCookie by remember { mutableStateOf("") }
-    var showImaLogin by remember { mutableStateOf(false) }
-    var imaCookie by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var manualToken by remember { mutableStateOf("") }
@@ -733,30 +710,6 @@ private fun ColumnScope.OAuthConfigSection(
         )
     }
 
-    if (showImaLogin) {
-        ImaLoginDialog(
-            onCancel = { showImaLogin = false },
-            onLoggedIn = { cookie ->
-                imaCookie = cookie
-                maskedToken = maskOAuthToken(cookie)
-                showImaLogin = false
-                isAuthenticated = true
-            },
-        )
-    }
-
-    if (showYuanbaoLogin) {
-        YuanbaoLoginDialog(
-            onCancel = { showYuanbaoLogin = false },
-            onLoggedIn = { cookie ->
-                yuanbaoCookie = cookie
-                maskedToken = maskOAuthToken(cookie)
-                showYuanbaoLogin = false
-                isAuthenticated = true
-            },
-        )
-    }
-
     if (isAuthenticated) {
         SettingsSection(
             header = stringResource(R.string.add_provider_authentication),
@@ -796,12 +749,6 @@ private fun ColumnScope.OAuthConfigSection(
                     credentialType = ProviderCredential.oauth,
                 )
                 providerRepository.addInstance(instance)
-                if (providerType == ProviderType.yuanbao && yuanbaoCookie.isNotBlank()) {
-                    providerRepository.saveApiKey(instance.id, yuanbaoCookie)
-                }
-                if (providerType == ProviderType.ima && imaCookie.isNotBlank()) {
-                    providerRepository.saveApiKey(instance.id, imaCookie)
-                }
                 providerRepository.triggerAsyncModelReconcile(instance.id)
                 onSaved()
             },
@@ -966,11 +913,7 @@ private fun ColumnScope.OAuthConfigSection(
 
                 MinisButton(
                     onClick = {
-                        if (providerType == ProviderType.yuanbao) {
-                            showYuanbaoLogin = true
-                        } else if (providerType == ProviderType.ima) {
-                            showImaLogin = true
-                        } else if (providerType == ProviderType.githubCopilot &&
+                        if (providerType == ProviderType.githubCopilot &&
                             !com.openminis.app.util.CopilotFeatureFlag.hasAcceptedConsent(context)
                         ) {
                             showCopilotDisclaimer = true
@@ -1017,8 +960,6 @@ private fun ColumnScope.OAuthConfigSection(
             ProviderType.workBuddy -> com.openminis.app.auth.WorkBuddyApi.DOMESTIC_BACKEND
             ProviderType.qoder -> com.openminis.app.auth.QoderApi.DEFAULT_CHAT_BASE
             ProviderType.minimaxCode -> com.openminis.app.auth.MiniMaxCodeApi.DEFAULT_CHAT_BASE
-            ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
-            ProviderType.ima -> "https://ima.qq.com"
             ProviderType.antigravity,
             ProviderType.unsupported -> ""
         }

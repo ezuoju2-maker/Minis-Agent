@@ -79,7 +79,7 @@ object VoiceProviderFactory {
             ProviderType.kimiCode -> null
             ProviderType.githubCopilot -> null
             ProviderType.antigravity, ProviderType.unsupported, ProviderType.workBuddy,
-            ProviderType.qoder, ProviderType.minimaxCode, ProviderType.yuanbao, ProviderType.ima -> null
+            ProviderType.qoder, ProviderType.minimaxCode -> null
         }
     }
 

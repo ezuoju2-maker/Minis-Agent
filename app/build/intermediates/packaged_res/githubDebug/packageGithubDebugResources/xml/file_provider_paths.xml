@@ -1,0 +1,13 @@
+<paths>
+    <cache-path name="shared" path="shared/" />
+    <cache-path name="rpc-attachments" path="rpc-attachments/" />
+    <files-path name="camera-photos" path="camera-photos/" />
+    <cache-path name="share" path="share/" />
+    <files-path name="rootfs" path="ubuntu-rootfs/" />
+    <files-path name="sessions" path="minis-sessions/" />
+    <files-path name="global" path="minis-global/" />
+    <files-path name="updates" path="updates/" />
+    <files-path name="logs" path="logs/" />
+    <files-path name="backups" path="Backups/" />
+    <root-path name="device-storage" path="storage/" />
+</paths>

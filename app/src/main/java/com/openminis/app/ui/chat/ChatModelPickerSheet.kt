@@ -1192,8 +1192,6 @@ private fun providerDotColor(providerType: ProviderType?): Color = when (provide
     ProviderType.workBuddy -> Color(0xFF4D6BFE)
     ProviderType.qoder -> Color(0xFF111111)
     ProviderType.minimaxCode -> Color(0xFFE73562)
-    ProviderType.yuanbao -> Color(0xFF0052D9)
-    ProviderType.ima -> Color(0xFF00A4FF)
     ProviderType.antigravity,
     ProviderType.unsupported -> Color(0xFF8E8E93)
     null -> Color(0xFF8E8E93)

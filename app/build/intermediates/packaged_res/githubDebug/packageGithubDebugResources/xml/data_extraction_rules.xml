@@ -1,0 +1,38 @@
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="provider_secrets.xml" />
+        <exclude domain="sharedpref" path="provider_secrets_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="env_var_values.xml" />
+        <exclude domain="sharedpref" path="env_var_values_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="oauth_prefs.xml" />
+        <exclude domain="sharedpref" path="oauth_prefs_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="mcp_oauth_secrets.xml" />
+        <exclude domain="sharedpref" path="mcp_oauth_secrets_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="minis_device_identity.xml" />
+        <exclude domain="sharedpref" path="minis_device_identity_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="backup_rclone_secrets.xml" />
+        <exclude domain="sharedpref" path="backup_rclone_secrets_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="minis_network_secrets.xml" />
+        <exclude domain="sharedpref" path="minis_network_secrets_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="github_prefs.xml" />
+        <exclude domain="sharedpref" path="github_prefs_plain_fallback.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="provider_secrets.xml" />
+        <exclude domain="sharedpref" path="provider_secrets_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="env_var_values.xml" />
+        <exclude domain="sharedpref" path="env_var_values_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="oauth_prefs.xml" />
+        <exclude domain="sharedpref" path="oauth_prefs_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="mcp_oauth_secrets.xml" />
+        <exclude domain="sharedpref" path="mcp_oauth_secrets_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="minis_device_identity.xml" />
+        <exclude domain="sharedpref" path="minis_device_identity_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="backup_rclone_secrets.xml" />
+        <exclude domain="sharedpref" path="backup_rclone_secrets_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="minis_network_secrets.xml" />
+        <exclude domain="sharedpref" path="minis_network_secrets_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="github_prefs.xml" />
+        <exclude domain="sharedpref" path="github_prefs_plain_fallback.xml" />
+    </device-transfer>
+</data-extraction-rules>

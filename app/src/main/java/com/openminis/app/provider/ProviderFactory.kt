@@ -198,18 +198,6 @@ object ProviderFactory {
                 )
             }
 
-            ProviderType.yuanbao -> com.openminis.app.provider.yuanbao.YuanbaoProvider(
-                cookie = apiKey,
-                instanceId = instance.id,
-                model = model,
-            )
-
-            ProviderType.ima -> com.openminis.app.provider.ima.ImaProvider(
-                cookie = apiKey,
-                instanceId = instance.id,
-                model = model,
-            )
-
             ProviderType.antigravity, ProviderType.unsupported -> {
                 throw com.openminis.app.data.model.LLMError.InvalidApiKey()
             }

@@ -174,8 +174,6 @@ internal object ProviderMutationMethods {
             ProviderType.workBuddy -> com.openminis.app.auth.WorkBuddyApi.DOMESTIC_BACKEND
             ProviderType.qoder -> com.openminis.app.auth.QoderApi.DEFAULT_CHAT_BASE
             ProviderType.minimaxCode -> com.openminis.app.auth.MiniMaxCodeApi.DEFAULT_CHAT_BASE
-            ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
-            ProviderType.ima -> "https://ima.qq.com"
             ProviderType.antigravity, ProviderType.unsupported -> ""
         }
         val probeURL = when (instance.providerType) {
@@ -190,8 +188,6 @@ internal object ProviderMutationMethods {
             ProviderType.workBuddy -> "$baseURL/console/enterprises/personal/models"
             ProviderType.qoder -> "$baseURL/model/v1/models"
             ProviderType.minimaxCode -> "$baseURL/models"
-            ProviderType.yuanbao -> "$baseURL/models"
-            ProviderType.ima -> "$baseURL/cgi-bin/model_manage/get_models"
             ProviderType.antigravity, ProviderType.unsupported -> baseURL
         }
         val client = okhttp3.OkHttpClient.Builder()
@@ -208,8 +204,6 @@ internal object ProviderMutationMethods {
             ProviderType.openRouter -> if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")
             ProviderType.gemini -> {  }
             ProviderType.workBuddy -> if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")
-            ProviderType.yuanbao,
-            ProviderType.ima,
             ProviderType.qoder, ProviderType.minimaxCode ->
                 if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")
             ProviderType.xAI -> if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")

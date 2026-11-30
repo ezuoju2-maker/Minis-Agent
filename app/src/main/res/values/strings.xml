@@ -2660,6 +2660,4 @@
     <string name="add_provider_account_verify_title">Complete sign-in</string>
     <string name="add_provider_account_verify_body">Enter this code on the page that just opened in your browser, then confirm to authorize.</string>
     <string name="add_provider_account_timeout">Timed out waiting for authorization (5 minutes). Open sign-in again and confirm in the browser; if it keeps failing, switch Region and retry.</string>
-    <string name="add_provider_yuanbao_key_desc">Use a Tencent Cloud API key to call Hunyuan models</string>
-    <string name="add_provider_yuanbao_login_desc">Sign in with your Tencent Yuanbao account; no API key needed</string>
 </resources>

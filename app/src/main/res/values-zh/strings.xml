@@ -2606,5 +2606,4 @@
     <string name="add_provider_account_verify_title">完成登录授权</string>
     <string name="add_provider_account_verify_body">在刚打开的浏览器页面里输入此验证码，并点确认完成授权。</string>
     <string name="add_provider_account_timeout">等待授权超时（5 分钟）。请重新点登录并在浏览器里确认；若反复失败，切换站点后重试。</string>
-    <string name="add_provider_yuanbao_key_desc">使用腾讯云 API Key 调用混元模型</string>
 </resources>

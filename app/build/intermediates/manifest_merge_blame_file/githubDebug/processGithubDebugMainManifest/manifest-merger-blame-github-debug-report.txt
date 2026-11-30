@@ -1,0 +1,978 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.openminis.app"
+4    android:versionCode="121"
+5    android:versionName="2.0-final-2026-11-30-zh-clean-glyphs" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="35" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:4:5-67
+11-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:4:22-64
+12    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+12-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:5:5-83
+12-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:5:22-80
+13    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+13-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:6:5-71
+13-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:6:22-68
+14    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+14-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:7:5-77
+14-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:7:22-74
+15    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+15-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:8:5-92
+15-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:8:22-89
+16    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+16-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:9:5-87
+16-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:9:22-84
+17    <uses-permission android:name="android.permission.WAKE_LOCK" />
+17-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:10:5-68
+17-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:10:22-65
+18    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+18-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:11:5-78
+18-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:11:22-75
+19    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+19-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:12:5-95
+19-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:12:22-92
+20    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+20-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:13:5-77
+20-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:13:22-74
+21    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+21-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:14:5-86
+21-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:14:22-83
+22    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+22-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:15:5-79
+22-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:15:22-76
+23    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+23-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:16:5-81
+23-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:16:22-78
+24    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+24-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:17:5-79
+24-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:17:22-76
+25    <uses-permission android:name="android.permission.READ_CALENDAR" />
+25-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:18:5-72
+25-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:18:22-69
+26    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+26-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:19:5-73
+26-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:19:22-70
+27    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+27-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:20:5-79
+27-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:20:22-76
+28    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+28-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:21:5-81
+28-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:21:22-78
+29    <uses-permission android:name="android.permission.READ_CONTACTS" />
+29-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:22:5-72
+29-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:22:22-69
+30    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+30-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:23:5-73
+30-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:23:22-70
+31    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+31-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:24:5-76
+31-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:24:22-73
+32    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+32-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:25:5-90
+32-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:25:22-87
+33    <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
+33-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:26:5-80
+33-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:26:22-77
+34    <uses-permission
+34-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:27:5-107
+35        android:name="android.permission.READ_EXTERNAL_STORAGE"
+35-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:27:22-77
+36        android:maxSdkVersion="32" />
+36-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:27:78-104
+37    <uses-permission
+37-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:28:5-108
+38        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+38-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:28:22-78
+39        android:maxSdkVersion="29" />
+39-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:28:79-105
+40    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+40-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:29:5-111
+40-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:29:22-79
+41    <uses-permission android:name="android.permission.CAMERA" />
+41-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:30:5-65
+41-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:30:22-62
+42
+43    <uses-feature
+43-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:31:5-89
+44        android:name="android.hardware.camera.any"
+44-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:31:19-61
+45        android:required="false" />
+45-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:31:62-86
+46
+47    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+47-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:33:5-78
+47-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:33:22-75
+48    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+48-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:35:5-78
+48-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:35:22-75
+49
+50    <queries>
+50-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:37:5-65:15
+51        <intent>
+51-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:38:9-40:18
+52            <action android:name="android.speech.RecognitionService" />
+52-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:39:13-72
+52-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:39:21-69
+53        </intent>
+54        <intent>
+54-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:41:9-43:18
+55            <action android:name="android.speech.action.WEB_SEARCH" />
+55-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:42:13-71
+55-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:42:21-68
+56        </intent>
+57        <intent>
+57-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:44:9-46:18
+58            <action android:name="android.support.customtabs.action.CustomTabsService" />
+58-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:45:13-90
+58-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:45:21-87
+59        </intent>
+60        <intent>
+60-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:47:9-49:18
+61            <action android:name="android.intent.action.SET_ALARM" />
+61-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:48:13-70
+61-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:48:21-67
+62        </intent>
+63        <intent>
+63-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:50:9-52:18
+64            <action android:name="android.intent.action.SHOW_ALARMS" />
+64-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:51:13-72
+64-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:51:21-69
+65        </intent>
+66        <intent>
+66-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:53:9-55:18
+67            <action android:name="android.intent.action.SET_TIMER" />
+67-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:54:13-70
+67-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:54:21-67
+68        </intent>
+69
+70        <package android:name="moe.shizuku.privileged.api" />
+70-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:56:9-62
+70-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:56:18-59
+71        <package android:name="frb.axeron.manager" />
+71-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:57:9-54
+71-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:57:18-51
+72
+73        <intent>
+73-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:58:9-61:18
+74            <action android:name="android.intent.action.SENDTO" />
+74-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:59:13-67
+74-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:59:21-64
+75
+76            <data android:scheme="mailto" />
+76-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+76-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+77        </intent>
+78        <intent>
+78-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:62:9-64:18
+79            <action android:name="android.intent.action.TTS_SERVICE" />
+79-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:63:13-72
+79-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:63:21-69
+80        </intent>
+81    </queries>
+82
+83    <permission
+83-->[androidx.core:core:1.15.0] /home/user/.gradle/caches/8.11.1/transforms/199b69d7dfe7e5482811fae1c40ec371/transformed/core-1.15.0/AndroidManifest.xml:22:5-24:47
+84        android:name="com.openminis.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+84-->[androidx.core:core:1.15.0] /home/user/.gradle/caches/8.11.1/transforms/199b69d7dfe7e5482811fae1c40ec371/transformed/core-1.15.0/AndroidManifest.xml:23:9-81
+85        android:protectionLevel="signature" />
+85-->[androidx.core:core:1.15.0] /home/user/.gradle/caches/8.11.1/transforms/199b69d7dfe7e5482811fae1c40ec371/transformed/core-1.15.0/AndroidManifest.xml:24:9-44
+86
+87    <uses-permission android:name="com.openminis.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+87-->[androidx.core:core:1.15.0] /home/user/.gradle/caches/8.11.1/transforms/199b69d7dfe7e5482811fae1c40ec371/transformed/core-1.15.0/AndroidManifest.xml:26:5-97
+87-->[androidx.core:core:1.15.0] /home/user/.gradle/caches/8.11.1/transforms/199b69d7dfe7e5482811fae1c40ec371/transformed/core-1.15.0/AndroidManifest.xml:26:22-94
+88
+89    <application
+89-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:67:5-373:19
+90        android:name="com.openminis.app.MinisApp"
+90-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:68:9-33
+91        android:allowBackup="true"
+91-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:69:9-35
+92        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
+92-->[androidx.core:core:1.15.0] /home/user/.gradle/caches/8.11.1/transforms/199b69d7dfe7e5482811fae1c40ec371/transformed/core-1.15.0/AndroidManifest.xml:28:18-86
+93        android:dataExtractionRules="@xml/data_extraction_rules"
+93-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:71:9-65
+94        android:debuggable="true"
+95        android:enableOnBackInvokedCallback="true"
+95-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:82:9-51
+96        android:extractNativeLibs="true"
+96-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:77:9-41
+97        android:fullBackupContent="@xml/backup_rules"
+97-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:70:9-54
+98        android:icon="@mipmap/ic_launcher"
+98-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:78:9-43
+99        android:label="@string/app_name"
+99-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:79:9-41
+100        android:largeHeap="true"
+100-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:72:9-33
+101        android:localeConfig="@xml/locales_config"
+101-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:80:9-51
+102        android:networkSecurityConfig="@xml/network_security_config"
+102-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:75:9-69
+103        android:preserveLegacyExternalStorage="true"
+103-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:74:9-53
+104        android:requestLegacyExternalStorage="true"
+104-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:73:9-52
+105        android:supportsRtl="true"
+105-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:81:9-35
+106        android:theme="@style/Theme.Minis"
+106-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:83:9-43
+107        android:usesCleartextTraffic="true" >
+107-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:76:9-44
+108        <activity
+108-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:88:9-103:20
+109            android:name="com.openminis.app.MainActivity"
+109-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:89:13-41
+110            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"
+110-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:90:13-91
+111            android:exported="true"
+111-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:92:13-36
+112            android:launchMode="singleTask"
+112-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:93:13-44
+113            android:resizeableActivity="true"
+113-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:94:13-46
+114            android:screenOrientation="user"
+114-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:91:13-45
+115            android:theme="@style/Theme.Minis"
+115-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:95:13-47
+116            android:windowSoftInputMode="adjustResize" >
+116-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:96:13-55
+117            <intent-filter>
+117-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:97:13-102:29
+118                <action android:name="android.intent.action.VIEW" />
+118-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+118-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+119
+120                <category android:name="android.intent.category.DEFAULT" />
+120-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+120-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+121                <category android:name="android.intent.category.BROWSABLE" />
+121-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+121-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+122
+123                <data android:scheme="minis" />
+123-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+123-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+124            </intent-filter>
+125        </activity>
+126
+127        <activity-alias
+127-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:137:9-151:26
+128            android:name="com.openminis.app.MainActivityIconDark"
+128-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:138:13-49
+129            android:enabled="false"
+129-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:140:13-36
+130            android:exported="true"
+130-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:141:13-36
+131            android:icon="@mipmap/ic_launcher_classic_dark"
+131-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:142:13-60
+132            android:label="@string/app_name"
+132-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:143:13-45
+133            android:targetActivity="com.openminis.app.MainActivity" >
+133-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:139:13-51
+134            <intent-filter>
+134-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:112:13-115:29
+135                <action android:name="android.intent.action.MAIN" />
+135-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:113:17-69
+135-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:113:25-66
+136
+137                <category android:name="android.intent.category.LAUNCHER" />
+137-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:114:17-77
+137-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:114:27-74
+138            </intent-filter>
+139
+140            <meta-data
+140-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:116:13-118:53
+141                android:name="android.app.shortcuts"
+141-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:117:17-53
+142                android:resource="@xml/shortcuts" />
+142-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:118:17-50
+143        </activity-alias>
+144        <activity-alias
+144-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:121:9-135:26
+145            android:name="com.openminis.app.MainActivityIconLight"
+145-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:122:13-50
+146            android:enabled="false"
+146-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:124:13-36
+147            android:exported="true"
+147-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:125:13-36
+148            android:icon="@mipmap/ic_launcher_classic_light"
+148-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:126:13-61
+149            android:label="@string/app_name"
+149-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:127:13-45
+150            android:targetActivity="com.openminis.app.MainActivity" >
+150-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:123:13-51
+151            <intent-filter>
+151-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:112:13-115:29
+152                <action android:name="android.intent.action.MAIN" />
+152-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:113:17-69
+152-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:113:25-66
+153
+154                <category android:name="android.intent.category.LAUNCHER" />
+154-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:114:17-77
+154-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:114:27-74
+155            </intent-filter>
+156
+157            <meta-data
+157-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:116:13-118:53
+158                android:name="android.app.shortcuts"
+158-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:117:17-53
+159                android:resource="@xml/shortcuts" />
+159-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:118:17-50
+160        </activity-alias>
+161        <activity-alias
+161-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:105:9-119:26
+162            android:name="com.openminis.app.MainActivityIconAuto"
+162-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:106:13-49
+163            android:enabled="true"
+163-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:108:13-35
+164            android:exported="true"
+164-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:109:13-36
+165            android:icon="@mipmap/ic_launcher"
+165-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:110:13-47
+166            android:label="@string/app_name"
+166-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:111:13-45
+167            android:targetActivity="com.openminis.app.MainActivity" >
+167-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:107:13-51
+168            <intent-filter>
+168-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:112:13-115:29
+169                <action android:name="android.intent.action.MAIN" />
+169-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:113:17-69
+169-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:113:25-66
+170
+171                <category android:name="android.intent.category.LAUNCHER" />
+171-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:114:17-77
+171-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:114:27-74
+172            </intent-filter>
+173
+174            <meta-data
+174-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:116:13-118:53
+175                android:name="android.app.shortcuts"
+175-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:117:17-53
+176                android:resource="@xml/shortcuts" />
+176-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:118:17-50
+177        </activity-alias>
+178
+179        <activity
+179-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:153:9-212:20
+180            android:name="com.openminis.app.share.ShareReceiverActivity"
+180-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:154:13-56
+181            android:exported="true"
+181-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:155:13-36
+182            android:theme="@style/Theme.Minis" >
+182-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:156:13-47
+183            <intent-filter>
+183-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:157:13-161:29
+184                <action android:name="android.intent.action.SEND" />
+184-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:158:17-69
+184-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:158:25-66
+185
+186                <category android:name="android.intent.category.DEFAULT" />
+186-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+186-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+187
+188                <data android:mimeType="*/*" />
+188-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+188-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+189            </intent-filter>
+190            <intent-filter>
+190-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:162:13-166:29
+191                <action android:name="android.intent.action.SEND_MULTIPLE" />
+191-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:163:17-78
+191-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:163:25-75
+192
+193                <category android:name="android.intent.category.DEFAULT" />
+193-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+193-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+194
+195                <data android:mimeType="*/*" />
+195-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+195-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+196            </intent-filter>
+197            <intent-filter>
+197-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:167:13-172:29
+198                <action android:name="android.intent.action.VIEW" />
+198-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+198-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+199
+200                <category android:name="android.intent.category.DEFAULT" />
+200-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+200-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+201                <category android:name="android.intent.category.BROWSABLE" />
+201-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+201-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+202
+203                <data android:mimeType="image/*" />
+203-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+203-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+204            </intent-filter>
+205            <intent-filter>
+205-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:173:13-178:29
+206                <action android:name="android.intent.action.VIEW" />
+206-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+206-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+207
+208                <category android:name="android.intent.category.DEFAULT" />
+208-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+208-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+209                <category android:name="android.intent.category.BROWSABLE" />
+209-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+209-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+210
+211                <data android:mimeType="application/pdf" />
+211-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+211-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+212            </intent-filter>
+213            <intent-filter>
+213-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:179:13-184:29
+214                <action android:name="android.intent.action.VIEW" />
+214-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+214-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+215
+216                <category android:name="android.intent.category.DEFAULT" />
+216-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+216-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+217                <category android:name="android.intent.category.BROWSABLE" />
+217-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+217-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+218
+219                <data android:mimeType="text/*" />
+219-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+219-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+220            </intent-filter>
+221            <intent-filter>
+221-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:185:13-190:29
+222                <action android:name="android.intent.action.VIEW" />
+222-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+222-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+223
+224                <category android:name="android.intent.category.DEFAULT" />
+224-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+224-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+225                <category android:name="android.intent.category.BROWSABLE" />
+225-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+225-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+226
+227                <data android:mimeType="audio/*" />
+227-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+227-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+228            </intent-filter>
+229            <intent-filter>
+229-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:191:13-196:29
+230                <action android:name="android.intent.action.VIEW" />
+230-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+230-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+231
+232                <category android:name="android.intent.category.DEFAULT" />
+232-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+232-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+233                <category android:name="android.intent.category.BROWSABLE" />
+233-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+233-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+234
+235                <data android:mimeType="video/*" />
+235-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+235-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+236            </intent-filter>
+237            <intent-filter>
+237-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:197:13-204:29
+238                <action android:name="android.intent.action.VIEW" />
+238-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+238-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+239
+240                <category android:name="android.intent.category.DEFAULT" />
+240-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+240-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+241                <category android:name="android.intent.category.BROWSABLE" />
+241-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+241-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+242
+243                <data android:mimeType="application/json" />
+243-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+243-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+244                <data android:mimeType="application/xml" />
+244-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+244-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+245                <data android:mimeType="application/zip" />
+245-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+245-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+246            </intent-filter>
+247            <intent-filter>
+247-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:205:13-211:29
+248                <action android:name="android.intent.action.VIEW" />
+248-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+248-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+249
+250                <category android:name="android.intent.category.DEFAULT" />
+250-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+250-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+251
+252                <data android:scheme="file" />
+252-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+252-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+253                <data android:scheme="content" />
+253-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+253-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+254                <data android:mimeType="*/*" />
+254-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+254-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:160:23-45
+255            </intent-filter>
+256        </activity>
+257        <activity
+257-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:214:9-226:20
+258            android:name="com.openminis.app.webapp.WebAppActivity"
+258-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:215:13-50
+259            android:excludeFromRecents="false"
+259-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:220:13-47
+260            android:exported="true"
+260-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:218:13-36
+261            android:label="@string/webapp_activity_label"
+261-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:216:13-58
+262            android:launchMode="singleInstance"
+262-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:217:13-48
+263            android:taskAffinity=""
+263-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:219:13-36
+264            android:theme="@style/Theme.Minis" >
+264-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:221:13-47
+265            <intent-filter>
+265-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:222:13-225:29
+266                <action android:name="com.openminis.app.action.OPEN_WEBAPP" />
+266-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:223:17-79
+266-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:223:25-76
+267
+268                <category android:name="android.intent.category.DEFAULT" />
+268-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+268-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+269            </intent-filter>
+270        </activity>
+271        <activity
+271-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:228:9-293:20
+272            android:name="com.openminis.app.auth.OAuthRedirectActivity"
+272-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:229:13-55
+273            android:exported="true"
+273-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:230:13-36
+274            android:launchMode="singleTask"
+274-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:231:13-44
+275            android:theme="@android:style/Theme.NoDisplay" >
+275-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:232:13-59
+276            <intent-filter>
+276-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:233:13-242:29
+277                <action android:name="android.intent.action.VIEW" />
+277-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+277-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+278
+279                <category android:name="android.intent.category.DEFAULT" />
+279-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+279-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+280                <category android:name="android.intent.category.BROWSABLE" />
+280-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+280-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+281
+282                <data
+282-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+283                    android:host="localhost"
+283-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:239:21-45
+284                    android:path="/callback"
+284-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:241:21-45
+285                    android:port="54545"
+285-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:240:21-41
+286                    android:scheme="http" />
+286-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+287            </intent-filter>
+288            <intent-filter>
+288-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:243:13-252:29
+289                <action android:name="android.intent.action.VIEW" />
+289-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+289-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+290
+291                <category android:name="android.intent.category.DEFAULT" />
+291-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+291-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+292                <category android:name="android.intent.category.BROWSABLE" />
+292-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+292-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+293
+294                <data
+294-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+295                    android:host="localhost"
+295-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:239:21-45
+296                    android:path="/auth/callback"
+296-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:241:21-45
+297                    android:port="1455"
+297-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:240:21-41
+298                    android:scheme="http" />
+298-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+299            </intent-filter>
+300            <intent-filter>
+300-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:253:13-262:29
+301                <action android:name="android.intent.action.VIEW" />
+301-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+301-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+302
+303                <category android:name="android.intent.category.DEFAULT" />
+303-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+303-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+304                <category android:name="android.intent.category.BROWSABLE" />
+304-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+304-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+305
+306                <data
+306-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+307                    android:host="localhost"
+307-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:239:21-45
+308                    android:path="/oauth2callback"
+308-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:241:21-45
+309                    android:port="8085"
+309-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:240:21-41
+310                    android:scheme="http" />
+310-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+311            </intent-filter>
+312            <intent-filter>
+312-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:263:13-272:29
+313                <action android:name="android.intent.action.VIEW" />
+313-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+313-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+314
+315                <category android:name="android.intent.category.DEFAULT" />
+315-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+315-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+316                <category android:name="android.intent.category.BROWSABLE" />
+316-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+316-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+317
+318                <data
+318-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+319                    android:host="localhost"
+319-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:239:21-45
+320                    android:path="/callback"
+320-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:241:21-45
+321                    android:port="3000"
+321-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:240:21-41
+322                    android:scheme="http" />
+322-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+323            </intent-filter>
+324            <intent-filter>
+324-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:273:13-282:29
+325                <action android:name="android.intent.action.VIEW" />
+325-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+325-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+326
+327                <category android:name="android.intent.category.DEFAULT" />
+327-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+327-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+328                <category android:name="android.intent.category.BROWSABLE" />
+328-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+328-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+329
+330                <data
+330-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+331                    android:host="localhost"
+331-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:239:21-45
+332                    android:path="/callback"
+332-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:241:21-45
+333                    android:port="3001"
+333-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:240:21-41
+334                    android:scheme="http" />
+334-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+335            </intent-filter>
+336            <intent-filter>
+336-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:283:13-292:29
+337                <action android:name="android.intent.action.VIEW" />
+337-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:17-69
+337-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:98:25-66
+338
+339                <category android:name="android.intent.category.DEFAULT" />
+339-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:17-76
+339-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:99:27-73
+340                <category android:name="android.intent.category.BROWSABLE" />
+340-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:17-78
+340-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:100:27-75
+341
+342                <data
+342-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:13-45
+343                    android:host="localhost"
+343-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:239:21-45
+344                    android:path="/callback"
+344-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:241:21-45
+345                    android:port="3002"
+345-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:240:21-41
+346                    android:scheme="http" />
+346-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:60:19-42
+347            </intent-filter>
+348        </activity>
+349
+350        <service
+350-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:295:9-298:61
+351            android:name="com.openminis.app.service.AgentForegroundService"
+351-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:296:13-59
+352            android:exported="false"
+352-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:297:13-37
+353            android:foregroundServiceType="mediaPlayback" />
+353-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:298:13-58
+354        <service
+354-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:300:9-303:56
+355            android:name="com.openminis.app.service.BackupForegroundService"
+355-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:301:13-60
+356            android:exported="false"
+356-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:302:13-37
+357            android:foregroundServiceType="dataSync" />
+357-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:303:13-53
+358        <service
+358-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:305:9-308:56
+359            android:name="com.openminis.app.service.OAuthWaitService"
+359-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:306:13-53
+360            android:exported="false"
+360-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:307:13-37
+361            android:foregroundServiceType="dataSync" />
+361-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:308:13-53
+362
+363        <receiver
+363-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:310:9-317:20
+364            android:name="com.openminis.app.offload.AlarmReceiver"
+364-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:311:13-50
+365            android:exported="false" >
+365-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:312:13-37
+366            <intent-filter>
+366-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:313:13-316:29
+367                <action android:name="android.intent.action.BOOT_COMPLETED" />
+367-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:314:17-79
+367-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:314:25-76
+368                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+368-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:315:17-84
+368-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:315:25-81
+369            </intent-filter>
+370        </receiver>
+371        <receiver
+371-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:319:9-321:40
+372            android:name="com.openminis.app.offload.ScheduledNotificationReceiver"
+372-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:320:13-66
+373            android:exported="false" />
+373-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:321:13-37
+374        <receiver
+374-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:323:9-325:40
+375            android:name="com.openminis.app.scheduled.ScheduledTaskAlarmReceiver"
+375-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:324:13-65
+376            android:exported="false" />
+376-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:325:13-37
+377        <receiver
+377-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:327:9-329:40
+378            android:name="com.openminis.app.notification.UserAskNotificationReceiver"
+378-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:328:13-69
+379            android:exported="false" />
+379-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:329:13-37
+380
+381        <service
+381-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:331:9-339:19
+382            android:name="com.openminis.app.offload.MinisNotificationListenerService"
+382-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:332:13-69
+383            android:exported="true"
+383-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:333:13-36
+384            android:label="@string/app_name"
+384-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:334:13-45
+385            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" >
+385-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:335:13-87
+386            <intent-filter>
+386-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:336:13-338:29
+387                <action android:name="android.service.notification.NotificationListenerService" />
+387-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:337:17-99
+387-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:337:25-96
+388            </intent-filter>
+389        </service>
+390
+391        <provider
+392            android:name="rikka.shizuku.ShizukuProvider"
+392-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:342:13-57
+393            android:authorities="com.openminis.app.shizuku"
+393-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:343:13-59
+394            android:enabled="true"
+394-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:345:13-35
+395            android:exported="true"
+395-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:346:13-36
+396            android:multiprocess="false"
+396-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:344:13-41
+397            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+397-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:347:13-79
+398        <provider
+399            android:name="androidx.core.content.FileProvider"
+399-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:351:13-62
+400            android:authorities="com.openminis.app.fileprovider"
+400-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:352:13-64
+401            android:exported="false"
+401-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:353:13-37
+402            android:grantUriPermissions="true" >
+402-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:354:13-47
+403            <meta-data
+403-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:355:13-357:63
+404                android:name="android.support.FILE_PROVIDER_PATHS"
+404-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:356:17-67
+405                android:resource="@xml/file_provider_paths" />
+405-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:357:17-60
+406        </provider>
+407
+408        <service
+408-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:360:9-371:19
+409            android:name="com.openminis.app.accessibility.MinisAccessibilityService"
+409-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:361:13-68
+410            android:exported="true"
+410-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:362:13-36
+411            android:label="@string/a11y_service_label"
+411-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:363:13-55
+412            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" >
+412-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:364:13-79
+413            <intent-filter>
+413-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:365:13-367:29
+414                <action android:name="android.accessibilityservice.AccessibilityService" />
+414-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:366:17-92
+414-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:366:25-89
+415            </intent-filter>
+416
+417            <meta-data
+417-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:368:13-370:71
+418                android:name="android.accessibilityservice"
+418-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:369:17-60
+419                android:resource="@xml/minis_accessibility_service" />
+419-->/home/user/Doubao/chats/38455815041812994/repo/app/src/main/AndroidManifest.xml:370:17-68
+420        </service>
+421
+422        <activity
+422-->[androidx.compose.ui:ui-tooling-android:1.9.1] /home/user/.gradle/caches/8.11.1/transforms/51d53c72ba6bf65af9182401c2d09a81/transformed/ui-tooling/AndroidManifest.xml:23:9-25:39
+423            android:name="androidx.compose.ui.tooling.PreviewActivity"
+423-->[androidx.compose.ui:ui-tooling-android:1.9.1] /home/user/.gradle/caches/8.11.1/transforms/51d53c72ba6bf65af9182401c2d09a81/transformed/ui-tooling/AndroidManifest.xml:24:13-71
+424            android:exported="true" />
+424-->[androidx.compose.ui:ui-tooling-android:1.9.1] /home/user/.gradle/caches/8.11.1/transforms/51d53c72ba6bf65af9182401c2d09a81/transformed/ui-tooling/AndroidManifest.xml:25:13-36
+425
+426        <provider
+426-->[androidx.emoji2:emoji2:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/2e9765cf6eb2a55a0aca07d188f82a7b/transformed/emoji2-1.4.0/AndroidManifest.xml:24:9-32:20
+427            android:name="androidx.startup.InitializationProvider"
+427-->[androidx.emoji2:emoji2:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/2e9765cf6eb2a55a0aca07d188f82a7b/transformed/emoji2-1.4.0/AndroidManifest.xml:25:13-67
+428            android:authorities="com.openminis.app.androidx-startup"
+428-->[androidx.emoji2:emoji2:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/2e9765cf6eb2a55a0aca07d188f82a7b/transformed/emoji2-1.4.0/AndroidManifest.xml:26:13-68
+429            android:exported="false" >
+429-->[androidx.emoji2:emoji2:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/2e9765cf6eb2a55a0aca07d188f82a7b/transformed/emoji2-1.4.0/AndroidManifest.xml:27:13-37
+430            <meta-data
+430-->[androidx.emoji2:emoji2:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/2e9765cf6eb2a55a0aca07d188f82a7b/transformed/emoji2-1.4.0/AndroidManifest.xml:29:13-31:52
+431                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+431-->[androidx.emoji2:emoji2:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/2e9765cf6eb2a55a0aca07d188f82a7b/transformed/emoji2-1.4.0/AndroidManifest.xml:30:17-75
+432                android:value="androidx.startup" />
+432-->[androidx.emoji2:emoji2:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/2e9765cf6eb2a55a0aca07d188f82a7b/transformed/emoji2-1.4.0/AndroidManifest.xml:31:17-49
+433            <meta-data
+433-->[androidx.lifecycle:lifecycle-process:2.9.0] /home/user/.gradle/caches/8.11.1/transforms/b97bf6ba1cfdd3455e11632c42a4d32f/transformed/lifecycle-process-2.9.0/AndroidManifest.xml:29:13-31:52
+434                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+434-->[androidx.lifecycle:lifecycle-process:2.9.0] /home/user/.gradle/caches/8.11.1/transforms/b97bf6ba1cfdd3455e11632c42a4d32f/transformed/lifecycle-process-2.9.0/AndroidManifest.xml:30:17-78
+435                android:value="androidx.startup" />
+435-->[androidx.lifecycle:lifecycle-process:2.9.0] /home/user/.gradle/caches/8.11.1/transforms/b97bf6ba1cfdd3455e11632c42a4d32f/transformed/lifecycle-process-2.9.0/AndroidManifest.xml:31:17-49
+436            <meta-data
+436-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:29:13-31:52
+437                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+437-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:30:17-85
+438                android:value="androidx.startup" />
+438-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:31:17-49
+439        </provider>
+440
+441        <uses-library
+441-->[androidx.window:window:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/1d266cc97fb0add60ac5e7ad08ddcc03/transformed/window-1.4.0/AndroidManifest.xml:23:9-25:40
+442            android:name="androidx.window.extensions"
+442-->[androidx.window:window:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/1d266cc97fb0add60ac5e7ad08ddcc03/transformed/window-1.4.0/AndroidManifest.xml:24:13-54
+443            android:required="false" />
+443-->[androidx.window:window:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/1d266cc97fb0add60ac5e7ad08ddcc03/transformed/window-1.4.0/AndroidManifest.xml:25:13-37
+444        <uses-library
+444-->[androidx.window:window:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/1d266cc97fb0add60ac5e7ad08ddcc03/transformed/window-1.4.0/AndroidManifest.xml:26:9-28:40
+445            android:name="androidx.window.sidecar"
+445-->[androidx.window:window:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/1d266cc97fb0add60ac5e7ad08ddcc03/transformed/window-1.4.0/AndroidManifest.xml:27:13-51
+446            android:required="false" />
+446-->[androidx.window:window:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/1d266cc97fb0add60ac5e7ad08ddcc03/transformed/window-1.4.0/AndroidManifest.xml:28:13-37
+447
+448        <service
+448-->[androidx.room:room-runtime:2.6.1] /home/user/.gradle/caches/8.11.1/transforms/a14ef1b6647243440d17454f9dc06c9c/transformed/room-runtime-2.6.1/AndroidManifest.xml:24:9-28:63
+449            android:name="androidx.room.MultiInstanceInvalidationService"
+449-->[androidx.room:room-runtime:2.6.1] /home/user/.gradle/caches/8.11.1/transforms/a14ef1b6647243440d17454f9dc06c9c/transformed/room-runtime-2.6.1/AndroidManifest.xml:25:13-74
+450            android:directBootAware="true"
+450-->[androidx.room:room-runtime:2.6.1] /home/user/.gradle/caches/8.11.1/transforms/a14ef1b6647243440d17454f9dc06c9c/transformed/room-runtime-2.6.1/AndroidManifest.xml:26:13-43
+451            android:exported="false" />
+451-->[androidx.room:room-runtime:2.6.1] /home/user/.gradle/caches/8.11.1/transforms/a14ef1b6647243440d17454f9dc06c9c/transformed/room-runtime-2.6.1/AndroidManifest.xml:27:13-37
+452        <service
+452-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:24:9-28:39
+453            android:name="org.acra.sender.LegacySenderService"
+453-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:25:13-63
+454            android:enabled="@bool/acra_enable_legacy_service"
+454-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:26:13-63
+455            android:exported="false"
+455-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:27:13-37
+456            android:process=":acra" />
+456-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:28:13-36
+457        <service
+457-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:29:9-34:39
+458            android:name="org.acra.sender.JobSenderService"
+458-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:30:13-60
+459            android:enabled="@bool/acra_enable_job_service"
+459-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:31:13-60
+460            android:exported="false"
+460-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:32:13-37
+461            android:permission="android.permission.BIND_JOB_SERVICE"
+461-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:33:13-69
+462            android:process=":acra" />
+462-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:34:13-36
+463
+464        <provider
+464-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:36:9-42:51
+465            android:name="org.acra.attachment.AcraContentProvider"
+465-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:37:13-67
+466            android:authorities="com.openminis.app.acra"
+466-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:38:13-56
+467            android:exported="false"
+467-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:39:13-37
+468            android:grantUriPermissions="true"
+468-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:40:13-47
+469            android:process=":acra" />
+469-->[ch.acra:acra-core:5.12.0] /home/user/.gradle/caches/8.11.1/transforms/2886ae724e14f6b506d9c938591f5efc/transformed/acra-core-5.12.0/AndroidManifest.xml:41:13-36
+470
+471        <receiver
+471-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:34:9-52:20
+472            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+472-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:35:13-76
+473            android:directBootAware="false"
+473-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:36:13-44
+474            android:enabled="true"
+474-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:37:13-35
+475            android:exported="true"
+475-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:38:13-36
+476            android:permission="android.permission.DUMP" >
+476-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:39:13-57
+477            <intent-filter>
+477-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:40:13-42:29
+478                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+478-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:17-91
+478-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:41:25-88
+479            </intent-filter>
+480            <intent-filter>
+480-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:43:13-45:29
+481                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+481-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:17-85
+481-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:44:25-82
+482            </intent-filter>
+483            <intent-filter>
+483-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:46:13-48:29
+484                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+484-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:17-88
+484-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:47:25-85
+485            </intent-filter>
+486            <intent-filter>
+486-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:49:13-51:29
+487                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+487-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:17-95
+487-->[androidx.profileinstaller:profileinstaller:1.4.0] /home/user/.gradle/caches/8.11.1/transforms/cd2cf19844bedfdacbbd376b16499919/transformed/profileinstaller-1.4.0/AndroidManifest.xml:50:25-92
+488            </intent-filter>
+489        </receiver>
+490
+491        <meta-data
+491-->[dev.rikka.shizuku:provider:13.1.5] /home/user/.gradle/caches/8.11.1/transforms/e430eef2e577ad197c42d60b59cf5a59/transformed/provider-13.1.5/AndroidManifest.xml:11:9-13:36
+492            android:name="moe.shizuku.client.V3_SUPPORT"
+492-->[dev.rikka.shizuku:provider:13.1.5] /home/user/.gradle/caches/8.11.1/transforms/e430eef2e577ad197c42d60b59cf5a59/transformed/provider-13.1.5/AndroidManifest.xml:12:13-57
+493            android:value="true" />
+493-->[dev.rikka.shizuku:provider:13.1.5] /home/user/.gradle/caches/8.11.1/transforms/e430eef2e577ad197c42d60b59cf5a59/transformed/provider-13.1.5/AndroidManifest.xml:13:13-33
+494    </application>
+495
+496</manifest>

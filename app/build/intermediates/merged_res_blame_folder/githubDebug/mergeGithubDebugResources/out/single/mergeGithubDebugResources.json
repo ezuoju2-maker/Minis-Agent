@@ -1,0 +1,390 @@
+[
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-mdpi_ic_launcher_foreground_light.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-mdpi/ic_launcher_foreground_light.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxhdpi_ic_minimax.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxhdpi/ic_minimax.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-hdpi_ic_githubcopilot.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-hdpi/ic_githubcopilot.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxhdpi_ic_kimi.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxhdpi/ic_kimi.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_notification_hourglass.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_notification_hourglass.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxhdpi_ic_githubcopilot.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxhdpi/ic_githubcopilot.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xxxhdpi_ic_launcher_foreground_dark.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xxxhdpi/ic_launcher_foreground_dark.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xhdpi_ic_launcher_foreground_light.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xhdpi/ic_launcher_foreground_light.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-mdpi_ic_workbuddy.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-mdpi/ic_workbuddy.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-anydpi-v26_ic_launcher.xml.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-anydpi-v26_ic_launcher.xml.flat",
+        "source": "com.openminis.app-main-62:/mipmap-anydpi-v26/ic_launcher.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xhdpi_ic_kimi.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xhdpi/ic_kimi.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/xml_backup_rules.xml.flat",
+        "source": "com.openminis.app-main-62:/xml/backup_rules.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-mdpi_ic_kimi.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-mdpi/ic_kimi.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxxhdpi_ic_workbuddy.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxxhdpi/ic_workbuddy.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxxhdpi_ic_openrouter.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxxhdpi/ic_openrouter.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-xxxhdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-mdpi_ic_openrouter.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-mdpi/ic_openrouter.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxhdpi_ic_openrouter.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxhdpi/ic_openrouter.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxhdpi_ic_qoder.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxhdpi/ic_qoder.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_notification_scheduled.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_notification_scheduled.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/xml_locales_config.xml.flat",
+        "source": "com.openminis.app-main-62:/xml/locales_config.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_build.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_build.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_description.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_description.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_edit_note.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_edit_note.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xhdpi_ic_openrouter.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xhdpi/ic_openrouter.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-hdpi_ic_workbuddy.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-hdpi/ic_workbuddy.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/xml_data_extraction_rules.xml.flat",
+        "source": "com.openminis.app-main-62:/xml/data_extraction_rules.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-mdpi_ic_githubcopilot.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-mdpi/ic_githubcopilot.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-anydpi-v26_ic_launcher_classic_dark.xml.flat",
+        "source": "com.openminis.app-main-62:/mipmap-anydpi-v26/ic_launcher_classic_dark.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/xml_shortcuts.xml.flat",
+        "source": "com.openminis.app-main-62:/xml/shortcuts.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_groups.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_groups.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_launcher_monochrome.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_launcher_monochrome.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/font_jetbrains_mono_regular.ttf.flat",
+        "source": "com.openminis.app-main-62:/font/jetbrains_mono_regular.ttf"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxxhdpi_ic_githubcopilot.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxxhdpi/ic_githubcopilot.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_terminal.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_terminal.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/xml_file_provider_paths.xml.flat",
+        "source": "com.openminis.app-main-62:/xml/file_provider_paths.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-anydpi-v26_ic_launcher_classic_light.xml.flat",
+        "source": "com.openminis.app-main-62:/mipmap-anydpi-v26/ic_launcher_classic_light.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxxhdpi_ic_kimi.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxxhdpi/ic_kimi.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxxhdpi_ic_qoder.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxxhdpi/ic_qoder.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/font_jetbrains_mono_bold.ttf.flat",
+        "source": "com.openminis.app-main-62:/font/jetbrains_mono_bold.ttf"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_search.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_search.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_notification_question.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_notification_question.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-mdpi_ic_minimax.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-mdpi/ic_minimax.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-hdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-hdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-xxhdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-xxhdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-anydpi-v26_ic_launcher_classic_dark.xml.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-anydpi-v26/ic_launcher_classic_dark.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/xml_minis_accessibility_service.xml.flat",
+        "source": "com.openminis.app-main-62:/xml/minis_accessibility_service.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/raw_zh_background_wordfreq.txt.flat",
+        "source": "com.openminis.app-main-62:/raw/zh_background_wordfreq.txt"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-hdpi_ic_qoder.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-hdpi/ic_qoder.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_psychology.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_psychology.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-hdpi_ic_minimax.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-hdpi/ic_minimax.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-hdpi_ic_launcher_foreground_dark.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-hdpi/ic_launcher_foreground_dark.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-xhdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-xhdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xxxhdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xxxhdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xhdpi_ic_workbuddy.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xhdpi/ic_workbuddy.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-hdpi_ic_launcher_foreground_light.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-hdpi/ic_launcher_foreground_light.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_note_add.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_note_add.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-mdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-mdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_shortcut_voice_chat.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_shortcut_voice_chat.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-hdpi_ic_kimi.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-hdpi/ic_kimi.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-mdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxhdpi_ic_workbuddy.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxhdpi/ic_workbuddy.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xxhdpi_ic_launcher_foreground_dark.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xxhdpi/ic_launcher_foreground_dark.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-xxxhdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-xxxhdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-mdpi_ic_qoder.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-mdpi/ic_qoder.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_shortcut_camera_chat.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_shortcut_camera_chat.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/xml_network_security_config.xml.flat",
+        "source": "com.openminis.app-main-62:/xml/network_security_config.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_notification_completed.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_notification_completed.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xxxhdpi_ic_launcher_foreground_light.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xxxhdpi/ic_launcher_foreground_light.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-mdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-mdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xxhdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xxhdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-anydpi-v26_ic_shortcut_camera_chat.xml.flat",
+        "source": "com.openminis.app-main-62:/mipmap-anydpi-v26/ic_shortcut_camera_chat.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-anydpi-v26_ic_launcher_classic_light.xml.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-anydpi-v26/ic_launcher_classic_light.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-hdpi_ic_openrouter.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-hdpi/ic_openrouter.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xhdpi_ic_minimax.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xhdpi/ic_minimax.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xhdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xhdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_image.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_image.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xxxhdpi_ic_minimax.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xxxhdpi/ic_minimax.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xhdpi_ic_qoder.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xhdpi/ic_qoder.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-hdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-anydpi-v26_ic_shortcut_new_chat.xml.flat",
+        "source": "com.openminis.app-main-62:/mipmap-anydpi-v26/ic_shortcut_new_chat.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-xhdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-xhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_shortcut_new_chat.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_shortcut_new_chat.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-hdpi_ic_launcher_foreground.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-hdpi/ic_launcher_foreground.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-mdpi_ic_launcher_foreground_dark.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-mdpi/ic_launcher_foreground_dark.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-anydpi-v26_ic_shortcut_voice_chat.xml.flat",
+        "source": "com.openminis.app-main-62:/mipmap-anydpi-v26/ic_shortcut_voice_chat.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xxhdpi_ic_launcher_foreground_light.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xxhdpi/ic_launcher_foreground_light.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-night-xxhdpi_ic_launcher.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-night-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/mipmap-xhdpi_ic_launcher_foreground_dark.png.flat",
+        "source": "com.openminis.app-main-62:/mipmap-xhdpi/ic_launcher_foreground_dark.png"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable_ic_tool_globe.xml.flat",
+        "source": "com.openminis.app-main-62:/drawable/ic_tool_globe.xml"
+    },
+    {
+        "merged": "com.openminis.app-githubDebug-58:/drawable-xhdpi_ic_githubcopilot.png.flat",
+        "source": "com.openminis.app-main-62:/drawable-xhdpi/ic_githubcopilot.png"
+    }
+]
