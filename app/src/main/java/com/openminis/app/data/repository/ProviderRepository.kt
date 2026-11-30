@@ -647,7 +647,7 @@ class ProviderRepository(private val context: Context) {
                 }.getOrNull()
             }
             ProviderType.workBuddy -> runCatching {
-                com.openminis.app.auth.WorkBuddyOAuthManager(ctx, instance.id).validAccessToken()
+                com.openminis.app.auth.WorkBuddyOAuthManager.loadAccount(ctx, instance.id)?.accessToken
             }.getOrNull()
             else -> null
         }
@@ -678,7 +678,7 @@ class ProviderRepository(private val context: Context) {
         }
         val wbId = "workbuddy-builtin"
         val wbToken = runCatching {
-            com.openminis.app.auth.WorkBuddyOAuthManager(ctx, wbId).validAccessToken()
+            com.openminis.app.auth.WorkBuddyOAuthManager.loadAccount(ctx, wbId)?.accessToken
         }.getOrNull()
         if (!wbToken.isNullOrBlank()) {
             reconcileBuiltInInstance(wbId, "WorkBuddy", ProviderType.workBuddy, wbToken, forceRefreshModels)
