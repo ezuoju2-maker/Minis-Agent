@@ -166,7 +166,7 @@ class NetworkCoverageTest {
             .toSortedSet()
         val routed = setOf(
             "MinisApp.kt", "auth/OAuthManager.kt", "auth/OpenAIOAuthManager.kt", "auth/OpenRouterOAuthManager.kt",
-            "auth/WorkBuddyApi.kt", "auth/QoderApi.kt", "auth/MiniMaxCodeApi.kt", "auth/YuanbaoApi.kt",
+            "auth/WorkBuddyApi.kt", "auth/QoderApi.kt", "auth/MiniMaxCodeApi.kt", "auth/YuanbaoApi.kt", "auth/ImaApi.kt",
             "data/UpdateChecker.kt", "data/repository/SkillRepository.kt", "offload/WeatherManager.kt",
             "provider/ModelsDevApi.kt", "provider/anthropic/AnthropicModelsApi.kt", "provider/anthropic/AnthropicProvider.kt",
             "provider/antigravity/AntigravityModelsApi.kt", "provider/gemini/GeminiModelsApi.kt", "provider/gemini/GeminiProvider.kt",

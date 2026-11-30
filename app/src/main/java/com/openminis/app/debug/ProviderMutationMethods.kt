@@ -175,6 +175,7 @@ internal object ProviderMutationMethods {
             ProviderType.qoder -> com.openminis.app.auth.QoderApi.DEFAULT_CHAT_BASE
             ProviderType.minimaxCode -> com.openminis.app.auth.MiniMaxCodeApi.DEFAULT_CHAT_BASE
             ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
+            ProviderType.ima -> "https://ima.qq.com"
             ProviderType.antigravity, ProviderType.unsupported -> ""
         }
         val probeURL = when (instance.providerType) {
@@ -207,6 +208,7 @@ internal object ProviderMutationMethods {
             ProviderType.gemini -> {  }
             ProviderType.workBuddy -> if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")
             ProviderType.yuanbao,
+            ProviderType.ima,
             ProviderType.qoder, ProviderType.minimaxCode ->
                 if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")
             ProviderType.xAI -> if (!key.isNullOrEmpty()) builder.header("Authorization", "Bearer $key")

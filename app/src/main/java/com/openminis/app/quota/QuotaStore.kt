@@ -749,6 +749,7 @@ object QuotaStore {
             ProviderType.githubCopilot -> QuotaInstanceDescriptor.ProviderKind.githubCopilot
             ProviderType.workBuddy -> QuotaInstanceDescriptor.ProviderKind.unsupported
             ProviderType.yuanbao,
+            ProviderType.ima,
             ProviderType.qoder, ProviderType.minimaxCode ->
                 QuotaInstanceDescriptor.ProviderKind.unsupported
             ProviderType.unsupported -> QuotaInstanceDescriptor.ProviderKind.unsupported
@@ -766,6 +767,7 @@ object QuotaStore {
         ProviderType.anthropic, ProviderType.gemini, ProviderType.antigravity, ProviderType.unsupported,
         ProviderType.workBuddy, ProviderType.qoder, ProviderType.minimaxCode -> false
         ProviderType.yuanbao -> false
+        ProviderType.ima -> false
     }
 
     private fun credential(instance: ProviderInstance): String? {

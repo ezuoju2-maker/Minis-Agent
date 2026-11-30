@@ -204,6 +204,12 @@ object ProviderFactory {
                 model = model,
             )
 
+            ProviderType.ima -> com.openminis.app.provider.ima.ImaProvider(
+                cookie = apiKey,
+                instanceId = instance.id,
+                model = model,
+            )
+
             ProviderType.antigravity, ProviderType.unsupported -> {
                 throw com.openminis.app.data.model.LLMError.InvalidApiKey()
             }

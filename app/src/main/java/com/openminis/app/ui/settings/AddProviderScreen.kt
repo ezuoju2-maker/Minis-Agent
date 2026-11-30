@@ -211,6 +211,7 @@ private fun providerIcon(type: ProviderType): Pair<ImageVector, Color> = when (t
     ProviderType.qoder -> Icons.Default.Cloud to Color(0xFF111111)
     ProviderType.minimaxCode -> Icons.Default.Cloud to Color(0xFFE73562)
     ProviderType.yuanbao -> Icons.Default.FlashOn to Color(0xFF0052D9)
+    ProviderType.ima -> Icons.Default.Cloud to Color(0xFF00A4FF)
     ProviderType.antigravity,
     ProviderType.unsupported -> Icons.Default.Cloud to Color(0xFF9E9E9E)
 }
@@ -228,6 +229,7 @@ private fun availableCredentials(type: ProviderType): List<ProviderCredential> {
         ProviderType.workBuddy -> listOf(ProviderCredential.oauth)
         ProviderType.qoder, ProviderType.minimaxCode -> listOf(ProviderCredential.oauth)
         ProviderType.yuanbao -> listOf(ProviderCredential.oauth)
+        ProviderType.ima -> listOf(ProviderCredential.oauth)
         ProviderType.antigravity,
         ProviderType.unsupported -> listOf(ProviderCredential.apiKey)
     }
@@ -267,6 +269,7 @@ private fun ChooseProviderScreen(
                     ProviderType.qoder -> "Qoder"
                     ProviderType.minimaxCode -> "MiniMax Code"
                     ProviderType.yuanbao -> "元宝"
+                    ProviderType.ima -> "IMA"
                 }
                 val subtitleRes = when (type) {
                     ProviderType.openAI -> R.string.add_provider_subtitle_openai
@@ -280,6 +283,7 @@ private fun ChooseProviderScreen(
                     ProviderType.workBuddy -> R.string.add_provider_subtitle_openai
                     ProviderType.qoder, ProviderType.minimaxCode -> R.string.add_provider_subtitle_openai
                     ProviderType.yuanbao -> R.string.add_provider_subtitle_openai
+                    ProviderType.ima -> R.string.add_provider_subtitle_openai
                     ProviderType.antigravity,
                     ProviderType.unsupported -> R.string.add_provider_subtitle_openai
                 }
@@ -289,7 +293,11 @@ private fun ChooseProviderScreen(
                     subtitle = stringResource(subtitleRes),
                     icon = icon,
                     iconColor = iconColor,
-                    logoRes = if (type == ProviderType.yuanbao) R.drawable.ic_yuanbao else 0,
+                    logoRes = when (type) {
+                        ProviderType.yuanbao -> R.drawable.ic_yuanbao
+                        ProviderType.ima -> R.drawable.ic_ima
+                        else -> 0
+                    },
                     onClick = { onSelect(type) },
                     showDivider = index < offeredTypes.size - 1,
                 )
@@ -384,6 +392,7 @@ private fun apiKeyDescription(type: ProviderType): String = when (type) {
     ProviderType.antigravity,
     ProviderType.qoder, ProviderType.minimaxCode -> "This platform uses account sign-in; no API key is needed"
     ProviderType.yuanbao -> stringResource(R.string.add_provider_yuanbao_key_desc)
+    ProviderType.ima -> "IMA uses WeChat sign-in; no API key needed"
     ProviderType.unsupported -> "This provider type is not supported on Android"
 }
 
@@ -401,6 +410,7 @@ private fun oauthDescription(type: ProviderType): String = when (type) {
     ProviderType.qoder,
     ProviderType.minimaxCode -> builtInAccountDescription(type)
     ProviderType.yuanbao -> stringResource(R.string.add_provider_yuanbao_key_desc)
+    ProviderType.ima -> "Scan with WeChat to sign in to IMA"
     ProviderType.antigravity,
     ProviderType.unsupported -> "This provider type is not supported on Android"
 }
@@ -519,6 +529,7 @@ private fun ColumnScope.ApiKeyConfigSection(
         ProviderType.workBuddy -> ""
         ProviderType.qoder, ProviderType.minimaxCode -> ""
         ProviderType.yuanbao -> "hunyuan-..."
+        ProviderType.ima -> "ima-..."
         ProviderType.antigravity,
         ProviderType.unsupported -> "API Key..."
     }
@@ -645,6 +656,8 @@ private fun ColumnScope.OAuthConfigSection(
     var maskedToken by remember { mutableStateOf<String?>(null) }
     var showYuanbaoLogin by remember { mutableStateOf(false) }
     var yuanbaoCookie by remember { mutableStateOf("") }
+    var showImaLogin by remember { mutableStateOf(false) }
+    var imaCookie by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     var manualToken by remember { mutableStateOf("") }
@@ -720,6 +733,18 @@ private fun ColumnScope.OAuthConfigSection(
         )
     }
 
+    if (showImaLogin) {
+        ImaLoginDialog(
+            onCancel = { showImaLogin = false },
+            onLoggedIn = { cookie ->
+                imaCookie = cookie
+                maskedToken = maskOAuthToken(cookie)
+                showImaLogin = false
+                isAuthenticated = true
+            },
+        )
+    }
+
     if (showYuanbaoLogin) {
         YuanbaoLoginDialog(
             onCancel = { showYuanbaoLogin = false },
@@ -773,6 +798,9 @@ private fun ColumnScope.OAuthConfigSection(
                 providerRepository.addInstance(instance)
                 if (providerType == ProviderType.yuanbao && yuanbaoCookie.isNotBlank()) {
                     providerRepository.saveApiKey(instance.id, yuanbaoCookie)
+                }
+                if (providerType == ProviderType.ima && imaCookie.isNotBlank()) {
+                    providerRepository.saveApiKey(instance.id, imaCookie)
                 }
                 providerRepository.triggerAsyncModelReconcile(instance.id)
                 onSaved()
@@ -940,6 +968,8 @@ private fun ColumnScope.OAuthConfigSection(
                     onClick = {
                         if (providerType == ProviderType.yuanbao) {
                             showYuanbaoLogin = true
+                        } else if (providerType == ProviderType.ima) {
+                            showImaLogin = true
                         } else if (providerType == ProviderType.githubCopilot &&
                             !com.openminis.app.util.CopilotFeatureFlag.hasAcceptedConsent(context)
                         ) {
@@ -988,6 +1018,7 @@ private fun ColumnScope.OAuthConfigSection(
             ProviderType.qoder -> com.openminis.app.auth.QoderApi.DEFAULT_CHAT_BASE
             ProviderType.minimaxCode -> com.openminis.app.auth.MiniMaxCodeApi.DEFAULT_CHAT_BASE
             ProviderType.yuanbao -> "https://api.hunyuan.cloud.tencent.com/v1"
+            ProviderType.ima -> "https://ima.qq.com"
             ProviderType.antigravity,
             ProviderType.unsupported -> ""
         }

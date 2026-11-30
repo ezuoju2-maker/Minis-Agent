@@ -61,6 +61,14 @@ val builtInPlatforms: List<BuiltInPlatform> = listOf(
         platformId = "yuanbao",
     ),
     BuiltInPlatform(
+        id = "ima",
+        name = "IMA",
+        subtitle = "腾讯 IMA · 微信扫码登录",
+        logoRes = R.drawable.ic_ima,
+        accent = androidx.compose.ui.graphics.Color(0xFF00A4FF),
+        providerType = ProviderType.ima,
+    ),
+    BuiltInPlatform(
         id = "qoder",
         name = "Qoder",
         subtitle = "阿里 Qoder · 账号登录",

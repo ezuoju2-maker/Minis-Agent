@@ -1714,6 +1714,12 @@ class ProviderRepository(private val context: Context) {
                         if (s == null) emptyList()
                         else com.openminis.app.auth.YuanbaoApi.fetchModels(s, netTag)
                     }
+                    ProviderType.ima -> {
+                        val s = com.openminis.app.auth.ImaApi.sessionOf(apiKey)
+                        if (s == null) emptyList()
+                        else com.openminis.app.auth.ImaApi.fetchModels(s, netTag)
+                            .ifEmpty { LLMModel.allIma }
+                    }
                     ProviderType.qoder, ProviderType.minimaxCode -> {
                         val platform = when (instance.providerType) {
                             ProviderType.qoder -> "qoder"
@@ -1914,6 +1920,7 @@ class ProviderRepository(private val context: Context) {
             ProviderType.qoder -> com.openminis.app.auth.QoderApi.DEFAULT_CHAT_BASE
             ProviderType.minimaxCode -> com.openminis.app.auth.MiniMaxCodeApi.DEFAULT_CHAT_BASE
             ProviderType.yuanbao -> "https://yuanbao.tencent.com"
+            ProviderType.ima -> "https://ima.qq.com"
             ProviderType.antigravity, ProviderType.unsupported -> "https://api.openai.com/v1"
         }
     }
