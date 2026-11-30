@@ -191,6 +191,7 @@ internal object ProviderMutationMethods {
             ProviderType.qoder -> "$baseURL/model/v1/models"
             ProviderType.minimaxCode -> "$baseURL/models"
             ProviderType.yuanbao -> "$baseURL/models"
+            ProviderType.ima -> "$baseURL/cgi-bin/model_manage/get_models"
             ProviderType.antigravity, ProviderType.unsupported -> baseURL
         }
         val client = okhttp3.OkHttpClient.Builder()

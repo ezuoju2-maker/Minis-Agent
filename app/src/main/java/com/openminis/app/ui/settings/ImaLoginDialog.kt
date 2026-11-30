@@ -142,7 +142,7 @@ private fun ImaLoginContent(onCancel: () -> Unit, onLoggedIn: (String) -> Unit) 
             modifier = Modifier.fillMaxWidth().weight(1f),
             factory = { ctx ->
                 WebView(ctx).apply {
-                    setBackgroundColor(Color.WHITE)
+                    setBackgroundColor(android.graphics.Color.WHITE)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     settings.useWideViewPort = true

@@ -208,7 +208,7 @@ class ImaProvider(
                 else -> Unit
             }
         }
-        return LLMResponse(content = text.toString(), usage = usage)
+        return LLMResponse(text = text.toString(), stopReason = null, usage = usage)
     }
 
     companion object {
