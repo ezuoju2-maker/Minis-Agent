@@ -2,18 +2,16 @@ package com.openminis.app.provider
 
 object ReplySanitizer {
 
-    private fun isPictograph(cp: Int): Boolean = when (cp) {
-        in 0x1F000..0x1FAFF -> true
-        in 0x2600..0x27BF -> true
-        in 0x2B00..0x2BFF -> true
-        in 0xFE00..0xFE0F -> true
-        in 0xE0000..0xE01EF -> true
-        in 0x1F1E6..0x1F1FF -> true
-        (cp == 0x200B || cp == 0x200C || cp == 0x200D || cp == 0xFEFF) -> true
-        (cp == 0x20E3) -> true
-        in 0x2700..0x27BF -> true
-        (cp == 0x2B50 || cp == 0x2B06 || cp == 0x2B07) -> true
-        else -> false
+    private fun isPictograph(cp: Int): Boolean {
+        if (cp in 0x1F000..0x1FAFF) return true
+        if (cp in 0x2600..0x27BF) return true
+        if (cp in 0x2B00..0x2BFF) return true
+        if (cp in 0xFE00..0xFE0F) return true
+        if (cp in 0xE0000..0xE01EF) return true
+        if (cp in 0x1F1E6..0x1F1FF) return true
+        if (cp == 0x200B || cp == 0x200C || cp == 0x200D || cp == 0xFEFF) return true
+        if (cp == 0x20E3) return true
+        return false
     }
 
     fun clean(raw: String): String {
