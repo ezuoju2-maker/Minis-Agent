@@ -110,6 +110,111 @@ object YuanbaoApi {
             }
         }
 
+    private fun loginHeaders(builder: Request.Builder) {
+        builder
+            .header("origin", BASE)
+            .header("referer", "$BASE/login")
+            .header("x-requested-with", "XMLHttpRequest")
+            .header("x-agentid", AGENT_ID)
+            .header("x-platform", "iOS")
+            .header("x-webversion", "2.95.0")
+            .header("x-source", "web")
+            .header("x-instance-id", "5")
+            .header("x-language", "zh-CN")
+            .header("x-device-id", DEVICE_ID)
+            .header("x-hy92", QIMEI)
+            .header("x-hy93", DEVICE_ID)
+            .header("x-uskey", USKEY)
+            .header("content-type", "application/json;charset=UTF-8")
+            .header(
+                "user-agent",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) " +
+                    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6.2 Mobile/15E148 Safari/604.1",
+            )
+    }
+
+    private fun errorText(txt: String, code: Int): String {
+        val o = runCatching { JSONObject(txt) }.getOrNull()
+        val err = o?.optJSONObject("error")
+        val msg = err?.optString("message").orEmpty().ifBlank {
+            o?.optString("message").orEmpty().ifBlank { "" }
+        }
+        return when {
+            msg.isNotBlank() -> msg
+            code == 401 -> "登录态无效"
+            else -> "请求失败（HTTP $code）"
+        }
+    }
+
+    suspend fun requestSmsCode(
+        phone: String,
+        area: String,
+        ticket: String,
+        randstr: String,
+        netTag: String?,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = JSONObject()
+                .put("phoneNumber", phone)
+                .put("captchaTicket", ticket)
+                .put("captchaRandstr", randstr)
+                .put("businessId", 4)
+                .put("phoneArea", area)
+                .put("captchaType", 9)
+                .put("v", 1)
+                .toString()
+            val rb = Request.Builder()
+                .url("$BASE/api/login/getverificationcode")
+                .post(body.toRequestBody(plain))
+            loginHeaders(rb)
+            com.openminis.app.network.NetworkHttp.client(netTag, client)
+                .newCall(rb.build()).execute().use { r ->
+                    val txt = r.body?.string().orEmpty()
+                    val o = runCatching { JSONObject(txt) }.getOrNull()
+                    val errCode = o?.optJSONObject("error")?.optString("code").orEmpty()
+                    val rc = o?.optInt("code", -1) ?: -1
+                    val ok = r.isSuccessful && (errCode.isEmpty() || errCode == "0") && (rc == 0 || rc == -1)
+                    if (!ok) throw IllegalStateException(errorText(txt, r.code))
+                }
+        }
+    }
+
+    suspend fun loginByPhoneCode(
+        phone: String,
+        area: String,
+        code: String,
+        netTag: String?,
+    ): Session? = withContext(Dispatchers.IO) {
+        val body = JSONObject()
+            .put("phoneNumber", phone)
+            .put("verificationCode", code)
+            .put("phoneArea", area)
+            .put("type", "phone")
+            .put("apiFeature", "team")
+            .put(
+                "anonInheritAssets",
+                JSONObject().put("conversation", true),
+            )
+            .toString()
+        val rb = Request.Builder()
+            .url("$BASE/api/joint/login")
+            .post(body.toRequestBody(plain))
+        loginHeaders(rb)
+        com.openminis.app.network.NetworkHttp.client(netTag, client)
+            .newCall(rb.build()).execute().use { r ->
+                val txt = r.body?.string().orEmpty()
+                if (!r.isSuccessful) return@use null
+                val o = runCatching { JSONObject(txt) }.getOrNull() ?: return@use null
+                val token = o.optString("token")
+                if (token.isBlank()) return@use null
+                val rawCookie = r.headers("Set-Cookie").joinToString("; ") { it.substringBefore(';') }
+                val uid = Regex("hy_user=([^;\\s]+)").find(rawCookie)
+                    ?.groupValues?.getOrNull(1).orEmpty()
+                if (uid.isBlank()) return@use null
+                sessionOf("hy_user=$uid; hy_token=$token; hy_source=web")
+            }
+    }
+
     suspend fun nicknameOf(session: Session, netTag: String?): String? =
         userInfo(session, netTag)?.nickname?.ifBlank { null }
 
