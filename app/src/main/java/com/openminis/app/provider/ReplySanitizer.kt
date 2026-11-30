@@ -9,10 +9,10 @@ object ReplySanitizer {
         in 0xFE00..0xFE0F -> true
         in 0xE0000..0xE01EF -> true
         in 0x1F1E6..0x1F1FF -> true
-        cp == 0x200B || cp == 0x200C || cp == 0x200D || cp == 0xFEFF -> true
-        cp == 0x20E3 -> true
+        (cp == 0x200B || cp == 0x200C || cp == 0x200D || cp == 0xFEFF) -> true
+        (cp == 0x20E3) -> true
         in 0x2700..0x27BF -> true
-        cp == 0x2B50 || cp == 0x2B06 || cp == 0x2B07 -> true
+        (cp == 0x2B50 || cp == 0x2B06 || cp == 0x2B07) -> true
         else -> false
     }
 
