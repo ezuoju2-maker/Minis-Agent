@@ -33,8 +33,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 120
-        versionName = "2.0-final-2026-11-30-zh-plain-chat-ima-desktop"
+        versionCode = 121
+        versionName = "2.0-final-2026-11-30-zh-clean-glyphs"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

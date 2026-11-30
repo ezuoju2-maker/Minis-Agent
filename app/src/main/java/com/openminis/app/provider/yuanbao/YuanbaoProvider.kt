@@ -13,6 +13,7 @@ import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.failOnSilentEmptyCompletion
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import org.json.JSONObject
 import java.util.UUID
 
@@ -270,6 +271,8 @@ class YuanbaoProvider(
             }
         }
         emit(LLMStreamChunk.Finished(if (toolCalls > 0) "tool_use" else "stop"))
+    }.map { chunk ->
+        if (chunk is LLMStreamChunk.Text) chunk.copy(text = com.openminis.app.provider.ReplySanitizer.clean(chunk.text)) else chunk
     }.failOnSilentEmptyCompletion(name)
 
     override suspend fun sendMessageClamped(
