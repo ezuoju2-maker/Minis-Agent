@@ -47,7 +47,7 @@ class SkillRepository(private val context: Context) {
         private const val EXPORT_TTL_MS = 24L * 3600 * 1000
 
         private const val BUNDLED_ASSET_ROOT = "bundled_skills"
-        private const val BUNDLED_ASSET_VERSION = "2026.11.30"
+        private const val BUNDLED_ASSET_VERSION = "2026.11.30-2"
 
         private val BUNDLED_DEFAULT_ENABLED = setOf(
             "cn-skill-hub",
@@ -1030,6 +1030,25 @@ class SkillRepository(private val context: Context) {
     private fun installBundledSkills() {
         installInlineBundledSkill()
         installAssetBundledSkills()
+        pruneStaleBundledSkills()
+    }
+
+    /**
+     * Earlier builds shipped forty separate skill folders. Only [BUNDLED_DEFAULT_ENABLED]
+     * plus the inline skill-creator remain, so drop the leftovers from installs that
+     * still carry them.
+     */
+    private fun pruneStaleBundledSkills() {
+        val keep = BUNDLED_DEFAULT_ENABLED + "skill-creator"
+        val stale = _skills.value.filter {
+            it.importSource == ImportSource.BUNDLED && it.id !in keep
+        }
+        if (stale.isEmpty()) return
+        for (skill in stale) {
+            runCatching { delete(skill.id) }
+                .onSuccess { Log.i(TAG, "Pruned stale bundled skill: ${skill.id}") }
+                .onFailure { Log.w(TAG, "Prune failed for ${skill.id}: ${it.message}") }
+        }
     }
 
     private fun installInlineBundledSkill() {
