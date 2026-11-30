@@ -709,7 +709,7 @@ fun AppNavigation(
         }
 
         composable(Routes.ADD_PROVIDER) {
-            AddProviderScreen(
+            com.openminis.app.ui.settings.QuickAddProviderScreen(
                 providerRepository = providerRepository,
                 onBack = { navController.safePopBackStack() },
                 onSaved = { navController.safePopBackStack() },

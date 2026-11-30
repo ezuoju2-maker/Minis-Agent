@@ -107,10 +107,8 @@ fun ProviderDetailScreen(
     var label by remember { mutableStateOf(instance.label) }
     val labelChanged = label != instance.label
 
-    val detailContext = androidx.compose.ui.platform.LocalContext.current
     val oauthConnected = instance.credentialType == com.openminis.app.data.model.ProviderCredential.oauth &&
-        com.openminis.app.auth.OAuthManager.forInstance(detailContext, instance)
-            ?.isAuthenticated() == true
+        providerRepository.hasAnyCredential(instance)
     var storedKey by remember(instanceId) {
         mutableStateOf(
             providerRepository.loadApiKey(instanceId)

@@ -219,6 +219,22 @@ class ProviderRepository(private val context: Context) {
                 "ProviderRepo",
                 "[ProviderStore] hash mismatch (stored=${dbHashStored?.take(8)} live=${liveHash?.take(8)}) — re-importing JSON mirror",
             )
+            // The DB is only ever written by persistToDbAndMirror, so a mirror that carries
+            // FEWER providers than the DB is a stale copy (mirror write lost / process killed
+            // mid-save). Importing it would silently wipe providers the user just added
+            // (e.g. a 内置模型 account that was just logged in). In that case the DB wins.
+            val mirroredCount = rawJson
+                ?.let { runCatching { json.decodeFromString<ProviderConfig>(it) }.getOrNull() }
+                ?.instances?.size
+            if (mirroredCount != null && dbConfig.instances.size > mirroredCount) {
+                android.util.Log.w(
+                    "ProviderRepo",
+                    "[ProviderStore] stale mirror (mirror=$mirroredCount db=${dbConfig.instances.size} instances) — keeping DB and rewriting mirror",
+                )
+                runCatching { persistToDbAndMirror(dbConfig) }
+                    .onFailure { android.util.Log.w("ProviderRepo", "[ProviderStore] mirror rewrite failed: ${it.message}") }
+                return dbConfig
+            }
         }
 
         if (rawJson != null) {
@@ -607,10 +623,99 @@ class ProviderRepository(private val context: Context) {
 
     fun hasAnyCredential(instance: ProviderInstance): Boolean {
         if (usableApiKey(instance) != null) return true
+        // 内置模型（WorkBuddy / Qoder / MiniMax Code）走账号登录，凭据不在 oauth_prefs 的
+        // OAuth token 槽里，也没有 API Key —— 必须单独认，否则登录成功也会被判成「未配置」。
+        if (!builtInAccountToken(instance).isNullOrBlank()) return true
         if (com.openminis.app.auth.OAuthManager.needsReauth(context, instance.id)) return false
         val mgr = com.openminis.app.auth.OAuthManager.forInstance(context, instance)
         if (mgr != null && mgr.isAuthenticated()) return true
         return com.openminis.app.auth.OAuthManager.hasStoredCredential(context, instance.id)
+    }
+
+    /** 取内置模型平台（qoder / minimax / workbuddy）当前账号的 token，其它类型返回 null。 */
+    private fun builtInAccountToken(instance: ProviderInstance): String? {
+        val ctx = context
+        return when (instance.providerType) {
+            ProviderType.qoder, ProviderType.minimaxCode -> {
+                val platform = if (instance.providerType == ProviderType.qoder) "qoder" else "minimax"
+                runCatching {
+                    com.openminis.app.auth.BuiltInAccountStore.load(
+                        ctx,
+                        platform,
+                        com.openminis.app.auth.BuiltInAccountStore.activeRegion(ctx, platform),
+                    )?.accessToken
+                }.getOrNull()
+            }
+            ProviderType.workBuddy -> runCatching {
+                com.openminis.app.auth.WorkBuddyOAuthManager(ctx, instance.id).validAccessToken()
+            }.getOrNull()
+            else -> null
+        }
+    }
+
+    /**
+     * 内置模型平台已登录、但服务商列表里没有对应实例时，把实例补回来。
+     * 登录态存在独立的 oauth_prefs 里，实例存在 provider 库；两者一旦脱节
+     * （老版本没有写实例、库被旧镜像覆盖、手滑删掉实例），就会表现为
+     * 「账号明明登录了，但列表说未配置 AI 服务商」。
+     */
+    fun reconcileBuiltInAccounts(forceRefreshModels: Boolean = false) {
+        val ctx = context
+        val builtIns = listOf(
+            Triple("qoder", ProviderType.qoder, "Qoder"),
+            Triple("minimax", ProviderType.minimaxCode, "MiniMax Code"),
+        )
+        for ((platform, type, label) in builtIns) {
+            val token = runCatching {
+                com.openminis.app.auth.BuiltInAccountStore.load(
+                    ctx,
+                    platform,
+                    com.openminis.app.auth.BuiltInAccountStore.activeRegion(ctx, platform),
+                )?.accessToken
+            }.getOrNull()
+            if (token.isNullOrBlank()) continue
+            reconcileBuiltInInstance("builtin-$platform", label, type, token, forceRefreshModels)
+        }
+        val wbId = "workbuddy-builtin"
+        val wbToken = runCatching {
+            com.openminis.app.auth.WorkBuddyOAuthManager(ctx, wbId).validAccessToken()
+        }.getOrNull()
+        if (!wbToken.isNullOrBlank()) {
+            reconcileBuiltInInstance(wbId, "WorkBuddy", ProviderType.workBuddy, wbToken, forceRefreshModels)
+        }
+    }
+
+    private fun reconcileBuiltInInstance(
+        instanceId: String,
+        label: String,
+        type: ProviderType,
+        token: String,
+        forceRefreshModels: Boolean,
+    ) {
+        ensureConfigLoaded()
+        val existing = instance(instanceId)
+        var repaired = false
+        if (existing == null) {
+            addInstance(
+                ProviderInstance(
+                    id = instanceId,
+                    label = label,
+                    providerType = type,
+                    credentialType = ProviderCredential.oauth,
+                )
+            )
+            repaired = true
+            AppLogger.info("ProviderRepo", "reconcile: re-created built-in instance $instanceId ($type)")
+        } else if (existing.providerType != type || !existing.isEnabled) {
+            updateInstance(existing.copy(providerType = type, isEnabled = true))
+            repaired = true
+        }
+        if (loadApiKey(instanceId).isNullOrBlank()) {
+            saveApiKey(instanceId, token)
+        }
+        if (repaired || forceRefreshModels) {
+            triggerAsyncModelReconcile(instanceId, forceRefresh = true)
+        }
     }
 
     fun availableMemberEntries(group: ModelGroup): List<ModelEntry> {
@@ -1585,6 +1690,17 @@ class ProviderRepository(private val context: Context) {
         reportVendorError: (String) -> Unit,
     ): ModelRefreshSource {
         var apiKey = usableApiKey(instance)
+
+        if (apiKey == null) {
+            // 内置模型平台的账号 token 不一定被缓存进 provider_secrets（老版本登录时没写），
+            // 这里兜一层，避免「有账号却报 no API key」。
+            val builtIn = builtInAccountToken(instance)
+            if (!builtIn.isNullOrBlank()) {
+                saveApiKey(instance.id, builtIn)
+                apiKey = builtIn
+                android.util.Log.i("ProviderRepo", "refreshModels: adopted built-in account token for ${instance.id}")
+            }
+        }
 
         if (instance.providerType == ProviderType.githubCopilot && apiKey == null) {
             apiKey = try {

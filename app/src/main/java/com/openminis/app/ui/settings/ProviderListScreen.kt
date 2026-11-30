@@ -75,6 +75,11 @@ fun ProviderListScreen(
     val groupedInstances = instances.groupBy { it.providerType }
     val context = LocalContext.current
 
+    // 进列表就对齐一次内置模型账号，登录过但实例丢了会自动补回来
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        runCatching { providerRepository.reconcileBuiltInAccounts() }
+    }
+
     var showMenu by remember { mutableStateOf(false) }
     var instanceToDelete by remember {
         mutableStateOf<com.openminis.app.data.model.ProviderInstance?>(null)
@@ -176,16 +181,14 @@ fun ProviderListScreen(
                         key(instance.id) {
                             val modelCount = providerRepository.visibleEntries(instance.id).size
                             val apiKey = providerRepository.loadApiKey(instance.id)
-                            val isConfigured = if (instance.credentialType ==
-                                com.openminis.app.data.model.ProviderCredential.oauth) {
-                                val mgr = com.openminis.app.auth.OAuthManager.forInstance(context, instance)
-                                mgr?.isAuthenticated() == true
-                            } else {
-                                !apiKey.isNullOrBlank() || instance.allowsEmptyAPIKey
-                            }
+                            // 统一走 repository 判定：内置模型的账号登录态、API Key、
+                            // OAuth token 三种凭据都在这里收口，避免各页面各判一套。
+                            val isConfigured = providerRepository.hasAnyCredential(instance) ||
+                                instance.allowsEmptyAPIKey || !apiKey.isNullOrBlank()
                             val needsReauth = instance.credentialType ==
                                 com.openminis.app.data.model.ProviderCredential.oauth &&
-                                com.openminis.app.auth.OAuthManager.needsReauth(context, instance.id)
+                                com.openminis.app.auth.OAuthManager.needsReauth(context, instance.id) &&
+                                !providerRepository.hasAnyCredential(instance)
                             val elevation by animateDpAsState(
                                 targetValue = if (isDragging) 4.dp else 0.dp,
                                 label = "provider_drag_elevation",
@@ -241,35 +244,6 @@ fun ProviderListScreen(
             }
         }
 
-        // [T-android-provider-voice] Voice Services: runtime shadow mirror of
-        val shadows = remember(config) { providerRepository.shadowVoiceProviders() }
-        if (shadows.isNotEmpty()) {
-            SettingsSection(
-                header = stringResource(R.string.voice_services_section),
-                footer = if (providerRepository.hasFoldedShadowDuplicates()) {
-                    stringResource(R.string.voice_services_duplicate_hint)
-                } else {
-                    null
-                },
-            ) {
-                shadows.forEachIndexed { index, shadow ->
-                    ShadowVoiceRow(
-                        shadow = shadow,
-                        onClick = { onVoiceServiceClick(shadow.instanceId) },
-                    )
-                    if (index < shadows.size - 1) {
-                        val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 38.dp, end = 14.dp)
-                                .height(0.5.dp)
-                                .background(divider),
-                        )
-                    }
-                }
-            }
-        }
         Spacer(Modifier.height(80.dp))
     }
 
