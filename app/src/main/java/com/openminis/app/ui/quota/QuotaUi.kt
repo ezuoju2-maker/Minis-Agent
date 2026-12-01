@@ -404,13 +404,13 @@ fun QuotaPoolRow(pool: QuotaPool, status: PoolStatus, detailed: Boolean = false,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
             )
             if (detailed) {
                 Spacer(Modifier.width(6.dp))
                 QuotaStatusChip(status)
             }
-            Spacer(Modifier.weight(1f).widthIn(min = 8.dp))
+            Spacer(Modifier.width(10.dp))
             val headline = headlineAmount(pool, locale, strings)
             if (status.freshness != QuotaFreshness.expired && headline != null) {
                 Text(

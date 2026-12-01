@@ -140,7 +140,6 @@ fun ProviderDetailScreen(
     }
 
     val entries = providerRepository.entriesFor(instance.id)
-    val providerBrandKey = ModelBrands.providerBrand(instance.label)?.key
     // 品牌分组默认全部收起，只显示「品牌 + 模型数量」
     var expandedBrands by remember(instance.id) { mutableStateOf(emptySet<String>()) }
 
@@ -315,26 +314,30 @@ fun ProviderDetailScreen(
                 }
 
                 val brandGroups = entries.groupBy { entry ->
-                    ModelBrands.of(entry.model.id, entry.model.displayName, providerBrandKey)
+                    ModelBrands.of(entry.model.id, entry.model.displayName, instance.label)
                 }
                 // 模型多的品牌排在前面（稳定排序，同数量时按出现顺序）
                 val orderedGroups = brandGroups.entries.sortedByDescending { it.value.size }
                 orderedGroups.forEach { (brand, groupEntries) ->
                     key(brand.key) {
                         DetailDivider()
-                        val expanded = expandedBrands.contains(brand.key)
-                        BrandGroupRow(
-                            brand = brand,
-                            count = groupEntries.size,
-                            expanded = expanded,
-                            onToggle = {
-                                expandedBrands = if (expanded) {
-                                    expandedBrands - brand.key
-                                } else {
-                                    expandedBrands + brand.key
-                                }
-                            },
-                        )
+                        // 只有一个模型的品牌没必要折叠：直接一行显示
+                        val collapsible = groupEntries.size > 1
+                        val expanded = !collapsible || expandedBrands.contains(brand.key)
+                        if (collapsible) {
+                            BrandGroupRow(
+                                brand = brand,
+                                count = groupEntries.size,
+                                expanded = expanded,
+                                onToggle = {
+                                    expandedBrands = if (expanded) {
+                                        expandedBrands - brand.key
+                                    } else {
+                                        expandedBrands + brand.key
+                                    }
+                                },
+                            )
+                        }
                         if (expanded) {
                             val duplicateNames = groupEntries
                                 .groupingBy { it.model.displayName.trim().lowercase() }
@@ -685,7 +688,7 @@ private fun ModelLeafRow(brand: ModelBrand, title: String, badge: String?) {
             .padding(start = 26.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ModelLogo(brand, size = 16.dp)
+        ModelLogo(brand, size = 18.dp)
         Spacer(Modifier.width(9.dp))
         Text(
             text = title,
@@ -729,6 +732,7 @@ private fun ModelBadge(text: String) {
  */
 private fun modelBadge(id: String, displayName: String, duplicateNames: Set<String>): String? {
     val hay = "$id $displayName".lowercase()
+    if (ModelBrands.isMode(id, displayName)) return "模式"
     if (listOf("free", "免费", "trial", "promo", "bonus").any { hay.contains(it) }) return "免费"
     if (displayName.trim().lowercase() !in duplicateNames) return null
     val tail = id.substringAfterLast('/')
