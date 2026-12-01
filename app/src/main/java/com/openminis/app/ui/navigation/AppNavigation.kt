@@ -450,17 +450,6 @@ fun AppNavigation(
                 onAboutClick = { navController.safeNavigate(Routes.ABOUT) },
                 onMountedFoldersClick = { navController.safeNavigate(Routes.MOUNTED_FOLDERS) },
                 onSharedFoldersClick = { navController.safeNavigate(Routes.SHARED_FOLDERS) },
-                onBuiltInModelsClick = { navController.safeNavigate(Routes.BUILT_IN_MODELS) },
-            )
-        }
-
-        composable(Routes.BUILT_IN_MODELS) {
-            com.openminis.app.ui.settings.BuiltInModelsScreen(
-                onBack = { navController.safePopBackStack() },
-                onOpenPlatform = { id -> navController.safeNavigate(Routes.builtInPlatform(id)) },
-                onOpenProviderType = { type ->
-                    navController.safeNavigate(Routes.addProviderType(type.name))
-                },
             )
         }
 
@@ -695,9 +684,6 @@ fun AppNavigation(
                 },
                 onOpenPlatform = { platformId ->
                     navController.safeNavigate(Routes.builtInPlatform(platformId))
-                },
-                onAddProviderType = { type ->
-                    navController.safeNavigate(Routes.addProviderType(type.name))
                 },
             )
         }

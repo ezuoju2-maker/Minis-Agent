@@ -4,6 +4,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +75,6 @@ fun ProviderListScreen(
     onProviderClick: (String) -> Unit,
     onVoiceServiceClick: (String) -> Unit = {},
     onOpenPlatform: (String) -> Unit = {},
-    onAddProviderType: (com.openminis.app.data.model.ProviderType) -> Unit = {},
 ) {
     var hubTab by remember { mutableStateOf(0) }
     val config by providerRepository.config.collectAsState()
@@ -112,7 +114,6 @@ fun ProviderListScreen(
                 providerRepository = providerRepository,
                 instances = instances,
                 onOpenPlatform = onOpenPlatform,
-                onAddProviderType = onAddProviderType,
             )
         }
 
@@ -523,7 +524,6 @@ private fun OAuthTab(
     providerRepository: ProviderRepository,
     instances: List<com.openminis.app.data.model.ProviderInstance>,
     onOpenPlatform: (String) -> Unit,
-    onAddProviderType: (com.openminis.app.data.model.ProviderType) -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Text(
@@ -543,46 +543,11 @@ private fun OAuthTab(
                 val instance = instances.firstOrNull { it.id == instanceId }
                 val loggedIn = instance != null && providerRepository.hasAnyCredential(instance)
                 OAuthEntryRow(
-                    title = platform.name,
-                    subtitle = platform.subtitle,
-                    accent = platform.accent,
-                    status = if (loggedIn) "已登录" else "未登录",
-                    statusColor = if (loggedIn) Color(0xFF34C759)
-                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    platform = platform,
+                    loggedIn = loggedIn,
                     onClick = { onOpenPlatform(platform.id) },
                 )
                 if (index < builtInPlatforms.size - 1) OAuthDivider()
-            }
-        }
-
-        Spacer(Modifier.height(18.dp))
-        Text(
-            text = "其他登录方式",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow),
-        ) {
-            val others = listOf(
-                Triple("Kimi Code", "设备码登录", com.openminis.app.data.model.ProviderType.kimiCode),
-                Triple("GitHub Copilot", "设备码登录", com.openminis.app.data.model.ProviderType.githubCopilot),
-                Triple("Claude", "网页授权登录", com.openminis.app.data.model.ProviderType.anthropic),
-                Triple("ChatGPT", "网页授权登录", com.openminis.app.data.model.ProviderType.openAI),
-            )
-            others.forEachIndexed { index, (title, subtitle, type) ->
-                OAuthEntryRow(
-                    title = title,
-                    subtitle = subtitle,
-                    accent = MaterialTheme.colorScheme.primary,
-                    status = null,
-                    onClick = { onAddProviderType(type) },
-                )
-                if (index < others.size - 1) OAuthDivider()
             }
         }
         Spacer(Modifier.height(24.dp))
@@ -602,51 +567,41 @@ private fun OAuthDivider() {
 
 @Composable
 private fun OAuthEntryRow(
-    title: String,
-    subtitle: String,
-    accent: Color,
-    status: String?,
-    statusColor: Color = Color.Unspecified,
+    platform: BuiltInPlatform,
+    loggedIn: Boolean,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        Image(
+            painter = painterResource(platform.logoRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
             modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(accent.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = title.take(1),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = accent,
-            )
-        }
+                .size(28.dp)
+                .clip(RoundedCornerShape(8.dp)),
+        )
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = subtitle,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            )
-        }
-        if (status != null) {
-            Text(text = status, fontSize = 11.sp, color = statusColor)
-        }
+        Text(
+            text = platform.name,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = if (loggedIn) "已登录" else "未登录",
+            fontSize = 11.sp,
+            color = if (loggedIn) Color(0xFF34C759)
+            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        )
         Spacer(Modifier.width(4.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,

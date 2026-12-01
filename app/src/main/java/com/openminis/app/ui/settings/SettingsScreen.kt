@@ -109,7 +109,6 @@ fun SettingsScreen(
     onLogsClick: () -> Unit = {},
     onMountedFoldersClick: () -> Unit = {},
     onSharedFoldersClick: () -> Unit = {},
-    onBuiltInModelsClick: () -> Unit = {},
     onBackgroundClick: () -> Unit = {},
     onAboutClick: () -> Unit = {},
 ) {
@@ -161,16 +160,6 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.settings_token_usage_subtitle),
                     onClick = onUsageClick,
                     showDivider = false,
-                )
-            }
-
-            SettingsSection(title = stringResource(R.string.settings_section_discover)) {
-                SettingsItem(
-                    icon = Icons.Outlined.Memory,
-                    iconColor = Color(0xFF5E5CE6),
-                    title = stringResource(R.string.settings_builtin_models),
-                    subtitle = stringResource(R.string.settings_builtin_models_subtitle),
-                    onClick = onBuiltInModelsClick,
                 )
             }
 
