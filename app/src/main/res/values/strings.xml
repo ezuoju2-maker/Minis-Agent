@@ -2355,7 +2355,7 @@
     <string name="quota_account_rejected">The provider says this account can\'t serve requests right now.</string>
     <string name="quota_no_limit">No limit</string>
     <string name="quota_of_used">%1$s of %2$s used</string>
-    <string name="quota_console_link">Usage on the provider\'s website</string>
+    <string name="quota_console_link">Usage &amp; balance</string>
     <string name="quota_console_link_hint">Opens in the in-app browser</string>
     <string name="quota_credits">credits</string>
     <string name="quota_requests">%1$s requests</string>

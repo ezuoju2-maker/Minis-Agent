@@ -15,10 +15,25 @@ class ProviderDetailHiddenModelsTest {
         .substringBefore("Spacer(Modifier.height(18.dp))")
 
     @Test
-    fun `models come straight from the repository, one row each`() {
+    fun `models come straight from the repository, grouped by brand and collapsed first`() {
         assertTrue(src.contains("val entries = providerRepository.entriesFor(instance.id)"))
-        assertTrue(models.contains("entries.forEachIndexed"))
-        assertTrue(models.contains("ModelRow("))
+        assertTrue(models.contains("entries.groupBy"))
+        assertTrue("one collapsible header per brand", models.contains("BrandGroupRow("))
+        assertTrue("models render under the expanded brand", models.contains("ModelLeafRow("))
+        assertTrue("groups start collapsed", src.contains("mutableStateOf(emptySet<String>())"))
+        assertTrue("header carries the model count", src.contains("\"\$count 个模型\""))
+    }
+
+    @Test
+    fun `logos fall back to the brand initial when no artwork exists`() {
+        val brand = File("src/main/java/com/openminis/app/ui/settings/ModelBrand.kt").readText()
+        assertTrue(brand.contains("fun ModelLogo("))
+        assertTrue("letter fallback", brand.contains("brand.initial"))
+        assertTrue("known brands carry drawable logos", brand.contains("R.drawable.mlogo_deepseek"))
+        assertTrue(
+            "duplicate model names get a distinguishing tag",
+            src.contains("fun modelBadge(") && src.contains("duplicateNames"),
+        )
     }
 
     @Test

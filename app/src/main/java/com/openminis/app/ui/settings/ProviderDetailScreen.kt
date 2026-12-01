@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -139,6 +140,9 @@ fun ProviderDetailScreen(
     }
 
     val entries = providerRepository.entriesFor(instance.id)
+    val providerBrandKey = ModelBrands.providerBrand(instance.label)?.key
+    // 品牌分组默认全部收起，只显示「品牌 + 模型数量」
+    var expandedBrands by remember(instance.id) { mutableStateOf(emptySet<String>()) }
 
     SettingsScaffold(title = instance.label, onBack = onBack) {
         Column(
@@ -310,50 +314,88 @@ fun ProviderDetailScreen(
                     }
                 }
 
-                entries.forEachIndexed { index, entry ->
-                    key(entry.id) {
+                val brandGroups = entries.groupBy { entry ->
+                    ModelBrands.of(entry.model.id, entry.model.displayName, providerBrandKey)
+                }
+                // 模型多的品牌排在前面（稳定排序，同数量时按出现顺序）
+                val orderedGroups = brandGroups.entries.sortedByDescending { it.value.size }
+                orderedGroups.forEach { (brand, groupEntries) ->
+                    key(brand.key) {
                         DetailDivider()
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .alpha(if (entry.isHidden) 0.45f else 1f)
-                                .combinedClickable(
-                                    onClick = { onModelEntryClick(entry.id) },
-                                    onLongClick = { menuEntryId = entry.id },
-                                ),
-                        ) {
-                            ModelRow(
-                                title = entry.model.displayName,
-                                subtitle = entry.model.id,
-                            )
-                            DropdownMenu(
-                                expanded = menuEntryId == entry.id,
-                                onDismissRequest = { menuEntryId = null },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(if (entry.isHidden) "显示此模型" else "隐藏此模型") },
-                                    onClick = {
-                                        menuEntryId = null
-                                        providerRepository.updateEntry(entry.copy(isHidden = !entry.isHidden))
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text("删除", color = MaterialTheme.colorScheme.error)
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(18.dp),
+                        val expanded = expandedBrands.contains(brand.key)
+                        BrandGroupRow(
+                            brand = brand,
+                            count = groupEntries.size,
+                            expanded = expanded,
+                            onToggle = {
+                                expandedBrands = if (expanded) {
+                                    expandedBrands - brand.key
+                                } else {
+                                    expandedBrands + brand.key
+                                }
+                            },
+                        )
+                        if (expanded) {
+                            val duplicateNames = groupEntries
+                                .groupingBy { it.model.displayName.trim().lowercase() }
+                                .eachCount()
+                                .filterValues { it > 1 }
+                                .keys
+                            groupEntries.forEach { entry ->
+                                key(entry.id) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .alpha(if (entry.isHidden) 0.45f else 1f)
+                                            .combinedClickable(
+                                                onClick = { onModelEntryClick(entry.id) },
+                                                onLongClick = { menuEntryId = entry.id },
+                                            ),
+                                    ) {
+                                        ModelLeafRow(
+                                            brand = brand,
+                                            title = entry.model.displayName,
+                                            badge = modelBadge(
+                                                id = entry.model.id,
+                                                displayName = entry.model.displayName,
+                                                duplicateNames = duplicateNames,
+                                            ),
                                         )
-                                    },
-                                    onClick = {
-                                        menuEntryId = null
-                                        entryToDelete = entry
-                                    },
-                                )
+                                        DropdownMenu(
+                                            expanded = menuEntryId == entry.id,
+                                            onDismissRequest = { menuEntryId = null },
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(if (entry.isHidden) "显示此模型" else "隐藏此模型")
+                                                },
+                                                onClick = {
+                                                    menuEntryId = null
+                                                    providerRepository.updateEntry(
+                                                        entry.copy(isHidden = !entry.isHidden),
+                                                    )
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text("删除", color = MaterialTheme.colorScheme.error)
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        Icons.Default.Delete,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.error,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                },
+                                                onClick = {
+                                                    menuEntryId = null
+                                                    entryToDelete = entry
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -595,38 +637,105 @@ private fun CredentialRow(
 }
 
 @Composable
-private fun ModelRow(title: String, subtitle: String) {
+private fun BrandGroupRow(
+    brand: ModelBrand,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 11.dp),
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle.isNotBlank()) {
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+        ModelLogo(brand, size = 24.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = brand.displayName,
+            fontSize = 15.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "$count 个模型",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+        )
+        Spacer(Modifier.width(4.dp))
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier
+                .size(15.dp)
+                .rotate(if (expanded) 90f else 0f),
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
         )
     }
+}
+
+@Composable
+private fun ModelLeafRow(brand: ModelBrand, title: String, badge: String?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 26.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ModelLogo(brand, size = 16.dp)
+        Spacer(Modifier.width(9.dp))
+        Text(
+            text = title,
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (!badge.isNullOrBlank()) {
+            Spacer(Modifier.width(6.dp))
+            ModelBadge(badge)
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f),
+        )
+    }
+}
+
+@Composable
+private fun ModelBadge(text: String) {
+    val free = text == "免费"
+    val tone = if (free) Color(0xFF2E9E5B) else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(tone.copy(alpha = 0.12f))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    ) {
+        Text(text = text, fontSize = 10.sp, color = tone, maxLines = 1)
+    }
+}
+
+/**
+ * 同名模型需要区分时给出标识：活动免费的直接标「免费」，
+ * 其余用模型 id 的尾段（如 -flash / -pro / preview）。
+ */
+private fun modelBadge(id: String, displayName: String, duplicateNames: Set<String>): String? {
+    val hay = "$id $displayName".lowercase()
+    if (listOf("free", "免费", "trial", "promo", "bonus").any { hay.contains(it) }) return "免费"
+    if (displayName.trim().lowercase() !in duplicateNames) return null
+    val tail = id.substringAfterLast('/')
+        .substringAfterLast(':')
+        .substringAfterLast('-')
+        .trim()
+    return tail.ifBlank { "重名" }.take(14)
 }
 
 @Composable

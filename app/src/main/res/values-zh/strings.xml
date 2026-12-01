@@ -2300,7 +2300,7 @@
     <string name="quota_account_rejected">服务商表示此账号当前无法处理请求。</string>
     <string name="quota_no_limit">无上限</string>
     <string name="quota_of_used">已用 %1$s / %2$s</string>
-    <string name="quota_console_link">在服务商官网查看用量 / 余额</string>
+    <string name="quota_console_link">官网查看用量与余额</string>
     <string name="quota_console_link_hint">在应用内浏览器中打开</string>
     <string name="quota_credits">credits</string>
     <string name="quota_requests">%1$s 次请求</string>
