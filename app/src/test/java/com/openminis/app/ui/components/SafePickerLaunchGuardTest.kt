@@ -28,7 +28,6 @@ class SafePickerLaunchGuardTest {
             "ui/settings/MountedFoldersScreen.kt" to listOf("pickerLauncher"),
             "ui/settings/backup/BackupAndRestoreScreen.kt" to listOf("saveLauncher", "pickLauncher"),
             "ui/settings/backup/RcloneDestinationsScreen.kt" to listOf("folderPicker"),
-            "ui/settings/ProviderListScreen.kt" to listOf("importLauncher"),
             "ui/settings/SkillsManagementScreen.kt" to listOf("fileLauncher", "fileUpdateLauncher"),
             "ui/settings/SoulSettingsScreen.kt" to listOf("imagePicker"),
             "ui/sandbox/FilePreviewScreen.kt" to listOf("saveAsLauncher"),

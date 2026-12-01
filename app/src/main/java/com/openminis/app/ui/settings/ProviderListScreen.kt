@@ -299,8 +299,6 @@ private fun ShadowVoiceRow(
     }
 }
 
-internal fun providerRowHasDividerAbove(index: Int): Boolean = index > 0
-
 // ---------------------------------------------------------------------------
 // 顶部三段导航：管理 / API key / OAuth 登录
 // ---------------------------------------------------------------------------
