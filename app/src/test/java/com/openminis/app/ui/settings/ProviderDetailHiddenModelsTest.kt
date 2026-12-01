@@ -44,7 +44,10 @@ class ProviderDetailHiddenModelsTest {
 
     @Test
     fun `long press offers hide and delete for every model`() {
-        assertTrue(src.contains("providerRepository.updateEntry(entry.copy(isHidden = !entry.isHidden))"))
+        assertTrue(
+            Regex("""providerRepository\.updateEntry\(\s*entry\.copy\(isHidden = !entry\.isHidden\),?\s*\)""")
+                .containsMatchIn(src),
+        )
         assertTrue(
             "delete is not custom-only",
             Regex("""onClick = \{\s*menuEntryId = null\s*entryToDelete = entry""").containsMatchIn(models),
