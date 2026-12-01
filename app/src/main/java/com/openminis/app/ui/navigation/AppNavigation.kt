@@ -693,6 +693,12 @@ fun AppNavigation(
                 onVoiceServiceClick = { instanceId ->
                     navController.safeNavigate(Routes.shadowVoiceDetail(instanceId))
                 },
+                onOpenPlatform = { platformId ->
+                    navController.safeNavigate(Routes.builtInPlatform(platformId))
+                },
+                onAddProviderType = { type ->
+                    navController.safeNavigate(Routes.addProviderType(type.name))
+                },
             )
         }
 

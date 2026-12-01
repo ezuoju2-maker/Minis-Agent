@@ -79,13 +79,88 @@ fun QuickAddProviderScreen(
     var baseURL by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
     var appendV1 by remember { mutableStateOf(true) }
-    var keyVisible by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    SettingsScaffold(title = "添加服务商", onBack = onBack) {
+        QuickAddProviderFormCore(
+            providerRepository = providerRepository,
+            label = label,
+            onLabelChange = { label = it },
+            baseURL = baseURL,
+            onBaseURLChange = { baseURL = it },
+            apiKey = apiKey,
+            onApiKeyChange = { apiKey = it },
+            appendV1 = appendV1,
+            onAppendV1Change = { appendV1 = it },
+            saving = saving,
+            error = error,
+            onSavingChange = { saving = it },
+            onErrorChange = { error = it },
+            onSaved = onSaved,
+        )
+    }
+}
+
+/**
+ * 添加服务商表单，可独立嵌在页面里（服务商页的 API key 标签页直接用它）。
+ * 保存成功后清空输入，方便连续添加多个。
+ */
+@Composable
+fun QuickAddProviderForm(
+    providerRepository: ProviderRepository,
+    onSaved: () -> Unit,
+) {
+    var label by remember { mutableStateOf("") }
+    var baseURL by remember { mutableStateOf("") }
+    var apiKey by remember { mutableStateOf("") }
+    var appendV1 by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    QuickAddProviderFormCore(
+        providerRepository = providerRepository,
+        label = label,
+        onLabelChange = { label = it },
+        baseURL = baseURL,
+        onBaseURLChange = { baseURL = it },
+        apiKey = apiKey,
+        onApiKeyChange = { apiKey = it },
+        appendV1 = appendV1,
+        onAppendV1Change = { appendV1 = it },
+        saving = saving,
+        error = error,
+        onSavingChange = { saving = it },
+        onErrorChange = { error = it },
+        onSaved = {
+            label = ""
+            baseURL = ""
+            apiKey = ""
+            onSaved()
+        },
+    )
+}
+
+@Composable
+private fun QuickAddProviderFormCore(
+    providerRepository: ProviderRepository,
+    label: String,
+    onLabelChange: (String) -> Unit,
+    baseURL: String,
+    onBaseURLChange: (String) -> Unit,
+    apiKey: String,
+    onApiKeyChange: (String) -> Unit,
+    appendV1: Boolean,
+    onAppendV1Change: (Boolean) -> Unit,
+    saving: Boolean,
+    error: String?,
+    onSavingChange: (Boolean) -> Unit,
+    onErrorChange: (String?) -> Unit,
+    onSaved: () -> Unit,
+) {
+    var keyVisible by remember { mutableStateOf(false) }
     val canSave = baseURL.isNotBlank() && !saving
 
-    SettingsScaffold(title = "添加服务商", onBack = onBack) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -104,10 +179,10 @@ fun QuickAddProviderScreen(
                         name = preset.name,
                         selected = baseURL == preset.baseURL,
                         onClick = {
-                            baseURL = preset.baseURL
-                            appendV1 = preset.appendV1
-                            if (label.isBlank()) label = preset.name
-                            error = null
+                            onBaseURLChange(preset.baseURL)
+                            onAppendV1Change(preset.appendV1)
+                            if (label.isBlank()) onLabelChange(preset.name)
+                            onErrorChange(null)
                         },
                     )
                 }
@@ -124,7 +199,7 @@ fun QuickAddProviderScreen(
                 FieldBlock(
                     label = "标签",
                     value = label,
-                    onValueChange = { label = it },
+                    onValueChange = { onLabelChange(it) },
                     placeholder = "例如：我的 DeepSeek",
                     imeAction = ImeAction.Next,
                 )
@@ -133,8 +208,8 @@ fun QuickAddProviderScreen(
                     label = "接口地址",
                     value = baseURL,
                     onValueChange = {
-                        baseURL = it
-                        error = null
+                        onBaseURLChange(it)
+                        onErrorChange(null)
                     },
                     placeholder = "https://api.example.com/v1",
                     keyboardType = KeyboardType.Uri,
@@ -144,7 +219,7 @@ fun QuickAddProviderScreen(
                 FieldBlock(
                     label = "密钥",
                     value = apiKey,
-                    onValueChange = { apiKey = it },
+                    onValueChange = { onApiKeyChange(it) },
                     placeholder = "sk-...",
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done,
@@ -183,7 +258,7 @@ fun QuickAddProviderScreen(
                     Spacer(Modifier.weight(1f))
                     SettingsSwitch(
                         checked = appendV1,
-                        onCheckedChange = { appendV1 = it },
+                        onCheckedChange = { onAppendV1Change(it) },
                         modifier = Modifier.scale(0.85f),
                     )
                 }
@@ -202,8 +277,9 @@ fun QuickAddProviderScreen(
                     )
                     .clickable(enabled = canSave) {
                         if (saving) return@clickable
-                        saving = true
-                        error = null
+                        var failed = false
+                        onSavingChange(true)
+                        onErrorChange(null)
                         val instance = ProviderInstance(
                             id = UUID.randomUUID().toString(),
                             label = label.trim().ifBlank {
@@ -225,10 +301,11 @@ fun QuickAddProviderScreen(
                             }
                             providerRepository.triggerAsyncModelReconcile(instance.id, forceRefresh = true)
                         }.onFailure {
-                            error = it.message ?: "保存失败"
+                            failed = true
+                            onErrorChange(it.message ?: "保存失败")
                         }
-                        saving = false
-                        if (error == null) onSaved()
+                        onSavingChange(false)
+                        if (!failed) onSaved()
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -261,7 +338,6 @@ fun QuickAddProviderScreen(
 
             Spacer(Modifier.height(28.dp))
         }
-    }
 }
 
 @Composable

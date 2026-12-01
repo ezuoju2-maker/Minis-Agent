@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.material3.Surface
@@ -69,7 +70,10 @@ fun ProviderListScreen(
     onAddProvider: () -> Unit,
     onProviderClick: (String) -> Unit,
     onVoiceServiceClick: (String) -> Unit = {},
+    onOpenPlatform: (String) -> Unit = {},
+    onAddProviderType: (com.openminis.app.data.model.ProviderType) -> Unit = {},
 ) {
+    var hubTab by remember { mutableStateOf(0) }
     val config by providerRepository.config.collectAsState()
     val instances = config.instances
     val groupedInstances = instances.groupBy { it.providerType }
@@ -80,7 +84,6 @@ fun ProviderListScreen(
         runCatching { providerRepository.reconcileBuiltInAccounts() }
     }
 
-    var showMenu by remember { mutableStateOf(false) }
     var instanceToDelete by remember {
         mutableStateOf<com.openminis.app.data.model.ProviderInstance?>(null)
     }
@@ -126,14 +129,14 @@ fun ProviderListScreen(
     }
 
     SettingsScaffold(
-        title = stringResource(R.string.provider_list_providers),
+        title = "服务商",
         onBack = onBack,
-        actions = {
-            IconButton(onClick = { showMenu = true }) {
-                Icon(Icons.Default.Add, contentDescription = stringResource(R.string.provider_list_add_provider))
-            }
-        },
     ) {
+        ProviderHubTabs(current = hubTab, onSelect = { hubTab = it })
+        Spacer(Modifier.height(6.dp))
+
+        when (hubTab) {
+            0 -> {
         if (instances.isEmpty()) {
             Column(
                 modifier = Modifier
@@ -244,54 +247,34 @@ fun ProviderListScreen(
             }
         }
 
-        Spacer(Modifier.height(80.dp))
-    }
-
-    if (showMenu) {
-        ModalBottomSheet(
-            onDismissRequest = { showMenu = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            Column(modifier = Modifier.padding(bottom = 32.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showMenu = false
-                            onAddProvider()
-                        }
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Text(stringResource(R.string.provider_list_add_provider), style = MaterialTheme.typography.bodyLarge)
-                }
-                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            showMenu = false
-                            importLauncher.safeLaunchPicker(
-                                arrayOf(
-                                    "application/json",
-                                    "application/zip",
-                                    "application/x-zip-compressed",
-                                ),
-                                context,
-                                "ProviderList",
-                            )
-                        }
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.FileDownload, contentDescription = null, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.width(16.dp))
-                    Text(stringResource(R.string.provider_list_import_provider), style = MaterialTheme.typography.bodyLarge)
-                }
+                ImportProviderRow(
+                    onClick = {
+                        importLauncher.safeLaunchPicker(
+                            arrayOf(
+                                "application/json",
+                                "application/zip",
+                                "application/x-zip-compressed",
+                            ),
+                            context,
+                            "ProviderList",
+                        )
+                    },
+                )
             }
+            1 -> ApiKeyTab(
+                providerRepository = providerRepository,
+                instances = instances,
+                onProviderClick = onProviderClick,
+            )
+            2 -> OAuthTab(
+                providerRepository = providerRepository,
+                instances = instances,
+                onOpenPlatform = onOpenPlatform,
+                onAddProviderType = onAddProviderType,
+            )
         }
+
+        Spacer(Modifier.height(80.dp))
     }
 
     instanceToDelete?.let { target ->
@@ -475,3 +458,270 @@ private fun ShadowVoiceRow(
 }
 
 internal fun providerRowHasDividerAbove(index: Int): Boolean = index > 0
+
+// ---------------------------------------------------------------------------
+// 顶部三段导航：管理 / API key / OAuth 登录
+// ---------------------------------------------------------------------------
+
+private val hubTabLabels = listOf("管理", "API key", "OAuth 登录")
+
+@Composable
+private fun ProviderHubTabs(current: Int, onSelect: (Int) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        hubTabLabels.forEachIndexed { index, label ->
+            val selected = index == current
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.surface
+                        else Color.Transparent
+                    )
+                    .clickable { onSelect(index) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportProviderRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 14.dp, start = 16.dp, end = 16.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Default.FileDownload,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            text = "导入配置文件",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+@Composable
+private fun ApiKeyTab(
+    providerRepository: ProviderRepository,
+    instances: List<com.openminis.app.data.model.ProviderInstance>,
+    onProviderClick: (String) -> Unit,
+) {
+    val keyInstances = instances.filter {
+        it.credentialType == com.openminis.app.data.model.ProviderCredential.apiKey
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+    ) {
+        QuickAddProviderForm(
+            providerRepository = providerRepository,
+            onSaved = {},
+        )
+
+        if (keyInstances.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "已添加",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                keyInstances.forEachIndexed { index, instance ->
+                    ProviderInstanceRow(
+                        instance = instance,
+                        modelCount = providerRepository.visibleEntries(instance.id).size,
+                        apiKey = providerRepository.loadApiKey(instance.id),
+                        isConfigured = providerRepository.hasAnyCredential(instance),
+                        onClick = { onProviderClick(instance.id) },
+                    )
+                    if (index < keyInstances.size - 1) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 14.dp)
+                                .height(0.6.dp)
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun OAuthTab(
+    providerRepository: ProviderRepository,
+    instances: List<com.openminis.app.data.model.ProviderInstance>,
+    onOpenPlatform: (String) -> Unit,
+    onAddProviderType: (com.openminis.app.data.model.ProviderType) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text(
+            text = "账号登录",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            builtInPlatforms.forEachIndexed { index, platform ->
+                val instanceId = if (platform.id == "workbuddy") "workbuddy-builtin" else "builtin-${platform.id}"
+                val instance = instances.firstOrNull { it.id == instanceId }
+                val loggedIn = instance != null && providerRepository.hasAnyCredential(instance)
+                OAuthEntryRow(
+                    title = platform.name,
+                    subtitle = platform.subtitle,
+                    accent = platform.accent,
+                    status = if (loggedIn) "已登录" else "未登录",
+                    statusColor = if (loggedIn) Color(0xFF34C759)
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    onClick = { onOpenPlatform(platform.id) },
+                )
+                if (index < builtInPlatforms.size - 1) OAuthDivider()
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = "其他登录方式",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            val others = listOf(
+                Triple("Kimi Code", "设备码登录", com.openminis.app.data.model.ProviderType.kimiCode),
+                Triple("GitHub Copilot", "设备码登录", com.openminis.app.data.model.ProviderType.githubCopilot),
+                Triple("Claude", "网页授权登录", com.openminis.app.data.model.ProviderType.anthropic),
+                Triple("ChatGPT", "网页授权登录", com.openminis.app.data.model.ProviderType.openAI),
+            )
+            others.forEachIndexed { index, (title, subtitle, type) ->
+                OAuthEntryRow(
+                    title = title,
+                    subtitle = subtitle,
+                    accent = MaterialTheme.colorScheme.primary,
+                    status = null,
+                    onClick = { onAddProviderType(type) },
+                )
+                if (index < others.size - 1) OAuthDivider()
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun OAuthDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 52.dp, end = 14.dp)
+            .height(0.6.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+    )
+}
+
+@Composable
+private fun OAuthEntryRow(
+    title: String,
+    subtitle: String,
+    accent: Color,
+    status: String?,
+    statusColor: Color = Color.Unspecified,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(accent.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = title.take(1),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = accent,
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            )
+        }
+        if (status != null) {
+            Text(text = status, fontSize = 11.sp, color = statusColor)
+        }
+        Spacer(Modifier.width(4.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+        )
+    }
+}
