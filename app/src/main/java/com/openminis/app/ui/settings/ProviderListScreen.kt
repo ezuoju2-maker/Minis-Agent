@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
@@ -76,8 +77,6 @@ fun ProviderListScreen(
     var hubTab by remember { mutableStateOf(0) }
     val config by providerRepository.config.collectAsState()
     val instances = config.instances
-    val groupedInstances = instances.groupBy { it.providerType }
-    val context = LocalContext.current
 
     // 进列表就对齐一次内置模型账号，登录过但实例丢了会自动补回来
     androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -86,46 +85,6 @@ fun ProviderListScreen(
 
     var instanceToDelete by remember {
         mutableStateOf<com.openminis.app.data.model.ProviderInstance?>(null)
-    }
-
-    val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val mime = context.contentResolver.getType(uri).orEmpty()
-        val name = ProviderImportZip.queryDisplayName(context, uri).orEmpty()
-        val looksLikeZip = mime == "application/zip" ||
-            mime == "application/x-zip-compressed" ||
-            name.lowercase().endsWith(".zip")
-        try {
-            if (looksLikeZip) {
-                val toastFailed = context.getString(R.string.import_zip_extract_failed)
-                val toastNoSupported = context.getString(R.string.import_zip_no_supported)
-                ProviderImportZip.importFromZip(
-                    context = context,
-                    uri = uri,
-                    onImportSingle = { jsonStr -> providerRepository.importInstanceJSON(jsonStr) },
-                    onExtractFailed = { Toast.makeText(context, toastFailed, Toast.LENGTH_SHORT).show() },
-                    onNoSupported = { Toast.makeText(context, toastNoSupported, Toast.LENGTH_SHORT).show() },
-                    onSummary = { ok, total ->
-                        val msg = context.getString(R.string.import_zip_summary, ok, total)
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                    },
-                )
-            } else {
-                val jsonStr = context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText()
-                if (jsonStr != null) {
-                    val label = providerRepository.importInstanceJSON(jsonStr)
-                    if (label != null) {
-                        Toast.makeText(context, "Imported provider \"$label\"", Toast.LENGTH_SHORT).show()
-                    } else {
-                        Toast.makeText(context, "Invalid provider configuration file", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        } catch (e: Exception) {
-            Toast.makeText(context, "Failed to read file", Toast.LENGTH_SHORT).show()
-        }
     }
 
     SettingsScaffold(
@@ -137,128 +96,11 @@ fun ProviderListScreen(
 
         when (hubTab) {
             0 -> {
-        if (instances.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 20.dp)
-                    .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                    .padding(vertical = 32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.VpnKey,
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
-                )
-                Text(
-                    text = stringResource(R.string.provider_list_no_providers_configured),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = stringResource(R.string.provider_list_add_a_provider_to_get_started),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                )
-            }
-        } else {
-            groupedInstances.forEach { (providerType, typeInstances) ->
-                SettingsSection(header = providerType.displayName) {
-                    var localOrder by remember(typeInstances.map { it.id }) {
-                        mutableStateOf(typeInstances)
-                    }
-                    ReorderableColumn(
-                        list = localOrder,
-                        onSettle = { fromIndex, toIndex ->
-                            localOrder = localOrder.toMutableList().apply {
-                                add(toIndex, removeAt(fromIndex))
-                            }
-                            providerRepository.reorderInstances(localOrder.map { it.id })
-                        },
-                    ) { index, instance, isDragging ->
-                        key(instance.id) {
-                            val modelCount = providerRepository.visibleEntries(instance.id).size
-                            val apiKey = providerRepository.loadApiKey(instance.id)
-                            // 统一走 repository 判定：内置模型的账号登录态、API Key、
-                            // OAuth token 三种凭据都在这里收口，避免各页面各判一套。
-                            val isConfigured = providerRepository.hasAnyCredential(instance) ||
-                                instance.allowsEmptyAPIKey || !apiKey.isNullOrBlank()
-                            val needsReauth = instance.credentialType ==
-                                com.openminis.app.data.model.ProviderCredential.oauth &&
-                                com.openminis.app.auth.OAuthManager.needsReauth(context, instance.id) &&
-                                !providerRepository.hasAnyCredential(instance)
-                            val elevation by animateDpAsState(
-                                targetValue = if (isDragging) 4.dp else 0.dp,
-                                label = "provider_drag_elevation",
-                            )
-                            Column {
-                                if (providerRowHasDividerAbove(index)) {
-                                    val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 38.dp, end = 14.dp)
-                                            .height(0.5.dp)
-                                            .background(divider),
-                                    )
-                                }
-                                Surface(
-                                    shadowElevation = elevation,
-                                    color = Color.Transparent,
-                                    modifier = Modifier.longPressDraggableHandle(),
-                                ) {
-                                    SwipeRowActions(
-                                        actions = listOf(
-                                            SwipeRowAction(
-                                                label = stringResource(R.string.common_edit),
-                                                icon = Icons.Filled.Edit,
-                                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                onClick = { onProviderClick(instance.id) },
-                                            ),
-                                            SwipeRowAction(
-                                                label = stringResource(R.string.common_delete),
-                                                icon = Icons.Filled.Delete,
-                                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                                onClick = { instanceToDelete = instance },
-                                            ),
-                                        ),
-                                    ) {
-                                        ProviderInstanceRow(
-                                            instance = instance,
-                                            modelCount = modelCount,
-                                            apiKey = apiKey,
-                                            isConfigured = isConfigured,
-                                            needsReauth = needsReauth,
-                                            onClick = { onProviderClick(instance.id) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-                ImportProviderRow(
-                    onClick = {
-                        importLauncher.safeLaunchPicker(
-                            arrayOf(
-                                "application/json",
-                                "application/zip",
-                                "application/x-zip-compressed",
-                            ),
-                            context,
-                            "ProviderList",
-                        )
-                    },
+                ManageTab(
+                    providerRepository = providerRepository,
+                    instances = instances,
+                    onProviderClick = onProviderClick,
+                    onDeleteRequest = { instanceToDelete = it },
                 )
             }
             1 -> ApiKeyTab(
@@ -503,28 +345,119 @@ private fun ProviderHubTabs(current: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun ImportProviderRow(onClick: () -> Unit) {
+private fun ManageTab(
+    providerRepository: ProviderRepository,
+    instances: List<ProviderInstance>,
+    onProviderClick: (String) -> Unit,
+    onDeleteRequest: (ProviderInstance) -> Unit,
+) {
+    if (instances.isEmpty()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 24.dp)
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(vertical = 30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.VpnKey,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f),
+            )
+            Text(
+                text = "还没有服务商",
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            instances.forEachIndexed { index, instance ->
+                SwipeRowActions(
+                    actions = listOf(
+                        SwipeRowAction(
+                            label = stringResource(R.string.common_edit),
+                            icon = Icons.Filled.Edit,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = { onProviderClick(instance.id) },
+                        ),
+                        SwipeRowAction(
+                            label = stringResource(R.string.common_delete),
+                            icon = Icons.Filled.Delete,
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            onClick = { onDeleteRequest(instance) },
+                        ),
+                    ),
+                ) {
+                    CompactProviderRow(
+                        label = instance.label,
+                        modelCount = providerRepository.visibleEntries(instance.id).size,
+                        onClick = { onProviderClick(instance.id) },
+                    )
+                }
+                if (index < instances.size - 1) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp)
+                            .height(0.6.dp)
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun CompactProviderRow(label: String, modelCount: Int, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 14.dp, start = 16.dp, end = 16.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 13.dp),
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = Icons.Default.FileDownload,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        Text(
+            text = label,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(10.dp))
         Text(
-            text = "导入配置文件",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            text = "$modelCount 个模型",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp).padding(start = 4.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
         )
     }
 }
