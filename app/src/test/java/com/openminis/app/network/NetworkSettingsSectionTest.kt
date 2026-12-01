@@ -75,9 +75,7 @@ class NetworkSettingsSectionTest {
     }
 
     @Test
-    fun aProviderPageHasItsOwnNetworkRow() {
-        val detail = ProductionSources.read("ui/settings/ProviderDetailScreen.kt")
-        assertTrue(detail.indexOf("// ─── Custom Base URL") < detail.indexOf("ProviderNetworkRouteSection(instance.id)"))
+    fun theNetworkScreenProvidesTheProviderRouteSection() {
         val screen = ProductionSources.read("ui/settings/NetworkSettingsScreen.kt")
         val section = screen.substringAfter("internal fun ProviderNetworkRouteSection(").substringBefore("\n}\n")
         assertTrue(section.contains("NetworkHub.setProviderRoute(r, instanceId)"))

@@ -520,10 +520,10 @@ class ProviderQuotaTest {
         assertTrue(store.contains("attended = isWatched(instance.id)"))
 
         val detail = ProductionSources.read("ui/settings/ProviderDetailScreen.kt")
-        val statusIdx = detail.indexOf("// ─── Status ─")
+        val statusIdx = detail.indexOf("// ── 状态")
         val quotaIdx = detail.indexOf("ui.quota.ProviderQuotaSection(instance = instance)")
-        val thinkIdx = detail.indexOf("ThinkingRulesSection(instance = instance")
-        assertTrue("Quota between Status and Thinking Rules", statusIdx in 0 until quotaIdx && quotaIdx < thinkIdx)
+        val modelsIdx = detail.indexOf("DetailLabel(\"模型")
+        assertTrue("Quota sits between Status and Models", statusIdx in 0 until quotaIdx && quotaIdx < modelsIdx)
 
         assertTrue("store starts at launch", ProductionSources.read("MinisApp.kt").contains("QuotaStore.start(this, providerRepository)"))
         val repo = ProductionSources.read("data/repository/ProviderRepository.kt")

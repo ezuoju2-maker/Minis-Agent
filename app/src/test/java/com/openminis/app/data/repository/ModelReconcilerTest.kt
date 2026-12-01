@@ -94,7 +94,11 @@ class ModelReconcilerTest {
         assertFalse(add.contains("scope.launch { providerRepository.refreshModels(instance) }"))
         assertEquals(3, Regex("""providerRepository\.triggerAsyncModelReconcile\(instance\.id\)\s*\n\s*onSaved\(\)""").findAll(add).count())
         val detail = src("ui/settings/ProviderDetailScreen.kt")
-        val signedIn = detail.substringAfter("if (token != null) {").substringBefore("} catch (e: Exception)")
-        assertTrue(signedIn.contains("providerRepository.triggerAsyncModelReconcile(instance.id, forceRefresh = true)"))
+        val afterKeySave = detail.substringAfter("providerRepository.saveApiKey(instance.id, next)")
+        assertTrue(
+            "saving a new key must re-pull the model list",
+            afterKeySave.substringBefore("}) { Text(\"保存\") }")
+                .contains("providerRepository.triggerAsyncModelReconcile(instance.id, forceRefresh = true)"),
+        )
     }
 }

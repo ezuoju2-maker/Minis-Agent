@@ -10,34 +10,39 @@ import java.io.File
 class ProviderDetailHiddenModelsTest {
 
     private val src = File("src/main/java/com/openminis/app/ui/settings/ProviderDetailScreen.kt").readText()
-    private val models = src.substringAfter("// ─── Models ───").substringBefore("MinisOutlinedButton(")
+    private val models = src
+        .substringAfter("DetailLabel(\"模型")
+        .substringBefore("Spacer(Modifier.height(18.dp))")
 
     @Test
-    fun `the main list renders visible entries and the hidden group renders hidden ones`() {
-        assertTrue(src.contains("val (visibleEntries, hiddenEntries) = entries.partition { !it.isHidden }"))
-        assertFalse("no row for every entry", models.contains("entries.forEachIndexed"))
-        assertTrue(models.contains("visibleEntries.forEachIndexed"))
-        assertTrue(models.contains("if (hiddenEntries.isNotEmpty())"))
-        assertTrue(models.contains("R.string.provider_detail_hidden_models_group, hiddenEntries.size"))
-        assertTrue("hidden rows only when expanded", models.contains("if (hiddenExpanded) {"))
-        assertTrue(models.contains("hiddenEntries.forEachIndexed"))
-        assertTrue(src.contains("var hiddenExpanded by remember(instanceId) { mutableStateOf(false) }"))
+    fun `models come straight from the repository, one row each`() {
+        assertTrue(src.contains("val entries = providerRepository.entriesFor(instance.id)"))
+        assertTrue(models.contains("entries.forEachIndexed"))
+        assertTrue(models.contains("ModelRow("))
     }
 
     @Test
-    fun `delete is offered for every model and API models get the come-back warning`() {
-        assertFalse("delete is no longer custom-only", src.contains("if (entry.isCustom) {"))
-        assertTrue(Regex("""onClick = \{\s*menuEntryId = null\s*entryToDelete = entry""").containsMatchIn(models))
-        assertTrue(src.contains("if (e.isCustom) R.string.provider_detail_delete_model_confirm"))
-        assertTrue(src.contains("else R.string.provider_detail_delete_api_model_confirm"))
+    fun `hidden models stay listed but dimmed instead of disappearing`() {
+        assertTrue(models.contains("alpha(if (entry.isHidden) 0.45f else 1f)"))
+        assertFalse("no separate hidden sub-group any more", src.contains("hiddenExpanded"))
     }
 
     @Test
-    fun `unhiding writes straight through and the absence grace is unchanged`() {
+    fun `long press offers hide and delete for every model`() {
         assertTrue(src.contains("providerRepository.updateEntry(entry.copy(isHidden = !entry.isHidden))"))
+        assertTrue(
+            "delete is not custom-only",
+            Regex("""onClick = \{\s*menuEntryId = null\s*entryToDelete = entry""").containsMatchIn(models),
+        )
+        assertTrue(src.contains("providerRepository.removeEntry(e.id)"))
+    }
+
+    @Test
+    fun `removeEntry deletes any entry and the absence grace is unchanged`() {
         assertEquals(7L * 24 * 60 * 60 * 1000, ProviderRepository.MODEL_ABSENCE_GRACE_MS)
         val repo = File("src/main/java/com/openminis/app/data/repository/ProviderRepository.kt").readText()
-        val remove = repo.substringAfter("fun removeEntry(entryId: String)").substringBefore("// --- Model Group management")
+        val remove = repo.substringAfter("fun removeEntry(entryId: String)")
+            .substringBefore("// --- Model Group management")
         assertFalse("removeEntry deletes any entry", remove.contains("isCustom"))
     }
 

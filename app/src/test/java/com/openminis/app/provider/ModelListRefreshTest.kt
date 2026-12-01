@@ -110,8 +110,11 @@ class ModelListRefreshTest {
         assertTrue(repo.contains("reportVendorError(\"no API key for this provider\")"))
         assertTrue(repo.contains("return ModelRefreshSource.KEPT"))
         val screen = ProductionSources.read("ui/settings/ProviderDetailScreen.kt")
-        assertTrue(screen.contains("refreshOutcome = providerRepository.refreshModels(instance, forceRefresh = true)"))
-        assertTrue(screen.contains("stringResource(R.string.provider_refresh_result_kept, error)"))
+        assertTrue(
+            "the refresh row drives a forced vendor refresh",
+            screen.contains("providerRepository.refreshModels(instance, forceRefresh = true)"),
+        )
+        assertTrue("the result is surfaced inline", screen.contains("已更新 \${outcome.total} 个"))
         val rpc = ProductionSources.read("debug/ProviderMutationMethods.kt")
         assertTrue(rpc.contains("put(\"vendorError\", e)"))
     }
