@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openminis.app.R
@@ -63,8 +64,12 @@ import com.openminis.app.ui.theme.ChatColors
 import kotlinx.coroutines.launch
 
 
+/**
+ * 额度区块。[inset] 是卡片自身的左右留白：嵌在已经带页面边距的详情页里传 0.dp，
+ * 单独使用时用默认 16.dp，避免二次缩进导致卡片比页面其它卡片窄一圈。
+ */
 @Composable
-fun ProviderQuotaSection(instance: ProviderInstance) {
+fun ProviderQuotaSection(instance: ProviderInstance, inset: Dp = 16.dp) {
     val context = LocalContext.current
     val st by QuotaStore.state.collectAsState()
     val descriptor = QuotaStore.descriptor(instance)
@@ -78,15 +83,18 @@ fun ProviderQuotaSection(instance: ProviderInstance) {
     var consoleUrl by remember { mutableStateOf<String?>(null) }
     val linkUrl = QuotaConsoleLink.url(descriptor)
 
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 20.dp).height(28.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = inset + 4.dp, end = inset)
+                .height(24.dp),
         ) {
             Text(
                 stringResource(R.string.quota_title).uppercaseForDisplay(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
                 fontWeight = FontWeight.Medium,
                 letterSpacing = 0.5.sp,
             )
@@ -103,24 +111,24 @@ fun ProviderQuotaSection(instance: ProviderInstance) {
                                 blockedMessage = QuotaText.blocked(context, r)
                             }
                         },
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(24.dp),
                     ) {
                         Icon(
                             Icons.Filled.Refresh,
                             contentDescription = stringResource(R.string.quota_refresh),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(16.dp),
                         )
                     }
                 }
             }
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Column(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .padding(horizontal = inset)
+                .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             SectionContent(st, display)
@@ -129,7 +137,7 @@ fun ProviderQuotaSection(instance: ProviderInstance) {
                 QuotaConsoleLinkRow(linkUrl, onOpen = { consoleUrl = linkUrl })
             }
         }
-        SectionFooter(st, display, instance, blockedMessage)
+        SectionFooter(st, display, instance, blockedMessage, inset)
     }
 
     consoleUrl?.let { url -> UrlPreviewSheet(url = url, onDismiss = { consoleUrl = null }) }
@@ -146,7 +154,7 @@ internal fun QuotaDivider() {
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(start = 14.dp, end = 14.dp)
+            .padding(start = 16.dp, end = 16.dp)
             .height(0.5.dp)
             .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
     )
@@ -155,7 +163,7 @@ internal fun QuotaDivider() {
 @Composable
 private fun ColumnScope.SectionContent(st: QuotaState, display: QuotaInstanceDisplay) {
     val context = LocalContext.current
-    val rowPadding = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+    val rowPadding = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
     when (display) {
         QuotaInstanceDisplay.Hidden -> Unit
         is QuotaInstanceDisplay.Unsupported -> Text(
@@ -182,7 +190,7 @@ private fun ColumnScope.SectionContent(st: QuotaState, display: QuotaInstanceDis
             if (shared) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
                 ) {
                     Icon(
                         Icons.Filled.Group, null,
@@ -218,7 +226,13 @@ internal fun CheckingRow(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SectionFooter(st: QuotaState, display: QuotaInstanceDisplay, instance: ProviderInstance, blocked: String?) {
+private fun SectionFooter(
+    st: QuotaState,
+    display: QuotaInstanceDisplay,
+    instance: ProviderInstance,
+    blocked: String?,
+    inset: Dp,
+) {
     val context = LocalContext.current
     val lines = mutableListOf<Pair<String, Boolean>>()
     if (display is QuotaInstanceDisplay.Pools) {
@@ -244,7 +258,7 @@ private fun SectionFooter(st: QuotaState, display: QuotaInstanceDisplay, instanc
     if (lines.isEmpty()) return
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp, bottom = 4.dp),
+        modifier = Modifier.padding(start = inset + 4.dp, end = inset + 4.dp, top = 8.dp, bottom = 4.dp),
     ) {
         for ((text, warning) in lines) {
             Text(

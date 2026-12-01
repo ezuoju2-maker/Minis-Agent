@@ -521,9 +521,13 @@ class ProviderQuotaTest {
 
         val detail = ProductionSources.read("ui/settings/ProviderDetailScreen.kt")
         val statusIdx = detail.indexOf("// ── 状态")
-        val quotaIdx = detail.indexOf("ui.quota.ProviderQuotaSection(instance = instance)")
+        val quotaIdx = detail.indexOf("ui.quota.ProviderQuotaSection(instance = instance, inset = 0.dp)")
         val modelsIdx = detail.indexOf("DetailLabel(\"模型")
         assertTrue("Quota sits between Status and Models", statusIdx in 0 until quotaIdx && quotaIdx < modelsIdx)
+        assertTrue(
+            "quota card keeps the page-wide width, no extra inset",
+            detail.contains("ProviderQuotaSection(instance = instance, inset = 0.dp)"),
+        )
 
         assertTrue("store starts at launch", ProductionSources.read("MinisApp.kt").contains("QuotaStore.start(this, providerRepository)"))
         val repo = ProductionSources.read("data/repository/ProviderRepository.kt")

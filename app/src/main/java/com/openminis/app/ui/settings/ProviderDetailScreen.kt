@@ -267,7 +267,7 @@ fun ProviderDetailScreen(
 
             // ── 额度（仅 API Key）────────────────────────────────
             if (!isOAuth) {
-                com.openminis.app.ui.quota.ProviderQuotaSection(instance = instance)
+                com.openminis.app.ui.quota.ProviderQuotaSection(instance = instance, inset = 0.dp)
             }
 
             // ── 模型 ─────────────────────────────────────────────
@@ -357,7 +357,8 @@ fun ProviderDetailScreen(
                                     ) {
                                         ModelLeafRow(
                                             brand = brand,
-                                            title = entry.model.displayName,
+                                            title = ModelBrands.modeLabel(entry.model.displayName)
+                                                ?: entry.model.displayName,
                                             badge = modelBadge(
                                                 id = entry.model.id,
                                                 displayName = entry.model.displayName,
@@ -653,7 +654,7 @@ private fun BrandGroupRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ModelLogo(brand, size = 24.dp)
+        ModelLogo(brand, size = 22.dp)
         Spacer(Modifier.width(10.dp))
         Text(
             text = brand.displayName,
@@ -688,8 +689,8 @@ private fun ModelLeafRow(brand: ModelBrand, title: String, badge: String?) {
             .padding(start = 26.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ModelLogo(brand, size = 18.dp)
-        Spacer(Modifier.width(9.dp))
+        ModelLogo(brand, size = 22.dp)
+        Spacer(Modifier.width(10.dp))
         Text(
             text = title,
             fontSize = 14.sp,
@@ -732,7 +733,7 @@ private fun ModelBadge(text: String) {
  */
 private fun modelBadge(id: String, displayName: String, duplicateNames: Set<String>): String? {
     val hay = "$id $displayName".lowercase()
-    if (ModelBrands.isMode(id, displayName)) return "模式"
+    if (ModelBrands.modeLabel(displayName) != null) return "模式"
     if (listOf("free", "免费", "trial", "promo", "bonus").any { hay.contains(it) }) return "免费"
     if (displayName.trim().lowercase() !in duplicateNames) return null
     val tail = id.substringAfterLast('/')

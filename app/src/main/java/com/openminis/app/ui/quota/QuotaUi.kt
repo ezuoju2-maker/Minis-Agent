@@ -401,8 +401,8 @@ fun QuotaPoolRow(pool: QuotaPool, status: PoolStatus, detailed: Boolean = false,
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 QuotaText.poolName(context, pool),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 2,
+                fontSize = 13.sp,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
@@ -415,7 +415,7 @@ fun QuotaPoolRow(pool: QuotaPool, status: PoolStatus, detailed: Boolean = false,
             if (status.freshness != QuotaFreshness.expired && headline != null) {
                 Text(
                     headline,
-                    style = if (detailed) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
+                    fontSize = if (detailed) 19.sp else 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = tone.amountColor(),
                     maxLines = 1,
@@ -453,7 +453,7 @@ private fun PoolDetails(pool: QuotaPool, tone: QuotaTone, detailed: Boolean) {
             )
         }
         QuotaFormat.breakdown(amounts, pool.unit, locale, strings)?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (pool.verdict == QuotaPool.Verdict.rejected) {

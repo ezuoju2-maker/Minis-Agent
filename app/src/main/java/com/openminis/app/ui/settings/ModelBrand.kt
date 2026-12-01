@@ -73,8 +73,13 @@ object ModelBrands {
     private val tencent = ModelBrand("tencent", "腾讯", R.drawable.mlogo_tencent)
     private val baidu = ModelBrand("baidu", "百度", R.drawable.mlogo_baidu)
     private val ai21 = ModelBrand("ai21", "AI21", R.drawable.mlogo_ai21)
-    // 官方图标集里没有的品牌：保留品牌名，用首字母块兜底
-    private val mimo = ModelBrand("mimo", "小米 MiMo", null, 0xFFFF6900)
+    private val mimo = ModelBrand("mimo", "小米 MiMo", R.drawable.mlogo_mimo)
+    private val zhinao = ModelBrand("zhinao", "360 智脑", R.drawable.mlogo_zhinao)
+    private val pangu = ModelBrand("pangu", "华为盘古", R.drawable.mlogo_pangu)
+    private val tiangong = ModelBrand("tiangong", "昆仑天工", R.drawable.mlogo_tiangong)
+    private val bluelm = ModelBrand("bluelm", "vivo 蓝心", R.drawable.mlogo_bluelm)
+    private val longcat = ModelBrand("longcat", "美团龙猫", R.drawable.mlogo_longcat)
+    private val ling = ModelBrand("ling", "蚂蚁百灵", R.drawable.mlogo_ling)
     private val other = ModelBrand("other", "其他", null, 0xFF6E6E73)
 
     private val all = listOf(
@@ -82,7 +87,7 @@ object ModelBrands {
         grok, xai, hunyuan, wenxin, spark, stepfun, yi, baichuan, mistral, llama,
         copilot, qoder, kling, hailuo, volcengine, bytedance, sensenova, internlm,
         cohere, perplexity, upstage, together, openrouter, siliconcloud, nvidia,
-        tencent, baidu, ai21, mimo,
+        tencent, baidu, ai21, mimo, zhinao, pangu, tiangong, bluelm, longcat, ling,
     )
 
     private val byKey: Map<String, ModelBrand> = all.associateBy { it.key }
@@ -122,6 +127,12 @@ object ModelBrands {
         baidu to listOf("baidu", "百度", "qianfan"),
         ai21 to listOf("ai21", "jamba"),
         mimo to listOf("mimo"),
+        zhinao to listOf("zhinao", "智脑", "360-"),
+        pangu to listOf("pangu", "盘古"),
+        tiangong to listOf("tiangong", "天工"),
+        bluelm to listOf("bluelm", "蓝心"),
+        longcat to listOf("longcat", "龙猫"),
+        ling to listOf("ant-ling", "百灵"),
         gemma to listOf("gemma"),
         gemini to listOf("gemini"),
         grok to listOf("grok"),
@@ -131,19 +142,48 @@ object ModelBrands {
     )
 
     /**
-     * 快速 / 均衡 / 极致这类不是模型，而是服务商给的模式档位，
-     * 不该按模型品牌拆开，归到服务商自己的组里并标「模式」。
+     * 快速 / 均衡 / 极致这类不是模型，而是服务商给的模式档位：
+     * 整名精确匹配（"Fast Model" 是模式，"Hy4 flash" 是模型），且只显示中文。
      */
-    private val modeWords = Regex(
-        "(^|[^a-z])(auto|fast|balanced|deep|default|turbo|smart|standard|basic|eco|std|thinking)([^a-z]|$)",
+    private val modeByName: Map<String, String> = mapOf(
+        "auto" to "自动",
+        "自动" to "自动",
+        "smart" to "智能",
+        "智能" to "智能",
+        "fast" to "快速",
+        "快速" to "快速",
+        "极速" to "快速",
+        "balanced" to "均衡",
+        "均衡" to "均衡",
+        "平衡" to "均衡",
+        "deep" to "极致",
+        "极致" to "极致",
+        "深度" to "极致",
+        "default" to "默认",
+        "默认" to "默认",
+        "standard" to "标准",
+        "标准" to "标准",
+        "basic" to "基础",
+        "基础" to "基础",
+        "eco" to "经济",
+        "经济" to "经济",
+        "turbo" to "加速",
+        "thinking" to "思考",
+        "思考" to "思考",
     )
-    private val modeWordsCn =
-        listOf("快速", "均衡", "极致", "默认", "自动", "智能", "标准", "经济", "极速", "深度", "思考")
 
-    fun isMode(modelId: String, displayName: String): Boolean {
-        val hay = "$modelId $displayName".lowercase()
-        return modeWords.containsMatchIn(hay) || modeWordsCn.any { hay.contains(it) }
+    /** 模式的中文名；不是模式返回 null。 */
+    fun modeLabel(displayName: String): String? {
+        val key = displayName.trim().lowercase()
+            .removeSuffix(" model")
+            .replace('_', ' ')
+            .replace('-', ' ')
+            .trim()
+            .replace(Regex("\\s+"), " ")
+        return modeByName[key]
     }
+
+    fun isMode(displayName: String): Boolean = modeLabel(displayName) != null
 
     fun byKeyOrNull(key: String?): ModelBrand? = key?.let { byKey[it] }
 
