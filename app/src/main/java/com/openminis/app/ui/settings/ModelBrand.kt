@@ -6,6 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,6 +37,12 @@ data class ModelBrand(
 }
 
 object ModelBrands {
+
+    /** 模式档位单独成组时用的虚拟品牌 key。 */
+    const val MODE_KEY = "mode"
+
+    /** 模式分组的组头，图标由 ModelLogo 特殊绘制。 */
+    fun modeBrand(): ModelBrand = ModelBrand(MODE_KEY, "模式", null, 0xFF8E8E93)
 
     private val deepseek = ModelBrand("deepseek", "DeepSeek", R.drawable.mlogo_deepseek)
     private val qwen = ModelBrand("qwen", "通义千问", R.drawable.mlogo_qwen)
@@ -80,6 +89,7 @@ object ModelBrands {
     private val bluelm = ModelBrand("bluelm", "vivo 蓝心", R.drawable.mlogo_bluelm)
     private val longcat = ModelBrand("longcat", "美团龙猫", R.drawable.mlogo_longcat)
     private val ling = ModelBrand("ling", "蚂蚁百灵", R.drawable.mlogo_ling)
+    private val workbuddy = ModelBrand("workbuddy", "WorkBuddy", R.drawable.mlogo_workbuddy)
     private val other = ModelBrand("other", "其他", null, 0xFF6E6E73)
 
     private val all = listOf(
@@ -87,7 +97,7 @@ object ModelBrands {
         grok, xai, hunyuan, wenxin, spark, stepfun, yi, baichuan, mistral, llama,
         copilot, qoder, kling, hailuo, volcengine, bytedance, sensenova, internlm,
         cohere, perplexity, upstage, together, openrouter, siliconcloud, nvidia,
-        tencent, baidu, ai21, mimo, zhinao, pangu, tiangong, bluelm, longcat, ling,
+        tencent, baidu, ai21, mimo, zhinao, pangu, tiangong, bluelm, longcat, ling, workbuddy,
     )
 
     private val byKey: Map<String, ModelBrand> = all.associateBy { it.key }
@@ -133,6 +143,7 @@ object ModelBrands {
         bluelm to listOf("bluelm", "蓝心"),
         longcat to listOf("longcat", "龙猫"),
         ling to listOf("ant-ling", "百灵"),
+        workbuddy to listOf("workbuddy", "work-buddy"),
         gemma to listOf("gemma"),
         gemini to listOf("gemini"),
         grok to listOf("grok"),
@@ -216,6 +227,23 @@ object ModelBrands {
 /** 品牌图标：官方 logo 原样显示（透明底），没有 logo 时用首字母色块。 */
 @Composable
 fun ModelLogo(brand: ModelBrand, size: Dp = 24.dp, modifier: Modifier = Modifier) {
+    if (brand.key == ModelBrands.MODE_KEY) {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(RoundedCornerShape(size * 0.28f))
+                .background(Color(0xFF8E8E93).copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Tune,
+                contentDescription = null,
+                tint = Color(0xFF8E8E93),
+                modifier = Modifier.size(size * 0.6f),
+            )
+        }
+        return
+    }
     if (brand.logoRes != null) {
         Image(
             painter = painterResource(brand.logoRes),

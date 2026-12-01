@@ -313,11 +313,21 @@ fun ProviderDetailScreen(
                     }
                 }
 
-                val brandGroups = entries.groupBy { entry ->
+                // 快速/均衡/极致这类是模式档位，单独成组放在模型后面
+                val modeEntries = entries.filter { ModelBrands.modeLabel(it.model.displayName) != null }
+                val modelEntries = entries.filter { ModelBrands.modeLabel(it.model.displayName) == null }
+                val brandGroups = modelEntries.groupBy { entry ->
                     ModelBrands.of(entry.model.id, entry.model.displayName, instance.label)
                 }
                 // 模型多的品牌排在前面（稳定排序，同数量时按出现顺序）
-                val orderedGroups = brandGroups.entries.sortedByDescending { it.value.size }
+                val orderedGroups = brandGroups.entries
+                    .map { it.key to it.value }
+                    .sortedByDescending { it.second.size } +
+                    if (modeEntries.isEmpty()) {
+                        emptyList()
+                    } else {
+                        listOf(ModelBrands.modeBrand() to modeEntries)
+                    }
                 orderedGroups.forEach { (brand, groupEntries) ->
                     key(brand.key) {
                         DetailDivider()
@@ -359,11 +369,15 @@ fun ProviderDetailScreen(
                                             brand = brand,
                                             title = ModelBrands.modeLabel(entry.model.displayName)
                                                 ?: entry.model.displayName,
-                                            badge = modelBadge(
-                                                id = entry.model.id,
-                                                displayName = entry.model.displayName,
-                                                duplicateNames = duplicateNames,
-                                            ),
+                                            badge = if (brand.key == ModelBrands.MODE_KEY) {
+                                                null
+                                            } else {
+                                                modelBadge(
+                                                    id = entry.model.id,
+                                                    displayName = entry.model.displayName,
+                                                    duplicateNames = duplicateNames,
+                                                )
+                                            },
                                         )
                                         DropdownMenu(
                                             expanded = menuEntryId == entry.id,
@@ -665,7 +679,7 @@ private fun BrandGroupRow(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = "$count 个模型",
+            text = if (brand.key == ModelBrands.MODE_KEY) "$count 个模式" else "$count 个模型",
             fontSize = 12.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
         )
@@ -686,7 +700,7 @@ private fun ModelLeafRow(brand: ModelBrand, title: String, badge: String?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 26.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ModelLogo(brand, size = 22.dp)
