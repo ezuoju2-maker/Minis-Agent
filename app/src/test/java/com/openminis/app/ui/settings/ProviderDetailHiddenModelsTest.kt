@@ -28,7 +28,7 @@ class ProviderDetailHiddenModelsTest {
     fun `mode presets live in their own group after the model brands`() {
         assertTrue("modes are split out before grouping", models.contains("ModelBrands.modeLabel("))
         assertTrue(models.contains("ModelBrands.modeBrand()"))
-        assertTrue("mode group counts modes, not models", models.contains("\"\$count 个模式\""))
+        assertTrue("mode group counts modes, not models", src.contains("\"\$count 个模式\""))
     }
 
     @Test
