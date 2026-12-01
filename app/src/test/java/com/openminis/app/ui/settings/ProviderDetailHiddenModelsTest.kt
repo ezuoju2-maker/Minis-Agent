@@ -17,11 +17,18 @@ class ProviderDetailHiddenModelsTest {
     @Test
     fun `models come straight from the repository, grouped by brand and collapsed first`() {
         assertTrue(src.contains("val entries = providerRepository.entriesFor(instance.id)"))
-        assertTrue(models.contains("entries.groupBy"))
+        assertTrue(models.contains("modelEntries.groupBy"))
         assertTrue("one collapsible header per brand", models.contains("BrandGroupRow("))
         assertTrue("models render under the expanded brand", models.contains("ModelLeafRow("))
         assertTrue("groups start collapsed", src.contains("mutableStateOf(emptySet<String>())"))
         assertTrue("header carries the model count", src.contains("\"\$count 个模型\""))
+    }
+
+    @Test
+    fun `mode presets live in their own group after the model brands`() {
+        assertTrue("modes are split out before grouping", models.contains("ModelBrands.modeLabel("))
+        assertTrue(models.contains("ModelBrands.modeBrand()"))
+        assertTrue("mode group counts modes, not models", models.contains("\"\$count 个模式\""))
     }
 
     @Test
