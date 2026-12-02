@@ -91,8 +91,9 @@ fun ProviderDetailScreen(
     val instance = config.instances.find { it.id == instanceId }
     var deleted by remember { mutableStateOf(false) }
 
+    // 实例被删掉时用副作用回退，直接在组合里调用导航会被丢弃。
     if (instance == null && !deleted) {
-        onBack()
+        androidx.compose.runtime.LaunchedEffect(Unit) { onBack() }
         return
     }
     if (instance == null) return

@@ -145,13 +145,18 @@ object WorkBuddyPlatformApi : BuiltInPlatformApi {
             if (streak == null && heat == null) {
                 return@withContext BuiltInCheckin(error = "签到信息暂不可用")
             }
-            val claimedDates = heat.orEmpty().filter { it.score > 0 }.map { it.date }.toSet()
-            val points = heat.orEmpty().filter { it.score > 0 }.associate { it.date to it.score }
+            val claimedCells = heat.orEmpty().filter { it.score > 0 }
+            val claimedDates = claimedCells.map { it.date }.toMutableSet()
+            val points = claimedCells.associate { it.date to it.score }.toMutableMap()
             val today = CheckinWeek.isoOf()
-            val claimedToday = claimedDates.contains(today)
+            val claimedToday = streak?.checkedToday == true ||
+                streak?.lastDate == today ||
+                claimedDates.contains(today) ||
+                localClaimDate(account.region) == today
+            if (claimedToday) claimedDates += today
             val days = streak?.current ?: 0
             BuiltInCheckin(
-                streak = days,
+                streak = if (claimedToday) maxOf(days, 1) else days,
                 canClaim = !claimedToday,
                 claimedToday = claimedToday,
                 week = CheckinWeek.build(claimedDates, today, !claimedToday, points),
@@ -173,17 +178,52 @@ object WorkBuddyPlatformApi : BuiltInPlatformApi {
             } catch (e: Exception) {
                 return@withContext BuiltInCheckin(error = e.message ?: "签到失败")
             }
-            val gained = result.gained
-            val fresh = fetchCheckin(account)
-            fresh.copy(
+            val gained = result.gained?.toInt()
+            rememberClaim(account.region)
+            // 上游签到成功后，热力图/连续天数可能还是缓存值，这里直接以「本次结果」为准。
+            val fresh = runCatching { fetchCheckin(account) }.getOrNull()
+            val marked = markClaimed(fresh, gained)
+            marked.copy(
+                canClaim = false,
+                claimedToday = true,
                 message = when {
                     result.alreadyChecked -> "今日已签到"
-                    gained != null && gained > 0 -> "签到成功 +${num(gained)}"
+                    gained != null && gained > 0 -> "签到成功 +$gained"
                     else -> "签到成功"
                 },
-                pointsToday = gained?.toInt() ?: fresh.pointsToday,
+                pointsToday = gained ?: marked.pointsToday,
             )
         }
+
+    private fun markClaimed(fresh: BuiltInCheckin?, gained: Int?): BuiltInCheckin {
+        val today = CheckinWeek.isoOf()
+        val base = fresh ?: BuiltInCheckin()
+        val week = if (base.week.isEmpty()) {
+            CheckinWeek.build(setOf(today), today, false, gained?.let { mapOf(today to it) } ?: emptyMap())
+        } else {
+            base.week.map { day ->
+                if (day.date == today) {
+                    day.copy(state = CheckinWeek.CLAIMED, points = gained ?: day.points)
+                } else day
+            }
+        }
+        return base.copy(
+            week = week,
+            streak = maxOf(base.streak, 1),
+            claimedToday = true,
+            canClaim = false,
+        )
+    }
+
+
+    private fun claimPrefs() = appContext?.getSharedPreferences("wb_checkin", Context.MODE_PRIVATE)
+
+    private fun localClaimDate(region: String): String? =
+        claimPrefs()?.getString("last_claim_$region", null)
+
+    private fun rememberClaim(region: String) {
+        claimPrefs()?.edit()?.putString("last_claim_$region", CheckinWeek.isoOf())?.apply()
+    }
 
     private fun num(v: Double): String =
         if (v == v.toLong().toDouble()) v.toLong().toString()

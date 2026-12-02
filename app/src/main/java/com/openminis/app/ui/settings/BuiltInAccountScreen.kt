@@ -285,6 +285,15 @@ fun BuiltInAccountScreen(
 
     fun signOut() {
         BuiltInAccountStore.clear(context, platform, region)
+        // WorkBuddy 的令牌还存在 WorkBuddyOAuthManager 里，不清掉下次进列表会被自动补回「已登录」
+        if (platform == "workbuddy") {
+            runCatching {
+                com.openminis.app.auth.WorkBuddyOAuthManager(context, instanceId).logout()
+            }
+            runCatching {
+                context.getSharedPreferences("wb_checkin", Context.MODE_PRIVATE).edit().clear().apply()
+            }
+        }
         runCatching { providerRepository.removeInstance(instanceId) }
         account = null
         models = emptyList()

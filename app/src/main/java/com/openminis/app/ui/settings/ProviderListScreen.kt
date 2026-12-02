@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +77,7 @@ fun ProviderListScreen(
     onVoiceServiceClick: (String) -> Unit = {},
     onOpenPlatform: (String) -> Unit = {},
 ) {
-    var hubTab by remember { mutableStateOf(0) }
+    var hubTab by rememberSaveable { mutableStateOf(0) }
     val config by providerRepository.config.collectAsState()
     val instances = config.instances
 

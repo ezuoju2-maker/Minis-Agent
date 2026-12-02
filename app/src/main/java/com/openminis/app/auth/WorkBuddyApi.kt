@@ -283,9 +283,11 @@ object WorkBuddyApi {
 
     suspend fun fetchModelsDetailed(account: Account): ModelsResult = withContext(Dispatchers.IO) {
         val h = authHeaders(account.accessToken, account.domain, account.enterpriseId, account.uid)
+        // 聊天走 /v2/chat/completions，能用的模型以插件目录为准；
+        // 控制台目录会带出 IDE 侧存在、但插件端调不通的模型，只作兜底。
         val paths = listOf(
-            "/console/enterprises/personal/models",
             "/v2/plugin/models",
+            "/console/enterprises/personal/models",
         )
         var lastError: String? = null
         for (path in paths) {
@@ -313,12 +315,20 @@ object WorkBuddyApi {
                 return if (parsed.isEmpty()) ModelsResult(emptyList(), "模型列表为空")
                 else ModelsResult(parsed, null)
             }
+            val root = runCatching { JSONObject(text) }.getOrNull()
             val data = unwrap(text)
-            val arr = data.optJSONArray("models")
-                ?: data.optJSONArray("list")
-                ?: data.optJSONArray("data")
-                ?: data.optJSONObject("result")?.optJSONArray("models")
-                ?: data.optJSONObject("catalog")?.optJSONArray("models")
+            // 插件目录偶尔把数组直接放在 data 上，按「像模型列表」的顺序挑第一个可用数组。
+            val arrays = listOfNotNull(
+                root?.optJSONArray("data"),
+                data.optJSONArray("models"),
+                data.optJSONArray("list"),
+                data.optJSONArray("data"),
+                root?.optJSONObject("result")?.optJSONArray("models"),
+                root?.optJSONObject("catalog")?.optJSONArray("models"),
+                data.optJSONObject("result")?.optJSONArray("models"),
+                data.optJSONObject("catalog")?.optJSONArray("models"),
+            )
+            val arr = arrays.firstOrNull { looksLikeModels(it) }
                 ?: return ModelsResult(emptyList(), "模型响应缺少 models 字段")
             val parsed = parseModels(arr, recommendedIds(arr, data))
             if (parsed.isEmpty()) ModelsResult(emptyList(), "账号下没有可用模型")
@@ -326,6 +336,13 @@ object WorkBuddyApi {
         } catch (e: Exception) {
             ModelsResult(emptyList(), e.message ?: "模型解析失败")
         }
+    }
+
+    private fun looksLikeModels(arr: JSONArray): Boolean {
+        if (arr.length() == 0) return false
+        val first = arr.optJSONObject(0) ?: return false
+        return sequenceOf("id", "modelId", "model", "modelName", "name", "key")
+            .any { first.optString(it, "").isNotBlank() }
     }
 
     private fun recommendedIds(models: JSONArray, data: JSONObject): Set<String> {
@@ -365,8 +382,7 @@ object WorkBuddyApi {
                 .map { m.optString(it, "") }
                 .firstOrNull { it.isNotBlank() }
                 ?: continue
-            if (m.optBoolean("disabled", false) || m.optBoolean("isDisabled", false)) continue
-            if (m.has("enabled") && !m.optBoolean("enabled", true)) continue
+            if (isUnavailable(m)) continue
             val name = sequenceOf("displayName", "name", "title", "label")
                 .map { m.optString(it, "") }
                 .firstOrNull { it.isNotBlank() } ?: id
@@ -392,6 +408,39 @@ object WorkBuddyApi {
             )
         }
         return out.distinctBy { it.id }
+    }
+
+    /** 布尔/字符串/数字混写的开关字段统一读法。 */
+    private fun flag(raw: Any?): Boolean? = when (raw) {
+        is Boolean -> raw
+        is Number -> raw.toInt() != 0
+        is String -> when (raw.trim().lowercase()) {
+            "true", "1", "yes", "y", "on" -> true
+            "false", "0", "no", "n", "off" -> false
+            else -> null
+        }
+        else -> null
+    }
+
+    private val negativeFlags = listOf(
+        "disabled", "isDisabled", "deprecated", "isDeprecated",
+        "hidden", "isHidden", "deleted", "isDeleted", "offline",
+    )
+    private val positiveFlags = listOf(
+        "enabled", "isEnabled", "available", "isAvailable",
+        "visible", "isVisible", "published", "isPublished",
+        "usable", "isUsable", "online", "isOnline",
+    )
+    private val deadStatus = setOf(
+        "disabled", "offline", "deprecated", "hidden", "unavailable",
+        "deleted", "coming_soon", "comingsoon", "maintenance", "retired",
+    )
+
+    private fun isUnavailable(m: JSONObject): Boolean {
+        if (negativeFlags.any { flag(m.opt(it)) == true }) return true
+        if (positiveFlags.any { flag(m.opt(it)) == false }) return true
+        val status = m.optString("status", "").ifBlank { m.optString("state", "") }
+        return status.isNotBlank() && status.trim().lowercase() in deadStatus
     }
 
     private fun parseCredits(raw: Any?): Double? {
@@ -694,6 +743,8 @@ object WorkBuddyApi {
         val longest: Int?,
         val monthDays: Int?,
         val makeupCards: Int?,
+        val checkedToday: Boolean? = null,
+        val lastDate: String? = null,
         val raw: String? = null,
     )
 
@@ -709,14 +760,29 @@ object WorkBuddyApi {
         val current = sequenceOf("streak", "current_streak", "days", "continuous_days")
             .map { data.optInt(it, 0) }
             .firstOrNull { it > 0 }
-        if (current == null) return@withContext null
+        val longest = sequenceOf("longest", "max_streak", "longest_streak")
+            .map { data.optInt(it, 0) }.firstOrNull { it > 0 }
+        val monthDays = sequenceOf("month_days", "month_days_count", "checked_days")
+            .map { data.optInt(it, 0) }.firstOrNull { it > 0 }
+        val checkedToday = sequenceOf(
+            "today_checked", "checked_today", "today_checked_in", "is_checked_in_today",
+            "has_checked_in", "today_checkin", "checkedInToday",
+        ).mapNotNull { flag(data.opt(it)) }.firstOrNull()
+        val lastDate = sequenceOf(
+            "last_checkin_date", "last_check_in_date", "last_sign_date",
+            "last_date", "lastCheckinDate", "lastSignDate",
+        ).map { data.optString(it, "") }
+            .firstOrNull { it.length >= 10 && it[4] == '-' }?.take(10)
+        if (current == null && longest == null && monthDays == null && checkedToday == null && lastDate == null) {
+            return@withContext null
+        }
         Streak(
-            current = current,
-            longest = sequenceOf("longest", "max_streak", "longest_streak")
-                .map { data.optInt(it, 0) }.firstOrNull { it > 0 },
-            monthDays = sequenceOf("month_days", "month_days_count", "checked_days")
-                .map { data.optInt(it, 0) }.firstOrNull { it > 0 },
+            current = current ?: 0,
+            longest = longest,
+            monthDays = monthDays,
             makeupCards = data.optJSONObject("makeup_cards")?.optInt("balance", 0),
+            checkedToday = checkedToday,
+            lastDate = lastDate,
         )
     }
 
