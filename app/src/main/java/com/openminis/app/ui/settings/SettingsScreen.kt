@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Router
@@ -101,6 +102,7 @@ fun SettingsScreen(
     onAgentToolsClick: () -> Unit = {},
     onMcpClick: () -> Unit = {},
     onGitHubClick: () -> Unit = {},
+    onCloudflareClick: () -> Unit = {},
     onSoulClick: () -> Unit = {},
     onPermissionsClick: () -> Unit = {},
     onUsageClick: () -> Unit = {},
@@ -221,6 +223,13 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_github),
                     subtitle = stringResource(R.string.settings_github_subtitle),
                     onClick = onGitHubClick,
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.Public,
+                    iconColor = Color(0xFFF38020),
+                    title = "Cloudflare",
+                    subtitle = "API Token，DNS / Workers / KV 全权限",
+                    onClick = onCloudflareClick,
                 )
                 SettingsItem(
                     icon = Icons.Outlined.Terminal,

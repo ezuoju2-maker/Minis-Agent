@@ -1,0 +1,9 @@
+#!/bin/sh
+# minis-proxy — 黑盒攻击辅助工具（授权范围内使用）
+set -u
+PY=/usr/local/lib/minis/proxy.py
+if ! command -v python3 >/dev/null 2>&1; then
+    apt-get update -qq >/dev/null 2>&1
+    apt-get install -y -qq --no-install-recommends python3 >/dev/null 2>&1
+fi
+exec python3 "$PY" "$@"

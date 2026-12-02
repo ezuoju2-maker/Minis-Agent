@@ -154,7 +154,7 @@ object AgentTools {
             "click/type to interact with elements, get_text/get_readable to extract content, " +
             "scroll to navigate long pages, scroll_and_collect to scroll through infinite-scroll/virtual-rendered pages (like Twitter/X timelines) and accumulate unique content items across scroll positions in a single call, " +
             "find_elements to discover interactive elements, " +
-            "get_page_info for page metadata, get_backbone to get a structural overview of the page DOM as a simplified tree, " +
+            "get_page_info for page metadata, page_probe to dump the page's attack surface in one call (links, forms, JS endpoints and secret-like strings, HTML comments, meta, storage keys, cookie names, loaded resources, iframes), get_backbone to get a structural overview of the page DOM as a simplified tree, " +
             "fetch to download files/resources using the page's session (returns metadata and a minis:// URL), " +
             "new_tab to open an additional tab, close_tab to close a tab, and list_tabs to see all open tabs. " +
             "Use set_viewport with viewport_width + viewport_height to override the viewport for the current session (e.g. before screenshotting a 1920×1080 HTML composition that would otherwise be cropped to the phone viewport); pass reset=true to drop the session override and fall back to the global browser setting. " +

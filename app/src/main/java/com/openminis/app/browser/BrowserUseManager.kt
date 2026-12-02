@@ -535,6 +535,7 @@ class BrowserUseManager(
             BrowserAction.GET_TEXT -> return getText(input.selector)
             BrowserAction.SCROLL -> scroll(input.selector, input.direction, input.amount)
             BrowserAction.GET_PAGE_INFO -> return getPageInfo()
+            BrowserAction.PAGE_PROBE -> return executeJS(BrowserUseJS.pageProbe())
             BrowserAction.EXECUTE_JS -> return executeJS(input.script)
             BrowserAction.FIND_ELEMENTS -> return findElements(input.selector)
             BrowserAction.HOVER -> hover(input.selector)

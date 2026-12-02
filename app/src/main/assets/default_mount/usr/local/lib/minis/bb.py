@@ -1,0 +1,1093 @@
+#!/usr/bin/env python3
+"""minis-bb — 黑盒攻击基础工具箱（仅依赖 Python 标准库）。仅用于已获书面授权的目标。
+
+设计原则：每个子命令只做一件事，输出稳定可解析（默认纯文本，-j 出 JSON），
+不规定使用顺序，Agent 可以按自己的思路任意组合。
+
+  bb http   <url...>            存活探测：状态码/标题/服务器/跳转链/TLS/安全头/耗时
+  bb ports  <host> [-p ...]     端口探测（connect 扫描 + banner）
+  bb dns    <domain> [-t A]     权威查询 A/AAAA/NS/MX/TXT/CNAME/SOA/CAA
+  bb axfr   <domain>            区域传送尝试
+  bb sub    <domain>            子域枚举（字典 + 泛解析识别）
+  bb ct     <domain>            证书透明日志找子域（certspotter）
+  bb dir    <url> [-w file]     目录/文件探测（内置精简字典）
+  bb tech   <url>               指纹识别（响应头 / Cookie / 页面特征）
+  bb crawl  <url> [-d 2]        抓取链接、表单、脚本、注释、邮箱
+  bb js     <url|file>          JS 里的接口、路径、密钥特征、sourcemap
+  bb cors   <url>               CORS 配置探测（反射 / 凭证）
+  bb tls    <host>              证书 SAN、有效期、协议、套件
+  bb takeover <domain>          CNAME 接管指纹
+  bb geo    <ip...>             归属地 / IDC / 代理标记
+  bb digest <file>              大文件摘要（体积、行数、头尾、高频模式）
+  bb help
+
+通用：-j 输出 JSON；-t 超时秒；--proxy http://127.0.0.1:7890 走代理。
+"""
+import json
+import os
+import re
+import socket
+import ssl
+import struct
+import sys
+import time
+import random
+import hashlib
+import urllib.parse
+import urllib.request
+import urllib.error
+import concurrent.futures as cf
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0 Safari/537.36"
+JSON_OUT = False
+TIMEOUT = 12.0
+PROXY = None
+
+
+# ---------------------------------------------------------------- 基础
+
+def jout(obj):
+    print(json.dumps(obj, ensure_ascii=False, indent=1))
+
+
+def out(s=""):
+    print(s)
+
+
+def err(s):
+    print(s, file=sys.stderr)
+
+
+def die(s, code=1):
+    err("x " + s)
+    sys.exit(code)
+
+
+def parse_global(argv):
+    global JSON_OUT, TIMEOUT, PROXY
+    rest = []
+    seen_cmd = False
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in ("-j", "--json"):
+            JSON_OUT = True
+        elif seen_cmd:
+            rest.append(a)
+        elif a in ("-t", "--timeout") and i + 1 < len(argv):
+            i += 1
+            TIMEOUT = float(argv[i])
+        elif a == "--proxy" and i + 1 < len(argv):
+            i += 1
+            PROXY = argv[i]
+        else:
+            rest.append(a)
+            if not a.startswith("-"):
+                seen_cmd = True
+        i += 1
+    return rest
+
+
+def opt(args, name, default=None):
+    if name in args:
+        i = args.index(name)
+        if i + 1 < len(args):
+            return args[i + 1]
+    return default
+
+
+def opt_all(args, name):
+    res = []
+    i = 0
+    while i < len(args):
+        if args[i] == name and i + 1 < len(args):
+            res.append(args[i + 1])
+            i += 1
+        i += 1
+    return res
+
+
+def _opener():
+    handlers = []
+    if PROXY:
+        handlers.append(urllib.request.ProxyHandler({"http": PROXY, "https": PROXY}))
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    handlers.append(urllib.request.HTTPSHandler(context=ctx))
+    return urllib.request.build_opener(*handlers)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch(url, method="GET", data=None, headers=None, timeout=None, redirect=True):
+    """返回 dict(status, headers, body(bytes), url, chain, elapsed, error)。"""
+    timeout = timeout or TIMEOUT
+    h = {"User-Agent": UA, "Accept": "*/*", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
+    if headers:
+        h.update(headers)
+    if isinstance(data, str):
+        data = data.encode()
+    chain = []
+    cur = url
+    started = time.time()
+    for _ in range(6):
+        req = urllib.request.Request(cur, data=data, headers=h, method=method)
+        op = _opener() if redirect else urllib.request.build_opener(NoRedirect())
+        try:
+            r = op.open(req, timeout=timeout)
+            body = r.read(3 * 1024 * 1024)
+            status, hdrs = r.status, dict(r.headers)
+        except urllib.error.HTTPError as e:
+            body = e.read(3 * 1024 * 1024) if e.fp else b""
+            status, hdrs = e.code, dict(e.headers or {})
+        except Exception as e:
+            return {"status": 0, "headers": {}, "body": b"", "url": cur,
+                    "chain": chain, "elapsed": round(time.time() - started, 3),
+                    "error": "%s: %s" % (type(e).__name__, e)}
+        if redirect and status in (301, 302, 303, 307, 308) and hdrs.get("Location"):
+            nxt = urllib.parse.urljoin(cur, hdrs["Location"])
+            chain.append((status, nxt))
+            cur = nxt
+            continue
+        return {"status": status, "headers": hdrs, "body": body, "url": cur,
+                "chain": chain, "elapsed": round(time.time() - started, 3)}
+    return {"status": 0, "headers": {}, "body": b"", "url": cur, "chain": chain,
+            "elapsed": round(time.time() - started, 3), "error": "too many redirects"}
+
+
+def text_of(resp):
+    body = resp.get("body") or b""
+    ctype = ""
+    for k, v in (resp.get("headers") or {}).items():
+        if k.lower() == "content-type":
+            ctype = str(v)
+    m = re.search(r"charset=([\w-]+)", ctype, re.I)
+    enc = m.group(1) if m else "utf-8"
+    try:
+        return body.decode(enc, "replace")
+    except Exception:
+        return body.decode("utf-8", "replace")
+
+
+def title_of(html):
+    m = re.search(r"<title[^>]*>(.*?)</title>", html or "", re.I | re.S)
+    if not m:
+        return ""
+    return re.sub(r"\s+", " ", m.group(1)).strip()[:120]
+
+
+def host_of(url):
+    if "://" not in url:
+        url = "http://" + url
+    return urllib.parse.urlparse(url).hostname or ""
+
+
+# ---------------------------------------------------------------- DNS
+
+QTYPE = {"A": 1, "NS": 2, "CNAME": 5, "SOA": 6, "PTR": 12, "MX": 15, "TXT": 16,
+         "AAAA": 28, "SRV": 33, "CAA": 257}
+QTYPE_NAME = {v: k for k, v in QTYPE.items()}
+
+
+def resolvers():
+    res = []
+    try:
+        with open("/etc/resolv.conf") as f:
+            for line in f:
+                if line.strip().startswith("nameserver"):
+                    res.append(line.split()[1])
+    except Exception:
+        pass
+    return res or ["8.8.8.8", "1.1.1.1"]
+
+
+def _enc_name(name):
+    b = b""
+    for part in name.rstrip(".").split("."):
+        b += bytes([len(part)]) + part.encode()
+    return b + b"\x00"
+
+
+def _dec_name(buf, off):
+    labels = []
+    jumped = False
+    end = off
+    hops = 0
+    while True:
+        if off >= len(buf):
+            break
+        ln = buf[off]
+        if ln == 0:
+            off += 1
+            if not jumped:
+                end = off
+            break
+        if ln & 0xC0 == 0xC0:
+            ptr = struct.unpack("!H", buf[off:off + 2])[0] & 0x3FFF
+            if not jumped:
+                end = off + 2
+            off = ptr
+            jumped = True
+            hops += 1
+            if hops > 20:
+                break
+            continue
+        labels.append(buf[off + 1:off + 1 + ln].decode("utf-8", "replace"))
+        off += 1 + ln
+        if not jumped:
+            end = off
+    return ".".join(labels), end
+
+
+def dns_raw(name, qtype, server=None, timeout=4, tcp=False):
+    qid = random.randint(0, 65535)
+    q = struct.pack("!HHHHHH", qid, 0x0100, 1, 0, 0, 0) + _enc_name(name) + struct.pack("!HH", qtype, 1)
+    servers = [server] if server else resolvers()
+    last = None
+    for srv in servers:
+        try:
+            if tcp:
+                s = socket.create_connection((srv, 53), timeout)
+                s.sendall(struct.pack("!H", len(q)) + q)
+                ln = struct.unpack("!H", s.recv(2))[0]
+                buf = b""
+                while len(buf) < ln:
+                    chunk = s.recv(ln - len(buf))
+                    if not chunk:
+                        break
+                    buf += chunk
+                s.close()
+                return buf
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.settimeout(timeout)
+            s.sendto(q, (srv, 53))
+            buf, _ = s.recvfrom(4096)
+            s.close()
+            return buf
+        except Exception as e:
+            last = e
+            continue
+    raise last or RuntimeError("dns failed")
+
+
+def dns_parse(buf, want_tcp_multi=False):
+    if len(buf) < 12:
+        return [], [], False
+    qid, flags, qd, an, ns, ar = struct.unpack("!HHHHHH", buf[:12])
+    off = 12
+    for _ in range(qd):
+        _, off = _dec_name(buf, off)
+        off += 4
+    answers, additional = [], []
+    for bucket, count in ((answers, an), (additional, ar)):
+        for _ in range(count):
+            nm, off = _dec_name(buf, off)
+            if off + 10 > len(buf):
+                break
+            rtype, rclass, ttl, rdlen = struct.unpack("!HHIH", buf[off:off + 10])
+            off += 10
+            rdata = buf[off:off + rdlen]
+            off += rdlen
+            val = ""
+            try:
+                if rtype == 1 and rdlen == 4:
+                    val = socket.inet_ntoa(rdata)
+                elif rtype == 28 and rdlen == 16:
+                    val = socket.inet_ntop(socket.AF_INET6, rdata)
+                elif rtype in (2, 5, 12):
+                    val, _ = _dec_name(buf, off - rdlen)
+                elif rtype == 15:
+                    pref = struct.unpack("!H", rdata[:2])[0]
+                    nmx, _ = _dec_name(buf, off - rdlen + 2)
+                    val = "%d %s" % (pref, nmx)
+                elif rtype == 16:
+                    i = 0
+                    parts = []
+                    while i < len(rdata):
+                        ln = rdata[i]
+                        parts.append(rdata[i + 1:i + 1 + ln].decode("utf-8", "replace"))
+                        i += 1 + ln
+                    val = " ".join(parts)
+                elif rtype == 6:
+                    mn, p = _dec_name(buf, off - rdlen)
+                    rn, p2 = _dec_name(buf, p)
+                    val = "%s %s" % (mn, rn)
+                elif rtype == 33:
+                    pri, wei, port = struct.unpack("!HHH", rdata[:6])
+                    tgt, _ = _dec_name(buf, off - rdlen + 6)
+                    val = "%d %d %d %s" % (pri, wei, port, tgt)
+                elif rtype == 257:
+                    val = rdata[:200].decode("utf-8", "replace")
+                else:
+                    val = rdata[:80].hex()
+            except Exception:
+                val = rdata[:80].hex()
+            bucket.append({"name": nm, "type": QTYPE_NAME.get(rtype, str(rtype)), "ttl": ttl, "value": val})
+    return answers, additional, bool(flags & 0x0002)
+
+
+def dns(name, qtype="A"):
+    try:
+        buf = dns_raw(name, QTYPE.get(qtype.upper(), 1))
+        ans, add, tc = dns_parse(buf)
+        if tc and qtype.upper() in ("ANY", "AXFR"):
+            buf = dns_raw(name, QTYPE.get(qtype.upper(), 1), tcp=True)
+            ans, add, _ = dns_parse(buf)
+        return ans
+    except Exception as e:
+        return [{"name": name, "type": qtype, "ttl": 0, "value": "", "error": str(e)}]
+
+
+def resolve_chain(name, depth=6):
+    chain = []
+    cur = name
+    for _ in range(depth):
+        recs = [a for a in dns(cur, "CNAME") if a.get("type") == "CNAME"]
+        if not recs:
+            break
+        cur = recs[0]["value"].rstrip(".")
+        chain.append(cur)
+    return chain
+
+
+# ---------------------------------------------------------------- http
+
+def cmd_http(args):
+    urls = [a for a in args[1:] if not a.startswith("-")]
+    if not urls:
+        die("用法: bb http <url...>")
+    rows = []
+
+    def one(u):
+        if "://" not in u:
+            u = "https://" + u
+        r = fetch(u)
+        html = text_of(r) if "html" in str(r.get("headers", {})).lower() or r.get("status") else ""
+        row = {
+            "url": u, "final": r.get("url"), "status": r.get("status"),
+            "title": title_of(html), "server": r.get("headers", {}).get("Server", ""),
+            "powered": r.get("headers", {}).get("X-Powered-By", ""),
+            "type": r.get("headers", {}).get("Content-Type", ""),
+            "len": len(r.get("body") or b""), "ms": int((r.get("elapsed") or 0) * 1000),
+            "chain": [c[1] for c in r.get("chain") or []],
+            "error": r.get("error"),
+        }
+        row["missing_headers"] = [h for h in ("Strict-Transport-Security", "Content-Security-Policy",
+                                              "X-Frame-Options", "X-Content-Type-Options",
+                                              "Referrer-Policy")
+                                  if not any(k.lower() == h.lower() for k in r.get("headers", {}))]
+        return row
+
+    with cf.ThreadPoolExecutor(max_workers=min(8, len(urls))) as ex:
+        rows = list(ex.map(one, urls))
+    if JSON_OUT:
+        return jout(rows)
+    for r in rows:
+        out("%-3s %-6s %-45s %s" % (r["status"], str(r["ms"]) + "ms", r["url"][:45], r["title"]))
+        if r["server"]:
+            out("     server: %s%s" % (r["server"], (" | " + r["powered"]) if r["powered"] else ""))
+        if r["chain"]:
+            out("     跳转: " + " -> ".join(r["chain"][:5]))
+        if r["missing_headers"]:
+            out("     缺安全头: " + ", ".join(r["missing_headers"]))
+        if r["error"]:
+            out("     错误: " + r["error"])
+
+
+TOP_PORTS = ("21 22 23 25 53 67 69 80 81 88 110 111 123 135 137 139 143 161 389 443 445 465 500 "
+             "512 513 514 515 548 554 587 623 631 636 873 902 989 990 993 995 1025 1080 1099 1433 "
+             "1521 1701 1723 1883 2049 2082 2083 2181 2222 2375 2376 3000 3128 3268 3306 3389 4000 "
+             "4443 4505 4506 5000 5432 5555 5601 5672 5900 5984 6000 6379 6443 7001 7002 7077 8000 "
+             "8008 8009 8010 8020 8042 8080 8081 8088 8090 8161 8180 8443 8500 8888 9000 9001 9042 "
+             "9090 9092 9100 9200 9300 9418 9443 9999 10000 10250 10255 11211 15672 27017 27018 50000 50070")
+
+
+def grab_banner(host, port, timeout=3.0):
+    try:
+        s = socket.create_connection((host, port), timeout)
+        s.settimeout(2.0)
+        try:
+            if port in (80, 8080, 8000, 8888, 3128):
+                s.sendall(b"HEAD / HTTP/1.0\r\nHost: %s\r\n\r\n" % host.encode())
+            elif port in (443, 8443, 9443):
+                ctx = ssl._create_unverified_context()
+                s = ctx.wrap_socket(s, server_hostname=host)
+                return (s.version() or "") + " " + (s.cipher()[0] if s.cipher() else "")
+            data = s.recv(256)
+            s.close()
+            return data.decode("utf-8", "replace").strip().replace("\r", " ").replace("\n", " ")[:80]
+        finally:
+            try:
+                s.close()
+            except Exception:
+                pass
+    except Exception:
+        return ""
+
+
+def cmd_ports(args):
+    if len(args) < 2:
+        die("用法: bb ports <host> [-p 1-1000,3306] [--top]")
+    host = args[1]
+    spec = opt(args, "-p") or opt(args, "--ports")
+    if spec:
+        ports = []
+        for part in spec.split(","):
+            if "-" in part:
+                a, b = part.split("-")
+                ports.extend(range(int(a), int(b) + 1))
+            elif part.strip():
+                ports.append(int(part))
+    else:
+        ports = [int(p) for p in TOP_PORTS.split()]
+    ports = ports[:4000]
+    open_ports = []
+
+    def one(p):
+        try:
+            s = socket.create_connection((host, p), min(TIMEOUT, 4))
+            s.close()
+            return p
+        except Exception:
+            return None
+
+    with cf.ThreadPoolExecutor(max_workers=64) as ex:
+        for p in ex.map(one, ports):
+            if p:
+                open_ports.append(p)
+    open_ports.sort()
+    rows = [{"port": p, "banner": grab_banner(host, p)} for p in open_ports]
+    if JSON_OUT:
+        return jout(rows)
+    if not rows:
+        return out("没有开放端口（扫了 %d 个）" % len(ports))
+    for r in rows:
+        out("%5d/tcp  %s" % (r["port"], r["banner"]))
+    out("共 %d 个开放" % len(rows))
+
+
+def cmd_dns(args):
+    if len(args) < 2:
+        die("用法: bb dns <domain> [-t A|TXT|NS...]")
+    name = args[1]
+    types = opt_all(args, "-t") or ["A", "AAAA", "NS", "MX", "TXT", "CNAME", "SOA", "CAA"]
+    res = {}
+    for t in types:
+        res[t.upper()] = dns(name, t.upper())
+    if JSON_OUT:
+        return jout(res)
+    for t, recs in res.items():
+        vals = [r for r in recs if r.get("value")]
+        if not vals:
+            continue
+        out("[%s]" % t)
+        for r in vals:
+            out("  %-45s ttl=%s" % (r["value"], r["ttl"]))
+
+
+def cmd_axfr(args):
+    if len(args) < 2:
+        die("用法: bb axfr <domain>")
+    domain = args[1]
+    ns_list = [r["value"].rstrip(".") for r in dns(domain, "NS") if r.get("value")]
+    if not ns_list:
+        return out("没有 NS 记录，跳过")
+    for ns in ns_list:
+        try:
+            q = struct.pack("!HHHHHH", 0, 0x0100, 1, 0, 0, 0) + _enc_name(domain) + struct.pack("!HH", 252, 1)
+            s = socket.create_connection((ns, 53), TIMEOUT)
+            s.sendall(struct.pack("!H", len(q)) + q)
+            total = []
+            for _ in range(50):
+                head = s.recv(2)
+                if len(head) < 2:
+                    break
+                ln = struct.unpack("!H", head)[0]
+                buf = b""
+                while len(buf) < ln:
+                    c = s.recv(ln - len(buf))
+                    if not c:
+                        break
+                    buf += c
+                ans, _, _ = dns_parse(buf)
+                if not ans:
+                    break
+                total.extend(ans)
+            s.close()
+            uniq = {(a["name"], a["type"], a["value"]) for a in total}
+            if JSON_OUT:
+                jout([{"name": n, "type": t, "value": v} for n, t, v in sorted(uniq)])
+            else:
+                out("%s: AXFR 成功，%d 条记录" % (ns, len(uniq)))
+                for n, t, v in sorted(uniq)[:200]:
+                    out("  %-40s %-6s %s" % (n, t, v))
+        except Exception as e:
+            out("%s: %s" % (ns, e))
+
+
+WORDS = ("www mail ftp localhost webmail smtp pop ns1 ns2 webdisk cpanel whm autodiscover autoconfig "
+         "m mobile imap test blog dev staging stage uat pre prod production demo admin portal api app "
+         "apps gateway gw vpn vps remote rdp ssh ftp2 sftp files file static static1 img images image "
+         "cdn media video upload downloads download docs doc wiki git gitlab github jenkins ci build "
+         "sonar nexus repo registry docker k8s kube rancher grafana kibana prometheus zabbix nagios "
+         "monitor status health db mysql postgres redis mongo elastic search solr rabbit mq kafka "
+         "cache session sso auth login oauth id account accounts user users member members pay payment "
+         "order orders shop store mall cart checkout erp crm oa hr hrm finance report reports bi dw "
+         "data bigdata hadoop spark jupyter notebook zeppelin airflow superset metabase analytics "
+         "log logs logger trace jaeger sentry backup bak old new v1 v2 v3 beta alpha release edge "
+         "intra internal extranet corp office branch hq sz sh bj gz cd hz wh xa cq tj nj su admin1 "
+         "web1 web2 app1 app2 db1 db2 node1 node2 proxy lb vip ha mail2 mx mx1 mx2 smtp2 pop3 imap2 "
+         "ns3 ns4 dns dns1 dns2 time ntp ldap ad dc exchange owa rpc sip voip pbx call center help "
+         "support service services kf cs ticket cms ecshop ucenter bbs forum tieba blog2 news press "
+         "m2m iot device devices gps map maps location lbs push msg sms mailer newsletter edm ad ads "
+         "open api2 api3 openapi graphql ws wss socket chat im live stream rtmp hls vod play player "
+         "video2 audio music pic pics photo photos album gallery cloud drive pan sync share shared "
+         "transfer send mailgun sendgrid spf dkim dmarc autodiscover2 lync meet zoom webinar conf "
+         "room booking book hotel flight train travel tour ticket2 movie game games arcade h5 m1 m2 "
+         "sandbox lab labs research rd qa qc test1 test2 test3 dev1 dev2 dev3 stag stg preprod")
+
+
+def cmd_sub(args):
+    if len(args) < 2:
+        die("用法: bb sub <domain> [-w wordlist] [--threads 40]")
+    domain = args[1].strip(".")
+    wl = opt(args, "-w")
+    words = [w.strip() for w in open(wl).read().splitlines() if w.strip()] if wl and os.path.exists(wl) else WORDS.split()
+    wildcard = set()
+    for _ in range(2):
+        probe = "%s.%s" % ("".join(random.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(10)), domain)
+        wildcard |= {r["value"] for r in dns(probe, "A") if r.get("value")}
+    found = []
+
+    def one(w):
+        fq = "%s.%s" % (w, domain)
+        ips = [r["value"] for r in dns(fq, "A") if r.get("value")]
+        ips = [i for i in ips if i not in wildcard]
+        if not ips:
+            cn = [r["value"] for r in dns(fq, "CNAME") if r.get("value")]
+            if cn and cn[0].rstrip(".") not in wildcard:
+                return {"host": fq, "cname": cn[0].rstrip("."), "ip": ""}
+            return None
+        return {"host": fq, "ip": ",".join(ips[:3]), "cname": ""}
+
+    with cf.ThreadPoolExecutor(max_workers=int(opt(args, "--threads", "40"))) as ex:
+        for r in ex.map(one, words):
+            if r:
+                found.append(r)
+    found.sort(key=lambda x: x["host"])
+    if JSON_OUT:
+        return jout({"wildcard": sorted(wildcard), "found": found})
+    if wildcard:
+        out("泛解析 IP: " + ", ".join(sorted(wildcard)))
+    for r in found:
+        out("%-45s %s" % (r["host"], r["ip"] or r["cname"]))
+    out("共 %d 个" % len(found))
+
+
+def cmd_ct(args):
+    if len(args) < 2:
+        die("用法: bb ct <domain>")
+    domain = args[1]
+    names = set()
+
+    def api(url, pick):
+        r = fetch(url, timeout=max(TIMEOUT, 25))
+        if r.get("status") != 200:
+            return None
+        try:
+            return pick(json.loads(text_of(r)))
+        except Exception:
+            return None
+
+    got = api("https://api.certspotter.com/v1/issuances?domain=%s&include_subdomains=true&expand=dns_names" % domain,
+              lambda d: [n for item in d for n in item.get("dns_names", [])])
+    if got is None:
+        got = api("https://crt.sh/?q=%%25.%s&output=json" % domain,
+                  lambda d: [n for item in d for n in str(item.get("name_value", "")).split("\n")])
+    for n in got or []:
+        n = n.strip().lower().lstrip("*.").rstrip(".")
+        if n.endswith(domain) and "*" not in n:
+            names.add(n)
+    rows = sorted(names)
+    if JSON_OUT:
+        return jout(rows)
+    for n in rows:
+        out(n)
+    out("共 %d 个" % len(rows))
+
+
+DIRWORDS = ("admin administrator login manage manager console dashboard panel api api/v1 api/v2 api/v3 "
+            "v1 v2 v3 v4 graphql swagger swagger-ui swagger-ui.html api-docs v2/api-docs v3/api-docs "
+            "openapi.json docs doc help about contact upload uploads download downloads file files "
+            "static assets js css images img fonts media video backup backups bak old new test tests "
+            "dev staging stage uat demo temp tmp data db database sql dump export import config conf "
+            "conf/config .git/HEAD .git/config .svn/entries .env .env.bak .env.local config.json "
+            "config.php config.yaml application.yml application.properties web.config robots.txt "
+            "sitemap.xml crossdomain.xml security.txt .well-known/security.txt phpinfo.php info.php "
+            "test.php shell.php admin.php login.php index.php index.html index.jsp index.action "
+            "health healthz status ping metrics actuator actuator/health actuator/env actuator/heapdump "
+            "monitor monitoring debug trace logs log error errors server-status server-info nginx_status "
+            "wp-admin wp-login.php wp-content uploads/ phpmyadmin pma adminer mysql redis jenkins "
+            "jenkins/login sonar nexus artifactory harbor registry docker kubernetes k8s console/login "
+            "portainer rancher grafana kibana zabbix nagios prometheus alertmanager api/health "
+            "user users account accounts member members order orders pay payment cart shop store "
+            "admin/login admin/index admin/home backend manage/login system sys oa crm erp mail webmail "
+            "cgi-bin cgi bin includes include src app apps public private internal secure hidden "
+            "api/keys api/token token oauth authorize callback redirect proxy gateway ws wss socket")
+
+STATUS_BAD = {0, 400, 401, 403, 404, 405, 500, 502, 503}
+
+
+def cmd_dir(args):
+    if len(args) < 2:
+        die("用法: bb dir <url> [-w wordlist] [-s 200,301,302,403]")
+    base = args[1].rstrip("/")
+    wl = opt(args, "-w")
+    words = [w for w in (open(wl).read().splitlines() if wl and os.path.exists(wl) else DIRWORDS.split()) if w.strip()]
+    want = opt(args, "-s")
+    allowed = {int(x) for x in want.split(",")} if want else None
+    r0 = fetch(base + "/" + "minis-not-exist-%d" % random.randint(1000, 9999))
+    base_len = len(r0.get("body") or b"")
+    base_status = r0.get("status")
+    found = []
+
+    def one(w):
+        url = base + "/" + w.lstrip("/")
+        r = fetch(url, timeout=min(TIMEOUT, 10))
+        st = r.get("status")
+        ln = len(r.get("body") or b"")
+        if st == 0:
+            return None
+        if allowed:
+            if st in allowed:
+                return {"path": "/" + w, "status": st, "len": ln, "title": title_of(text_of(r))}
+            return None
+        if st in STATUS_BAD:
+            if st in (401, 403):
+                return {"path": "/" + w, "status": st, "len": ln, "title": ""}
+            return None
+        if st == base_status and abs(ln - base_len) < 32 and ln < 2000:
+            return None
+        return {"path": "/" + w, "status": st, "len": ln, "title": title_of(text_of(r))}
+
+    with cf.ThreadPoolExecutor(max_workers=24) as ex:
+        for r in ex.map(one, words):
+            if r:
+                found.append(r)
+    found.sort(key=lambda x: (x["status"], x["path"]))
+    if JSON_OUT:
+        return jout({"baseline": {"status": base_status, "len": base_len}, "found": found})
+    for r in found:
+        out("%-4s %8d  %-45s %s" % (r["status"], r["len"], r["path"], r["title"]))
+    out("共 %d 条（基线 %s/%d）" % (len(found), base_status, base_len))
+
+
+TECH_SIGS = {
+    "nginx": ["server:nginx"], "apache": ["server:apache"], "tomcat": ["server:apache-coyote", "jsessionid"],
+    "iis": ["server:microsoft-iis"], "openresty": ["server:openresty"], "caddy": ["server:caddy"],
+    "php": ["x-powered-by:php"], "asp.net": ["x-powered-by:asp.net", "x-aspnet-version"],
+    "java": ["jsessionid", "x-powered-by:servlet"], "node": ["x-powered-by:express"],
+    "spring": ["whitelabel error page", "/actuator"], "shiro": ["rememberme=deleteme"],
+    "thinkphp": ["thinkphp"], "laravel": ["laravel_session"], "django": ["csrftoken", "django"],
+    "flask": ["werkzeug"], "wordpress": ["wp-content", "wp-includes"], "joomla": ["/media/system/js/"],
+    "drupal": ["drupal"], "discuz": ["discuz"], "dedecms": ["dedecms"], "帝国cms": ["e/data/"],
+    "weblogic": ["server:weblogic"], "jboss": ["jboss"], "websphere": ["websphere"],
+    "zabbix": ["zabbix"], "grafana": ["grafana"], "kibana": ["kibana"], "jenkins": ["x-jenkins", "jenkins"],
+    "gitlab": ["gitlab"], "gitea": ["gitea"], "harbor": ["harbor"], "nexus": ["nexus"],
+    "宝塔": ["bt-panel", "宝塔"], "cloudflare": ["server:cloudflare", "cf-ray"],
+    "akamai": ["x-akamai"], "fastly": ["x-fastly"], "varnish": ["x-varnish"],
+    "vue": ["vue.js", "__vue__", "data-v-"], "react": ["react", "_reactroot"],
+    "jquery": ["jquery"], "bootstrap": ["bootstrap"], "element-ui": ["element-ui"],
+    "swagger": ["swagger-ui", "swagger-resources"], "graphql": ["graphql"],
+}
+
+
+def cmd_tech(args):
+    if len(args) < 2:
+        die("用法: bb tech <url>")
+    url = args[1] if "://" in args[1] else "https://" + args[1]
+    r = fetch(url)
+    html = text_of(r).lower()
+    blob = " ".join("%s:%s" % (k.lower(), v) for k, v in (r.get("headers") or {}).items()).lower() + " " + html
+    hits = [name for name, sigs in TECH_SIGS.items() if any(s in blob for s in sigs)]
+    gen = re.search(r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']([^"\']+)', html)
+    fav = re.search(r'<link[^>]+rel=["\'](?:shortcut )?icon["\'][^>]+href=["\']([^"\']+)', html)
+    res = {"url": url, "status": r.get("status"), "title": title_of(html),
+           "server": r.get("headers", {}).get("Server", ""),
+           "generator": gen.group(1) if gen else "",
+           "headers": {k: v for k, v in (r.get("headers") or {}).items()},
+           "tech": hits,
+           "favicon": urllib.parse.urljoin(r.get("url") or url, fav.group(1)) if fav else ""}
+    if res["favicon"]:
+        fr = fetch(res["favicon"], timeout=8)
+        if fr.get("body"):
+            res["favicon_md5"] = hashlib.md5(fr["body"]).hexdigest()
+            res["favicon_len"] = len(fr["body"])
+    if JSON_OUT:
+        return jout(res)
+    out("%s  [%s] %s" % (url, res["status"], res["title"]))
+    out("技术: " + (", ".join(hits) if hits else "未识别"))
+    if res["server"]:
+        out("服务器: " + res["server"])
+    if res["generator"]:
+        out("Generator: " + res["generator"])
+    if res.get("favicon_md5"):
+        out("Favicon: md5=%s len=%d" % (res["favicon_md5"], res["favicon_len"]))
+
+
+def cmd_crawl(args):
+    if len(args) < 2:
+        die("用法: bb crawl <url> [-d 2]")
+    start = args[1] if "://" in args[1] else "https://" + args[1]
+    depth = int(opt(args, "-d", "2"))
+    seen, queue = set(), [(start, 0)]
+    links, forms, scripts, comments, emails, params = [], [], [], [], [], set()
+    base_host = host_of(start)
+    while queue and len(seen) < 60:
+        url, d = queue.pop(0)
+        if url in seen or d > depth:
+            continue
+        seen.add(url)
+        r = fetch(url, timeout=min(TIMEOUT, 12))
+        html = text_of(r)
+        if not html:
+            continue
+        for m in re.finditer(r'href=["\']([^"\'#]+)', html, re.I):
+            u = urllib.parse.urljoin(url, m.group(1))
+            if u.startswith("http") and host_of(u) == base_host and u not in seen:
+                links.append(u)
+                queue.append((u, d + 1))
+        for m in re.finditer(r'<form\b([^>]*)>(.*?)</form>', html, re.I | re.S):
+            attrs, inner = m.group(1), m.group(2)
+            act = re.search(r'action=["\']([^"\']*)', attrs, re.I)
+            meth = re.search(r'method=["\']([^"\']*)', attrs, re.I)
+            inputs = re.findall(r'<input\b[^>]*name=["\']([^"\']+)["\'][^>]*>', inner, re.I)
+            forms.append({"page": url, "action": urllib.parse.urljoin(url, act.group(1)) if act else url,
+                          "method": (meth.group(1) if meth else "GET").upper(), "fields": inputs})
+        for m in re.finditer(r'<script\b[^>]*src=["\']([^"\']+)', html, re.I):
+            scripts.append(urllib.parse.urljoin(url, m.group(1)))
+        for m in re.finditer(r'<!--(.*?)-->', html, re.S):
+            c = m.group(1).strip()
+            if 3 < len(c) < 300 and not c.startswith("["):
+                comments.append(c)
+        emails += re.findall(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', html)
+        for m in re.finditer(r'[?&]([A-Za-z0-9_\[\]-]{1,24})=', html):
+            params.add(m.group(1))
+    res = {"start": start, "pages": sorted(seen), "links": sorted(set(links)),
+           "forms": forms, "scripts": sorted(set(scripts)),
+           "comments": comments[:20], "emails": sorted(set(emails))[:20],
+           "params": sorted(params)}
+    if JSON_OUT:
+        return jout(res)
+    out("页面 %d，链接 %d，表单 %d，脚本 %d" % (len(seen), len(res["links"]), len(forms), len(res["scripts"])))
+    for f in forms:
+        out("表单 %s %s  字段: %s" % (f["method"], f["action"], ",".join(f["fields"]) or "-"))
+    if res["params"]:
+        out("参数: " + ", ".join(res["params"][:40]))
+    if res["comments"]:
+        out("注释: " + " | ".join(res["comments"][:5])[:300])
+    if res["emails"]:
+        out("邮箱: " + ", ".join(res["emails"]))
+    for s in res["scripts"][:20]:
+        out("脚本 " + s)
+
+
+JS_PATTERNS = {
+    "path": r'["\'](/(?:api|v\d|rest|graphql|admin|internal|service|user|order|upload)[A-Za-z0-9_\-/\.]*)["\']',
+    "url": r'https?://[A-Za-z0-9\.\-_]+(?::\d+)?[A-Za-z0-9_\-/\.\?=&%]*',
+    "aws_key": r'AKIA[0-9A-Z]{16}',
+    "google_key": r'AIza[0-9A-Za-z_\-]{35}',
+    "stripe": r'sk_live_[0-9A-Za-z]{10,}',
+    "jwt": r'eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}',
+    "token_field": r'["\'](?:token|secret|apiKey|apikey|accessKey|password)["\']\s*[:=]\s*["\'][^"\']{6,}["\']',
+    "sourcemap": r'//# sourceMappingURL=([^\s]+)',
+}
+
+
+def cmd_js(args):
+    if len(args) < 2:
+        die("用法: bb js <url|file> [--max 20]")
+    target = args[1]
+    if os.path.exists(target):
+        content = open(target, encoding="utf-8", errors="replace").read()
+        srcs = [target]
+    else:
+        url = target if "://" in target else "https://" + target
+        page = fetch(url)
+        html = text_of(page)
+        srcs = re.findall(r'<script\b[^>]*src=["\']([^"\']+)', html, re.I)
+        srcs = [urllib.parse.urljoin(url, s) for s in srcs]
+        chunks = []
+        for s in srcs[: int(opt(args, "--max", "20"))]:
+            r = fetch(s, timeout=min(TIMEOUT, 15))
+            if r.get("body"):
+                chunks.append(text_of(r))
+        inline = re.findall(r"<script\b(?![^>]*src)[^>]*>(.*?)</script>", html, re.I | re.S)
+        content = "\n".join(chunks + inline)
+    res = {}
+    for name, pat in JS_PATTERNS.items():
+        vals = sorted(set(re.findall(pat, content)))
+        if vals:
+            res[name] = vals[:80]
+    if JSON_OUT:
+        return jout({"sources": srcs, "matches": res})
+    out("脚本 %d 个，内容 %d 字节" % (len(srcs), len(content)))
+    for k, v in res.items():
+        out("[%s] %d 条" % (k, len(v)))
+        for x in v[:25]:
+            out("  " + str(x)[:200])
+
+
+def cmd_cors(args):
+    if len(args) < 2:
+        die("用法: bb cors <url>")
+    url = args[1] if "://" in args[1] else "https://" + args[1]
+    evil = "https://minis-oob-test.example"
+    r = fetch(url, headers={"Origin": evil, "Accept": "*/*"})
+    h = {k.lower(): v for k, v in (r.get("headers") or {}).items()}
+    acao = h.get("access-control-allow-origin", "")
+    acac = h.get("access-control-allow-credentials", "")
+    verdict = []
+    if acao == evil:
+        verdict.append("反射任意 Origin")
+    if acao == "*" and acac.lower() == "true":
+        verdict.append("通配 + 凭证（浏览器会拒绝，但说明配置错误）")
+    if acao == evil and acac.lower() == "true":
+        verdict.append("高危：任意站点可带凭证读取响应")
+    if h.get("access-control-allow-origin") == "null":
+        verdict.append("信任 null Origin")
+    res = {"url": url, "status": r.get("status"), "acao": acao, "acac": acac,
+           "allow_methods": h.get("access-control-allow-methods", ""),
+           "allow_headers": h.get("access-control-allow-headers", ""),
+           "verdict": verdict}
+    if JSON_OUT:
+        return jout(res)
+    out("ACAO: %s   ACAC: %s" % (acao or "-", acac or "-"))
+    out("判定: " + ("; ".join(verdict) if verdict else "未发现明显宽松配置"))
+
+
+def tls_info(host, port=443):
+    ctx = ssl.create_default_context()
+    ctx.check_hostname = False
+    ctx.verify_mode = ssl.CERT_NONE
+    with socket.create_connection((host, port), TIMEOUT) as s:
+        with ctx.wrap_socket(s, server_hostname=host) as ss:
+            cert = ss.getpeercert()
+            der = ss.getpeercert(binary_form=True)
+            return {
+                "host": host, "version": ss.version(), "cipher": ss.cipher()[0] if ss.cipher() else "",
+                "subject": dict(x[0] for x in cert.get("subject", [])),
+                "issuer": dict(x[0] for x in cert.get("issuer", [])),
+                "not_before": cert.get("notBefore"), "not_after": cert.get("notAfter"),
+                "san": [v for k, v in cert.get("subjectAltName", [])],
+                "sha256": hashlib.sha256(der).hexdigest(),
+            }
+
+
+def cmd_tls(args):
+    if len(args) < 2:
+        die("用法: bb tls <host>[:port]")
+    host = args[1]
+    port = 443
+    if ":" in host:
+        host, p = host.rsplit(":", 1)
+        port = int(p)
+    try:
+        info = tls_info(host, port)
+    except Exception as e:
+        return die("TLS 失败: %s" % e)
+    if JSON_OUT:
+        return jout(info)
+    out("%s  %s  %s" % (info["host"], info["version"], info["cipher"]))
+    out("签发: %s" % info["issuer"].get("commonName", ""))
+    out("有效期: %s -> %s" % (info["not_before"], info["not_after"]))
+    out("SAN: " + ", ".join(info["san"][:30]))
+
+
+TAKEOVER = {
+    "github.io": "There isn't a GitHub Pages site here",
+    "herokuapp.com": "No such app",
+    "herokudns.com": "No such app",
+    "azurewebsites.net": "404 Web Site not found",
+    "cloudapp.azure.com": "404 Web Site not found",
+    "trafficmanager.net": "404 Web Site not found",
+    "blob.core.windows.net": "BlobNotFound",
+    "cloudfront.net": "Bad request",
+    "s3.amazonaws.com": "NoSuchBucket",
+    "elasticbeanstalk.com": "404 Not Found",
+    "fastly.net": "Fastly error: unknown domain",
+    "shopify.com": "Sorry, this shop is currently unavailable",
+    "myshopify.com": "Sorry, this shop is currently unavailable",
+    "tumblr.com": "There's nothing here",
+    "wordpress.com": "Do you want to register",
+    "zendesk.com": "Help Center Closed",
+    "statuspage.io": "Better Status Page",
+    "surge.sh": "project not found",
+    "netlify.app": "Not Found - Request ID",
+    "netlify.com": "Not Found - Request ID",
+    "readthedocs.io": "unknown to Read the Docs",
+    "readme.io": "Project doesnt exist",
+    "ghost.io": "Domain error",
+    "desk.com": "This page is reserved",
+    "uservoice.com": "This UserVoice subdomain is currently available",
+    "helpscoutdocs.com": "No settings were found for this company",
+    "agilecrm.com": "Sorry, this domain is not configured",
+    "apigee.net": "No organization found for this hostname",
+    "bitbucket.io": "Repository not found",
+    "cargocollective.com": "404 Not Found",
+    "feedpress.me": "The feed you are looking for is unavailable",
+    "fly.io": "404 Not Found",
+    "hatenablog.com": "404 Blog Not Found",
+    "jetbrains.space": "Workspace not found",
+    "leadpages.net": "404",
+    "mashery.com": "Unrecognized domain",
+    "pantheonsite.io": "The gods are wise",
+    "pingdom.com": "This page is reserved",
+    "tilda.ws": "Please renew your subscription",
+    "unbounce.com": "The requested URL was not found",
+    "vapid.io": "404",
+    "webflow.io": "The page you are looking for doesn't exist",
+    "wixsite.com": "Looks like this domain isn't connected",
+    "squarespace.com": "No Such Domain",
+    "teamwork.com": "Oops - We didn't find your site",
+    "thinkific.com": "You may have mistyped the address",
+    "smartjob.com": "Job not found",
+    "ngrok.io": "Tunnel not found",
+    "ngrok-free.app": "Tunnel not found",
+    "vercel.app": "The deployment could not be found",
+    "onrender.com": "Not Found",
+}
+
+
+def cmd_takeover(args):
+    if len(args) < 2:
+        die("用法: bb takeover <domain|file>")
+    raw = args[1]
+    domains = [raw]
+    if os.path.exists(raw):
+        domains = [l.strip() for l in open(raw) if l.strip()]
+    hits = []
+    for d in domains:
+        chain = resolve_chain(d)
+        cnames = chain + [r["value"].rstrip(".") for r in dns(d, "CNAME") if r.get("value")]
+        target = cnames[-1] if cnames else ""
+        fp = ""
+        body = ""
+        if target:
+            r = fetch("http://" + target, timeout=8)
+            body = text_of(r)[:4000]
+        for svc, sig in TAKEOVER.items():
+            if svc in target and sig.lower() in body.lower():
+                hits.append({"domain": d, "cname": target, "service": svc, "fingerprint": sig,
+                             "status": "疑似可接管"})
+                break
+        else:
+            if target:
+                hits.append({"domain": d, "cname": target, "service": "", "fingerprint": "",
+                             "status": "仅 CNAME，未匹配指纹"})
+    if JSON_OUT:
+        return jout(hits)
+    for h in hits:
+        out("%-40s -> %-35s %s" % (h["domain"], h["cname"], h["status"]))
+    if not hits:
+        out("没有 CNAME 记录")
+
+
+def cmd_geo(args):
+    ips = [a for a in args[1:] if not a.startswith("-")]
+    if not ips:
+        die("用法: bb geo <ip...>")
+    rows = []
+    for ip in ips:
+        r = fetch("https://ipwho.is/%s" % ip, timeout=10)
+        try:
+            d = json.loads(text_of(r))
+        except Exception:
+            d = {"ip": ip, "error": "查询失败"}
+        rows.append({"ip": ip, "country": d.get("country"), "code": d.get("country_code"),
+                     "city": d.get("city"), "isp": (d.get("connection") or {}).get("isp"),
+                     "asn": (d.get("connection") or {}).get("asn"),
+                     "proxy": (d.get("security") or {}).get("proxy"),
+                     "hosting": (d.get("security") or {}).get("hosting")})
+    if JSON_OUT:
+        return jout(rows)
+    for r in rows:
+        out("%-16s %-6s %-12s %-28s asn=%s proxy=%s hosting=%s" % (
+            r["ip"], r["code"] or "-", r["city"] or "-", (r["isp"] or "-")[:28],
+            r["asn"] or "-", r["proxy"], r["hosting"]))
+
+
+def cmd_digest(args):
+    if len(args) < 2:
+        die("用法: bb digest <file> [--lines 40]")
+    path = args[1]
+    if not os.path.exists(path):
+        die("文件不存在: " + path)
+    n = int(opt(args, "--lines", "40"))
+    size = os.path.getsize(path)
+    text = open(path, encoding="utf-8", errors="replace")
+    lines = []
+    total = 0
+    from collections import Counter
+    ipc, urlc, errc = Counter(), Counter(), Counter()
+    for line in text:
+        total += 1
+        if len(lines) < n:
+            lines.append(line.rstrip())
+        for m in re.findall(r'\b(?:\d{1,3}\.){3}\d{1,3}\b', line):
+            ipc[m] += 1
+        for m in re.findall(r'https?://[^\s"\'<>]+', line):
+            urlc[m[:120]] += 1
+        if re.search(r'error|fail|denied|refused|timeout', line, re.I):
+            errc[line.strip()[:100]] += 1
+    tail = []
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            tail = f.readlines()[-n:]
+        tail = [l.rstrip() for l in tail]
+    except Exception:
+        pass
+    res = {"file": path, "bytes": size, "lines": total, "head": lines, "tail": tail,
+           "top_ips": ipc.most_common(10), "top_urls": urlc.most_common(10),
+           "top_errors": errc.most_common(8)}
+    if JSON_OUT:
+        return jout(res)
+    out("%s  %d 行 / %.1f KB" % (path, total, size / 1024.0))
+    out("--- 开头 ---")
+    for l in lines:
+        out(l[:220])
+    out("--- 结尾 ---")
+    for l in tail:
+        out(l[:220])
+    if ipc:
+        out("高频 IP: " + ", ".join("%s(%d)" % (k, v) for k, v in ipc.most_common(6)))
+    if urlc:
+        out("高频 URL: " + ", ".join("%s(%d)" % (k[:60], v) for k, v in urlc.most_common(4)))
+    if errc:
+        out("错误行: " + " | ".join("%s(%d)" % (k[:60], v) for k, v in errc.most_common(4)))
+
+
+CMDS = {
+    "http": cmd_http, "ports": cmd_ports, "dns": cmd_dns, "axfr": cmd_axfr, "sub": cmd_sub,
+    "ct": cmd_ct, "dir": cmd_dir, "tech": cmd_tech, "crawl": cmd_crawl, "js": cmd_js,
+    "cors": cmd_cors, "tls": cmd_tls, "takeover": cmd_takeover, "geo": cmd_geo, "digest": cmd_digest,
+}
+
+
+def main():
+    argv = parse_global(sys.argv[1:])
+    if not argv or argv[0] in ("help", "-h", "--help"):
+        print(__doc__)
+        return
+    fn = CMDS.get(argv[0])
+    if not fn:
+        die("未知子命令: %s（bb help 看列表）" % argv[0])
+    fn(argv)
+
+
+if __name__ == "__main__":
+    main()

@@ -271,6 +271,83 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
     """.trimIndent(), requiresBody = false)
 
 
+    fun pageProbe(): String = guardedRead("""
+        (function() {
+            function abs(h) { try { return new URL(h, location.href).href; } catch (e) { return h; } }
+            var links = [], forms = [], scripts = [], endpoints = {}, comments = [], emails = {};
+            var as = document.querySelectorAll('a[href]');
+            for (var i = 0; i < as.length && links.length < 300; i++) {
+                links.push({href: as[i].href, text: (as[i].textContent || '').trim().slice(0, 60)});
+            }
+            var fs = document.forms;
+            for (var i = 0; i < fs.length && forms.length < 50; i++) {
+                var f = fs[i], fields = [];
+                for (var j = 0; j < f.elements.length && fields.length < 40; j++) {
+                    var el = f.elements[j];
+                    fields.push({name: el.name || '', type: (el.type || el.tagName || '').toLowerCase()});
+                }
+                forms.push({action: abs(f.getAttribute('action') || location.href),
+                            method: (f.method || 'get').toUpperCase(), fields: fields});
+            }
+            var ss = document.querySelectorAll('script[src]');
+            for (var i = 0; i < ss.length && scripts.length < 60; i++) {
+                scripts.push(abs(ss[i].getAttribute('src')));
+            }
+            var text = '';
+            var inl = document.querySelectorAll('script:not([src])');
+            for (var i = 0; i < inl.length; i++) { text += (inl[i].textContent || '') + '\n'; }
+            var rules = [
+                ['path', /["'](\/(?:api|v\d|rest|graphql|admin|internal|service|user|order|upload|auth|login)[A-Za-z0-9_\-\/\.]*)["']/g],
+                ['url', /https?:\/\/[A-Za-z0-9\.\-_]+(?::\d+)?[A-Za-z0-9_\-\.\/\?=&%]*/g],
+                ['secret', /["'](?:token|secret|apiKey|apikey|accessKey|password)["']\s*[:=]\s*["'][^"']{6,}["']/g]
+            ];
+            for (var r = 0; r < rules.length; r++) {
+                var name = rules[r][0], re = rules[r][1], hit = [];
+                var m;
+                while ((m = re.exec(text)) !== null && hit.length < 80) {
+                    var v = m[1] || m[0];
+                    if (hit.indexOf(v) === -1) { hit.push(v); }
+                }
+                if (hit.length) { endpoints[name] = hit; }
+            }
+            var w = document.createTreeWalker(document.documentElement, NodeFilter.SHOW_COMMENT, null);
+            while (w.nextNode() && comments.length < 30) {
+                var c = (w.currentNode.nodeValue || '').trim();
+                if (c.length > 3) { comments.push(c.slice(0, 200)); }
+            }
+            var resources = [];
+            try {
+                performance.getEntriesByType('resource').forEach(function(e) {
+                    if (resources.length < 200) { resources.push(e.name); }
+                });
+            } catch (e) {}
+            var meta = {};
+            var ms = document.querySelectorAll('meta[name],meta[property]');
+            for (var i = 0; i < ms.length && i < 40; i++) {
+                var k = ms[i].getAttribute('name') || ms[i].getAttribute('property');
+                if (k) { meta[k] = (ms[i].getAttribute('content') || '').slice(0, 200); }
+            }
+            var storage = {local: [], session: []};
+            try { for (var i = 0; i < localStorage.length && i < 40; i++) { storage.local.push(localStorage.key(i)); } } catch (e) {}
+            try { for (var i = 0; i < sessionStorage.length && i < 40; i++) { storage.session.push(sessionStorage.key(i)); } } catch (e) {}
+            var cookies = [];
+            try {
+                document.cookie.split(';').forEach(function(p) {
+                    var n = p.split('=')[0].trim();
+                    if (n && cookies.length < 40) { cookies.push(n); }
+                });
+            } catch (e) {}
+            var iframes = [];
+            var ifs = document.querySelectorAll('iframe[src]');
+            for (var i = 0; i < ifs.length && iframes.length < 30; i++) { iframes.push(abs(ifs[i].getAttribute('src'))); }
+            return JSON.stringify({
+                url: location.href, title: document.title, links: links, forms: forms,
+                scripts: scripts, endpoints: endpoints, comments: comments, meta: meta,
+                resources: resources, storage: storage, cookieNames: cookies, iframes: iframes
+            });
+        })()
+    """.trimIndent())
+
     fun getPageInfo(): String = guardedRead("""
         (function() {
             return JSON.stringify({

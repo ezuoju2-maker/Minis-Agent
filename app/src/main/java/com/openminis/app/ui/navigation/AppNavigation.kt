@@ -154,6 +154,7 @@ object Routes {
     const val AGENT_TOOLS = "agent_tools"
     const val MCP = "mcp"
     const val GITHUB = "github_connector"
+    const val CLOUDFLARE = "cloudflare_connector"
     const val SOUL = "soul"
     const val MEMORY_FILE_EDIT = "memory_file/{fileName}/{isGlobal}"
     const val PERMISSIONS = "permissions"
@@ -439,6 +440,7 @@ fun AppNavigation(
                 onAgentToolsClick = { navController.safeNavigate(Routes.AGENT_TOOLS) },
                 onMcpClick = { navController.safeNavigate(Routes.MCP) },
                 onGitHubClick = { navController.safeNavigate(Routes.GITHUB) },
+                onCloudflareClick = { navController.safeNavigate(Routes.CLOUDFLARE) },
                 onSoulClick = { navController.safeNavigate(Routes.SOUL) },
                 onPermissionsClick = { navController.safeNavigate(Routes.PERMISSIONS) },
                 onUsageClick = { navController.safeNavigate(Routes.USAGE_STATS) },
@@ -1117,6 +1119,12 @@ fun AppNavigation(
 
         composable(Routes.GITHUB) {
             GitHubConnectScreen(onBack = { navController.safePopBackStack() })
+        }
+
+        composable(Routes.CLOUDFLARE) {
+            com.openminis.app.ui.settings.CloudflareConnectScreen(
+                onBack = { navController.safePopBackStack() },
+            )
         }
 
         composable(Routes.SOUL) {
