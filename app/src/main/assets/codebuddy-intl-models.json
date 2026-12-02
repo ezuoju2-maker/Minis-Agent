@@ -1,0 +1,327 @@
+{
+  "source": "server:GET /console/enterprises/personal/models (@tencent-ai/codebuddy-code@2.150.0 展示字段)",
+  "generated_at": "2026-10-19T00:00:00Z",
+  "note": "models 数组已按国际版账号服务端实时返回校准（20 条）；credits/description 等展示字段沿用 CLI 2.150.0 包。",
+  "cli_recommended": [
+    "default-model",
+    "fast-model",
+    "balanced-model",
+    "primary-model",
+    "deep-model",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-5.6-luna",
+    "gpt-5.5",
+    "gpt-5.4",
+    "gemini-3.5-flash",
+    "glm-5.3",
+    "glm-5.2",
+    "kimi-k3",
+    "kimi-k2.6"
+  ],
+  "models": [
+    {
+      "id": "default-model",
+      "name": "Auto",
+      "vendor": "e",
+      "maxInputTokens": 272000,
+      "maxOutputTokens": 32000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 80000,
+      "credits": "x0.79 credits"
+    },
+    {
+      "id": "fast-model",
+      "name": "Fast",
+      "vendor": "i",
+      "maxInputTokens": 200000,
+      "maxOutputTokens": 48000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 200000,
+      "credits": "x0.34 credits",
+      "descriptionEn": "Fast responses for simple tasks",
+      "descriptionZh": "响应快，适合简单任务"
+    },
+    {
+      "id": "balanced-model",
+      "name": "Balanced",
+      "vendor": "f",
+      "maxInputTokens": 512000,
+      "maxOutputTokens": 48000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 256000,
+      "credits": "x0.59 credits",
+      "descriptionEn": "Balanced speed and quality for daily working",
+      "descriptionZh": "速度与质量兼顾，日常工作首选",
+      "tags": [
+        "craft"
+      ]
+    },
+    {
+      "id": "primary-model",
+      "name": "Primary",
+      "vendor": "e",
+      "maxInputTokens": 2000000,
+      "maxOutputTokens": 256000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 272000,
+      "credits": "x3.31 credits",
+      "descriptionEn": "High-quality output for complex challenges",
+      "descriptionZh": "高质量输出，胜任复杂任务"
+    },
+    {
+      "id": "deep-model",
+      "name": "Deep",
+      "vendor": "e",
+      "maxInputTokens": 640000,
+      "maxOutputTokens": 64000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 200000,
+      "credits": "x3.33 credits",
+      "descriptionEn": "Deep reasoning for analysis and hard problems",
+      "descriptionZh": "深度推理，适合深度分析与难题"
+    },
+    {
+      "id": "hy4-preview",
+      "name": "Hy4-preview",
+      "vendor": "j",
+      "maxInputTokens": 192000,
+      "maxOutputTokens": 32000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x0.29 credits",
+      "descriptionEn": "Hunyuan's thinking model with enhanced reasoning capabilities",
+      "descriptionZh": "混元思考模型，具有增强的推理能力"
+    },
+    {
+      "id": "hy3",
+      "name": "HY3",
+      "vendor": "j",
+      "maxInputTokens": 196000,
+      "maxOutputTokens": 32000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 192000,
+      "credits": "x0.00",
+      "descriptionEn": "Hunyuan's thinking model with enhanced reasoning capabilities",
+      "descriptionZh": "混元思考模型，具有增强的推理能力",
+      "tags": [
+        "craft"
+      ]
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "name": "GPT-5.6-Sol",
+      "vendor": "e",
+      "maxInputTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x3.47 credits",
+      "descriptionEn": "OpenAI's flagship model for complex reasoning and long-horizon task",
+      "descriptionZh": "OpenAI 旗舰模型，擅长复杂推理与长程任务",
+      "tags": [
+        "badge:企业版:#3B82F6"
+      ]
+    },
+    {
+      "id": "gpt-5.6-terra",
+      "name": "GPT-5.6-Terra",
+      "vendor": "e",
+      "maxInputTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x1.39 credits",
+      "descriptionEn": "OpenAI's balanced model for capability, speed, and cost",
+      "descriptionZh": "OpenAI 均衡模型，兼顾能力、速度与成本",
+      "tags": [
+        "badge:企业版:#3B82F6"
+      ]
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "name": "GPT-5.6-Luna",
+      "vendor": "e",
+      "maxInputTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x0.14 credits",
+      "descriptionEn": "OpenAI's lightweight model for fast responses and everyday tasks",
+      "descriptionZh": "OpenAI 轻量模型，响应快速，适合日常任务",
+      "tags": [
+        "badge:企业版:#3B82F6"
+      ]
+    },
+    {
+      "id": "gpt-5.5",
+      "name": "GPT-5.5",
+      "vendor": "e",
+      "maxInputTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x3.31 credits",
+      "descriptionEn": "OpenAI's flagship model, excelling at long-horizon tasks",
+      "descriptionZh": "OpenAI 旗舰编码模型,擅长长程任务"
+    },
+    {
+      "id": "gpt-5.4",
+      "name": "GPT-5.4",
+      "vendor": "e",
+      "maxInputTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x1.65 credits"
+    },
+    {
+      "id": "gpt-5.3-codex",
+      "name": "GPT-5.3-Codex",
+      "vendor": "e",
+      "maxInputTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x1.25 credits"
+    },
+    {
+      "id": "gemini-3.5-flash",
+      "name": "Gemini-3.5-Flash",
+      "vendor": "e",
+      "maxInputTokens": 1000000,
+      "maxOutputTokens": 65536,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x0.99 credits",
+      "descriptionEn": "Well-rounded model for everyday use",
+      "descriptionZh": "能力均衡，适合日常使用"
+    },
+    {
+      "id": "glm-5.3",
+      "name": "GLM-5.3",
+      "vendor": "e",
+      "maxInputTokens": 200000,
+      "maxOutputTokens": 128000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x0.79 credits",
+      "descriptionEn": "Great for daily use",
+      "descriptionZh": "能力均衡，适合日常使用",
+      "tags": [
+        "craft"
+      ]
+    },
+    {
+      "id": "glm-5.2",
+      "name": "GLM-5.2",
+      "vendor": "e",
+      "maxInputTokens": 200000,
+      "maxOutputTokens": 128000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x0.79 credits",
+      "descriptionEn": "1M context, built for long-horizon tasks.",
+      "descriptionZh": "1M 上下文，擅长长程任务",
+      "tags": [
+        "craft"
+      ]
+    },
+    {
+      "id": "kimi-k3",
+      "name": "Kimi-K3",
+      "vendor": "f",
+      "maxInputTokens": 256000,
+      "maxOutputTokens": 32000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 1000000,
+      "credits": "x1.62 credits",
+      "descriptionEn": "Excels at complex, long-horizon autonomous tasks, with standout front-end skills and strong knowledge work and scientific reasoning",
+      "descriptionZh": "擅长处理复杂的长程自主任务，前端开发能力突出，同时在知识工作与科研推理上表现出色。"
+    },
+    {
+      "id": "kimi-k2.6",
+      "name": "Kimi-K2.6",
+      "vendor": "f",
+      "maxInputTokens": 256000,
+      "maxOutputTokens": 32000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 256000,
+      "credits": "x0.52 credits",
+      "descriptionEn": "A multimodal model, good for daily use.",
+      "descriptionZh": "多模态模型，适合日常任务",
+      "tags": [
+        "craft"
+      ]
+    },
+    {
+      "id": "deepseek-v4.1-flash",
+      "name": "DeepSeek-V4.1-Flash",
+      "vendor": "e",
+      "maxInputTokens": 1000000,
+      "maxOutputTokens": 128000,
+      "supportsToolCall": true,
+      "supportsImages": false,
+      "maxAllowedSize": 96000,
+      "descriptionEn": "DeepSeek V4.1 Flash - fast and free",
+      "descriptionZh": "DeepSeek V4.1 Flash - 快速且免费"
+    },
+    {
+      "id": "default-model-lite",
+      "name": "Default-Lite",
+      "vendor": "e",
+      "maxInputTokens": 100000,
+      "maxOutputTokens": 16000,
+      "supportsToolCall": true,
+      "supportsImages": true,
+      "maxAllowedSize": 80000,
+      "credits": "x0.67 credits",
+      "tags": [
+        "lite"
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "name": "cli",
+      "models": [
+        "default-model",
+        "fast-model",
+        "balanced-model",
+        "primary-model",
+        "deep-model",
+        "gpt-5.6-sol",
+        "gpt-5.6-terra",
+        "gpt-5.6-luna",
+        "gpt-5.5",
+        "gpt-5.4",
+        "gpt-5.3-codex",
+        "gemini-3.5-flash",
+        "glm-5.3",
+        "glm-5.2",
+        "kimi-k3",
+        "kimi-k2.6",
+        "hy3",
+        "deepseek-v4.1-flash"
+      ]
+    }
+  ]
+}

@@ -953,6 +953,17 @@ class ProviderRepository(private val context: Context) {
         }
     }
 
+    /**
+     * 上游明确说「这个模型没有服务」（11102 service info not found）时，直接把它藏掉。
+     * 官方目录偶尔会带出账号未开通的条目，藏掉比每次让用户撞错误更合适。
+     */
+    fun hideUnavailableEntry(entryId: String) {
+        val entry = _config.value.modelEntries.find { it.id == entryId } ?: return
+        if (entry.isHidden) return
+        updateEntry(entry.copy(isHidden = true))
+        AppLogger.info("ProviderRepo", "hid unavailable model entry ${entry.baseModel.id}")
+    }
+
     fun removeEntry(entryId: String): Unit = synchronized(configLock) {
         ensureConfigLoaded()
         val config = workingCopy()

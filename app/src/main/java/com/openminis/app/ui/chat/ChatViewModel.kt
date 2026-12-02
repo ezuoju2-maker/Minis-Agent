@@ -7234,6 +7234,11 @@ class ChatViewModel(
                                 "offloadable — surfacing the original error.",
                         )
                     }
+                    // 11102 = 上游这个模型没有服务路由：直接把它从列表里藏掉，避免下次再撞。
+                    val deadModelDetail = overflowErr?.detail.orEmpty()
+                    if (deadModelDetail.contains("11102") || deadModelDetail.contains("service info not found")) {
+                        _activeEntryId.value?.let { providerRepository.hideUnavailableEntry(it) }
+                    }
                     val isFallbackableError =
                         (actual as? com.openminis.app.data.model.LLMError)?.isFallbackable == true
                     val isDirectEntryOverflow = _selectedGroupId.value == null &&

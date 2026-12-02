@@ -2,6 +2,7 @@ package com.openminis.app.auth
 
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -309,24 +310,30 @@ object WorkBuddyApi {
         )
         var lastError: String? = null
         var models: List<WorkBuddyModel> = emptyList()
+        // 这个目录接口经 APISIX 网关，实测经常「一次 200、随后连续 500」，必须重试。
         for (host in hosts) {
-            val resp = try {
-                execute(host + MODELS_PATH, "GET", null, h)
-            } catch (e: Exception) {
-                lastError = e.message
-                continue
+            for (attempt in 0 until 3) {
+                if (attempt > 0) delay(600L * attempt)
+                val resp = try {
+                    execute(host + MODELS_PATH, "GET", null, h)
+                } catch (e: Exception) {
+                    lastError = e.message
+                    continue
+                }
+                if (resp.code !in 200..299) {
+                    Log.w(TAG, "models $host$MODELS_PATH HTTP ${resp.code}: ${resp.text.take(160)}")
+                    lastError = "HTTP ${resp.code}" + describeBody(resp.text)
+                    // 只有 5xx 值得重试，4xx 重试也一样
+                    if (resp.code in 500..599) continue else break
+                }
+                val parsed = parseModelsResponse(resp.text)
+                if (parsed.models.isNotEmpty()) {
+                    models = parsed.models
+                    break
+                }
+                lastError = parsed.error
             }
-            if (resp.code !in 200..299) {
-                Log.w(TAG, "models $host$MODELS_PATH HTTP ${resp.code}: ${resp.text.take(160)}")
-                lastError = "HTTP ${resp.code}" + describeBody(resp.text)
-                continue
-            }
-            val parsed = parseModelsResponse(resp.text)
-            if (parsed.models.isNotEmpty()) {
-                models = parsed.models
-                break
-            }
-            lastError = parsed.error
+            if (models.isNotEmpty()) break
         }
         val international = account.backend.contains("codebuddy.ai", ignoreCase = true)
         val cleaned = models

@@ -97,7 +97,12 @@ object WorkBuddyPlatformApi : BuiltInPlatformApi {
 
     override suspend fun fetchModels(account: BuiltInAccount): BuiltInModels =
         withContext(Dispatchers.IO) {
-            val result = WorkBuddyApi.fetchModelsDetailed(accountOf(account))
+            var result = WorkBuddyApi.fetchModelsDetailed(accountOf(account))
+            if (result.models.isEmpty() && account.region == "international") {
+                // 国际版目录接口经常 500；官方 CLI 目录随包内置，拉不到时直接用它，
+                // 与 WorkBuddy2API 的做法一致。
+                bundledInternationalModels(appContext)?.let { result = it }
+            }
             BuiltInModels(
                 models = result.models.map { m ->
                     BuiltInModel(
@@ -118,6 +123,41 @@ object WorkBuddyPlatformApi : BuiltInPlatformApi {
                 error = result.error,
             )
         }
+
+
+    /** 读取随包内置的官方国际版目录（20 条，含 credits 倍率）。 */
+    private fun bundledInternationalModels(context: Context?): WorkBuddyApi.ModelsResult? {
+        val ctx = context ?: return null
+        return runCatching {
+            val text = ctx.assets.open("codebuddy-intl-models.json").bufferedReader().use { it.readText() }
+            val root = org.json.JSONObject(text)
+            val arr = root.optJSONArray("models") ?: return null
+            val out = mutableListOf<WorkBuddyApi.WorkBuddyModel>()
+            for (i in 0 until arr.length()) {
+                val m = arr.optJSONObject(i) ?: continue
+                val id = m.optString("id").ifBlank { continue }
+                val creditsRaw = m.opt("credits")
+                val credits = when (creditsRaw) {
+                    null, org.json.JSONObject.NULL -> null
+                    is Number -> creditsRaw.toDouble()
+                    else -> creditsRaw.toString().trim().removePrefix("x").substringBefore(" ").toDoubleOrNull()
+                }
+                out += WorkBuddyApi.WorkBuddyModel(
+                    id = id,
+                    displayName = m.optString("name").ifBlank { id },
+                    contextWindow = m.optInt("maxInputTokens", 0).takeIf { it > 0 },
+                    maxOutputTokens = m.optInt("maxOutputTokens", 0).takeIf { it > 0 },
+                    creditsPerCall = credits,
+                    vendor = m.optString("vendor").ifBlank { null },
+                    supportsVision = m.optBoolean("supportsImages", false),
+                    supportsTools = m.optBoolean("supportsToolCall", false),
+                    supportsReasoning = m.optJSONObject("reasoning")?.optBoolean("supportsReasoning", false) ?: false,
+                    onlyReasoning = m.optJSONObject("reasoning")?.optBoolean("onlyReasoning", false) ?: false,
+                )
+            }
+            if (out.isEmpty()) null else WorkBuddyApi.ModelsResult(out, null)
+        }.getOrNull()
+    }
 
     override suspend fun fetchQuota(account: BuiltInAccount): List<Pair<String, String>> =
         withContext(Dispatchers.IO) {
