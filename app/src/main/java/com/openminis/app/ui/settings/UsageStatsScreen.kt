@@ -206,7 +206,6 @@ fun UsageStatsScreen(
                 TrendCard(r)
                 DimensionBar(groupBy, mergeModels, onGroupBy = { groupBy = it }, onMerge = { mergeModels = it })
                 GroupList(r)
-                Footer()
             }
         }
         Spacer(Modifier.height(24.dp))
