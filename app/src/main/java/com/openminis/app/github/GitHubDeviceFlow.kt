@@ -21,6 +21,8 @@ object GitHubDeviceFlow {
             "admin:ssh_signing_key admin:org_hook user project gist notifications delete_repo " +
             "write:packages read:packages delete:packages read:audit_log codespace"
 
+    const val STANDARD_SCOPE = "repo workflow read:user read:org gist notifications"
+
     const val READ_SCOPE = "read:user"
 
     data class Authorization(
@@ -152,16 +154,32 @@ object GitHubDeviceFlow {
         val effective = clientId.ifBlank { DEFAULT_CLIENT_ID }
         val deadline = System.currentTimeMillis() + auth.expiresInSeconds * 1000L
         var interval = auth.intervalSeconds
+        var networkFailures = 0
         while (System.currentTimeMillis() < deadline) {
             delay(interval * 1000L)
-            val (status, json) = post(
-                ACCESS_TOKEN_URL,
-                mapOf(
-                    "client_id" to effective,
-                    "device_code" to auth.deviceCode,
-                    "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
-                ),
-            )
+            val attempt = runCatching {
+                post(
+                    ACCESS_TOKEN_URL,
+                    mapOf(
+                        "client_id" to effective,
+                        "device_code" to auth.deviceCode,
+                        "grant_type" to "urn:ietf:params:oauth:grant-type:device_code",
+                    ),
+                )
+            }
+            if (attempt.isFailure) {
+                // A dropped poll must not discard a grant the user already approved.
+                networkFailures += 1
+                val cause = attempt.exceptionOrNull()
+                Log.w(TAG, "poll network failure #$networkFailures: ${cause?.javaClass?.simpleName}: ${cause?.message}")
+                if (networkFailures >= 12) {
+                    throw Exception("网络连不上 GitHub，检查代理后重试 / network unreachable, check the proxy and retry")
+                }
+                interval = (interval + 2L).coerceAtMost(30L)
+                continue
+            }
+            networkFailures = 0
+            val (status, json) = attempt.getOrThrow()
             val result = classify(json, status in 200..299)
             Log.i(TAG, "poll http=$status result=${result.javaClass.simpleName}")
             onPoll(result)
