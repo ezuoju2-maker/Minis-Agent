@@ -48,6 +48,18 @@ class SessionIsolationTest {
     }
 
     @Test
+    fun `home and tmp are private per session, so scripts and temp files never leak`() {
+        val a = SessionMounts.build(filesDir, "A").mounts
+        val b = SessionMounts.build(filesDir, "B").mounts
+        assertEquals(File(filesDir, "minis-sessions/A/home").absolutePath, a.getValue("/root"))
+        assertEquals(File(filesDir, "minis-sessions/A/tmp").absolutePath, a.getValue("/tmp"))
+        assertNotEquals(a.getValue("/root"), b.getValue("/root"))
+        assertNotEquals(a.getValue("/tmp"), b.getValue("/tmp"))
+        assertTrue(File(a.getValue("/root")).isDirectory)
+        assertTrue(File(a.getValue("/tmp")).isDirectory)
+    }
+
+    @Test
     fun `building mounts leaves the global table without per-session entries`() {
         SessionMounts.build(filesDir, "A")
         SessionMounts.build(filesDir, "B")

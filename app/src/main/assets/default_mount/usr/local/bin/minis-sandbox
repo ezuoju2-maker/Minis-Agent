@@ -20,7 +20,7 @@ die()  { printf 'x %s\n' "$*" >&2; exit 1; }
 
 ensure_conf() {
     [ -f "$CONF" ] && return 0
-    mkdir -p "$(dirname "$CONF")" "$STAMP_DIR"
+    mkdir -p "$(dirname "$CONF")" "$STAMP_DIR" 2>/dev/null || true
     cat > "$CONF" <<'DEFAULT'
 # Minis 沙盒工具链清单 —— 直接改这个文件即可增删，改完 `minis-sandbox status` 生效。
 # 格式：类型|组名|说明|包（空格分隔）|用来判断是否已装的命令
@@ -33,8 +33,12 @@ apt|media|音视频与图像|ffmpeg imagemagick ghostscript|ffmpeg convert
 apt|node|Node 运行时|nodejs npm|node npm
 apt|net|网络诊断|dnsutils netcat-openbsd socat iproute2 mtr-tiny httpie|dig nc socat
 apt|build|编译工具链|build-essential cmake pkg-config autoconf automake libtool|gcc make cmake
+apt|archive|压缩与校验|p7zip-full zstd lz4|7z zstd lz4
 apt|db|数据库客户端|sqlite3 redis-tools|sqlite3
 apt|crypto|加密与证书|gnupg openssl|gpg openssl
+pip|uv|Python 包管理器|uv|uv
+pip|data|数据分析加速|duckdb polars|py:duckdb
+npm|ts|TypeScript 与 tsx|typescript tsx|npm:typescript
 DEFAULT
 }
 

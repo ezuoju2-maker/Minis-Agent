@@ -10,3 +10,6 @@
 	detachedHead = false
 [color]
 	ui = auto
+[user]
+	name = Minis Agent
+	email = agent@minis.local
