@@ -1,0 +1,9 @@
+#!/bin/sh
+# minis-oob — 带外通道客户端（DNS/HTTP 回调确认）
+set -u
+PY=/usr/local/lib/minis/oob.py
+if ! command -v python3 >/dev/null 2>&1; then
+    apt-get update -qq >/dev/null 2>&1
+    apt-get install -y -qq --no-install-recommends python3 >/dev/null 2>&1
+fi
+exec python3 "$PY" "$@"
