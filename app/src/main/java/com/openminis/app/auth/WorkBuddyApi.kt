@@ -336,7 +336,6 @@ object WorkBuddyApi {
             }
             .filter { m -> !international || m.id in VERIFIED_AVAILABLE }
             .distinctBy { it.id }
-            .distinctBy { it.displayName.trim().lowercase() }
             .sortedWith(compareBy({ if (it.id == "auto") 0 else 1 }, { it.id }))
             .let { list ->
                 if (list.any { it.id == "auto" }) list
@@ -373,9 +372,15 @@ object WorkBuddyApi {
             }
             val root = runCatching { JSONObject(text) }.getOrNull()
                 ?: return ModelsResult(emptyList(), "模型响应不是 JSON")
-            val arr = mergeModelArrays(root)
-            if (arr.length() == 0) return ModelsResult(emptyList(), "模型响应缺少 models 字段")
             val data = unwrap(text)
+            // 与 WorkBuddy2API 完全一致：只认这三处，绝不把 agents[].models 之类的
+            // 推荐清单也当成模型目录，否则会凭空多出一批账号根本没有的模型。
+            val arr = data.optJSONArray("models")
+                ?: data.optJSONObject("result")?.optJSONArray("models")
+                ?: data.optJSONObject("catalog")?.optJSONArray("models")
+                ?: root.optJSONArray("models")
+                ?: root.optJSONObject("data")?.optJSONArray("models")
+                ?: return ModelsResult(emptyList(), "模型响应缺少 models 字段")
             val parsed = parseModels(arr, recommendedIds(arr, data))
             if (parsed.isEmpty()) ModelsResult(emptyList(), "账号下没有可用模型")
             else ModelsResult(parsed, null)
@@ -383,81 +388,6 @@ object WorkBuddyApi {
             ModelsResult(emptyList(), e.message ?: "模型解析失败")
         }
     }
-
-    /** 把响应里所有「像模型列表」的数组都收上来合并；只取第一个会漏掉大部分模型。 */
-    private fun collectModelArrays(node: Any?, depth: Int, out: MutableList<JSONArray>) {
-        if (depth > 6) return
-        when (node) {
-            is JSONArray -> {
-                if (looksLikeModels(node)) {
-                    out.add(node)
-                } else {
-                    for (i in 0 until node.length()) collectModelArrays(node.opt(i), depth + 1, out)
-                }
-            }
-            is JSONObject -> {
-                val keys = node.keys()
-                while (keys.hasNext()) collectModelArrays(node.opt(keys.next()), depth + 1, out)
-            }
-        }
-    }
-
-    private fun mergeModelArrays(node: Any?): JSONArray {
-        val arrays = mutableListOf<JSONArray>()
-        collectModelArrays(node, 0, arrays)
-        val merged = JSONArray()
-        val seen = HashSet<String>()
-        for (arr in arrays) {
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val id = obj.optString("id").ifBlank {
-                    obj.optString("modelId").ifBlank {
-                        obj.optString("model").ifBlank { obj.optString("modelName").ifBlank { obj.optString("key") } }
-                    }
-                }.trim()
-                if (id.isEmpty()) continue
-                if (!seen.add(id.lowercase())) continue
-                merged.put(obj)
-            }
-        }
-        return merged
-    }
-
-    private fun looksLikeModels(arr: JSONArray): Boolean {
-        if (arr.length() == 0) return false
-        val first = arr.optJSONObject(0) ?: return false
-        return sequenceOf("id", "modelId", "model", "modelName", "name", "key")
-            .any { first.optString(it, "").isNotBlank() }
-    }
-
-    private fun recommendedIds(models: JSONArray, data: JSONObject): Set<String> {
-        val out = linkedSetOf<String>()
-        val agents = data.optJSONArray("agents") ?: JSONArray()
-        for (i in 0 until agents.length()) {
-            val agent = agents.optJSONObject(i) ?: continue
-            if (!agent.optString("name").equals("cli", true)) continue
-            val ids = agent.optJSONArray("models") ?: JSONArray()
-            for (j in 0 until ids.length()) {
-                when (val entry = ids.opt(j)) {
-                    is JSONObject -> out += entry.optString("id", entry.optString("modelId"))
-                    is String -> out += entry
-                }
-            }
-        }
-        data.optJSONArray("cli_recommended")?.let { arr ->
-            for (j in 0 until arr.length()) arr.opt(j)?.toString()?.let(out::add)
-        }
-        for (i in 0 until models.length()) {
-            val m = models.optJSONObject(i) ?: continue
-            if (m.optBoolean("recommended", false) || m.optBoolean("cliRecommended", false)) {
-                out += m.optString("id", m.optString("modelId"))
-            }
-        }
-        out.remove("")
-        return out
-    }
-
-    suspend fun fetchModels(account: Account): List<WorkBuddyModel> = fetchModelsDetailed(account).models
 
     private fun parseModels(models: JSONArray, recommended: Set<String>): List<WorkBuddyModel> {
         val out = mutableListOf<WorkBuddyModel>()
@@ -467,7 +397,8 @@ object WorkBuddyApi {
                 .map { m.optString(it, "") }
                 .firstOrNull { it.isNotBlank() }
                 ?: continue
-            if (isUnavailable(m)) continue
+            // 与 WorkBuddy2API 一致：只丢上游明确标 disabled 的条目
+            if (flag(m.opt("disabled")) == true) continue
             if (isImageOnlyModel(m)) continue
             val name = sequenceOf("displayName", "name", "title", "label")
                 .map { m.optString(it, "") }
