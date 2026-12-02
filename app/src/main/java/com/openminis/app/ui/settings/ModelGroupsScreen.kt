@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.MovieCreation
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
@@ -168,27 +169,47 @@ fun ModelGroupsScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 32.dp),
+                            .padding(horizontal = 24.dp, vertical = 36.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Icon(
-                            Icons.Default.Layers,
-                            contentDescription = null,
-                            modifier = Modifier.size(48.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Default.Layers,
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
                         Text(
                             text = stringResource(R.string.model_groups_no_model_groups),
-                            style = MaterialTheme.typography.titleMedium,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = stringResource(R.string.model_groups_groups_let_you_combine_models_for_fallba),
-                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        MinisOutlinedButton(
+                            onClick = { showNewGroupDialog = true },
+                            shape = RoundedCornerShape(50),
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 7.dp),
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.model_groups_new_group), fontSize = 13.sp)
+                        }
                     }
                 }
             } else {
@@ -244,24 +265,23 @@ fun ModelGroupsScreen(
                     Spacer(modifier = Modifier.height(SectionDesign.SectionTopGap))
                 }
                 item("defaults_section_header") {
-                    SectionHeader(text = "Defaults")
+                    SectionHeader(text = "默认绑定")
                 }
                 item("defaults_section_card") {
                     SectionCard {
                         GroupDropdown(
-                            label = "Default Primary",
+                            label = "主模型组",
                             groups = groups,
                             selectedId = config.defaultPrimaryGroupId,
                             onSelect = { providerRepository.defaultPrimaryGroupId = it },
                         )
                         SectionDivider()
                         GroupDropdown(
-                            label = "Default Sub",
+                            label = "子模型组",
                             groups = groups,
                             selectedId = config.defaultSubGroupId,
                             onSelect = { providerRepository.defaultSubGroupId = it },
                         )
-                        // [T-android-provider-voice] Voice group bindings —
                         SectionDivider()
                         GroupDropdown(
                             label = stringResource(R.string.model_groups_voice_input),
@@ -284,11 +304,6 @@ fun ModelGroupsScreen(
                             onSelect = { providerRepository.visionGroupId = it },
                         )
                     }
-                }
-                item("defaults_section_footer") {
-                    SectionFooter(
-                        text = stringResource(R.string.model_groups_primary_is_used_for_main_agent_tasks_sub),
-                    )
                 }
             }
 
@@ -313,8 +328,8 @@ fun ModelGroupsScreen(
             text = {
                 Column {
                     Text(
-                        "Enter a name for the new model group.",
-                        style = MaterialTheme.typography.bodySmall,
+                        "给新分组起个名字。",
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -396,19 +411,17 @@ private fun BadgeLabel(text: String, color: androidx.compose.ui.graphics.Color) 
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
             .background(color.copy(alpha = 0.12f))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 5.dp, vertical = 1.dp),
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall,
             color = color,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
         )
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GroupDropdown(
     label: String,
@@ -417,24 +430,39 @@ private fun GroupDropdown(
     onSelect: (String?) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selectedName = groups.find { it.id == selectedId }?.name ?: stringResource(R.string.model_groups_none)
-
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    ) {
-        OutlinedTextField(
-            value = selectedName,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text(label) },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+    val selected = groups.find { it.id == selectedId }
+    Box {
+        Row(
             modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth(),
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                .fillMaxWidth()
+                .clickable { expanded = true }
+                .padding(horizontal = SectionDesign.RowHorizontalPadding, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = selected?.name ?: stringResource(R.string.model_groups_none),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (selected == null) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+            )
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                modifier = Modifier.size(15.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.model_groups_none)) },
                 onClick = {
@@ -475,7 +503,7 @@ private fun LazyListScope.agentLoopModelsSectionItems(
         Spacer(modifier = Modifier.height(SectionDesign.SectionTopGap))
     }
     item("agent_loop_section_header") {
-        SectionHeader(text = stringResource(R.string.agent_loop_section_title))
+        SectionHeader(text = "运行时模型")
     }
 
     if (isEmpty) {
@@ -601,7 +629,7 @@ private fun LazyListScope.agentLoopModelsSectionItems(
     }
 
     item("agent_loop_section_footer") {
-        SectionFooter(text = stringResource(R.string.agent_loop_section_footer))
+        SectionFooter(text = "Agent 调用它们完成生图、总结等子任务。")
     }
 
     item("bottom_gap") { Spacer(modifier = Modifier.height(SectionDesign.SectionTopGap)) }
@@ -751,7 +779,41 @@ private fun GroupModalityIcon(marker: GroupModalityMarker) {
     Icon(imageVector = vector, contentDescription = stringResource(labelRes), modifier = size, tint = tint)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val GROUP_TINT_COLORS = listOf(
+    0xFF3B82F6,
+    0xFF8B5CF6,
+    0xFF10B981,
+    0xFFF59E0B,
+    0xFF06B6D4,
+    0xFFEF4444,
+)
+
+@Composable
+private fun GroupTint(name: String): androidx.compose.ui.graphics.Color {
+    val idx = ((name.hashCode() % GROUP_TINT_COLORS.size) + GROUP_TINT_COLORS.size) % GROUP_TINT_COLORS.size
+    return androidx.compose.ui.graphics.Color(GROUP_TINT_COLORS[idx])
+}
+
+@Composable
+private fun GroupAvatar(name: String) {
+    val tint = GroupTint(name)
+    Box(
+        modifier = Modifier
+            .size(30.dp)
+            .clip(RoundedCornerShape(9.dp))
+            .background(tint.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = name.trim().take(1).uppercase(),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun GroupRow(
     group: ModelGroup,
@@ -761,11 +823,6 @@ private fun GroupRow(
 ) {
     val memberNames = group.memberEntryIds.mapNotNull { entryId ->
         config.modelEntries.find { it.id == entryId }?.model?.displayName
-    }
-    val preview = if (memberNames.size <= 3) {
-        memberNames.joinToString(", ")
-    } else {
-        memberNames.take(3).joinToString(", ") + " +${memberNames.size - 3}"
     }
     val isPrimary = config.defaultPrimaryGroupId == group.id
     val isSub = config.defaultSubGroupId == group.id
@@ -779,6 +836,7 @@ private fun GroupRow(
         config.modelEntries.find { it.id == entryId }?.providerInstanceId in enabledInstanceIds
     }
     val allDisabled = totalMembers > 0 && enabledMembers == 0
+    val disabledCount = totalMembers - enabledMembers
 
     Row(
         modifier = Modifier
@@ -786,72 +844,91 @@ private fun GroupRow(
             .clickable(onClick = onClick)
             .padding(
                 horizontal = SectionDesign.RowHorizontalPadding,
-                vertical = SectionDesign.RowVerticalPadding,
+                vertical = 11.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (dragHandleModifier != null) {
             IconButton(
                 onClick = {},
-                modifier = dragHandleModifier.size(36.dp),
+                modifier = dragHandleModifier.size(30.dp),
             ) {
                 Icon(
                     imageVector = Icons.Default.DragHandle,
                     contentDescription = stringResource(R.string.model_group_detail_drag_to_reorder),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.size(17.dp),
                 )
             }
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(Modifier.width(6.dp))
         }
+        GroupAvatar(group.name)
+        Spacer(Modifier.width(11.dp))
         Column(modifier = Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Text(
                     text = group.name,
-                    style = MaterialTheme.typography.bodyLarge,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                groupTopModalities(group, config).forEach { marker ->
-                    GroupModalityIcon(marker)
-                }
-                if (isPrimary) BadgeLabel("Primary", MaterialTheme.colorScheme.primary)
-                if (isSub) BadgeLabel("Sub", MaterialTheme.colorScheme.tertiary)
+                if (isPrimary) BadgeLabel("主", MaterialTheme.colorScheme.primary)
+                if (isSub) BadgeLabel("子", MaterialTheme.colorScheme.tertiary)
                 if (allDisabled) {
                     BadgeLabel(
                         stringResource(R.string.model_group_no_usable_models_badge),
                         MaterialTheme.colorScheme.error,
                     )
                 }
+                groupTopModalities(group, config).forEach { marker ->
+                    GroupModalityIcon(marker)
+                }
             }
-            val disabledCount = totalMembers - enabledMembers
-            val subtitleText = if (disabledCount > 0) {
-                "$strategyLabel · $totalMembers models ($disabledCount disabled)"
-            } else {
-                "$strategyLabel · $totalMembers models"
-            }
-            Text(
-                text = subtitleText,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (allDisabled) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (preview.isNotEmpty()) {
+            Spacer(Modifier.height(3.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = preview,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline,
+                    text = strategyLabel,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                    maxLines = 1,
+                )
+                Text(
+                    text = " · ",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                )
+                Text(
+                    text = if (disabledCount > 0) "$totalMembers 个模型 · $disabledCount 个停用" else "$totalMembers 个模型",
+                    fontSize = 11.sp,
+                    color = if (allDisabled) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                     maxLines = 1,
                 )
             }
+            if (memberNames.isNotEmpty()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (memberNames.size <= 2) memberNames.joinToString(" · ")
+                           else memberNames.take(2).joinToString(" · ") + " +${memberNames.size - 2}",
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+            }
         }
+        Spacer(Modifier.width(6.dp))
         Icon(
             Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
         )
     }
 }

@@ -12,6 +12,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -217,6 +222,65 @@ private fun liveConfig(config: ProviderConfig?): Pair<List<LiveInstance>, List<L
 }
 
 
+
+// ───────────────────────────── 视图层 ─────────────────────────────
+
+private val AVATAR_COLORS = listOf(
+    0xFF3B82F6,
+    0xFF8B5CF6,
+    0xFF10B981,
+    0xFFF59E0B,
+    0xFF06B6D4,
+    0xFFEF4444,
+)
+
+@Composable
+private fun usageSurface() = MaterialTheme.colorScheme.surface
+@Composable
+private fun usageOnSurface() = MaterialTheme.colorScheme.onSurface
+@Composable
+private fun usageMuted() = MaterialTheme.colorScheme.onSurfaceVariant
+@Composable
+private fun usageHairline() = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+
+@Composable
+private fun UsagePill(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) usageSurface() else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) usageOnSurface() else usageMuted(),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun PillTrack(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
 @Composable
 private fun RangeTabs(selected: UsageRange, onSelect: (UsageRange) -> Unit) {
     val ranges = listOf(
@@ -225,14 +289,14 @@ private fun RangeTabs(selected: UsageRange, onSelect: (UsageRange) -> Unit) {
         UsageRange.LAST_30_DAYS to R.string.usage_range_30d,
         UsageRange.ALL to R.string.usage_range_all,
     )
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
-        ranges.forEachIndexed { i, (r, label) ->
-            SegmentedButton(
+    PillTrack(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        ranges.forEach { (r, label) ->
+            UsagePill(
+                text = stringResource(label),
                 selected = r == selected,
                 onClick = { onSelect(r) },
-                shape = SegmentedButtonDefaults.itemShape(i, ranges.size),
-                icon = {},
-            ) { Text(stringResource(label), maxLines = 1) }
+                modifier = Modifier.weight(1f),
+            )
         }
     }
 }
@@ -248,9 +312,9 @@ private fun RangeCaption(r: UsageReport) {
     val dates = if (first == last) first.format(fmt) else "${first.format(fmt)} – ${last.format(fmt)}"
     Text(
         stringResource(R.string.usage_range_caption_fmt, dates),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp),
+        fontSize = 11.sp,
+        color = usageMuted().copy(alpha = 0.85f),
+        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 2.dp),
     )
 }
 
@@ -262,88 +326,127 @@ private fun dayFormatter(): DateTimeFormatter {
     }
 }
 
-
 @Composable
 private fun OverviewCard(r: UsageReport) {
     val t = r.totals
     val colors = segmentColors()
+    val rate = t.hitRate?.takeIf { (t.cacheBasis ?: 0.0) >= 0.05 }
     SettingsSection {
-        Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.usage_total_tokens), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(UsageDisplay.tokens(t.tokens.total), fontSize = 40.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    stringResource(R.string.usage_non_cached_fmt, UsageDisplay.tokens(t.tokens.nonCached)),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
-            }
-            val avg = r.dailyAvg?.let { stringResource(R.string.usage_daily_avg_fmt, UsageDisplay.tokens(it.toLong())) }
-            val active = stringResource(R.string.usage_active_days_fmt, r.activeDays, r.calendarDays)
-            Text(listOfNotNull(avg, active).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(12.dp))
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 18.dp)) {
+            Text(
+                stringResource(R.string.usage_total_tokens),
+                fontSize = 11.sp,
+                letterSpacing = 0.4.sp,
+                color = usageMuted(),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                UsageDisplay.tokens(t.tokens.total),
+                fontSize = 34.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.8).sp,
+                color = usageOnSurface(),
+                maxLines = 1,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.usage_non_cached_fmt, UsageDisplay.tokens(t.tokens.nonCached)),
+                fontSize = 11.sp,
+                color = usageMuted(),
+            )
+
+            Spacer(Modifier.height(16.dp))
             SplitBar(t.tokens, colors)
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Legend(colors.input, stringResource(R.string.usage_seg_input), t.tokens.input)
-                    Legend(colors.cacheRead, stringResource(R.string.usage_seg_cache_read), t.tokens.cacheRead)
-                }
-                Column(Modifier.weight(1f)) {
-                    Legend(colors.cacheWrite, stringResource(R.string.usage_seg_cache_write), t.tokens.cacheWrite)
-                    Legend(colors.output, stringResource(R.string.usage_seg_output), t.tokens.output)
-                }
+            Spacer(Modifier.height(14.dp))
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SegmentCell(colors.input, stringResource(R.string.usage_seg_input), t.tokens.input, Modifier.weight(1f))
+                SegmentCell(colors.output, stringResource(R.string.usage_seg_output), t.tokens.output, Modifier.weight(1f))
             }
-            Spacer(Modifier.height(12.dp))
-            Box(Modifier.fillMaxWidth().height(0.5.dp).background(MaterialTheme.colorScheme.outlineVariant))
-            Spacer(Modifier.height(12.dp))
-            val basis = t.cacheBasis
-            val rate = t.hitRate?.takeIf { (basis ?: 0.0) >= 0.05 }
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SegmentCell(colors.cacheRead, stringResource(R.string.usage_seg_cache_read), t.tokens.cacheRead, Modifier.weight(1f))
+                SegmentCell(colors.cacheWrite, stringResource(R.string.usage_seg_cache_write), t.tokens.cacheWrite, Modifier.weight(1f))
+            }
+
+            Spacer(Modifier.height(16.dp))
+            Box(Modifier.fillMaxWidth().height(0.5.dp).background(usageHairline()))
+            Spacer(Modifier.height(14.dp))
+
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.usage_cache_hit), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.width(8.dp))
-                Text(UsageDisplay.percent(rate), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.weight(1f))
-                if (rate != null && basis != null && basis < 0.995) {
-                    Text(
-                        stringResource(R.string.usage_cache_basis_fmt, UsageDisplay.percent(basis)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                SmallStat(
+                    label = stringResource(R.string.usage_detail_daily_avg),
+                    value = r.dailyAvg?.let { UsageDisplay.tokens(it.toLong()) } ?: "—",
+                    modifier = Modifier.weight(1f),
+                )
+                VRule()
+                SmallStat(
+                    label = stringResource(R.string.usage_detail_active_days),
+                    value = "${r.activeDays}/${r.calendarDays}",
+                    modifier = Modifier.weight(1f),
+                )
+                VRule()
+                SmallStat(
+                    label = stringResource(R.string.usage_cache_hit),
+                    value = UsageDisplay.percent(rate),
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
+}
+
+@Composable
+private fun SegmentCell(color: Color, label: String, value: Long, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(color))
+            Spacer(Modifier.width(6.dp))
+            Text(label, fontSize = 11.sp, color = usageMuted(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            UsageDisplay.tokens(value),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = usageOnSurface(),
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun SmallStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = usageOnSurface(), maxLines = 1)
+        Spacer(Modifier.height(3.dp))
+        Text(label, fontSize = 11.sp, color = usageMuted(), maxLines = 1)
+    }
+}
+
+@Composable
+private fun VRule() {
+    Box(Modifier.width(0.5.dp).height(22.dp).background(usageHairline()))
 }
 
 @Composable
 private fun SplitBar(t: Tokens, c: SegmentColors) {
     val total = t.total.toFloat()
     Canvas(
-        Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+        Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
     ) {
         if (total <= 0f) return@Canvas
         var x = 0f
         for ((value, color) in listOf(t.input to c.input, t.cacheWrite to c.cacheWrite, t.cacheRead to c.cacheRead, t.output to c.output)) {
             val w = size.width * value / total
-            if (w > 0f) drawRect(color, Offset(x, 0f), Size(w, size.height))
-            x += w
+            if (w > 0f) {
+                drawRect(color, Offset(x, 0f), Size(w, size.height))
+                x += w
+            }
         }
     }
 }
-
-@Composable
-private fun Legend(color: Color, label: String, value: Long) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(6.dp))
-        Text("$label ${UsageDisplay.tokens(value)}", style = MaterialTheme.typography.bodySmall)
-    }
-}
-
 
 @Composable
 private fun TrendCard(r: UsageReport) {
@@ -381,23 +484,30 @@ private fun TrendCard(r: UsageReport) {
         series.maxBy { it.tokens.total }.let(::fullLabel),
     )
     SettingsSection {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.usage_trend), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    stringResource(R.string.usage_trend),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = usageOnSurface(),
+                )
                 Spacer(Modifier.weight(1f))
                 val sel = selected?.let { series.getOrNull(it) }
                 Text(
                     if (sel != null) "${fullLabel(sel)} · ${UsageDisplay.tokens(sel.tokens.total)}"
                     else stringResource(R.string.usage_trend_peak_fmt, UsageDisplay.tokens(peak)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    color = usageMuted(),
+                    maxLines = 1,
                 )
             }
             Spacer(Modifier.height(12.dp))
-            val placeholder = MaterialTheme.colorScheme.outlineVariant
-            val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+            val placeholder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            val highlight = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+            val track = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f)
             Canvas(
-                Modifier.fillMaxWidth().height(140.dp)
+                Modifier.fillMaxWidth().height(120.dp)
                     .semantics { contentDescription = a11y }
                     .pointerInput(series) {
                         detectTapGestures { pos ->
@@ -407,37 +517,46 @@ private fun TrendCard(r: UsageReport) {
                     },
             ) {
                 val slot = size.width / series.size
-                val barW = (slot * 0.7f).coerceAtLeast(1f)
-                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f))
+                val barW = (slot * 0.56f).coerceAtLeast(1f)
+                val corner = CornerRadius(barW / 2f, barW / 2f)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(5f, 5f))
                 series.forEachIndexed { i, b ->
                     val left = i * slot + (slot - barW) / 2
-                    if (i == selected) drawRect(highlight, Offset(i * slot, 0f), Size(slot, size.height))
+                    if (i == selected) {
+                        drawRoundRect(highlight, Offset(i * slot, 0f), Size(slot, size.height), CornerRadius(6f, 6f))
+                    }
                     val total = b.tokens.total
+                    val path = Path().apply {
+                        addRoundRect(RoundRect(left, 0f, left + barW, size.height, corner, corner))
+                    }
                     if (total == 0L) {
                         if (granularity != UsageGranularity.HOUR && barW >= 4f) {
-                            drawRoundRect(placeholder, Offset(left, 0f), Size(barW, size.height), CornerRadius(3f), style = Stroke(1f, pathEffect = dash))
+                            drawPath(path, placeholder, style = Stroke(1f, pathEffect = dash))
                         }
                         return@forEachIndexed
                     }
-                    var top = size.height
-                    val scale = if (peak > 0) size.height / peak.toFloat() else 0f
-                    for ((value, color) in listOf(b.tokens.input to colors.input, b.tokens.cacheWrite to colors.cacheWrite, b.tokens.cacheRead to colors.cacheRead, b.tokens.output to colors.output)) {
-                        val h = value * scale
-                        if (h <= 0f) continue
-                        drawRect(color, Offset(left, top - h), Size(barW, h))
-                        top -= h
+                    clipPath(path) {
+                        drawRect(track)
+                        var top = size.height
+                        val scale = if (peak > 0) size.height / peak.toFloat() else 0f
+                        for ((value, color) in listOf(b.tokens.input to colors.input, b.tokens.cacheWrite to colors.cacheWrite, b.tokens.cacheRead to colors.cacheRead, b.tokens.output to colors.output)) {
+                            val h = value * scale
+                            if (h <= 0f) continue
+                            drawRect(color, Offset(left, top - h), Size(barW, h))
+                            top -= h
+                        }
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(6.dp))
             val step = ((series.size + 6) / 7).coerceAtLeast(1)
             Row(Modifier.fillMaxWidth()) {
                 series.forEachIndexed { i, b ->
                     val show = (series.lastIndex - i) % step == 0
                     Text(
                         if (show) label(b) else "",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        color = usageMuted(),
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Visible,
@@ -450,29 +569,42 @@ private fun TrendCard(r: UsageReport) {
     }
 }
 
-
 @Composable
 private fun DimensionBar(groupBy: UsageGroupBy, merge: Boolean, onGroupBy: (UsageGroupBy) -> Unit, onMerge: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val dims = listOf(UsageGroupBy.PROVIDER to R.string.usage_dim_provider, UsageGroupBy.MODEL to R.string.usage_dim_model)
-        SingleChoiceSegmentedButtonRow(Modifier.weight(1f)) {
-            dims.forEachIndexed { i, (d, label) ->
-                SegmentedButton(
-                    selected = d == groupBy,
-                    onClick = { onGroupBy(d) },
-                    shape = SegmentedButtonDefaults.itemShape(i, dims.size),
-                    icon = {},
-                ) { Text(stringResource(label), maxLines = 1) }
-            }
+        PillTrack {
+            UsagePill(
+                text = stringResource(R.string.usage_dim_provider),
+                selected = groupBy == UsageGroupBy.PROVIDER,
+                onClick = { onGroupBy(UsageGroupBy.PROVIDER) },
+            )
+            UsagePill(
+                text = stringResource(R.string.usage_dim_model),
+                selected = groupBy == UsageGroupBy.MODEL,
+                onClick = { onGroupBy(UsageGroupBy.MODEL) },
+            )
         }
+        Spacer(Modifier.weight(1f))
         if (groupBy == UsageGroupBy.MODEL) {
-            Spacer(Modifier.width(12.dp))
-            Text(stringResource(R.string.usage_merge_models), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
-            Switch(checked = merge, onCheckedChange = onMerge)
+            val accent = MaterialTheme.colorScheme.primary
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(if (merge) accent.copy(alpha = 0.10f) else Color.Transparent)
+                    .clickable { onMerge(!merge) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    stringResource(R.string.usage_merge_models),
+                    fontSize = 11.sp,
+                    fontWeight = if (merge) FontWeight.Medium else FontWeight.Normal,
+                    color = if (merge) accent else usageMuted(),
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -483,14 +615,23 @@ private fun GroupList(r: UsageReport) {
     val folded = remember(r) { UsageDisplay.fold(r.groups) }
     val byModel = r.query.groupBy == UsageGroupBy.MODEL
     var otherOpen by remember(r) { mutableStateOf(false) }
-    SettingsSection(modifier = Modifier.padding(top = 0.dp)) {
-        val rows = folded.top
-        rows.forEach { g -> GroupRow(g, total, byModel, merged = !r.query.exactModelId, divider = true) }
-        if (folded.rest.isNotEmpty()) {
-            OtherRow(folded.rest.size, folded.restTotal, total, otherOpen) { otherOpen = !otherOpen }
-            if (otherOpen) folded.rest.forEach { g -> GroupRow(g, total, byModel, merged = !r.query.exactModelId, divider = true) }
+    SettingsSection(modifier = Modifier.padding(top = 8.dp)) {
+        Column(Modifier.padding(top = 4.dp, bottom = 6.dp)) {
+            folded.top.forEachIndexed { i, g ->
+                GroupRow(g, total, byModel, merged = !r.query.exactModelId, index = i)
+            }
+            if (folded.rest.isNotEmpty()) {
+                OtherRow(folded.rest.size, folded.restTotal, total, otherOpen) { otherOpen = !otherOpen }
+                if (otherOpen) {
+                    folded.rest.forEachIndexed { i, g ->
+                        GroupRow(g, total, byModel, merged = !r.query.exactModelId, index = folded.top.size + i)
+                    }
+                }
+            }
+            folded.unknown?.let { g ->
+                GroupRow(g, total, byModel, merged = !r.query.exactModelId, index = 0)
+            }
         }
-        folded.unknown?.let { GroupRow(it, total, byModel, merged = !r.query.exactModelId, divider = false) }
     }
 }
 
@@ -503,7 +644,30 @@ private fun groupTitle(g: UsageGroup, byModel: Boolean): String = when {
 }
 
 @Composable
-private fun GroupRow(g: UsageGroup, reportTotal: Long, byModel: Boolean, merged: Boolean, divider: Boolean) {
+private fun GroupAvatar(name: String, index: Int) {
+    val tint = Color(AVATAR_COLORS[((name.hashCode() + index) % AVATAR_COLORS.size + AVATAR_COLORS.size) % AVATAR_COLORS.size])
+    Box(
+        Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(tint.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            name.trim().take(1).uppercase(),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = tint,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun GroupRow(
+    g: UsageGroup,
+    reportTotal: Long,
+    byModel: Boolean,
+    merged: Boolean,
+    index: Int = 0,
+) {
     var expanded by remember(g.key) { mutableStateOf(false) }
     val share = UsageDisplay.share(g.tokens.total, reportTotal)
     val subtitle = if (byModel) {
@@ -511,57 +675,112 @@ private fun GroupRow(g: UsageGroup, reportTotal: Long, byModel: Boolean, merged:
     } else {
         pluralStringResource(R.plurals.usage_n_models, g.modelCount, g.modelCount)
     }
-    Column {
+    val title = groupTitle(g, byModel)
+    Column(Modifier.fillMaxWidth()) {
         Column(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    groupTitle(g, byModel),
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                Spacer(Modifier.weight(1f))
-                Text(UsageDisplay.tokens(g.tokens.total), style = MaterialTheme.typography.bodyLarge)
+                GroupAvatar(title, index)
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = usageOnSurface(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        subtitle,
+                        fontSize = 11.sp,
+                        color = usageMuted().copy(alpha = 0.85f),
+                        maxLines = 1,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        UsageDisplay.tokens(g.tokens.total),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = usageOnSurface(),
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        UsageDisplay.percent(share),
+                        fontSize = 11.sp,
+                        color = usageMuted(),
+                        maxLines = 1,
+                    )
+                }
                 Spacer(Modifier.width(4.dp))
-                Text(UsageDisplay.percent(share), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Icon(
                     if (expanded) Icons.Default.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp),
+                    tint = usageMuted().copy(alpha = 0.55f),
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             ShareBar(share ?: 0.0)
             if (byModel && g.key == UsageReportBuilder.UNKNOWN_MODEL) {
-                Text(stringResource(R.string.usage_attr_unknown_session), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                Text(
+                    stringResource(R.string.usage_attr_unknown_session),
+                    fontSize = 10.5.sp,
+                    color = usageMuted(),
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
         }
         AnimatedVisibility(visible = expanded) {
-            Column(Modifier.padding(start = 32.dp, end = 16.dp, bottom = 12.dp)) {
+            Column(Modifier.padding(start = 54.dp, end = 16.dp).padding(bottom = 12.dp)) {
                 for (c in g.children) {
-                    DetailRow(childTitle(c, byModel), UsageDisplay.tokens(c.tokens.total))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            childTitle(c, byModel),
+                            fontSize = 12.sp,
+                            color = usageMuted(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(UsageDisplay.tokens(c.tokens.total), fontSize = 12.sp, color = usageOnSurface(), maxLines = 1)
+                    }
                 }
                 if (byModel && merged && g.rawIds.isNotEmpty()) {
                     Text(
                         stringResource(R.string.usage_raw_ids_fmt, g.rawIds.joinToString(" · ")),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        color = usageMuted().copy(alpha = 0.7f),
                         modifier = Modifier.padding(vertical = 4.dp),
                     )
                 }
-                DetailRow(stringResource(R.string.usage_detail_fresh_input), UsageDisplay.tokens(g.tokens.input))
-                DetailRow(stringResource(R.string.usage_detail_cache_read), UsageDisplay.tokens(g.tokens.cacheRead))
-                DetailRow(stringResource(R.string.usage_detail_cache_creation), UsageDisplay.tokens(g.tokens.cacheWrite))
-                DetailRow(stringResource(R.string.usage_detail_output), UsageDisplay.tokens(g.tokens.output))
-                DetailRow(stringResource(R.string.usage_detail_cache_hit_rate), UsageDisplay.percent(g.hitRate))
+                if (g.children.isNotEmpty()) Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DetailCell(stringResource(R.string.usage_detail_fresh_input), UsageDisplay.tokens(g.tokens.input), Modifier.weight(1f))
+                    DetailCell(stringResource(R.string.usage_detail_output), UsageDisplay.tokens(g.tokens.output), Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DetailCell(stringResource(R.string.usage_detail_cache_read), UsageDisplay.tokens(g.tokens.cacheRead), Modifier.weight(1f))
+                    DetailCell(stringResource(R.string.usage_detail_cache_creation), UsageDisplay.tokens(g.tokens.cacheWrite), Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+                DetailCell(stringResource(R.string.usage_detail_cache_hit_rate), UsageDisplay.percent(g.hitRate), Modifier.fillMaxWidth())
             }
         }
-        if (divider) RowDivider()
+    }
+}
+
+@Composable
+private fun DetailCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 11.sp, color = usageMuted(), maxLines = 1, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = usageOnSurface(), maxLines = 1)
     }
 }
 
@@ -577,63 +796,75 @@ private fun childTitle(c: UsageGroup, byModel: Boolean): String = when {
 @Composable
 private fun OtherRow(count: Int, value: Long, reportTotal: Long, open: Boolean, onToggle: () -> Unit) {
     val share = UsageDisplay.share(value, reportTotal)
-    Column {
-        Column(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.usage_other_fmt, count), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.weight(1f))
-                Text(UsageDisplay.tokens(value), style = MaterialTheme.typography.bodyLarge)
+                Box(
+                    Modifier.size(28.dp).clip(RoundedCornerShape(9.dp))
+                        .background(usageMuted().copy(alpha = 0.10f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = usageMuted(),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(R.string.usage_other_fmt, count),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = usageOnSurface(),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(UsageDisplay.tokens(value), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = usageOnSurface(), maxLines = 1)
+                    Spacer(Modifier.height(2.dp))
+                    Text(UsageDisplay.percent(share), fontSize = 11.sp, color = usageMuted(), maxLines = 1)
+                }
                 Spacer(Modifier.width(4.dp))
-                Text(UsageDisplay.percent(share), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Icon(
                     if (open) Icons.Default.ExpandMore else Icons.AutoMirrored.Filled.KeyboardArrowRight,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(16.dp),
+                    tint = usageMuted().copy(alpha = 0.55f),
                 )
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             ShareBar(share ?: 0.0)
         }
-        RowDivider()
     }
 }
 
 @Composable
 private fun ShareBar(share: Double) {
-    val track = MaterialTheme.colorScheme.surfaceVariant
-    val fill = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp))) {
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val accent = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))) {
         drawRect(track)
-        val w = if (share > 0) (size.width * share.toFloat()).coerceAtLeast(size.height) else 0f
-        drawRect(fill, size = Size(w, size.height))
+        val w = if (share > 0) (size.width * share.toFloat()).coerceAtLeast(2f) else 0f
+        if (w > 0f) drawRect(accent.copy(alpha = 0.75f), size = Size(w, size.height))
     }
 }
-
-@Composable
-private fun RowDivider() {
-    Box(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp).height(0.5.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-    )
-}
-
-@Composable
-private fun DetailRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
 
 @Composable
 private fun ColumnScope.EmptyState(message: String, onShowAll: (() -> Unit)?) {
     SettingsSection {
-        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Outlined.BarChart,
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+                tint = usageMuted().copy(alpha = 0.6f),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(message, fontSize = 13.sp, color = usageMuted(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
             if (onShowAll != null) {
                 Spacer(Modifier.height(12.dp))
-                OutlinedButton(onClick = onShowAll) { Text(stringResource(R.string.usage_show_all)) }
+                MinisPillButton(text = stringResource(R.string.usage_show_all), onClick = onShowAll)
             }
         }
     }
@@ -642,19 +873,24 @@ private fun ColumnScope.EmptyState(message: String, onShowAll: (() -> Unit)?) {
 @Composable
 private fun ErrorState(onRetry: () -> Unit) {
     SettingsSection {
-        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(stringResource(R.string.usage_error), style = MaterialTheme.typography.bodyMedium)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(R.string.usage_error), fontSize = 13.sp, color = usageMuted())
             Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.usage_retry)) }
+            MinisPillButton(text = stringResource(R.string.usage_retry), onClick = onRetry)
         }
     }
 }
 
 @Composable
-private fun Footer() {
-    Column(Modifier.padding(horizontal = 32.dp, vertical = 12.dp)) {
-        for (note in listOf(R.string.usage_note_retained, R.string.usage_note_background)) {
-            Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
+private fun MinisPillButton(text: String, onClick: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(accent.copy(alpha = 0.10f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+    ) {
+        Text(text, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = accent, maxLines = 1)
     }
 }

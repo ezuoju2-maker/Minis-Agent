@@ -137,7 +137,6 @@ fun SettingsScreen(
         ) {
             SettingsSection(
                 title = stringResource(R.string.settings_section_llm_providers),
-                footer = stringResource(R.string.settings_section_llm_providers_footer),
             ) {
                 SettingsItem(
                     icon = Icons.Outlined.Lock,
