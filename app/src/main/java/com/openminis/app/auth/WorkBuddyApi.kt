@@ -389,6 +389,35 @@ object WorkBuddyApi {
         }
     }
 
+    suspend fun fetchModels(account: Account): List<WorkBuddyModel> = fetchModelsDetailed(account).models
+
+    /** agents.cli 与顶层 cli_recommended 里的模型，仅用于打「推荐」标记，不参与目录裁剪。 */
+    private fun recommendedIds(models: JSONArray, data: JSONObject): Set<String> {
+        val out = linkedSetOf<String>()
+        val agents = data.optJSONArray("agents") ?: JSONArray()
+        for (i in 0 until agents.length()) {
+            val agent = agents.optJSONObject(i) ?: continue
+            if (!agent.optString("name").equals("cli", true)) continue
+            val ids = agent.optJSONArray("models") ?: JSONArray()
+            for (j in 0 until ids.length()) {
+                when (val entry = ids.opt(j)) {
+                    is JSONObject -> out += entry.optString("id", entry.optString("modelId"))
+                    is String -> out += entry
+                }
+            }
+        }
+        data.optJSONArray("cli_recommended")?.let { arr ->
+            for (j in 0 until arr.length()) arr.opt(j)?.toString()?.let(out::add)
+        }
+        for (i in 0 until models.length()) {
+            val m = models.optJSONObject(i) ?: continue
+            if (m.optBoolean("recommended", false) || m.optBoolean("cliRecommended", false)) {
+                out += m.optString("id", m.optString("modelId"))
+            }
+        }
+        return out
+    }
+
     private fun parseModels(models: JSONArray, recommended: Set<String>): List<WorkBuddyModel> {
         val out = mutableListOf<WorkBuddyModel>()
         for (i in 0 until models.length()) {
