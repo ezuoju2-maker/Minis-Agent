@@ -433,9 +433,9 @@ object WorkBuddyApi {
                 .map { m.optString(it, "") }
                 .firstOrNull { it.isNotBlank() }
                 ?: continue
-            // 与 WorkBuddy2API 一致：只丢上游明确标 disabled 的条目
+            // 与 WorkBuddy2API 一致：只丢上游明确标 disabled 的条目。
+            // 图像模型（hunyuan-image-alpha 等）也保留，官方目录里本来就有它们。
             if (flag(m.opt("disabled")) == true) continue
-            if (isImageOnlyModel(m)) continue
             val name = sequenceOf("displayName", "name", "title", "label")
                 .map { m.optString(it, "") }
                 .firstOrNull { it.isNotBlank() } ?: id

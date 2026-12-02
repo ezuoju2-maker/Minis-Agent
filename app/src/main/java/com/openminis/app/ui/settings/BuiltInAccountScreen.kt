@@ -56,6 +56,7 @@ import com.openminis.app.auth.CheckinWeekDay
 import com.openminis.app.data.model.ProviderCredential
 import com.openminis.app.data.model.ProviderInstance
 import com.openminis.app.data.model.ProviderType
+import com.openminis.app.data.model.LLMModel
 import com.openminis.app.data.repository.ProviderRepository
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -115,6 +116,28 @@ fun BuiltInAccountScreen(
             val result = a.fetchModels(acc)
             models = result.models
             modelsError = result.error
+            // 拉到官方目录就顺手把服务商实例的模型条目换成同一份，
+            // 避免「账号页是新列表、选模型时还是旧缓存」这种不一致。
+            if (result.models.isNotEmpty() && providerType != ProviderType.unsupported) {
+                runCatching {
+                    providerRepository.replaceEntries(
+                        instanceId,
+                        result.models.map { m ->
+                            LLMModel(
+                                id = m.id,
+                                displayName = m.name,
+                                provider = ProviderType.workBuddy.displayName,
+                                contextWindow = m.contextWindow,
+                                maxOutputTokens = m.maxOutputTokens,
+                                limitsReportedByEndpoint = true,
+                                supportsReasoning = m.reasoning,
+                                inputModalities = if (m.vision) listOf("text", "image") else listOf("text"),
+                                priceFactor = m.priceFactor,
+                            )
+                        },
+                    )
+                }
+            }
             quotaRows = runCatching { a.fetchQuota(acc) }.getOrDefault(emptyList())
             if (supportsCheckin) checkin = runCatching { a.fetchCheckin(acc) }.getOrNull()
             loadedAt = System.currentTimeMillis()
