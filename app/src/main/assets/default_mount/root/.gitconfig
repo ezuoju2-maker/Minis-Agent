@@ -1,0 +1,12 @@
+[init]
+	defaultBranch = main
+[pull]
+	rebase = false
+[safe]
+	directory = *
+[core]
+	createObject = rename
+[advice]
+	detachedHead = false
+[color]
+	ui = auto

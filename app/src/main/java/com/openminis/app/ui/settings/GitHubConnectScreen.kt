@@ -24,6 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,12 +53,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.openminis.app.github.GitHubApi
 import com.openminis.app.github.GitHubAuth
 import com.openminis.app.github.GitHubDeviceFlow
+import com.openminis.app.github.GitHubDeviceSession
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -67,11 +69,9 @@ fun GitHubConnectScreen(onBack: () -> Unit) {
     val auth = remember { GitHubAuth(context) }
 
     var session by remember { mutableStateOf(auth.session()) }
-    var busy by remember { mutableStateOf(false) }
+    var localBusy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var profileNote by remember { mutableStateOf<String?>(null) }
-    var pending by remember { mutableStateOf<GitHubDeviceFlow.Authorization?>(null) }
-    var loginJob by remember { mutableStateOf<Job?>(null) }
     var fullScope by remember { mutableStateOf(false) }
     var showToken by remember { mutableStateOf(false) }
     var showClient by remember { mutableStateOf(false) }
@@ -79,6 +79,22 @@ fun GitHubConnectScreen(onBack: () -> Unit) {
     var clientIdInput by remember {
         mutableStateOf(if (auth.usesDefaultClientId()) "" else auth.clientId())
     }
+
+    val device = GitHubDeviceSession.state.collectAsState().value
+    val busy = localBusy || device.busy
+
+    LaunchedEffect(device.done) {
+        if (device.done != null) {
+            session = auth.session()
+            error = null
+        }
+    }
+
+    LaunchedEffect(device.error) {
+        device.error?.let { error = it }
+    }
+
+    LaunchedEffect(Unit) { GitHubDeviceSession.resumeIfPending(context) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -89,29 +105,6 @@ fun GitHubConnectScreen(onBack: () -> Unit) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    fun loadProfile(token: String, fallbackScopes: List<String>) {
-        scope.launch {
-            val reply = withContext(Dispatchers.IO) { GitHubApi(token).request("GET", "/user") }
-            val json = runCatching { org.json.JSONObject(reply.body) }.getOrNull()
-            val login = json?.optString("login", "").orEmpty()
-            val name = json?.optString("name", "").orEmpty()
-            if (reply.ok && login.isNotEmpty()) {
-                auth.save(token, login, name, fallbackScopes, "oauth")
-                session = auth.session()
-                profileNote = null
-            } else {
-                profileNote = "已连上，但账号资料没取到（HTTP ${reply.code}），不影响使用"
-            }
-        }
-    }
-
-    fun acceptGrant(token: String, scopes: List<String>) {
-        auth.save(token = token, login = "", name = "", scopes = scopes, kind = "oauth")
-        session = auth.session()
-        error = null
-        loadProfile(token, scopes)
-    }
-
     SettingsScaffold(title = "GitHub", onBack = onBack) {
         AccountCard(session = session, note = profileNote)
 
@@ -120,7 +113,7 @@ fun GitHubConnectScreen(onBack: () -> Unit) {
             ErrorStrip(it)
         }
 
-        val current = pending
+        val current = device.pending
         if (current != null) {
             Spacer(Modifier.height(10.dp))
             DeviceCodeCard(
@@ -131,12 +124,7 @@ fun GitHubConnectScreen(onBack: () -> Unit) {
                             .launchUrl(context, current.openUrl.toUri())
                     }
                 },
-                onCancel = {
-                    loginJob?.cancel()
-                    loginJob = null
-                    pending = null
-                    busy = false
-                },
+                onCancel = { GitHubDeviceSession.cancel(context) },
             )
         }
 
@@ -144,30 +132,14 @@ fun GitHubConnectScreen(onBack: () -> Unit) {
         ScopeRow(full = fullScope, onChange = { fullScope = it })
         Spacer(Modifier.height(10.dp))
         PrimaryButton(
-            text = if (busy && current == null) "正在申请验证码…" else "用浏览器授权",
-            enabled = !busy,
-            busy = busy && current == null,
+            text = if (device.busy && current == null) "正在申请验证码…" else "用浏览器授权",
+            enabled = !device.busy,
+            busy = device.busy && current == null,
             onClick = {
                 error = null
                 profileNote = null
-                busy = true
-                loginJob = scope.launch {
-                    try {
-                        val requested = if (fullScope) GitHubDeviceFlow.MAX_SCOPE else GitHubDeviceFlow.STANDARD_SCOPE
-                        val start = GitHubDeviceFlow.start(auth.clientId(), requested)
-                        pending = start
-                        val done = GitHubDeviceFlow.await(auth.clientId(), start)
-                        pending = null
-                        acceptGrant(done.token, done.scopes)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        pending = null
-                        error = e.message ?: e.javaClass.simpleName
-                    } finally {
-                        busy = false
-                    }
-                }
+                val requested = if (fullScope) GitHubDeviceFlow.MAX_SCOPE else GitHubDeviceFlow.STANDARD_SCOPE
+                GitHubDeviceSession.start(context, auth.clientId(), requested)
             },
         )
 
@@ -192,7 +164,7 @@ fun GitHubConnectScreen(onBack: () -> Unit) {
                     onClick = {
                         val token = manualToken.trim()
                         scope.launch {
-                            busy = true
+                            localBusy = true
                             error = null
                             val reply = withContext(Dispatchers.IO) { GitHubApi(token).request("GET", "/user") }
                             if (!reply.ok) {
@@ -209,7 +181,7 @@ fun GitHubConnectScreen(onBack: () -> Unit) {
                                 showToken = false
                                 profileNote = null
                             }
-                            busy = false
+                            localBusy = false
                         }
                     },
                 )
@@ -255,10 +227,9 @@ fun GitHubConnectScreen(onBack: () -> Unit) {
                     .padding(horizontal = 16.dp)
                     .clip(RoundedCornerShape(50))
                     .clickable {
-                        loginJob?.cancel()
+                        GitHubDeviceSession.cancel(context)
                         auth.disconnect()
                         session = null
-                        pending = null
                         profileNote = null
                         error = null
                     }

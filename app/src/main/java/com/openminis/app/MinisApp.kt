@@ -325,6 +325,7 @@ class MinisApp : Application(), ImageLoaderFactory {
 
 
         RootfsManager.getInstance(this)
+        com.openminis.app.sandbox.SandboxToolchain.provisionInBackground(this)
         ExecutionCoordinator.init(this)
         ExecutionCoordinator.envVarRepository = envVarRepository
 

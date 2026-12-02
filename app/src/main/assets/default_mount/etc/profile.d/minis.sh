@@ -44,3 +44,16 @@ export UV_LINK_MODE=symlink
 # core.createObject=rename through GIT_CONFIG_COUNT / GIT_CONFIG_KEY_0 /
 # GIT_CONFIG_VALUE_0, injected by PRootKernel into every shell (login or
 # not), and RootfsManager removes the invalid line from /etc/gitconfig at boot.
+
+# ── 工具链环境 ───────────────────────────────────────────────
+# 用户级安装（pip --user、npm -g 的 shim、uv、cargo）都在 PATH 里，免得
+# agent 装完找不到可执行文件。
+export PATH="$HOME/.local/bin:/usr/local/bin:$PATH"
+export PIP_DISABLE_PIP_VERSION_CHECK=1
+export PYTHONUNBUFFERED=1
+export PYTHONDONTWRITEBYTECODE=1
+# 手机内存有限，并行编译默认保守一点。
+export MAKEFLAGS="${MAKEFLAGS:--j2}"
+export NPM_CONFIG_FUND=false
+export NPM_CONFIG_AUDIT=false
+export NPM_CONFIG_UPDATE_NOTIFIER=false

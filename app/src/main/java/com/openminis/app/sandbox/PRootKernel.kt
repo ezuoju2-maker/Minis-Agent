@@ -90,7 +90,12 @@ object PRootKernel {
         if (loaderPath.exists()) prootLoaderPath = loaderPath.absolutePath
         if (loader32Path.exists()) prootLoader32Path = loader32Path.absolutePath
 
-        customEnvironment.putIfAbsent("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/bin")
+        // /root/.local/bin 进 PATH：pip --user / uv / npm shim 装出来的可执行文件
+        // 必须对非登录 shell（shell_execute 走的就是这条）立刻可见。
+        customEnvironment.putIfAbsent(
+            "PATH",
+            "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/bin:/root/.local/bin",
+        )
         customEnvironment.putIfAbsent("HOME", "/root")
 
         customEnvironment["BROWSER"] = "/usr/local/bin/minis-open"
@@ -104,6 +109,12 @@ object PRootKernel {
         customEnvironment.putIfAbsent("GOMAXPROCS", "2")
 
         customEnvironment.putIfAbsent("UV_LINK_MODE", "symlink")
+        customEnvironment.putIfAbsent("PIP_DISABLE_PIP_VERSION_CHECK", "1")
+        customEnvironment.putIfAbsent("PYTHONUNBUFFERED", "1")
+        customEnvironment.putIfAbsent("MAKEFLAGS", "-j2")
+        customEnvironment.putIfAbsent("NPM_CONFIG_FUND", "false")
+        customEnvironment.putIfAbsent("NPM_CONFIG_AUDIT", "false")
+        customEnvironment.putIfAbsent("NPM_CONFIG_UPDATE_NOTIFIER", "false")
 
         if (!customEnvironment.containsKey("GIT_CONFIG_COUNT")) {
             customEnvironment.putIfAbsent("GIT_CONFIG_COUNT", "1")
