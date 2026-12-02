@@ -3252,7 +3252,7 @@ fun ChatScreen(
                                             modifier = Modifier.size(18.dp),
                                         )
                                     }
-                                    if (isThinking && thinkingSupported) {
+                                    if (isThinking && thinkingSupported && viewModel.availableThinkingLevels.isNotEmpty()) {
                                         ThinkingLevelPicker(
                                             current = thinkingLevelState,
                                             availableLevels = viewModel.availableThinkingLevels,

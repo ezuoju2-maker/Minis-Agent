@@ -35,6 +35,9 @@ val LLMModel.catalogMaxThinkingLevel: ThinkingLevel
     get() {
         if (supportsReasoning == false) return ThinkingLevel.OFF
         val ruleTop = ThinkingLevelCatalog.declaredMaxLevel(id)
+        // 只有「开/关」没有档位的模型（内置平台的 GLM / Kimi / 混元等），
+        // 不再凭空给 关闭/低/中/高/超高 五档。
+        if (declaresNoEffortTiers == true && ruleTop == null) return ThinkingLevel.OFF
         selectableThinkingLevels.lastOrNull()?.let { declaredTop ->
             return if (ruleTop != null && ruleTop.rank > declaredTop.rank) ruleTop else declaredTop
         }

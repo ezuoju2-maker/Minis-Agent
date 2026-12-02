@@ -190,7 +190,8 @@ object WorkBuddyPlatformApi : BuiltInPlatformApi {
             }
             val claimedCells = heat.orEmpty().filter { it.score > 0 }
             val claimedDates = claimedCells.map { it.date }.toMutableSet()
-            val points = claimedCells.associate { it.date to it.score }.toMutableMap()
+            // 热力图的 score 不是签到奖励积分（服务端语义未公开，实测与到账值不符），
+            // 因此不再展示任何「今日 +N」。
             val today = CheckinWeek.isoOf()
             val claimedToday = streak?.checkedToday == true ||
                 streak?.lastDate == today ||
@@ -202,8 +203,8 @@ object WorkBuddyPlatformApi : BuiltInPlatformApi {
                 streak = if (claimedToday) maxOf(days, 1) else days,
                 canClaim = !claimedToday,
                 claimedToday = claimedToday,
-                week = CheckinWeek.build(claimedDates, today, !claimedToday, points),
-                pointsToday = points[today] ?: 0,
+                week = CheckinWeek.build(claimedDates, today, !claimedToday, emptyMap()),
+                pointsToday = 0,
                 message = when {
                     claimedToday -> "今日已签到"
                     days > 0 -> "连续 $days 天"
@@ -229,12 +230,8 @@ object WorkBuddyPlatformApi : BuiltInPlatformApi {
             marked.copy(
                 canClaim = false,
                 claimedToday = true,
-                message = when {
-                    result.alreadyChecked -> "今日已签到"
-                    gained != null && gained > 0 -> "签到成功 +$gained"
-                    else -> "签到成功"
-                },
-                pointsToday = gained ?: marked.pointsToday,
+                message = if (result.alreadyChecked) "今日已签到" else "签到成功",
+                pointsToday = 0,
             )
         }
 
@@ -246,7 +243,7 @@ object WorkBuddyPlatformApi : BuiltInPlatformApi {
         } else {
             base.week.map { day ->
                 if (day.date == today) {
-                    day.copy(state = CheckinWeek.CLAIMED, points = gained ?: day.points)
+                    day.copy(state = CheckinWeek.CLAIMED, points = 0)
                 } else day
             }
         }
