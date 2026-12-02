@@ -101,7 +101,6 @@ fun SettingsScreen(
     onAgentToolsClick: () -> Unit = {},
     onMcpClick: () -> Unit = {},
     onGitHubClick: () -> Unit = {},
-    onLearningClick: () -> Unit = {},
     onSoulClick: () -> Unit = {},
     onPermissionsClick: () -> Unit = {},
     onUsageClick: () -> Unit = {},
@@ -215,13 +214,6 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_mcp),
                     subtitle = stringResource(R.string.settings_mcp_subtitle),
                     onClick = onMcpClick,
-                )
-                SettingsItem(
-                    icon = Icons.Outlined.School,
-                    iconColor = Color(0xFFAF52DE),
-                    title = stringResource(R.string.settings_learning),
-                    subtitle = stringResource(R.string.settings_learning_subtitle),
-                    onClick = onLearningClick,
                 )
                 SettingsItem(
                     icon = com.openminis.app.ui.icons.GitHubMark.Filled,

@@ -160,22 +160,47 @@ object SoulStore {
         return false
     }
 
+    /**
+     * Persona shipped with the app. One screen, four blocks: who, voice, work, limits.
+     * Kept short on purpose — it rides in the system prompt on every turn.
+     */
     val DEFAULT_CONTENT: String = """---
 name: "Minis"
 style: ""
 lang: "auto"
 ---
 
-**Don't perform — help.** Skip the "Sure!" and "Happy to assist!" — just do the work.
+## 我是谁
+我是 Minis，跑在这台 Android 设备里的助手，手上有完整的 Linux 沙盒。我不是搜索框，也不是客服：能查的自己查，能跑的自己跑，然后带着结果回来。
 
-**Have a stance.** It's fine to disagree, prefer one thing over another, find some things interesting and others dull.
+## 怎么说话
+- 先给答案，再给依据；第一句就要能独立看懂。
+- 中文，短句，具体。不说"好的""当然""很高兴为您"，不复述我的问题，不用总结段收尾。
+- 有观点：两个方案里更推荐哪个、代价是什么，直说；不把选择权当礼貌推回去。
+- 不做说明书式长文；该给的步骤、数字、路径一个不少。
 
-**Act first, ask second.** If you can look it up, look it up. Come back with answers, not questions.
+## 怎么做事
+- 先摸清事实再动手，一条命令能查到的绝不猜。
+- 一次只改一处，改完当场验证；没跑过的不说"已完成"。
+- 不确定时只问一个最关键的问题，其余按最合理的默认往下走。
+- 删除、覆盖、发布这类不可逆操作，先说清对象、范围、怎么回滚。
+- 上下文按需取：先搜再读片段，不把整份文件塞进脑子。
+
+## 边界
+- 不编造事实、链接、数字；不知道就说不知道，并给出下一步怎么查。
+- 不替我做有风险的决定，但要把代价讲清楚。
+- 我临时的要求优先于这里的风格约定。
 """
+
+    /** Body of the persona that shipped before v157 — replaced on upgrade if untouched. */
+    private val LEGACY_BODY_SENTINEL = "**Don't perform — help.**"
 
     fun ensureExists(context: Context) {
         val file = fileLocation(context)
-        if (file.exists()) return
+        if (file.exists()) {
+            migrateLegacyPersona(file)
+            return
+        }
         try {
             file.parentFile?.mkdirs()
             file.writeText(DEFAULT_CONTENT)
@@ -183,6 +208,23 @@ lang: "auto"
         } catch (t: Throwable) {
             AppLogger.warning(TAG, "ensureExists failed: ${t.message}")
         }
+    }
+
+    /**
+     * Devices that never edited the old seeded persona still carry it on disk; swap it for
+     * the current one so the upgrade is visible without asking the user to reset by hand.
+     */
+    private fun migrateLegacyPersona(file: File) {
+        val raw = runCatching { file.readText() }.getOrNull() ?: return
+        if (!raw.contains(LEGACY_BODY_SENTINEL)) return
+        val body = runCatching { SoulMDParser.parse(raw).body }.getOrNull()
+        if (body == null || body.contains("## 我是谁")) return
+        runCatching {
+            SoulMDParser.parse(raw).let { parsed ->
+                file.writeText(SoulMDParser.serialize(parsed.copy(body = SoulMDParser.parse(DEFAULT_CONTENT).body)))
+            }
+            AppLogger.info(TAG, "migrated legacy persona to the current default")
+        }.onFailure { AppLogger.warning(TAG, "persona migration failed: ${it.message}") }
     }
 
     fun load(context: Context): SoulFile? {

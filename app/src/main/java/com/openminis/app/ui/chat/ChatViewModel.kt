@@ -3176,9 +3176,6 @@ class ChatViewModel(
     init {
         loadSession()
         warmSkillRadar()
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching { com.openminis.app.agent.learning.LessonStore(context).consolidate() }
-        }
         viewModelScope.launch {
             var wasStreaming = false
             isStreaming.collect { streaming ->
@@ -5111,187 +5108,6 @@ class ChatViewModel(
         return fragment
     }
 
-    @Volatile private var lessonFor: String? = null
-    @Volatile private var lessonBlock: String? = null
-
-    private val lessonStore by lazy { com.openminis.app.agent.learning.LessonStore(context) }
-    @Volatile private var lessonWritesSinceReview = 0
-
-    private fun lessonPromptSection(): String? {
-        val text = skillScoutText ?: return null
-        if (text == lessonFor) return lessonBlock
-        val block = buildString {
-            val lessons = lessonStore.search(text, 5)
-            if (lessons.isNotEmpty()) {
-                append("Notebook — lessons from earlier sessions. Check them BEFORE you act, follow them silently, " +
-                    "never recite them:\n")
-                lessons.forEach { l ->
-                    append("- [").append(label(l.kind)).append(']').append(' ').append(l.text.take(140)).append('\n')
-                }
-                lessonStore.markUsed(lessons)
-            }
-            val pending = lessonStore.pendingPromotions().take(2)
-            if (pending.isNotEmpty()) {
-                if (isNotEmpty()) append('\n')
-                append("Promotion: ")
-                pending.forEach { l ->
-                    append("#").append(l.id).append(" repeated ").append(l.hits)
-                        .append("x (\"").append(l.text.take(60)).append("\"). ")
-                }
-                append("Ask the user once whether to keep it permanently — only if they say yes, call " +
-                    "lesson_write action=promote id=<id>.")
-            }
-            if (com.openminis.app.agent.learning.CorrectionDetector.detect(text)) {
-                if (isNotEmpty()) append('\n')
-                append(com.openminis.app.agent.learning.CorrectionDetector.nudge())
-            }
-        }
-        lessonFor = text
-        lessonBlock = block.ifEmpty { null }
-        return lessonBlock
-    }
-
-    private fun label(kind: com.openminis.app.agent.learning.LessonStore.Kind): String = when (kind) {
-        com.openminis.app.agent.learning.LessonStore.Kind.ERROR -> "error"
-        com.openminis.app.agent.learning.LessonStore.Kind.CORRECTION -> "correction"
-        com.openminis.app.agent.learning.LessonStore.Kind.BEST -> "best practice"
-        com.openminis.app.agent.learning.LessonStore.Kind.GAP -> "gap"
-    }
-
-    private fun captureCorrection(text: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                lessonStore.add(
-                    com.openminis.app.agent.learning.LessonStore.Kind.CORRECTION,
-                    com.openminis.app.agent.learning.LessonStore.inferCategory(text),
-                    text.take(180),
-                    listOf("auto"),
-                    initialConfidence = 0.45,
-                )
-                lessonFor = null
-            }
-        }
-    }
-
-    private fun captureToolFailure(tool: String, output: String) {
-        val normalized = com.openminis.app.agent.learning.LessonStore.normalizeFailure(tool, output) ?: return
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                lessonStore.add(
-                    com.openminis.app.agent.learning.LessonStore.Kind.ERROR,
-                    com.openminis.app.agent.learning.LessonStore.Category.TECHNICAL,
-                    normalized,
-                    listOf(tool),
-                    initialConfidence = 0.5,
-                )
-                lessonFor = null
-            }
-        }
-    }
-
-    private fun executeLessonWrite(argsJson: String): ToolExecutionResult {
-        val title = runCatching { JSONObject(argsJson).optString("tool_title", "Lesson") }
-            .getOrDefault("Lesson")
-        val args = try { JSONObject(argsJson) } catch (_: Exception) {
-            return ToolExecutionResult("Error: invalid arguments", false, toolTitle = title)
-        }
-        val action = args.optString("action", "write").trim().lowercase()
-        return when (action) {
-            "write", "" -> {
-                val text = args.optString("text", "").trim()
-                if (text.isEmpty()) {
-                    return ToolExecutionResult(
-                        "Error: `text` is required — one imperative rule, ≤120 chars.",
-                        false, toolTitle = title,
-                    )
-                }
-                val kind = com.openminis.app.agent.learning.LessonStore.Kind.parse(args.optString("kind", "correction"))
-                val category = com.openminis.app.agent.learning.LessonStore.Category
-                    .parse(args.optString("category", ""))
-                    ?: com.openminis.app.agent.learning.LessonStore.inferCategory(text)
-                val tags = args.optJSONArray("tags")?.let { arr ->
-                    (0 until arr.length()).mapNotNull { arr.optString(it, null) }.filter { it.isNotBlank() }
-                } ?: emptyList()
-                val saved = lessonStore.add(kind, category, text, tags)
-                    ?: return ToolExecutionResult(
-                        "Error: lesson must be 3–240 characters of plain text.",
-                        false, toolTitle = title,
-                    )
-                com.openminis.app.observability.TraceLog.record(
-                    kind = "learning", name = "lesson_write", durationMs = 0, ok = true,
-                    summary = "save ${saved.kind.id}/${saved.id}: ${saved.text.take(60)}",
-                )
-                lessonFor = null
-                lessonWritesSinceReview += 1
-                if (lessonWritesSinceReview >= 8) {
-                    lessonWritesSinceReview = 0
-                    runCatching { lessonStore.consolidate() }
-                }
-                ToolExecutionResult(
-                    "Saved to ${saved.kind.file} as #${saved.id} (${saved.category.id}, confidence " +
-                        "${"%.2f".format(saved.confidence)}, seen ${saved.hits}x). " + lessonStore.stats(),
-                    true, toolTitle = title,
-                )
-            }
-            "list" -> {
-                val lessons = lessonStore.all().sortedWith(
-                    compareByDescending<com.openminis.app.agent.learning.LessonStore.Lesson> { it.promoted }
-                        .thenByDescending { it.confidence },
-                )
-                if (lessons.isEmpty()) {
-                    ToolExecutionResult("The notebook is empty — nothing has been learned yet.", true, toolTitle = title)
-                } else {
-                    val body = buildString {
-                        append("Notebook ").append(lessonStore.stats()).append(":\n")
-                        lessons.take(40).forEach { l ->
-                            append("- #").append(l.id).append(" [").append(label(l.kind)).append('/')
-                                .append(l.category.id).append("] (").append("%.2f".format(l.confidence))
-                            if (l.hits > 1) append(", ").append(l.hits).append("x")
-                            if (l.promoted) append(", permanent")
-                            append(") ").append(l.text).append('\n')
-                        }
-                    }
-                    ToolExecutionResult(body.trimEnd(), true, toolTitle = title)
-                }
-            }
-            "stats" -> ToolExecutionResult(lessonStore.stats(), true, toolTitle = title)
-            "forget" -> {
-                val target = args.optString("id", "").trim().ifEmpty { args.optString("text", "").trim() }
-                if (target.isEmpty()) {
-                    return ToolExecutionResult("Error: give `id` or `text` to forget.", false, toolTitle = title)
-                }
-                val ok = lessonStore.forget(target)
-                lessonFor = null
-                ToolExecutionResult(
-                    if (ok) "Forgot \"${target.take(60)}\". Now: ${lessonStore.stats()}."
-                    else "No entry matched \"${target.take(60)}\". Try action=list.",
-                    ok, toolTitle = title,
-                )
-            }
-            "promote" -> {
-                val id = args.optString("id", "").trim()
-                if (id.isEmpty()) return ToolExecutionResult("Error: give `id`.", false, toolTitle = title)
-                val promoted = lessonStore.promote(id)
-                    ?: return ToolExecutionResult("No entry with id #$id.", false, toolTitle = title)
-                runCatching {
-                    memoryFactRepository.upsert(
-                        subject = "self-improvement",
-                        predicate = "rule",
-                        value = promoted.text,
-                        sourceSessionId = activeSessionId,
-                    )
-                }
-                lessonFor = null
-                ToolExecutionResult(
-                    "Promoted #${promoted.id} to permanent and wrote it into long-term memory. " +
-                        "It will also keep appearing in the notebook.",
-                    true, toolTitle = title,
-                )
-            }
-            else -> ToolExecutionResult("Error: unknown action \"$action\".", false, toolTitle = title)
-        }
-    }
-
     private suspend fun executeGitHub(argsJson: String): ToolExecutionResult = withContext(Dispatchers.IO) {
         val title = runCatching { JSONObject(argsJson).optString("tool_title", "GitHub") }
             .getOrDefault("GitHub")
@@ -5487,9 +5303,6 @@ class ChatViewModel(
         if (trimmed.isNotEmpty()) {
             skillScoutText = trimmed
             warmSkillRadar()
-            if (com.openminis.app.agent.learning.CorrectionDetector.detect(trimmed)) {
-                captureCorrection(trimmed)
-            }
         }
         if (_isStreaming.value) {
             val before = _promptQueue.value.size
@@ -8687,7 +8500,6 @@ class ChatViewModel(
         }
         val startedAt = System.currentTimeMillis()
         val fresh = executeTool(name, argsJson, toolId, toolBlocks, assistantId, currentText)
-        if (!fresh.success) captureToolFailure(name, fresh.output)
         com.openminis.app.observability.TraceLog.record(
             kind = "tool",
             name = name,
@@ -8858,7 +8670,6 @@ class ChatViewModel(
             com.openminis.app.tools.AgentForgeTool.NAME -> executeAgentForge(argsJson)
             com.openminis.app.tools.SandboxModeTool.NAME -> executeSandboxMode(argsJson)
             com.openminis.app.tools.FindSkillsTool.NAME -> executeFindSkills(argsJson)
-            com.openminis.app.tools.LessonTool.NAME -> executeLessonWrite(argsJson)
             com.openminis.app.tools.GitHubTool.NAME -> executeGitHub(argsJson)
             com.openminis.app.tools.SkillLoadTool.NAME -> {
                 val repo = skillRepository
@@ -10556,7 +10367,7 @@ Interactive terminal: minis://open_terminal opens a terminal for tasks that requ
 Environment variables:
 - Shell environment variables may contain sensitive API keys, tokens, or passwords. NEVER echo, print, cat, or otherwise output their values to stdout/stderr. Always reference them by variable name (e.g. ${'$'}API_KEY) inside scripts or commands — never inline the literal value.
 - When a skill or task requires an environment variable that is not set, tell the user which variable is missing and provide a tappable deep link to create it: [Set ENV_NAME](minis://settings/environments?create_key=ENV_NAME&create_value=) — the user can tap it to open the Environment Variables page with the key pre-filled.
-- Settings deep links: when you tell the user "go to Settings → X" or want to point them at a specific setting, prefer a Markdown link `[Label](minis://settings/<path>)` over plain prose. Available paths: providers (list), providers/<instanceId> (one provider), model-groups (incl. Agent Loop), model-groups/<groupId>, usage (token usage), skills, memory, storage, shared-folders (Shared Folders: /var/minis/{shared,skills,memory}), mount-external (Mount External Folders), logs, appearance, background, about, permissions, environments[?create_key=K&create_value=V[&create_note=N]], rootfs (also reachable as mirrors), network (Network Routing: Restore Direct Connections, Diagnose Network, default route, per-feature and per-provider routes), tailscale, proxy (upstream proxies), dns (Shell Container DNS), github (GitHub connector: device-flow sign-in and token paste), learning (learning notebook: the four journals, where entries can be deleted or promoted). Unknown paths fall back to Settings home, but prefer the exact path so users land where they want. These settings/action links are app deep links — render them as Markdown links in chat (same action-vs-resource rule as the minis:// section above: only /var/minis resource URLs may go to browser_use).
+- Settings deep links: when you tell the user "go to Settings → X" or want to point them at a specific setting, prefer a Markdown link `[Label](minis://settings/<path>)` over plain prose. Available paths: providers (list), providers/<instanceId> (one provider), model-groups (incl. Agent Loop), model-groups/<groupId>, usage (token usage), skills, memory, storage, shared-folders (Shared Folders: /var/minis/{shared,skills,memory}), mount-external (Mount External Folders), logs, appearance, background, about, permissions, environments[?create_key=K&create_value=V[&create_note=N]], rootfs (also reachable as mirrors), network (Network Routing: Restore Direct Connections, Diagnose Network, default route, per-feature and per-provider routes), tailscale, proxy (upstream proxies), dns (Shell Container DNS), github (GitHub connector: device-flow sign-in and token paste). Unknown paths fall back to Settings home, but prefer the exact path so users land where they want. These settings/action links are app deep links — render them as Markdown links in chat (same action-vs-resource rule as the minis:// section above: only /var/minis resource URLs may go to browser_use).
 - To check if a variable is set, use `[ -n "${'$'}VAR" ] && echo 'set' || echo 'not set'`. NEVER use echo ${'$'}VAR, printenv VAR, or any command that would output the actual value into the conversation context.${memorySystemSection}
 
 Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended, so in-app scheduled scripts may not run as expected. For follow-ups and recurring prompts, run `minis-scheduled create …` via shell_execute: it fires through a system alarm, so it runs a new turn even when DeepSeek is in the background or closed (a force-stop cancels pending tasks until the app is next opened). For a plain reminder that only needs to notify the user, running `android-alarm` via shell_execute (the system Clock app) or a system-level schedule (Google Calendar event, Tasker automation, etc.) also works. (Waiting or polling WITHIN the current turn is different — that is what shell_execute `delay` chains are for, per the shell_execute notes above.)"""
@@ -10596,21 +10407,11 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                     "refreshes itself every 24 hours, and keeps discovering new GitHub skill repos on its own " +
                     "(including WorkBuddy / OpenClaw community packs). After installing, skill_load the skill to " +
                     "follow its steps. You install on your own initiative the moment a task needs a capability " +
-                    "you do not have — the user never has to ask whether a skill exists.\n\n" +
-                    "Self-improvement: a four-journal notebook (errors, corrections, best practices, knowledge " +
-                    "gaps) persists across sessions. Correcting you, a standing rule, a failed approach worth " +
-                    "remembering or a better way you found → write ONE imperative sentence with lesson_write. " +
-                    "Relevant entries are recalled automatically before similar tasks: apply them silently, never " +
-                    "recite them. When an entry is flagged as repeated 3+ times, ask the user once whether to keep " +
-                    "it permanently, and only then promote it.",
+                    "you do not have — the user never has to ask whether a skill exists.",
             )
             skillScoutLine()?.let { line ->
                 append("\n\n")
                 append(line)
-            }
-            lessonPromptSection()?.let { section ->
-                append("\n\n")
-                append(section)
             }
             if (skillFragment != null) {
                 append("\n\n")

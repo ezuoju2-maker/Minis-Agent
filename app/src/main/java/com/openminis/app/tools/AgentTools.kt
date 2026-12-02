@@ -92,7 +92,6 @@ object AgentTools {
             add(SkillLoadTool.definition())
         }
         if (!isHelper) add(SkillSaveTool.definition())
-        if (!isHelper) add(LessonTool.definition())
         if (!isHelper) add(GitHubTool.definition())
         add(McpNativeTools.gatewayDefinition())
         mcpTools.forEach { add(it) }
