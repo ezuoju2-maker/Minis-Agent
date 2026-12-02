@@ -283,28 +283,67 @@ object WorkBuddyApi {
 
     suspend fun fetchModelsDetailed(account: Account): ModelsResult = withContext(Dispatchers.IO) {
         val h = authHeaders(account.accessToken, account.domain, account.enterpriseId, account.uid)
-        // 聊天走 /v2/chat/completions，能用的模型以插件目录为准；
-        // 控制台目录会带出 IDE 侧存在、但插件端调不通的模型，只作兜底。
-        val paths = listOf(
-            "/v2/plugin/models",
-            "/console/enterprises/personal/models",
+        val hosts = linkedSetOf(
+            account.backend,
+            "https://" + account.domain.ifBlank { DOMESTIC_DOMAIN },
         )
-        var lastError: String? = null
-        for (path in paths) {
-            val resp = try { execute(account.backend + path, "GET", null, h) } catch (e: Exception) {
-                lastError = e.message
-                continue
+
+        fun fetch(path: String): Pair<List<WorkBuddyModel>, String?> {
+            var lastError: String? = null
+            for (host in hosts) {
+                val resp = try {
+                    execute(host + path, "GET", null, h)
+                } catch (e: Exception) {
+                    lastError = e.message
+                    continue
+                }
+                if (resp.code !in 200..299) {
+                    Log.w(TAG, "models $host$path HTTP ${resp.code}: ${resp.text.take(160)}")
+                    lastError = "HTTP ${resp.code}" + describeBody(resp.text)
+                    continue
+                }
+                val parsed = parseModelsResponse(resp.text)
+                if (parsed.models.isNotEmpty()) return parsed.models to parsed.error
+                lastError = parsed.error
             }
-            if (resp.code !in 200..299) {
-                Log.w(TAG, "fetchModels $path HTTP ${resp.code}: ${resp.text.take(200)}")
-                lastError = "模型接口返回 HTTP ${resp.code}" + describeBody(resp.text)
-                continue
-            }
-            val result = parseModelsResponse(resp.text)
-            if (result.models.isNotEmpty()) return@withContext result
-            lastError = result.error
+            return emptyList<WorkBuddyModel>() to lastError
         }
-        ModelsResult(emptyList(), lastError ?: "模型接口未返回数据")
+
+        // /v3/config 是官方客户端渲染模型选择框用的那份；控制台目录是对话真正能打的那份。
+        // 两边取交集：只保留「客户端里有 + 对话接口认」的模型，避免出现官方没有、或者调不通的条目。
+        val (displayModels, displayError) = fetch("/v3/config")
+        val (chatModels, chatError) = fetch("/console/enterprises/personal/models")
+
+        val merged = when {
+            chatModels.isEmpty() -> displayModels
+            displayModels.isEmpty() -> chatModels
+            else -> {
+                val displayIds = displayModels.map { publicModelId(it.id) }.toSet()
+                chatModels.filter { publicModelId(it.id) in displayIds }
+                    .ifEmpty { chatModels }
+            }
+        }
+        val cleaned = merged.distinctBy { it.id }.distinctBy { it.displayName.trim().lowercase() }
+        ModelsResult(
+            models = cleaned,
+            error = if (cleaned.isEmpty()) {
+                displayError ?: chatError ?: "模型接口未返回数据"
+            } else null,
+        )
+    }
+
+    /** 上游会把同一个模型写成 `codebuddy/xxx`、`default` 等别名，比对前先归一。 */
+    private fun publicModelId(raw: String): String {
+        val trimmed = raw.trim()
+        val lower = trimmed.lowercase()
+        val rest = when {
+            lower.startsWith("codebuddy/") -> trimmed.substring("codebuddy/".length)
+            lower.startsWith("codebuddy:") -> trimmed.substring("codebuddy:".length)
+            else -> trimmed
+        }.trim()
+        return if (rest.isEmpty() || rest.equals("default", true) || rest.equals("codebuddy", true)) {
+            "auto"
+        } else rest.lowercase()
     }
 
     private fun parseModelsResponse(text: String): ModelsResult {
@@ -316,26 +355,35 @@ object WorkBuddyApi {
                 else ModelsResult(parsed, null)
             }
             val root = runCatching { JSONObject(text) }.getOrNull()
-            val data = unwrap(text)
-            // 插件目录偶尔把数组直接放在 data 上，按「像模型列表」的顺序挑第一个可用数组。
-            val arrays = listOfNotNull(
-                root?.optJSONArray("data"),
-                data.optJSONArray("models"),
-                data.optJSONArray("list"),
-                data.optJSONArray("data"),
-                root?.optJSONObject("result")?.optJSONArray("models"),
-                root?.optJSONObject("catalog")?.optJSONArray("models"),
-                data.optJSONObject("result")?.optJSONArray("models"),
-                data.optJSONObject("catalog")?.optJSONArray("models"),
-            )
-            val arr = arrays.firstOrNull { looksLikeModels(it) }
+                ?: return ModelsResult(emptyList(), "模型响应不是 JSON")
+            val arr = findModelArray(root)
                 ?: return ModelsResult(emptyList(), "模型响应缺少 models 字段")
+            val data = unwrap(text)
             val parsed = parseModels(arr, recommendedIds(arr, data))
             if (parsed.isEmpty()) ModelsResult(emptyList(), "账号下没有可用模型")
             else ModelsResult(parsed, null)
         } catch (e: Exception) {
             ModelsResult(emptyList(), e.message ?: "模型解析失败")
         }
+    }
+
+    private fun findModelArray(node: Any?, depth: Int = 0): JSONArray? {
+        if (depth > 5) return null
+        when (node) {
+            is JSONArray -> {
+                if (looksLikeModels(node)) return node
+                for (i in 0 until node.length()) {
+                    findModelArray(node.opt(i), depth + 1)?.let { return it }
+                }
+            }
+            is JSONObject -> {
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    findModelArray(node.opt(keys.next()), depth + 1)?.let { return it }
+                }
+            }
+        }
+        return null
     }
 
     private fun looksLikeModels(arr: JSONArray): Boolean {
@@ -383,6 +431,8 @@ object WorkBuddyApi {
                 .firstOrNull { it.isNotBlank() }
                 ?: continue
             if (isUnavailable(m)) continue
+            if (id.startsWith("codewise", true) || id.contains("completion-gf", true)) continue
+            if (isImageOnlyModel(m)) continue
             val name = sequenceOf("displayName", "name", "title", "label")
                 .map { m.optString(it, "") }
                 .firstOrNull { it.isNotBlank() } ?: id
@@ -435,6 +485,21 @@ object WorkBuddyApi {
         "disabled", "offline", "deprecated", "hidden", "unavailable",
         "deleted", "coming_soon", "comingsoon", "maintenance", "retired",
     )
+
+    /** tags 里只有 text-to-image 的模型走图像接口，聊天选它必然失败。 */
+    private fun isImageOnlyModel(m: JSONObject): Boolean {
+        val tags = m.optJSONArray("tags") ?: return false
+        var imageTag = false
+        var chatTag = false
+        for (i in 0 until tags.length()) {
+            val t = tags.optString(i, "").trim().lowercase()
+            if (t == "text-to-image") imageTag = true
+            if (t == "text" || t == "chat" || t == "text-generation" || t == "vision" ||
+                t == "code" || t == "coding"
+            ) chatTag = true
+        }
+        return imageTag && !chatTag
+    }
 
     private fun isUnavailable(m: JSONObject): Boolean {
         if (negativeFlags.any { flag(m.opt(it)) == true }) return true
