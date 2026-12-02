@@ -104,6 +104,7 @@ internal class QoderChatProvider(
                 tools = toolsJson,
                 systemText = systemPrompt,
                 enableThinking = thinkingLevel != ThinkingLevel.OFF,
+                reasoningEffort = qoderEffort(thinkingLevel),
             ).collect { d ->
                 if (d.content.isNotEmpty()) emit(LLMStreamChunk.Text(d.content))
                 if (d.reasoning.isNotEmpty()) emit(LLMStreamChunk.ReasoningContent(d.reasoning))
@@ -171,5 +172,14 @@ internal class QoderChatProvider(
                 (e.message?.contains("HTTP 5") == true) -> LLMError.TransientError(e.message ?: "上游临时错误")
             else -> LLMError.ProviderError(e.message ?: "Qoder 请求失败")
         }
+    }
+
+    private fun qoderEffort(level: ThinkingLevel): String? = when (level) {
+        ThinkingLevel.OFF -> null
+        ThinkingLevel.LOW -> "low"
+        ThinkingLevel.MEDIUM -> "medium"
+        ThinkingLevel.HIGH -> "high"
+        ThinkingLevel.XHIGH -> "xhigh"
+        ThinkingLevel.MAX, ThinkingLevel.ULTRA -> "max"
     }
 }

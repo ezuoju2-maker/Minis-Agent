@@ -263,6 +263,9 @@ object MiniMaxCodeApi : BuiltInPlatformApi {
                         maxOutputTokens = limit?.optInt("output", 0)?.takeIf { it > 0 },
                         vision = vision || m.optBoolean("attachment", false),
                         reasoning = m.optBoolean("reasoning", false),
+                        reasoningLevels = if (m.optBoolean("reasoning", false)) {
+                            listOf("low", "medium", "high", "xhigh", "max")
+                        } else emptyList(),
                     )
                 }
             }

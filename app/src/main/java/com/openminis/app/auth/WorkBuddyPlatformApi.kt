@@ -118,6 +118,7 @@ object WorkBuddyPlatformApi : BuiltInPlatformApi {
                         recommended = m.recommended,
                         tools = m.supportsTools,
                         onlyReasoning = m.onlyReasoning,
+                        reasoningLevels = if (m.supportsReasoning) listOf("low", "medium", "high", "xhigh") else emptyList(),
                     )
                 },
                 error = result.error,

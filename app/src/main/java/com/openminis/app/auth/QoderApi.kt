@@ -449,6 +449,7 @@ object QoderApi : BuiltInPlatformApi {
                 tools = m.optBoolean("is_tool", false) || m.optBoolean("support_tools", false) ||
                     m.optBoolean("tool_call", false),
                 onlyReasoning = m.optBoolean("only_reasoning", false),
+                reasoningLevels = if (reasoning) listOf("low", "medium", "high", "xhigh", "max") else emptyList(),
             )
         }
         return out
@@ -789,6 +790,7 @@ object QoderApi : BuiltInPlatformApi {
         tools: JSONArray? = null,
         systemText: String? = null,
         enableThinking: Boolean = false,
+        reasoningEffort: String? = null,
     ): String {
         val sysText = buildString {
             append("You are a Qoder agent. Use the instructions below and the tools available to you to assist the user.")
@@ -844,7 +846,13 @@ object QoderApi : BuiltInPlatformApi {
             .put("session_id", sessionId)
             .put("parameters", JSONObject()
                 .put("enable_thinking", enableThinking)
-                .put("max_tokens", maxTokens))
+                .put("max_tokens", maxTokens)
+                .apply {
+                    // 官方 /effort 支持 low/medium/high/xhigh/max
+                    if (enableThinking && !reasoningEffort.isNullOrBlank()) {
+                        put("reasoning_effort", reasoningEffort)
+                    }
+                })
             .put("business", JSONObject()
                 .put("product", "app")
                 .put("version", COSY_VERSION)
@@ -905,7 +913,8 @@ object QoderApi : BuiltInPlatformApi {
                             messages: List<QoderChatMessage>,
                             tools: JSONArray? = null,
                             systemText: String? = null,
-                            enableThinking: Boolean = false): Flow<QoderChatDelta> = channelFlow {
+                            enableThinking: Boolean = false,
+                            reasoningEffort: String? = null): Flow<QoderChatDelta> = channelFlow {
         val uid = resolveUid(account)
         if (uid.isBlank()) throw QoderChatException("无法获取账号 uid，无法进行对话")
         val token = withContext(Dispatchers.IO) { chatToken(account) }
@@ -916,6 +925,7 @@ object QoderApi : BuiltInPlatformApi {
         val body = buildChatBody(
             modelKey, messages, stream = true,
             tools = tools, systemText = systemText, enableThinking = enableThinking,
+            reasoningEffort = reasoningEffort,
         )
         val encoded = cosyEncode(body.toByteArray(Charsets.UTF_8))
         val headers = chatHeaders(url, encoded, token, uid, mid, modelKey, account.nickname.orEmpty())

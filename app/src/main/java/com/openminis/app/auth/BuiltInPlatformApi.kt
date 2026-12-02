@@ -40,6 +40,8 @@ data class BuiltInModel(
     val recommended: Boolean = false,
     val tools: Boolean = false,
     val onlyReasoning: Boolean = false,
+    /** 官方支持的思考强度档位（low/medium/high/xhigh/max），空表示只有开/关。 */
+    val reasoningLevels: List<String> = emptyList(),
 )
 
 data class BuiltInModels(val models: List<BuiltInModel>, val error: String? = null)

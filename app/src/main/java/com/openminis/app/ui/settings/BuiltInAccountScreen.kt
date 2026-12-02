@@ -133,6 +133,7 @@ fun BuiltInAccountScreen(
                                 supportsReasoning = m.reasoning,
                                 inputModalities = if (m.vision) listOf("text", "image") else listOf("text"),
                                 priceFactor = m.priceFactor,
+                                reasoningEffortValues = m.reasoningLevels.ifEmpty { null },
                             )
                         },
                     )
