@@ -52,6 +52,13 @@ data class CheckinDay(
     val state: String,
 )
 
+data class CheckinWeekDay(
+    val date: String,
+    val weekday: Int,
+    val state: String,
+    val points: Int = 0,
+)
+
 data class BuiltInCheckin(
     val days: List<CheckinDay> = emptyList(),
     val streak: Int = 0,
@@ -59,6 +66,8 @@ data class BuiltInCheckin(
     val claimedToday: Boolean = false,
     val message: String? = null,
     val error: String? = null,
+    val week: List<CheckinWeekDay> = emptyList(),
+    val pointsToday: Int = 0,
 )
 
 interface BuiltInPlatformApi {

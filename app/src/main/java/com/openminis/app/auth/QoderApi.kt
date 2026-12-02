@@ -994,32 +994,32 @@ object QoderApi : BuiltInPlatformApi {
     }
 
     private fun buildCheckin(campaigns: List<QoderCampaign>): BuiltInCheckin {
-        val benefit = campaigns.firstOrNull { it.claimable || it.claimed }
-        val points = benefit?.points ?: 0
         val canClaim = campaigns.any { it.claimable }
-        val claimedToday = campaigns.any { it.claimed } && !canClaim
-        val streak = campaigns.count { it.claimed }.let { if (claimedToday) maxOf(1, it) else it }
-        val state = when {
-            canClaim -> "claimable"
-            claimedToday -> "claimed"
-            else -> "upcoming"
-        }
-        val days = (1..7).map { n ->
-            CheckinDay(
-                dayNo = n,
-                points = if (n == 7) points else 0,
-                state = if (n == 7) state else "upcoming",
-                isToday = n == 7,
-            )
-        }
+        val claimed = campaigns.any { it.claimed }
+        val claimedToday = claimed && !canClaim
+        val points = campaigns.firstOrNull { it.claimable }?.points
+            ?: campaigns.firstOrNull { it.claimed }?.points
+            ?: 0
+        val today = CheckinWeek.isoOf()
+        val week = CheckinWeek.build(
+            claimedDates = if (claimedToday) setOf(today) else emptySet(),
+            todayIso = today,
+            canClaimToday = canClaim,
+            points = if (claimedToday || canClaim) mapOf(today to points) else emptyMap(),
+        )
         val message = when {
-            canClaim -> "今日有可领取的签到积分（+${points}）"
-            claimedToday -> "今日已签到（+${points}）"
-            else -> "当前没有可领取的签到活动。官方每天 10:00（北京时间）发放新一轮。"
+            canClaim -> "今日可领取 +$points"
+            claimedToday -> "今日已签到 +$points"
+            else -> "暂无签到活动"
         }
         return BuiltInCheckin(
-            days = days, streak = streak, canClaim = canClaim,
-            claimedToday = claimedToday, message = message,
+            days = emptyList(),
+            streak = 0,
+            canClaim = canClaim,
+            claimedToday = claimedToday,
+            message = message,
+            week = week,
+            pointsToday = if (claimedToday || canClaim) points else 0,
         )
     }
 

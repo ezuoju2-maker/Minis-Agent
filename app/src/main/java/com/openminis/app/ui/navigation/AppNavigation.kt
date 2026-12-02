@@ -458,17 +458,12 @@ fun AppNavigation(
             arguments = listOf(navArgument("platformId") { type = NavType.StringType }),
         ) { entry ->
             val platformId = entry.arguments?.getString("platformId").orEmpty()
-            when (platformId) {
-                "workbuddy" -> com.openminis.app.ui.settings.WorkBuddyPlatformScreen(
-                    providerRepository = providerRepository,
-                    onBack = { navController.safePopBackStack() },
-                )
-                "qoder", "minimax" -> com.openminis.app.ui.settings.BuiltInAccountScreen(
+            if (platformId.isNotBlank()) {
+                com.openminis.app.ui.settings.BuiltInAccountScreen(
                     platform = platformId,
                     providerRepository = providerRepository,
                     onBack = { navController.safePopBackStack() },
                 )
-                else -> {}
             }
         }
 

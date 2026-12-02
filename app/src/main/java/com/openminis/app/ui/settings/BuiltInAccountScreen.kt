@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,15 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,32 +36,37 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openminis.app.auth.BuiltInAccount
 import com.openminis.app.auth.BuiltInAccountStore
 import com.openminis.app.auth.BuiltInCheckin
 import com.openminis.app.auth.BuiltInModel
-import com.openminis.app.auth.BuiltInPlatformApi
+import com.openminis.app.auth.BuiltInRegion
+import com.openminis.app.auth.CheckinWeek
+import com.openminis.app.auth.CheckinWeekDay
 import com.openminis.app.data.model.ProviderCredential
 import com.openminis.app.data.model.ProviderInstance
 import com.openminis.app.data.model.ProviderType
 import com.openminis.app.data.repository.ProviderRepository
-import com.openminis.app.ui.components.MinisButton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val AccentGreen = Color(0xFF2E9E5B)
+private val AccentAmber = Color(0xFFE8A33D)
+private val AccentRed = Color(0xFFD2453C)
+
 @Composable
 fun BuiltInAccountScreen(
     platform: String,
@@ -71,10 +74,11 @@ fun BuiltInAccountScreen(
     onBack: () -> Unit,
 ) {
     val spec = builtInPlatforms.firstOrNull { it.id == platform }
+    val platformName = spec?.name ?: platform
     val api = remember(platform) { BuiltInAccountStore.api(platform) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val instanceId = "builtin-$platform"
+    val instanceId = if (platform == "workbuddy") "workbuddy-builtin" else "builtin-$platform"
     val providerType: ProviderType = when (platform) {
         "qoder" -> ProviderType.qoder
         "minimax" -> ProviderType.minimaxCode
@@ -86,12 +90,8 @@ fun BuiltInAccountScreen(
     }
     val regions = remember(platform) { BuiltInAccountStore.regions(platform) }
 
-    var region by remember(platform) {
-        mutableStateOf(BuiltInAccountStore.activeRegion(context, platform))
-    }
-    var account by remember(platform) {
-        mutableStateOf(BuiltInAccountStore.load(context, platform, region))
-    }
+    var region by remember(platform) { mutableStateOf(BuiltInAccountStore.activeRegion(context, platform)) }
+    var account by remember(platform) { mutableStateOf(BuiltInAccountStore.load(context, platform, region)) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -101,28 +101,10 @@ fun BuiltInAccountScreen(
     var loadedOnce by remember { mutableStateOf(false) }
     var loadedAt by remember { mutableStateOf<Long?>(null) }
     var userCode by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
     var checkin by remember { mutableStateOf<BuiltInCheckin?>(null) }
     var checkinBusy by remember { mutableStateOf(false) }
 
     val supportsCheckin = api?.supportsCheckin == true
-
-    suspend fun loadCheckin() {
-        val a = api ?: return
-        val acc = account ?: return
-        val r = a.fetchCheckin(acc)
-        checkin = r
-    }
-
-    suspend fun doCheckin() {
-        val a = api ?: return
-        val acc = account ?: return
-        checkinBusy = true
-        val r = a.claimCheckin(acc)
-        checkin = r.copy(message = null)
-        checkinBusy = false
-        r.message?.let { status = it }
-    }
 
     suspend fun reload() {
         val acc = account ?: return
@@ -152,16 +134,14 @@ fun BuiltInAccountScreen(
             providerRepository.addInstance(
                 ProviderInstance(
                     id = instanceId,
-                    label = spec?.name ?: platform,
+                    label = platformName,
                     providerType = providerType,
                     credentialType = ProviderCredential.oauth,
                 )
             )
             changed = true
         } else if (existing.providerType != providerType || !existing.isEnabled) {
-            providerRepository.updateInstance(
-                existing.copy(providerType = providerType, isEnabled = true)
-            )
+            providerRepository.updateInstance(existing.copy(providerType = providerType, isEnabled = true))
             changed = true
         } else {
             changed = false
@@ -170,12 +150,39 @@ fun BuiltInAccountScreen(
         return changed
     }
 
+    fun importLegacyWorkBuddy() {
+        if (platform != "workbuddy") return
+        if (BuiltInAccountStore.load(context, platform, region) != null) return
+        val legacy = runCatching {
+            com.openminis.app.auth.WorkBuddyOAuthManager.loadAccount(context, "workbuddy-builtin")
+        }.getOrNull() ?: return
+        BuiltInAccountStore.save(
+            context,
+            BuiltInAccount(
+                platform = "workbuddy",
+                accessToken = legacy.accessToken,
+                refreshToken = legacy.refreshToken,
+                uid = legacy.uid,
+                nickname = legacy.nickname,
+                region = if (legacy.region == "international") "international" else "domestic",
+                extra = mapOf(
+                    "backend" to legacy.backend,
+                    "domain" to legacy.domain,
+                    "enterprise_id" to legacy.enterpriseId,
+                    "conversation_id" to legacy.conversationId,
+                ),
+            ),
+        )
+    }
+
     LaunchedEffect(platform, region) {
+        importLegacyWorkBuddy()
         val acc0 = BuiltInAccountStore.load(context, platform, region)
         account = acc0
         models = emptyList()
         quotaRows = emptyList()
         modelsError = null
+        checkin = null
         loadedOnce = false
         loadedAt = null
         error = null
@@ -194,21 +201,6 @@ fun BuiltInAccountScreen(
         region = next
     }
 
-    fun applyLogin(acc: BuiltInAccount) {
-        BuiltInAccountStore.save(context, acc)
-        account = acc
-        ensureProviderInstance(acc.accessToken)
-        providerRepository.triggerAsyncModelReconcile(instanceId, forceRefresh = true)
-        status = "登录成功，正在拉取模型目录…"
-        userCode = null
-        scope.launch {
-            runCatching { reload() }
-            status = null
-            loadedOnce = true
-            loadedAt = System.currentTimeMillis()
-        }
-    }
-
     fun startLogin() {
         val a = api ?: return
         if (busy) return
@@ -220,18 +212,12 @@ fun BuiltInAccountScreen(
             try {
                 val start = a.beginLogin(region)
                 userCode = start.userCode
-                status = if (start.userCode != null) {
-                    "已在浏览器中打开授权页，请输入下方验证码完成授权…"
-                } else {
-                    "已在浏览器中打开授权页，请在浏览器里完成登录…"
-                }
+                status = if (start.userCode != null) "请在浏览器里输入下方验证码" else "请在浏览器里完成授权"
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(start.authUrl))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 runCatching { context.startActivity(intent) }
-                    .onFailure { error = "无法打开浏览器，请手动访问：${start.authUrl}" }
 
-                val startedAt = System.currentTimeMillis()
-                val deadline = startedAt + 5 * 60 * 1000L
+                val deadline = System.currentTimeMillis() + 5 * 60 * 1000L
                 var intervalMs = 3000L
                 var acc: BuiltInAccount? = null
                 var pollError: String? = null
@@ -245,22 +231,15 @@ fun BuiltInAccountScreen(
                     }
                     if (acc != null) break
                     if (pollError != null) break
-                    val waited = (System.currentTimeMillis() - startedAt) / 1000
-                    status = "正在等待浏览器完成授权…已等待 ${waited}s" +
-                        (a.pollNote?.let { "\n$it" } ?: "")
                     intervalMs = (intervalMs + 1000L).coerceAtMost(6000L)
                 }
                 if (pollError != null) {
-                    error = "授权没有完成：$pollError" +
-                        "\n可能原因：授权页已过期，或该站点（${regionLabel(regions, region)}）与账号不匹配。" +
-                        "\n建议：重新点一次登录；若反复失败，切到另一个地区再试。"
+                    error = "授权没有完成：$pollError"
                     status = null
                     return@launch
                 }
                 if (acc == null) {
-                    error = "等了 5 分钟仍未检测到授权完成（当前站点：${regionLabel(regions, region)}）。" +
-                        "\n可能原因：浏览器里的授权没有点「确认」、登录了错误的账号、授权页已过期，或者你登录的是另一个地区的账号。" +
-                        "\n建议：重新点一次登录，并留意浏览器是否停在授权确认页；若反复失败，切到另一个地区再试。"
+                    error = "等了 5 分钟仍未收到授权结果，请重新登录"
                     status = null
                     return@launch
                 }
@@ -268,7 +247,7 @@ fun BuiltInAccountScreen(
                 account = acc
                 ensureProviderInstance(acc.accessToken)
                 providerRepository.triggerAsyncModelReconcile(instanceId, forceRefresh = true)
-                status = "登录成功，正在拉取模型目录…"
+                status = "登录成功，正在读取数据"
                 userCode = null
                 reload()
                 status = null
@@ -286,12 +265,31 @@ fun BuiltInAccountScreen(
         scope.launch { runCatching { reload() }.onFailure { error = it.message } }
     }
 
+    fun doCheckin() {
+        val a = api ?: return
+        val acc = account ?: return
+        if (busy || checkinBusy) return
+        scope.launch {
+            checkinBusy = true
+            runCatching { a.claimCheckin(acc) }
+                .onSuccess { r ->
+                    checkin = r
+                    quotaRows = runCatching { a.fetchQuota(acc) }.getOrDefault(quotaRows)
+                    loadedAt = System.currentTimeMillis()
+                    if (r.error != null) error = r.error else status = r.message
+                }
+                .onFailure { error = it.message ?: "签到失败" }
+            checkinBusy = false
+        }
+    }
+
     fun signOut() {
         BuiltInAccountStore.clear(context, platform, region)
         runCatching { providerRepository.removeInstance(instanceId) }
         account = null
         models = emptyList()
         quotaRows = emptyList()
+        checkin = null
         modelsError = null
         loadedOnce = false
         loadedAt = null
@@ -300,647 +298,806 @@ fun BuiltInAccountScreen(
         userCode = null
     }
 
-    fun copyUserCode(code: String) {
+    fun copy(text: String, tip: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("code", code))
-        status = "验证码已复制"
-    }
-
-    fun copyUid() {
-        val uid = account?.uid?.takeIf { it.isNotBlank() } ?: return
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        cm.setPrimaryClip(ClipData.newPlainText("uid", uid))
-        status = "账号 uid 已复制"
-    }
-
-    val filtered = remember(models, query) {
-        val q = query.trim().lowercase()
-        if (q.isEmpty()) models
-        else models.filter {
-            it.id.lowercase().contains(q) ||
-                it.name.lowercase().contains(q) ||
-                (it.vendor ?: "").lowercase().contains(q)
-        }
+        cm.setPrimaryClip(ClipData.newPlainText("minis", text))
+        status = tip
     }
 
     fun q(label: String): Double? = quotaRows.firstOrNull { it.first == label }?.second
-        ?.replace(",", "")?.toDoubleOrNull()
-    val qRemain = q("剩余额度") ?: q("remaining") ?: q("remain")
-    val qTotal = q("总额度") ?: q("total")
-    val qUsedPct = q("已用占比")
-    val qRemainPct: Double? = when {
-        qUsedPct != null -> (100 - qUsedPct).coerceIn(0.0, 100.0)
-        qRemain != null && qTotal != null && qTotal > 0 -> (qRemain / qTotal * 100).coerceIn(0.0, 100.0)
-        else -> null
-    }
-    val progress: Float? = qRemainPct?.let { (it / 100.0).toFloat() }
+        ?.replace(",", "")?.replace("%", "")?.toDoubleOrNull()
 
+    val remainValue = q("剩余额度")
+    val totalValue = q("总额度")
+    val usedPctRow = q("已用占比")
+    val remainPctRow = q("剩余占比")
+    val usedValue = if (remainValue != null && totalValue != null) totalValue - remainValue else null
+    val usedPct: Double? = usedPctRow
+        ?: (if (usedValue != null && totalValue != null && totalValue > 0) usedValue / totalValue * 100 else null)
+        ?: remainPctRow?.let { 100.0 - it }
+    val remainPct: Double? = remainPctRow ?: usedPct?.let { 100.0 - it }
+    val periodValue = quotaRows.firstOrNull { it.first == "周期" }?.second
+    val siteValue = quotaRows.firstOrNull { it.first == "站点" }?.second
+    val planValue = quotaRows.firstOrNull { it.first == "套餐" }?.second
+    val expireValue = quotaRows.firstOrNull { it.first == "到期" }?.second
 
-    SettingsScaffold(title = spec?.name ?: platform, onBack = onBack) {
+    SettingsScaffold(title = platformName, onBack = onBack) {
         if (regions.size > 1) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                regions.forEach { r ->
-                    val selected = r.id == region
-                    val signedIn = remember(region, r.id) {
-                        BuiltInAccountStore.load(context, platform, r.id) != null
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.surface else Color.Transparent
-                            )
-                            .clickable(enabled = !busy) { switchRegion(r.id) }
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                r.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) MaterialTheme.colorScheme.onSurface
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                            if (signedIn) {
-                                Spacer(Modifier.width(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .background(Color(0xFF34C759), CircleShape),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            Text(
-                text = "两个站点账号与令牌互不通用：国内版用国内手机号/邮箱登录，国际版用全球账号登录。" +
-                    "切换后各自独立保存，互不覆盖。",
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+            RegionSwitch(
+                labels = regions.map { it.label.ifBlank { "默认" } },
+                selected = regions.indexOfFirst { it.id == region },
+                enabled = !busy,
+                onSelect = { idx -> regions.getOrNull(idx)?.let { switchRegion(it.id) } },
             )
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(16.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                spec?.let {
-                    Image(
-                        painter = painterResource(it.logoRes),
-                        contentDescription = spec.name,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(44.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = account?.nickname?.takeIf { it.isNotBlank() } ?: (spec?.name ?: platform),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(7.dp)
-                                .background(
-                                    if (account != null) Color(0xFF34C759) else MaterialTheme.colorScheme.outline,
-                                    CircleShape,
-                                ),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (account != null) {
-                                "已登录 · " + regionLabel(regions, region) +
-                                    (account?.uid?.takeIf { it.isNotBlank() }?.let {
-                                        " · " + if (it.length > 10) it.take(10) + "…" else it
-                                    } ?: "")
-                            } else "未登录 · " + regionLabel(regions, region),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (busy) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-            }
-
-            if (account != null) {
-                Spacer(Modifier.height(14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTileSmall("可用模型", if (loadedOnce) "${models.size}" else "…", Modifier.weight(1f))
-                    StatTileSmall(
-                        "剩余额度",
-                        qRemain?.let { fmt(it) }
-                            ?: qRemainPct?.let { "${it.toInt()}%" }
-                            ?: if (loadedOnce) "—" else "…",
-                        Modifier.weight(1f),
-                    )
-                    StatTileSmall(
-                        "总量",
-                        qTotal?.let { fmt(it) }
-                            ?: (quotaRows.firstOrNull { it.first == "套餐" }?.second?.takeIf { it.length <= 10 })
-                            ?: if (loadedOnce) "—" else "…",
-                        Modifier.weight(1f),
-                    )
-                }
-
-                if (progress != null || (qRemain != null && qTotal == null)) {
-                    val p = progress ?: 1f
-                    Spacer(Modifier.height(12.dp))
-                    LinearProgressIndicator(
-                        progress = { p },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = Color(0xFF0EC8A9),
-                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        text = when {
-                            qRemain != null && qTotal != null ->
-                                "已用 ${fmt(qTotal - qRemain)} · 剩余 ${fmt(qRemain)} / ${fmt(qTotal)}（${(p * 100).toInt()}%）"
-                            qRemain != null && qTotal == null ->
-                                "积分余额 ${fmt(qRemain)} · 按量计费，无总额上限"
-                            else -> "剩余 ${(p * 100).toInt()}%"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                Spacer(Modifier.height(10.dp))
-                if (account?.uid?.isNotBlank() == true) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { copyUid() }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "账号 uid",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.width(74.dp),
-                        )
-                        Text(
-                            account?.uid.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            "复制",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                val siteName = quotaRows.firstOrNull { it.first == "站点" }?.second
-                    ?: regionLabel(regions, region)
-                Text(
-                    text = if (regions.size > 1) "站点 $siteName · ${regionLabel(regions, region)}"
-                    else "站点 $siteName",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 2.dp),
+        PaperCard {
+            IdentityHeader(
+                spec = spec,
+                platformName = platformName,
+                regionText = regionLabel(regions, region),
+                loggedIn = account != null,
+                busy = busy,
+            )
+            CardDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                StatCell("可用模型", if (loadedOnce) "${models.size}" else "…", Modifier.weight(1f))
+                StatCell(
+                    "剩余额度",
+                    remainValue?.let { fmt(it) } ?: remainPct?.let { "${it.toInt()}%" }
+                        ?: if (loadedOnce) "—" else "…",
+                    Modifier.weight(1f),
                 )
-                loadedAt?.let {
-                    Text(
-                        text = "最后同步 ${SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it))}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontSize = 11.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                StatCell(
+                    "已使用",
+                    usedValue?.let { fmt(it) } ?: usedPct?.let { "${it.toInt()}%" }
+                        ?: if (loadedOnce) "—" else "…",
+                    Modifier.weight(1f),
+                )
             }
+            if (usedPct != null && account != null) {
+                UsageBar(usedPct)
+            } else {
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+
+        if (account == null) {
+            Spacer(Modifier.height(14.dp))
+            PrimaryAction(
+                text = if (regions.size > 1) "登录 ${regionLabel(regions, region)}" else "登录账号",
+                enabled = !busy,
+                onClick = { startLogin() },
+            )
+            Text(
+                "将在系统浏览器打开 ${platformName} 官方授权页",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+            )
         }
 
         userCode?.let { code ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .clickable { copyUserCode(code) }
-                    .padding(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    "浏览器中若要求输入验证码",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    code,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    "点此复制",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+            Spacer(Modifier.height(12.dp))
+            PaperCard {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { copy(code, "验证码已复制") }
+                        .padding(vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("浏览器验证码", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        code,
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    Text("轻点复制", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
 
-        error?.let { e ->
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.errorContainer)
-                    .padding(12.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "操作没有完成",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "复制详情",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("error", e))
-                                status = "错误详情已复制"
-                            }
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(e, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
-            }
+        error?.let { msg ->
+            Spacer(Modifier.height(12.dp))
+            ErrorStrip(msg) { copy(msg, "错误详情已复制") }
         }
-        status?.let {
+        status?.takeIf { account != null }?.let {
             Text(
                 it,
+                fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
             )
         }
 
         if (account == null) {
-            Spacer(Modifier.height(8.dp))
-            MinisButton(
-                onClick = { startLogin() },
+            Spacer(Modifier.height(28.dp))
+            return@SettingsScaffold
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ActionPill(
+                text = if (busy) "刷新中…" else "刷新数据",
                 enabled = !busy,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.weight(1f),
+            ) { refresh() }
+            if (supportsCheckin) {
+                ActionPill(
+                    text = when {
+                        checkinBusy -> "签到中…"
+                        checkin?.claimedToday == true -> "今日已签到"
+                        else -> "每日签到"
+                    },
+                    enabled = !busy && !checkinBusy && checkin?.claimedToday != true,
+                    emphasized = checkin?.canClaim == true,
+                    modifier = Modifier.weight(1f),
+                ) { doCheckin() }
+            }
+        }
+
+        val ci = checkin
+        if (supportsCheckin && ci != null) {
+            Spacer(Modifier.height(12.dp))
+            CheckinCard(ci, periodValue)
+        }
+
+        Spacer(Modifier.height(18.dp))
+        SectionHeader(
+            title = "可用模型",
+            trailing = when {
+                models.isNotEmpty() -> "${models.size} 个"
+                error != null && !loadedOnce -> "—"
+                loadedOnce -> "—"
+                else -> "读取中"
+            },
+        )
+        Spacer(Modifier.height(8.dp))
+        ModelSection(models, modelsError, loadedOnce, platformName)
+
+        Spacer(Modifier.height(18.dp))
+        SectionHeader(title = "账号")
+        Spacer(Modifier.height(8.dp))
+        PaperCard {
+            val uid = account?.uid.orEmpty()
+            InfoRow(
+                "账号",
+                uid.ifBlank { account?.nickname.orEmpty() },
+                onClick = if (uid.isNotBlank()) {
+                    { copy(uid, "账号已复制") }
+                } else null,
+            )
+            siteValue?.takeIf { it.isNotBlank() }?.let { InfoRow("站点", it) }
+            planValue?.takeIf { it.isNotBlank() }?.let { InfoRow("套餐", it) }
+            expireValue?.takeIf { it.isNotBlank() }?.let { InfoRow("到期", it) }
+            loadedAt?.let {
+                InfoRow("同步于", SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(it)))
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ActionPill(text = "重新登录", enabled = !busy, modifier = Modifier.weight(1f)) { startLogin() }
+            ActionPill(
+                text = "退出登录",
+                enabled = !busy,
+                danger = true,
+                modifier = Modifier.weight(1f),
+            ) { signOut() }
+        }
+        Spacer(Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun RegionSwitch(
+    labels: List<String>,
+    selected: Int,
+    enabled: Boolean,
+    onSelect: (Int) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        labels.forEachIndexed { i, label ->
+            val active = i == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (active) MaterialTheme.colorScheme.surface else Color.Transparent)
+                    .clickable(enabled = enabled) { onSelect(i) },
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    if (regions.size > 1) "登录 ${spec?.name ?: platform}（${regionLabel(regions, region)}）"
-                    else "登录 ${spec?.name ?: platform}",
+                    label,
+                    fontSize = 13.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (active) MaterialTheme.colorScheme.onSurface
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun IdentityHeader(
+    spec: BuiltInPlatform?,
+    platformName: String,
+    regionText: String,
+    loggedIn: Boolean,
+    busy: Boolean,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (spec != null) {
+            Image(
+                painter = painterResource(spec.logoRes),
+                contentDescription = platformName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                platformName,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(5.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Tag(
+                    text = if (loggedIn) "已登录" else "未登录",
+                    color = if (loggedIn) AccentGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(6.dp))
+                Tag(text = regionText, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (busy) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        }
+    }
+}
+
+@Composable
+private fun UsageBar(usedPct: Double) {
+    val ratio = (usedPct / 100.0).coerceIn(0.0, 1.0).toFloat()
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(5.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(ratio)
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(if (usedPct >= 80) AccentAmber else AccentGreen),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(
+            "${usedPct.toInt()}%",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun CheckinCard(checkin: BuiltInCheckin, periodLabel: String?) {
+    PaperCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, top = 13.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "每日签到",
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                when {
+                    checkin.error != null -> "不可用"
+                    checkin.claimedToday -> "今日已签到"
+                    checkin.canClaim -> "可领取"
+                    checkin.streak > 0 -> "连续 ${checkin.streak} 天"
+                    else -> "未签到"
+                },
+                fontSize = 11.sp,
+                color = when {
+                    checkin.error != null -> AccentRed
+                    checkin.claimedToday -> AccentGreen
+                    checkin.canClaim -> AccentAmber
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 1,
+            )
+        }
+
+        if (checkin.error != null) {
+            Text(
+                checkin.error,
+                fontSize = 11.sp,
+                color = AccentRed,
+                modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 12.dp),
+            )
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                checkin.week.forEach { day -> WeekCell(day, Modifier.weight(1f)) }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    buildString {
+                        if (checkin.streak > 0) append("连续 ${checkin.streak} 天 · ")
+                        if (checkin.pointsToday > 0) append("今日 +${checkin.pointsToday}") else append("本周记录")
+                        periodLabel?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
+                    },
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = "点击后会用系统浏览器打开官方授权页，登录完成后返回本应用即可，无需填写 API Key 或接口地址。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
-            Spacer(Modifier.height(24.dp))
-            return@SettingsScaffold
         }
-
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            MinisButton(onClick = { refresh() }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                Text("刷新数据")
-            }
-            if (supportsCheckin) {
-                MinisButton(
-                    onClick = { scope.launch { runCatching { doCheckin() }.onFailure { error = it.message } } },
-                    enabled = !busy && !checkinBusy,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(if (checkinBusy) "签到中…" else "每日签到")
-                }
-            } else {
-                MinisButton(onClick = { startLogin() }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                    Text("重新登录")
-                }
-            }
-        }
-
-        if (supportsCheckin && checkin != null) {
-            val ci = checkin!!
-            SettingsSection(header = "每日签到") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(14.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (ci.claimedToday) {
-                            Text("今日已签到", style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold, color = Color(0xFF0EC8A9))
-                        } else if (ci.canClaim) {
-                            Text("今日可领取", style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold, color = Color(0xFFF59E0B))
-                        } else {
-                            Text("未签到", style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    if (ci.days.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ci.days.forEach { d ->
-                                val color = when (d.state) {
-                                    "claimed" -> Color(0xFF0EC8A9)
-                                    "claimable" -> Color(0xFFF59E0B)
-                                    else -> MaterialTheme.colorScheme.outlineVariant
-                                }
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(color.copy(alpha = if (d.state == "upcoming") 0.25f else 0.18f))
-                                        .padding(vertical = 8.dp, horizontal = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    Text(
-                                        "第${d.dayNo}天",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontSize = 9.sp,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                    Text(
-                                        compactPoints(d.points + d.bonusPoints),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = color,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    val note = ci.message?.takeIf { m ->
-                        !m.startsWith("今日已签到") &&
-                            !m.startsWith("今日有可领取") &&
-                            !m.startsWith("签到成功") &&
-                            !m.startsWith("签到未完成")
-                    }
-                    note?.let {
-                        Spacer(Modifier.height(10.dp))
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    ci.error?.let {
-                        Spacer(Modifier.height(8.dp))
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "可用模型（${filtered.size}${if (query.isNotBlank()) " / ${models.size}" else ""}）",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "上游实时目录",
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        if (models.isNotEmpty()) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text("搜索模型名称 / ID / 厂商", style = MaterialTheme.typography.bodySmall) },
-                textStyle = MaterialTheme.typography.bodySmall,
-                shape = RoundedCornerShape(10.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-            )
-            SettingsSection {
-                filtered.forEachIndexed { i, m ->
-                    ModelRow(m)
-                    if (i < filtered.size - 1) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 16.dp),
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        )
-                    }
-                }
-            }
-        } else if (loadedOnce) {
-            Text(
-                text = "模型获取失败：${modelsError ?: "未知原因"}",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            )
-        }
-
-        Text(
-            text = "以上数据来自 ${spec?.name ?: platform} 官方接口实时拉取（模型目录、套餐与额度），不是本地预置列表。" +
-                "该平台为第三方非官方对接，接口可能随官方客户端更新而变化。",
-            style = MaterialTheme.typography.bodySmall,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-        )
-
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            MinisButton(onClick = { startLogin() }, enabled = !busy, modifier = Modifier.weight(1f)) {
-                Text("重新登录")
-            }
-            MinisButton(
-                onClick = { signOut() },
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ),
-            ) { Text("退出登录") }
-        }
-        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun ModelRow(m: BuiltInModel) {
-    Column(
+private fun WeekCell(day: CheckinWeekDay, modifier: Modifier) {
+    val claimed = day.state == CheckinWeek.CLAIMED
+    val claimable = day.state == CheckinWeek.CLAIMABLE
+    val today = day.state == CheckinWeek.TODAY
+    val future = day.state == CheckinWeek.FUTURE
+    val bg = when {
+        claimed -> AccentGreen.copy(alpha = 0.16f)
+        claimable -> AccentAmber.copy(alpha = 0.18f)
+        future -> Color.Transparent
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f)
+    }
+    val fg = when {
+        claimed -> AccentGreen
+        claimable -> AccentAmber
+        future -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            weekdayLabel(day.weekday),
+            fontSize = 9.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(bg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                day.date.takeLast(2).trimStart('0'),
+                fontSize = 11.sp,
+                fontWeight = if (today || claimed || claimable) FontWeight.SemiBold else FontWeight.Normal,
+                color = fg,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModelSection(
+    models: List<BuiltInModel>,
+    error: String?,
+    loadedOnce: Boolean,
+    platformName: String,
+) {
+    var expanded by remember(models) { mutableStateOf(emptySet<String>()) }
+
+    if (models.isEmpty()) {
+        PaperCard {
+            Text(
+                when {
+                    error != null -> error
+                    loadedOnce -> "账号下没有可用模型"
+                    else -> "正在读取模型目录…"
+                },
+                fontSize = 12.sp,
+                color = if (error != null) AccentRed else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
+            )
+        }
+        return
+    }
+
+    val modeModels = models.filter { ModelBrands.modeLabel(it.name) != null }
+    val groups = models
+        .filter { ModelBrands.modeLabel(it.name) == null }
+        .groupBy { ModelBrands.of(it.id, it.name, it.vendor ?: platformName) }
+        .toList()
+        .sortedWith(
+            compareByDescending<Pair<ModelBrand, List<BuiltInModel>>> { it.second.size }
+                .thenBy { it.first.displayName }
+        )
+
+    PaperCard {
+        var first = true
+        groups.forEach { (brand, list) ->
+            if (!first) CardDivider()
+            first = false
+            if (list.size == 1) {
+                ModelLeaf(brand, list.first())
+            } else {
+                val open = brand.key in expanded
+                BrandHeader(brand, list.size, open, "个模型") {
+                    expanded = if (open) expanded - brand.key else expanded + brand.key
+                }
+                if (open) list.forEach { ModelLeaf(brand, it) }
+            }
+        }
+        if (modeModels.isNotEmpty()) {
+            if (!first) CardDivider()
+            val brand = ModelBrands.modeBrand()
+            val open = brand.key in expanded
+            BrandHeader(brand, modeModels.size, open, "个模式") {
+                expanded = if (open) expanded - brand.key else expanded + brand.key
+            }
+            if (open) modeModels.forEach { ModelLeaf(brand, it) }
+        }
+    }
+}
+
+@Composable
+private fun BrandHeader(
+    brand: ModelBrand,
+    count: Int,
+    expanded: Boolean,
+    unit: String,
+    onToggle: () -> Unit,
+) {
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                m.name,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            m.priceFactor?.let {
-                Text(
-                    "×${trimNum(it)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(8.dp))
-            }
-            m.contextWindow?.let {
-                Text(
-                    "${it / 1000}K",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        ModelLogo(brand, size = 22.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            brand.displayName,
+            fontSize = 14.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "$count $unit",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+            maxLines = 1,
+        )
+        Spacer(Modifier.width(2.dp))
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            modifier = Modifier.size(15.dp).rotate(if (expanded) 90f else 0f),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+        )
+    }
+}
+
+@Composable
+private fun ModelLeaf(brand: ModelBrand, model: BuiltInModel) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ModelLogo(brand, size = 20.dp)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            model.name,
+            fontSize = 13.5.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        when {
+            model.free -> MiniBadge("免费", AccentGreen)
+            model.vision -> MiniBadge("视觉", Color(0xFF3B82F6))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                buildString {
-                    append(m.id)
-                    m.vendor?.takeIf { it.isNotBlank() }?.let { append(" · $it") }
-                    m.maxOutputTokens?.let { append(" · 输出 ${it / 1000}K") }
-                },
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false),
-            )
+        model.contextWindow?.let {
             Spacer(Modifier.width(6.dp))
-            if (m.recommended) BadgeSmall("推荐", Color(0xFF0EC8A9))
-            if (m.free) BadgeSmall("免费", Color(0xFF34C759))
-            if (m.vision) BadgeSmall("视觉", Color(0xFF3B82F6))
-            if (m.reasoning) BadgeSmall(if (m.onlyReasoning) "仅推理" else "推理", Color(0xFF8B5CF6))
-            if (m.tools) BadgeSmall("工具", Color(0xFFF59E0B))
+            Text(
+                "${it / 1000}K",
+                fontSize = 10.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                maxLines = 1,
+            )
         }
     }
 }
 
 @Composable
-private fun StatTileSmall(label: String, value: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+private fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null) {
+    if (value.isBlank()) return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
+            label,
+            fontSize = 12.5.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(64.dp),
+            maxLines = 1,
+        )
+        Text(
             value,
-            style = MaterialTheme.typography.titleMedium,
+            fontSize = 12.5.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (onClick != null) {
+            Text("复制", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun StatCell(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
         )
+        Spacer(Modifier.height(3.dp))
         Text(
             label,
-            style = MaterialTheme.typography.bodySmall,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
 
 @Composable
-private fun BadgeSmall(text: String, color: Color) {
+private fun Tag(text: String, color: Color) {
     Text(
         text = text,
-        fontSize = 9.sp,
+        fontSize = 10.sp,
         color = color,
+        maxLines = 1,
         modifier = Modifier
-            .padding(start = 4.dp)
+            .clip(RoundedCornerShape(5.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun MiniBadge(text: String, color: Color) {
+    Text(
+        text = text,
+        fontSize = 9.5.sp,
+        color = color,
+        maxLines = 1,
+        modifier = Modifier
+            .padding(start = 6.dp)
             .clip(RoundedCornerShape(4.dp))
             .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 4.dp, vertical = 1.dp),
     )
 }
 
+@Composable
+private fun ActionPill(
+    text: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    emphasized: Boolean = false,
+    danger: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val bg = when {
+        danger -> MaterialTheme.colorScheme.errorContainer
+        emphasized -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val fg = when {
+        danger -> MaterialTheme.colorScheme.onErrorContainer
+        emphasized -> MaterialTheme.colorScheme.onPrimary
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Box(
+        modifier = modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(bg)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = fg, maxLines = 1)
+    }
+}
+
+@Composable
+private fun PrimaryAction(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(46.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(
+                if (enabled) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceContainerHigh
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (enabled) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun ErrorStrip(message: String, onCopy: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f))
+            .padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            message,
+            fontSize = 11.5.sp,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "复制",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onErrorContainer,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onCopy)
+                .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String, trailing: String? = null) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        trailing?.let {
+            Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
+        }
+    }
+}
+
+@Composable
+private fun PaperCard(padding: Dp = 0.dp, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .padding(padding),
+        content = content,
+    )
+}
+
+@Composable
+private fun CardDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp)
+            .height(0.6.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+    )
+}
+
+private fun weekdayLabel(weekday: Int): String = when (weekday) {
+    1 -> "一"
+    2 -> "二"
+    3 -> "三"
+    4 -> "四"
+    5 -> "五"
+    6 -> "六"
+    else -> "日"
+}
+
 private fun fmt(v: Double): String =
     if (v == v.toLong().toDouble()) v.toLong().toString()
     else String.format("%.2f", v).trimEnd('0').trimEnd('.')
 
-private fun trimNum(v: Double): String = fmt(v)
-
-private fun compactPoints(v: Int): String = when {
-    v <= 0 -> "+0"
-    v >= 1000 && v % 1000 == 0 -> "+${v / 1000}k"
-    v >= 1000 -> "+${String.format("%.1f", v / 1000f)}k"
-    else -> "+$v"
-}
-
-private fun regionLabel(regions: List<com.openminis.app.auth.BuiltInRegion>, id: String): String =
+private fun regionLabel(regions: List<BuiltInRegion>, id: String): String =
     regions.firstOrNull { it.id == id }?.label?.takeIf { it.isNotBlank() } ?: "默认站点"

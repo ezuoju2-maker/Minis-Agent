@@ -376,11 +376,26 @@ object MiniMaxCodeApi : BuiltInPlatformApi {
                         ?: (0 until (arr?.length() ?: 0)).mapNotNull { arr!!.optJSONObject(it) }
                             .firstOrNull { it.has("current_interval_total_count") }
                     if (m != null) {
+                        // MiniMax 的 usage_count 字段实际表示「剩余」，2026-06 起还会直接给百分比。
                         val total = (m.opt("current_interval_total_count") as? Number)?.toDouble()
-                        val used = (m.opt("current_interval_usage_count") as? Number)?.toDouble()
-                        if (total != null && total > 0 && used != null) {
-                            if (rows.none { it.first == "剩余额度" }) rows += "剩余额度" to trimNum(used)
+                        val remain = (m.opt("current_interval_usage_count") as? Number)?.toDouble()
+                        val remainPct = (m.opt("current_interval_remaining_percent") as? Number)?.toDouble()
+                        if (total != null && total > 0 && remain != null && remain > 0) {
+                            if (rows.none { it.first == "剩余额度" }) rows += "剩余额度" to trimNum(remain)
                             rows += "总额度" to trimNum(total)
+                        }
+                        if (remainPct != null && remainPct in 0.0..100.0) {
+                            rows += "剩余占比" to trimNum(remainPct)
+                            rows += "已用占比" to trimNum(100.0 - remainPct)
+                        }
+                        if (rows.none { it.first == "剩余额度" } && remainPct == null) {
+                            val wkTotal = (m.opt("current_weekly_total_count") as? Number)?.toDouble()
+                            val wkRemain = (m.opt("current_weekly_usage_count") as? Number)?.toDouble()
+                            if (wkTotal != null && wkTotal > 0 && wkRemain != null) {
+                                rows += "剩余额度" to trimNum(wkRemain)
+                                rows += "总额度" to trimNum(wkTotal)
+                                rows += "周期" to "本周"
+                            }
                         }
                     }
                 }
@@ -507,6 +522,23 @@ object MiniMaxCodeApi : BuiltInPlatformApi {
                 )
             }
         }
+        val claimedDates = mutableSetOf<String>()
+        val pointsByDate = mutableMapOf<String, Int>()
+        if (daysArr != null) {
+            for (i in 0 until daysArr.length()) {
+                val d = daysArr.optJSONObject(i) ?: continue
+                val raw = sequenceOf("date", "day", "sign_date", "checkin_date", "signin_date")
+                    .map { d.optString(it, "") }
+                    .firstOrNull { it.length >= 10 && it[4] == '-' && it[7] == '-' }
+                    ?: continue
+                val iso = raw.take(10)
+                val pts = d.optInt("points", 0) + d.optInt("bonus_points", 0)
+                if (d.optInt("status", 0) == 3) {
+                    claimedDates += iso
+                    pointsByDate[iso] = pts
+                }
+            }
+        }
         val sorted = days.sortedBy { it.dayNo }
         val todayIdx = sorted.indexOfFirst { it.isToday }
         var streak = 0
@@ -519,7 +551,18 @@ object MiniMaxCodeApi : BuiltInPlatformApi {
         }
         val canClaim = days.any { it.state == "claimable" }
         val claimedToday = days.any { it.isToday && it.state == "claimed" }
-        return BuiltInCheckin(days = sorted, streak = streak, canClaim = canClaim, claimedToday = claimedToday)
+        val today = CheckinWeek.isoOf()
+        if (claimedToday) claimedDates += today
+        val pointsToday = sorted.firstOrNull { it.isToday }?.let { it.points + it.bonusPoints } ?: 0
+        if (pointsToday > 0) pointsByDate[today] = pointsToday
+        return BuiltInCheckin(
+            days = sorted,
+            streak = streak,
+            canClaim = canClaim,
+            claimedToday = claimedToday,
+            week = CheckinWeek.build(claimedDates, today, canClaim, pointsByDate),
+            pointsToday = pointsToday,
+        )
     }
 
     override suspend fun fetchCheckin(account: BuiltInAccount): BuiltInCheckin = withContext(Dispatchers.IO) {
