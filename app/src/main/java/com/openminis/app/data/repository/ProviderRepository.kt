@@ -1839,7 +1839,9 @@ class ProviderRepository(private val context: Context) {
                                             listOf("text", "image")
                                         } else listOf("text"),
                                         priceFactor = m.creditsPerCall,
-                                        reasoningEffortValues = m.reasoningLevels.ifEmpty { null },
+                                        reasoningEffortValues = if (m.supportsReasoning) {
+                                            listOf("low", "medium", "high", "xhigh")
+                                        } else null,
                                     )
                                 }
                             }
