@@ -116,6 +116,20 @@ fun ProviderDetailScreen(
     var entryToDelete by remember { mutableStateOf<com.openminis.app.data.model.ModelEntry?>(null) }
     val scope = rememberCoroutineScope()
 
+    // 内置平台（WorkBuddy / Qoder / MiniMax Code / Copilot）进来就对齐一次官方目录，
+    // 否则列表永远停在旧缓存里，官方早就改了这边还是老样子。
+    val builtInTypes = setOf(
+        ProviderType.workBuddy,
+        ProviderType.qoder,
+        ProviderType.minimaxCode,
+        ProviderType.githubCopilot,
+    )
+    LaunchedEffect(instance.id) {
+        if (instance.providerType in builtInTypes) {
+            providerRepository.triggerAsyncModelReconcile(instance.id, forceRefresh = true)
+        }
+    }
+
     // 标签：停手 500ms 落库
     LaunchedEffect(labelDraft) {
         val next = labelDraft.trim()

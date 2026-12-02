@@ -841,11 +841,18 @@ class ProviderRepository(private val context: Context) {
                 e.baseModel.id !in refreshedModelIds &&
                 e.baseModel.id !in templateVoiceModelById
         }
+        // 内置平台（WorkBuddy / Qoder / MiniMax Code / Copilot）的目录就是官方口径，
+        // 上游没给的模型说明用不了，立刻下掉；普通服务商仍保留宽限期，防止一次请求抖动把用户模型删光。
+        val instanceType = config.instances.firstOrNull { it.id == instanceId }?.providerType
+        val strictCatalog = instanceType == ProviderType.workBuddy ||
+            instanceType == ProviderType.qoder ||
+            instanceType == ProviderType.minimaxCode ||
+            instanceType == ProviderType.githubCopilot
         val keptAbsent = mutableListOf<ModelEntry>()
         val expiredAbsent = mutableListOf<ModelEntry>()
         for (entry in absentCatalog) {
             val since = entry.absentSince ?: nowMs
-            if (nowMs - since > MODEL_ABSENCE_GRACE_MS) {
+            if (strictCatalog || nowMs - since > MODEL_ABSENCE_GRACE_MS) {
                 expiredAbsent.add(entry)
             } else {
                 keptAbsent.add(entry.copy(absentSince = since))

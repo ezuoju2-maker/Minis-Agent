@@ -460,6 +460,7 @@ object WorkBuddyApi {
             if (isUnavailable(m)) continue
             if (id.startsWith("codewise", true) || id.contains("completion-gf", true)) continue
             if (isImageOnlyModel(m)) continue
+            if (isExperimental(m, id)) continue
             val name = sequenceOf("displayName", "name", "title", "label")
                 .map { m.optString(it, "") }
                 .firstOrNull { it.isNotBlank() } ?: id
@@ -512,6 +513,17 @@ object WorkBuddyApi {
         "disabled", "offline", "deprecated", "hidden", "unavailable",
         "deleted", "coming_soon", "comingsoon", "maintenance", "retired",
     )
+
+    /** 预览版、实验版、内部灰度这些上游没接入的条目，选了只会报 11102。 */
+    private fun isExperimental(m: JSONObject, id: String): Boolean {
+        val label = (id + " " + m.optString("name", "") + " " + m.optString("displayName", "")).lowercase()
+        val tokens = listOf(
+            "preview", "beta", "alpha", "experimental", "-exp", "exp-", "trial",
+            "canary", "internal", "sandbox", "playground", "preview-", "预览", "内测",
+        )
+        if (tokens.any { label.contains(it) }) return true
+        return id.lowercase().endsWith("-x")
+    }
 
     /** tags 里只有 text-to-image 的模型走图像接口，聊天选它必然失败。 */
     private fun isImageOnlyModel(m: JSONObject): Boolean {

@@ -514,7 +514,7 @@ class MinisApp : Application(), ImageLoaderFactory {
 
         // 内置模型平台登录态与 provider 实例分两处存储；启动时对齐一次，
         // 避免「账号已登录但服务商列表说未配置」。
-        runCatching { providerRepository.reconcileBuiltInAccounts() }
+        runCatching { providerRepository.reconcileBuiltInAccounts(forceRefreshModels = true) }
             .onFailure { Log.w("MinisApp", "reconcileBuiltInAccounts failed: ${it.message}") }
 
         providerRepository.refreshAllModelsIfNeeded(
