@@ -317,11 +317,17 @@ object WorkBuddyApi {
         val merged = when {
             chatModels.isEmpty() -> displayModels
             displayModels.isEmpty() -> chatModels
-            else -> {
+            displayModels.size >= 2 -> {
                 val displayIds = displayModels.map { publicModelId(it.id) }.toSet()
-                chatModels.filter { publicModelId(it.id) in displayIds }
-                    .ifEmpty { chatModels }
+                val kept = chatModels.filter { publicModelId(it.id) in displayIds }
+                // 命中太少说明两份目录 id 体系对不上，宁可多显示也不要只剩一两个。
+                if (kept.size >= 2 && kept.size * 2 >= minOf(chatModels.size, displayModels.size)) {
+                    kept
+                } else {
+                    chatModels
+                }
             }
+            else -> chatModels
         }
         val cleaned = merged.distinctBy { it.id }.distinctBy { it.displayName.trim().lowercase() }
         ModelsResult(
@@ -341,9 +347,10 @@ object WorkBuddyApi {
             lower.startsWith("codebuddy:") -> trimmed.substring("codebuddy:".length)
             else -> trimmed
         }.trim()
-        return if (rest.isEmpty() || rest.equals("default", true) || rest.equals("codebuddy", true)) {
+        val base = if (rest.isEmpty() || rest.equals("default", true) || rest.equals("codebuddy", true)) {
             "auto"
         } else rest.lowercase()
+        return base.replace(Regex("-(20\\d{6}|v?\\d{1,2}-20\\d{2})$"), "")
     }
 
     private fun parseModelsResponse(text: String): ModelsResult {
@@ -356,8 +363,8 @@ object WorkBuddyApi {
             }
             val root = runCatching { JSONObject(text) }.getOrNull()
                 ?: return ModelsResult(emptyList(), "模型响应不是 JSON")
-            val arr = findModelArray(root)
-                ?: return ModelsResult(emptyList(), "模型响应缺少 models 字段")
+            val arr = mergeModelArrays(root)
+            if (arr.length() == 0) return ModelsResult(emptyList(), "模型响应缺少 models 字段")
             val data = unwrap(text)
             val parsed = parseModels(arr, recommendedIds(arr, data))
             if (parsed.isEmpty()) ModelsResult(emptyList(), "账号下没有可用模型")
@@ -367,23 +374,43 @@ object WorkBuddyApi {
         }
     }
 
-    private fun findModelArray(node: Any?, depth: Int = 0): JSONArray? {
-        if (depth > 5) return null
+    /** 把响应里所有「像模型列表」的数组都收上来合并；只取第一个会漏掉大部分模型。 */
+    private fun collectModelArrays(node: Any?, depth: Int, out: MutableList<JSONArray>) {
+        if (depth > 6) return
         when (node) {
             is JSONArray -> {
-                if (looksLikeModels(node)) return node
-                for (i in 0 until node.length()) {
-                    findModelArray(node.opt(i), depth + 1)?.let { return it }
+                if (looksLikeModels(node)) {
+                    out.add(node)
+                } else {
+                    for (i in 0 until node.length()) collectModelArrays(node.opt(i), depth + 1, out)
                 }
             }
             is JSONObject -> {
                 val keys = node.keys()
-                while (keys.hasNext()) {
-                    findModelArray(node.opt(keys.next()), depth + 1)?.let { return it }
-                }
+                while (keys.hasNext()) collectModelArrays(node.opt(keys.next()), depth + 1, out)
             }
         }
-        return null
+    }
+
+    private fun mergeModelArrays(node: Any?): JSONArray {
+        val arrays = mutableListOf<JSONArray>()
+        collectModelArrays(node, 0, arrays)
+        val merged = JSONArray()
+        val seen = HashSet<String>()
+        for (arr in arrays) {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id").ifBlank {
+                    obj.optString("modelId").ifBlank {
+                        obj.optString("model").ifBlank { obj.optString("modelName").ifBlank { obj.optString("key") } }
+                    }
+                }.trim()
+                if (id.isEmpty()) continue
+                if (!seen.add(id.lowercase())) continue
+                merged.put(obj)
+            }
+        }
+        return merged
     }
 
     private fun looksLikeModels(arr: JSONArray): Boolean {
