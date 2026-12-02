@@ -1,0 +1,68 @@
+#!/bin/sh
+# minis-run — 把可能超时的命令丢到后台，立刻返回日志路径。
+#
+# 沙盒里的单条命令有超时（默认 10 分钟，长任务 30 分钟），扫段、爬站、
+# 爆破、大构建很容易撞墙。用这个包一层：进程 setsid 脱离当前 shell，
+# 输出写文件，Agent 之后用 minis-jobs 查进度、取结果。
+set -u
+
+RUNS="${MINIS_RUNS_DIR:-/var/minis/offloads/runs}"
+
+usage() {
+    cat <<'HELP'
+用法：minis-run <任务名> -- <命令...>
+      minis-run <任务名> <命令...>
+
+例：  minis-run scan1 -- nmap -sT -sV -p- 10.0.0.0/24
+      minis-run crawl -- python3 spider.py
+
+任务名只允许字母数字点横线。日志：$MINIS_RUNS_DIR/<任务名>.log
+HELP
+}
+
+[ $# -ge 2 ] || { usage; exit 1; }
+name="$1"; shift
+[ "$name" = "--" ] && { usage; exit 1; }
+[ "$1" = "--" ] && shift
+[ $# -ge 1 ] || { usage; exit 1; }
+
+case "$name" in
+    *[!A-Za-z0-9._-]*) echo "x 任务名只能用字母、数字、点、横线" >&2; exit 1 ;;
+esac
+
+mkdir -p "$RUNS" 2>/dev/null || true
+log="$RUNS/$name.log"
+pidfile="$RUNS/$name.pid"
+
+if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile" 2>/dev/null)" 2>/dev/null; then
+    echo "! 同名任务还在跑（pid $(cat "$pidfile")），换个名字或先 minis-jobs stop $name" >&2
+    exit 1
+fi
+
+printf '# %s\n# %s\n' "$name" "$(date '+%F %T')" > "$log"
+printf 'command: %s\n\n' "$*" >> "$log"
+
+# 单个参数按 shell 片段执行（可用管道）；多个参数按 argv 直接执行，
+# 避免引号在二次解析里被吃掉。
+if [ $# -eq 1 ]; then
+    set -- sh -c "$1"
+fi
+
+# setsid 让任务脱离当前 shell 的进程组，父 shell 退出也不受影响
+if command -v setsid >/dev/null 2>&1; then
+    setsid "$@" >> "$log" 2>&1 < /dev/null &
+else
+    nohup "$@" >> "$log" 2>&1 < /dev/null &
+fi
+pid=$!
+echo "$pid" > "$pidfile"
+
+sleep 1
+if kill -0 "$pid" 2>/dev/null; then
+    echo "✓ 已在后台运行：$name（pid $pid）"
+else
+    echo "! 任务启动后立刻退出了，看日志：$log"
+fi
+echo "  日志：$log"
+echo "  查看：minis-jobs tail $name"
+echo "  停止：minis-jobs stop $name"

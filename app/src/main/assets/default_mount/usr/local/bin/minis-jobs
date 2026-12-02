@@ -1,0 +1,67 @@
+#!/bin/sh
+# minis-jobs — 查看 / 停止 minis-run 起的后台任务
+set -u
+
+RUNS="${MINIS_RUNS_DIR:-/var/minis/offloads/runs}"
+
+usage() {
+    cat <<'HELP'
+用法：minis-jobs [list]              列出后台任务
+      minis-jobs tail <任务> [行数]   看日志尾部（默认 40 行）
+      minis-jobs stop <任务>          停止任务
+      minis-jobs rm <任务>            删除日志与状态
+      minis-jobs wait <任务> [秒]     等任务结束（默认 60 秒）
+HELP
+}
+
+alive() { [ -f "$RUNS/$1.pid" ] && kill -0 "$(cat "$RUNS/$1.pid" 2>/dev/null)" 2>/dev/null; }
+
+cmd="${1:-list}"; [ $# -gt 0 ] && shift
+
+case "$cmd" in
+list)
+    [ -d "$RUNS" ] || { echo "还没有后台任务"; exit 0; }
+    found=0
+    for pidfile in "$RUNS"/*.pid; do
+        [ -f "$pidfile" ] || continue
+        name=$(basename "$pidfile" .pid)
+        pid=$(cat "$pidfile" 2>/dev/null)
+        if alive "$name"; then state="运行中 pid $pid"; else state="已结束"; fi
+        size=$(du -h "$RUNS/$name.log" 2>/dev/null | cut -f1)
+        printf '  %-20s %s  日志 %s\n' "$name" "$state" "${size:-0}"
+        found=1
+    done
+    [ "$found" = 1 ] || echo "还没有后台任务"
+    ;;
+tail)
+    name="${1:?任务名}"; lines="${2:-40}"
+    file="$RUNS/$name.log"
+    [ -f "$file" ] || { echo "x 没有这个任务的日志：$name" >&2; exit 1; }
+    tail -n "$lines" "$file"
+    echo "---"
+    if alive "$name"; then echo "仍在运行（pid $(cat "$RUNS/$name.pid")）"; else echo "已结束"; fi
+    ;;
+stop)
+    name="${1:?任务名}"
+    alive "$name" || { echo "任务没在跑：$name"; exit 0; }
+    pid=$(cat "$RUNS/$name.pid")
+    # setsid 起的是独立会话，杀整个进程组
+    kill -TERM -"$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null
+    sleep 1
+    alive "$name" && { kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null; }
+    echo "✓ 已停止：$name"
+    ;;
+rm)
+    name="${1:?任务名}"
+    rm -f "$RUNS/$name.log" "$RUNS/$name.pid"
+    echo "✓ 已删除：$name"
+    ;;
+wait)
+    name="${1:?任务名}"; limit="${2:-60}"
+    i=0
+    while alive "$name" && [ "$i" -lt "$limit" ]; do sleep 1; i=$((i+1)); done
+    if alive "$name"; then echo "还在跑（已等 ${limit}s）"; else echo "已结束"; fi
+    ;;
+*)
+    usage; exit 1 ;;
+esac

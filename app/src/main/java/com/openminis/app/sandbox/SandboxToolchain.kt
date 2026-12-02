@@ -30,7 +30,7 @@ object SandboxToolchain {
     private val BASE_GROUPS = listOf("core", "search", "python", "uv")
     private val FULL_GROUPS = listOf(
         "science", "data", "docs", "media", "net", "db", "crypto",
-        "archive", "node", "build", "ts",
+        "archive", "node", "build", "ts", "offsec", "offsec-py",
     )
 
     /** 没网/装失败时不要每次冷启动都重来一遍，最多 6 小时试一次。 */

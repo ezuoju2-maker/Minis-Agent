@@ -51,6 +51,15 @@ object ShellTimeoutPolicy {
         "serve", "http-server",
     )
 
+    /** 扫描/爆破类命令：给足半小时，别在扫到一半时被掐断。 */
+    private val scanPrefixes = setOf(
+        "nmap", "masscan", "sqlmap", "nikto", "whatweb", "wpscan",
+        "ffuf", "feroxbuster", "gobuster", "dirb", "dirsearch",
+        "nuclei", "httpx", "subfinder", "amass", "naabu", "katana", "dnsx",
+        "hydra", "medusa", "john", "hashcat", "msfconsole",
+        "mitmproxy", "mitmdump",
+    )
+
     private val recursiveFlag = Regex("(^|\\s)-[a-zA-Z]*[rR](\\s|$)")
 
     fun forCommand(command: String): Long {
@@ -79,6 +88,7 @@ object ShellTimeoutPolicy {
         val firstToken = segment.substringBefore(' ')
 
         if (longRunningPrefixes.any { segment.startsWith(it) }) return LONG_RUNNING_TIMEOUT_MS
+        if (firstToken in scanPrefixes) return LONG_RUNNING_TIMEOUT_MS
         if (buildPrefixes.any { segment.startsWith(it) }) return BUILD_TIMEOUT_MS
         if (installTokens.any { segment.startsWith(it) && segment.containsInstallSubcommand() }) {
             return INSTALL_TIMEOUT_MS

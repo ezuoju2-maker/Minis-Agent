@@ -36,6 +36,8 @@ apt|build|编译工具链|build-essential cmake pkg-config autoconf automake lib
 apt|archive|压缩与校验|p7zip-full zstd lz4|7z zstd lz4
 apt|db|数据库客户端|sqlite3 redis-tools|sqlite3
 apt|crypto|加密与证书|gnupg openssl|gpg openssl
+apt|offsec|安全测试（授权靶场）|nmap sqlmap nikto hydra john hashcat gobuster ffuf whatweb proxychains4 netcat-openbsd dnsutils|nmap sqlmap ffuf
+pip|offsec-py|渗透 Python 库|impacket mitmproxy pycryptodome|py:impacket
 pip|uv|Python 包管理器|uv|uv
 pip|data|数据分析加速|duckdb polars|py:duckdb
 npm|ts|TypeScript 与 tsx|typescript tsx|npm:typescript
@@ -74,14 +76,21 @@ apt_install() {
     apt_update || return 1
     # 手机网络抖，apt 偶发失败重试三次
     i=1
-    while [ $i -le 3 ]; do
+    while [ $i -le 2 ]; do
         # shellcheck disable=SC2086
         if apt-get install -y -qq --no-install-recommends $missing; then
             touch "$APT_STAMP"; return 0
         fi
-        warn "安装失败，第 $i 次重试…"; sleep 3; i=$((i+1))
+        warn "整批安装失败，第 $i 次改逐个装…"; sleep 2; i=$((i+1))
     done
-    return 1
+    # 有些包在某些镜像/架构里不存在，逐个装，能装多少装多少
+    ok=0; bad=""
+    for p in $missing; do
+        if apt-get install -y -qq --no-install-recommends "$p"; then ok=$((ok+1)); else bad="$bad $p"; fi
+    done
+    touch "$APT_STAMP"
+    [ -n "$bad" ] && warn "这些包没装上（可能该镜像没有）：$bad"
+    [ "$ok" -gt 0 ]
 }
 
 pip_install() {

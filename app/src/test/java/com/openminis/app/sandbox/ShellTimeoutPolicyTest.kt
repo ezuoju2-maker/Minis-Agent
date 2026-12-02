@@ -37,6 +37,13 @@ class ShellTimeoutPolicyTest {
     }
 
     @Test
+    fun `scans and crawls get the long budget instead of being cut off`() {
+        assertEquals(ShellTimeoutPolicy.LONG_RUNNING_TIMEOUT_MS, ShellTimeoutPolicy.forCommand("nmap -sT -p- 10.0.0.0/24"))
+        assertEquals(ShellTimeoutPolicy.LONG_RUNNING_TIMEOUT_MS, ShellTimeoutPolicy.forCommand("nuclei -l hosts.txt -t cves/"))
+        assertEquals(ShellTimeoutPolicy.LONG_RUNNING_TIMEOUT_MS, ShellTimeoutPolicy.forCommand("ffuf -u https://t/FUZZ -w wl.txt"))
+    }
+
+    @Test
     fun `empty command falls back to default`() {
         assertEquals(ShellTimeoutPolicy.DEFAULT_TIMEOUT_MS, ShellTimeoutPolicy.forCommand("   "))
     }
