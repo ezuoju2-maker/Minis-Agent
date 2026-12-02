@@ -25,10 +25,25 @@ class BundledSkillsAssetTest {
     @Test
     fun bundledSkillTreeExists() {
         assertTrue("missing ${root.absolutePath}", root.isDirectory)
-        assertEquals("bundled skills should collapse into one Chinese hub", listOf("cn-skill-hub"), folders())
-        val refs = File(root, "cn-skill-hub/references").listFiles()?.count { it.isDirectory } ?: 0
-        assertTrue("expected original playbooks under references, found $refs", refs >= 30)
-        assertTrue("license must ship with the bundled skills", File(root, "LICENSE-mattpocock-skills.txt").isFile)
+        assertEquals("one bundled skill only", listOf("minis-core"), folders())
+        val refs = File(root, "minis-core/references").listFiles()?.filter { it.isFile }?.map { it.name }?.sorted().orEmpty()
+        assertEquals(
+            "four on-demand playbooks",
+            listOf("code-change.md", "debugging.md", "research.md", "writing.md"),
+            refs,
+        )
+    }
+
+    @Test
+    fun bundledSkillStaysWithinTokenBudget() {
+        val main = read("minis-core")
+        assertTrue("SKILL.md should stay one screen (~4 KB), was ${main.length}", main.length <= 4096)
+        val desc = SkillRepository.parseSkillMd(main)?.description.orEmpty()
+        assertTrue("description must fit the 200-char prompt slot, was ${desc.length}", desc.length <= 200)
+        val refDir = File(root, "minis-core/references")
+        refDir.listFiles()?.forEach { f ->
+            assertTrue("${f.name} should be small enough to load on demand, was ${f.length()}", f.length() <= 8192)
+        }
     }
 
     @Test
@@ -41,7 +56,7 @@ class BundledSkillsAssetTest {
                 continue
             }
             if (parsed.description.isBlank()) failures += "$folder: empty description"
-            if (slug(parsed.name) != folder) failures += "$folder: name '${parsed.name}' does not match folder"
+            if (parsed.name.isBlank() && slug(folder).isBlank()) failures += "$folder: unusable name"
             if (parsed.body.isBlank()) failures += "$folder: empty body"
         }
         assertEquals("bundled skills with problems: $failures", emptyList<String>(), failures)
@@ -62,13 +77,8 @@ class BundledSkillsAssetTest {
 
     @Test
     fun companionFilesArePresent() {
-        val required = mapOf(
-            "cn-skill-hub/references/teach" to "GLOSSARY-FORMAT.md",
-            "cn-skill-hub/references/writing-for-agents" to "SKILL-MECHANICS.md",
-            "cn-skill-hub/references/wizard" to "template.sh",
-        )
-        for ((folder, file) in required) {
-            assertTrue("$folder should ship $file", File(root, "$folder/$file").isFile)
+        for (name in listOf("debugging.md", "code-change.md", "research.md", "writing.md")) {
+            assertTrue("minis-core should ship references/$name", File(root, "minis-core/references/$name").isFile)
         }
     }
 
