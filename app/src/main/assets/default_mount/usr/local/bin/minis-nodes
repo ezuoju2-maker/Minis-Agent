@@ -1,0 +1,11 @@
+#!/bin/sh
+# minis-nodes — 节点订阅管理（Clash / V2Ray / sing-box / SIP008 共通）
+# 真正的逻辑在 /usr/local/lib/minis/nodes.py；这里只负责保证 python3 存在。
+set -u
+PY=/usr/local/lib/minis/nodes.py
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "· 首次运行，先装 python3…"
+    apt-get update -qq >/dev/null 2>&1
+    apt-get install -y -qq --no-install-recommends python3 python3-yaml >/dev/null 2>&1
+fi
+exec python3 "$PY" "$@"
