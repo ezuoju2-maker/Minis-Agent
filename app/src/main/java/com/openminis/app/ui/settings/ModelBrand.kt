@@ -267,3 +267,15 @@ fun ModelLogo(brand: ModelBrand, size: Dp = 24.dp, modifier: Modifier = Modifier
         }
     }
 }
+
+/** 成本倍率显示：0.05 -> "0.05×"，1 -> "1×"；null 表示上游没有标注。 */
+fun costLabel(value: Double?): String? {
+    if (value == null || !value.isFinite() || value < 0) return null
+    if (value == 0.0) return null
+    val text = if (value == value.toLong().toDouble()) {
+        value.toLong().toString()
+    } else {
+        String.format(java.util.Locale.US, "%.2f", value).trimEnd('0').trimEnd('.')
+    }
+    return text + "×"
+}

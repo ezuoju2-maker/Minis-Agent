@@ -18,6 +18,8 @@ data class LLMModel(
     val outputModalities: List<String>? = null,
     val voiceRole: String? = null,
     val serviceTiers: List<String>? = null,
+    /** 成本倍率：1.0 = 基准价，0.05 = 基准价的 5%。上游没给就是 null。 */
+    val priceFactor: Double? = null,
 ) {
     companion object {
 

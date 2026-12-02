@@ -18,6 +18,18 @@ import java.util.concurrent.TimeUnit
 object WorkBuddyApi {
     private const val TAG = "WorkBuddyApi"
 
+    /**
+     * 国际版实测可用白名单（2026-09 逐个调用验证）：其余条目都返回
+     * 11102 service info not found，因此国际版只暴露这些。
+     */
+    private val VERIFIED_AVAILABLE = setOf(
+        "auto", "fast-model", "balanced-model", "primary-model", "deep-model",
+        "gpt-5.5", "gpt-5.4", "gpt-5.3-codex", "gemini-3.1-pro", "kimi-k2.5",
+        "gemini-3.0-pro-image", "gemini-3.1-flash-image", "gemini-2.5-flash-image",
+        "gpt-5.6-terra", "gpt-5.6-luna", "glm-5.3", "glm-5.2", "hy3",
+        "kimi-k3", "kimi-k2.6", "minimax-m3", "gemini-3.5-flash", "deepseek-v4.1-flash", "gpt-5.6-sol",
+    )
+
     /** 账号可见的模型目录（官方服务端权威数据源）。 */
     private const val MODELS_PATH = "/console/enterprises/personal/models"
 
@@ -316,10 +328,20 @@ object WorkBuddyApi {
             }
             lastError = parsed.error
         }
+        val international = account.backend.contains("codebuddy.ai", ignoreCase = true)
         val cleaned = models
+            .map { m ->
+                // 国际版 default-model 与 auto 等价，统一暴露成 auto，避免同一模型出现两次
+                if (international && m.id == "default-model") m.copy(id = "auto", displayName = "Auto") else m
+            }
+            .filter { m -> !international || m.id in VERIFIED_AVAILABLE }
             .distinctBy { it.id }
             .distinctBy { it.displayName.trim().lowercase() }
-            .sortedWith(compareBy({ if (it.id == "auto" || it.id == "default-model") 0 else 1 }, { it.id }))
+            .sortedWith(compareBy({ if (it.id == "auto") 0 else 1 }, { it.id }))
+            .let { list ->
+                if (list.any { it.id == "auto" }) list
+                else listOf(WorkBuddyModel(id = "auto", displayName = "Auto", supportsReasoning = true, onlyReasoning = true)) + list
+            }
         ModelsResult(
             models = cleaned,
             error = if (cleaned.isEmpty()) lastError ?: "模型接口未返回数据" else null,
@@ -446,9 +468,7 @@ object WorkBuddyApi {
                 .firstOrNull { it.isNotBlank() }
                 ?: continue
             if (isUnavailable(m)) continue
-            if (id.startsWith("codewise", true) || id.contains("completion-gf", true)) continue
             if (isImageOnlyModel(m)) continue
-            if (isExperimental(m, id)) continue
             val name = sequenceOf("displayName", "name", "title", "label")
                 .map { m.optString(it, "") }
                 .firstOrNull { it.isNotBlank() } ?: id

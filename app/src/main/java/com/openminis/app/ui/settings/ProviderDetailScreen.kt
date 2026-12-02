@@ -384,6 +384,7 @@ fun ProviderDetailScreen(
                                             brand = brand,
                                             title = ModelBrands.modeLabel(entry.model.displayName)
                                                 ?: entry.model.displayName,
+                                            cost = costLabel(entry.model.priceFactor),
                                             badge = if (brand.key == ModelBrands.MODE_KEY) {
                                                 null
                                             } else {
@@ -711,7 +712,7 @@ private fun BrandGroupRow(
 }
 
 @Composable
-private fun ModelLeafRow(brand: ModelBrand, title: String, badge: String?) {
+private fun ModelLeafRow(brand: ModelBrand, title: String, badge: String?, cost: String? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -728,6 +729,10 @@ private fun ModelLeafRow(brand: ModelBrand, title: String, badge: String?) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (!cost.isNullOrBlank()) {
+            Spacer(Modifier.width(6.dp))
+            ModelBadge(cost)
+        }
         if (!badge.isNullOrBlank()) {
             Spacer(Modifier.width(6.dp))
             ModelBadge(badge)

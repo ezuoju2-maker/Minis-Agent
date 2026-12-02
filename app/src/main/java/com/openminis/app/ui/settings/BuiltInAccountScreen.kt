@@ -867,9 +867,19 @@ private fun ModelLeaf(brand: ModelBrand, model: BuiltInModel) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        costLabel(model.priceFactor)?.let {
+            Spacer(Modifier.width(6.dp))
+            MiniBadge(it, Color(0xFF8B5CF6))
+        }
         when {
-            model.free -> MiniBadge("免费", AccentGreen)
-            model.vision -> MiniBadge("视觉", Color(0xFF3B82F6))
+            model.free -> {
+                Spacer(Modifier.width(6.dp))
+                MiniBadge("免费", AccentGreen)
+            }
+            model.vision -> {
+                Spacer(Modifier.width(6.dp))
+                MiniBadge("视觉", Color(0xFF3B82F6))
+            }
         }
         model.contextWindow?.let {
             Spacer(Modifier.width(6.dp))

@@ -1827,6 +1827,7 @@ class ProviderRepository(private val context: Context) {
                                         inputModalities = if (m.supportsVision) {
                                             listOf("text", "image")
                                         } else listOf("text"),
+                                        priceFactor = m.creditsPerCall,
                                     )
                                 }
                             }
@@ -1853,6 +1854,7 @@ class ProviderRepository(private val context: Context) {
                                         limitsReportedByEndpoint = true,
                                         supportsReasoning = m.reasoning,
                                         inputModalities = if (m.vision) listOf("text", "image") else listOf("text"),
+                                        priceFactor = m.priceFactor,
                                     )
                                 }
                             }
