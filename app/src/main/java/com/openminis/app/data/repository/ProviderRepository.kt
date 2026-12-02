@@ -84,7 +84,7 @@ class ProviderRepository(private val context: Context) {
     companion object {
         private const val SUB_AGENT_LOG = "SubAgents"
 
-        private const val MODEL_CACHE_TTL_MS = 24 * 60 * 60 * 1000L
+        private const val MODEL_CACHE_TTL_MS = 60 * 60 * 1000L
 
         private const val MODELS_REFRESH_WINDOW_MS = 6 * 60 * 60 * 1000L
 

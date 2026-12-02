@@ -18,6 +18,9 @@ import java.util.concurrent.TimeUnit
 object WorkBuddyApi {
     private const val TAG = "WorkBuddyApi"
 
+    /** 账号可见的模型目录（官方服务端权威数据源）。 */
+    private const val MODELS_PATH = "/console/enterprises/personal/models"
+
     const val DOMESTIC_BACKEND = "https://copilot.tencent.com"
     const val INTERNATIONAL_BACKEND = "https://www.codebuddy.ai"
     const val DOMESTIC_DOMAIN = "www.codebuddy.cn"
@@ -281,60 +284,45 @@ object WorkBuddyApi {
         val recommended: Boolean = false,
     )
 
+    /**
+     * 模型目录只认服务端这一份：`GET /console/enterprises/personal/models`（CLI 身份）。
+     * 官方桌面/CLI 自带的 product*.json 与 `/v3/config` 都会带出账号根本调不通的条目
+     * （codewise-*、hy4-preview-x 之类，选中即 11102 service info not found），因此不再参与合并。
+     */
     suspend fun fetchModelsDetailed(account: Account): ModelsResult = withContext(Dispatchers.IO) {
         val h = authHeaders(account.accessToken, account.domain, account.enterpriseId, account.uid)
         val hosts = linkedSetOf(
             account.backend,
             "https://" + account.domain.ifBlank { DOMESTIC_DOMAIN },
         )
-
-        fun fetch(path: String): Pair<List<WorkBuddyModel>, String?> {
-            var lastError: String? = null
-            for (host in hosts) {
-                val resp = try {
-                    execute(host + path, "GET", null, h)
-                } catch (e: Exception) {
-                    lastError = e.message
-                    continue
-                }
-                if (resp.code !in 200..299) {
-                    Log.w(TAG, "models $host$path HTTP ${resp.code}: ${resp.text.take(160)}")
-                    lastError = "HTTP ${resp.code}" + describeBody(resp.text)
-                    continue
-                }
-                val parsed = parseModelsResponse(resp.text)
-                if (parsed.models.isNotEmpty()) return parsed.models to parsed.error
-                lastError = parsed.error
+        var lastError: String? = null
+        var models: List<WorkBuddyModel> = emptyList()
+        for (host in hosts) {
+            val resp = try {
+                execute(host + MODELS_PATH, "GET", null, h)
+            } catch (e: Exception) {
+                lastError = e.message
+                continue
             }
-            return emptyList<WorkBuddyModel>() to lastError
-        }
-
-        // /v3/config 是官方客户端渲染模型选择框用的那份；控制台目录是对话真正能打的那份。
-        // 两边取交集：只保留「客户端里有 + 对话接口认」的模型，避免出现官方没有、或者调不通的条目。
-        val (displayModels, displayError) = fetch("/v3/config")
-        val (chatModels, chatError) = fetch("/console/enterprises/personal/models")
-
-        val merged = when {
-            chatModels.isEmpty() -> displayModels
-            displayModels.isEmpty() -> chatModels
-            displayModels.size >= 2 -> {
-                val displayIds = displayModels.map { publicModelId(it.id) }.toSet()
-                val kept = chatModels.filter { publicModelId(it.id) in displayIds }
-                // 命中太少说明两份目录 id 体系对不上，宁可多显示也不要只剩一两个。
-                if (kept.size >= 2 && kept.size * 2 >= minOf(chatModels.size, displayModels.size)) {
-                    kept
-                } else {
-                    chatModels
-                }
+            if (resp.code !in 200..299) {
+                Log.w(TAG, "models $host$MODELS_PATH HTTP ${resp.code}: ${resp.text.take(160)}")
+                lastError = "HTTP ${resp.code}" + describeBody(resp.text)
+                continue
             }
-            else -> chatModels
+            val parsed = parseModelsResponse(resp.text)
+            if (parsed.models.isNotEmpty()) {
+                models = parsed.models
+                break
+            }
+            lastError = parsed.error
         }
-        val cleaned = merged.distinctBy { it.id }.distinctBy { it.displayName.trim().lowercase() }
+        val cleaned = models
+            .distinctBy { it.id }
+            .distinctBy { it.displayName.trim().lowercase() }
+            .sortedWith(compareBy({ if (it.id == "auto" || it.id == "default-model") 0 else 1 }, { it.id }))
         ModelsResult(
             models = cleaned,
-            error = if (cleaned.isEmpty()) {
-                displayError ?: chatError ?: "模型接口未返回数据"
-            } else null,
+            error = if (cleaned.isEmpty()) lastError ?: "模型接口未返回数据" else null,
         )
     }
 
