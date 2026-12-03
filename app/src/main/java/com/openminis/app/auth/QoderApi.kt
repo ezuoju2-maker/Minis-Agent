@@ -997,13 +997,13 @@ object QoderApi : BuiltInPlatformApi {
             "accept" to "application/json",
             "accept-language" to "zh-CN",
             "cosy-clienttype" to "10",
-            "user-agent" to "Qoder",
+            "clienttype" to "10",
+            "user-agent" to UA,
             "X-Request-Id" to UUID.randomUUID().toString(),
+            "origin" to if (isIntl(account.region)) WEBSITE_INTL else WEBSITE_CN,
+            "referer" to ((if (isIntl(account.region)) WEBSITE_INTL else WEBSITE_CN) + "/"),
         )
-        if (post) {
-            h["content-type"] = "application/json"
-            h["origin"] = if (isIntl(account.region)) WEBSITE_INTL else WEBSITE_CN
-        }
+        if (post) h["content-type"] = "application/json"
         return h
     }
 
@@ -1126,29 +1126,20 @@ object QoderApi : BuiltInPlatformApi {
         )
     }
 
-    private fun fetchCampaignsRaw(account: BuiltInAccount): Pair<Int, String> = try {
-        execute(
-            dailyBase(account.region) + "/sash/api/v1/me/campaigns?forceRefresh=true",
-            "GET", null, campaignHeaders(account),
-        )
-    } catch (e: Exception) {
-        -1 to "活动查询失败：${e.message}"
-    }
-
     /** 主接口解析不到活动时，再试几个等价地址；返回第一个有内容的。 */
     private fun fetchCampaignsWithFallback(account: BuiltInAccount): Triple<Int, String, String> {
-        val base = dailyBase(account.region)
         val urls = listOf(
+            "/sash/api/v1/me/campaigns?clientType=10&forceRefresh=true",
+            "/sash/api/v1/me/campaigns?clientType=10",
             "/sash/api/v1/me/campaigns?forceRefresh=true",
             "/sash/api/v1/me/campaigns",
-            "/sash/api/v1/me/campaigns?status=ALL",
-            "/sash/api/v1/campaigns/me",
-        )
+            "/sash/api/v1/campaigns/me?clientType=10",
+        ).map { dailyBase(account.region) + it }
         var lastCode = -1
         var lastText = ""
         for (u in urls) {
             val (c, t) = try {
-                execute(base + u, "GET", null, campaignHeaders(account))
+                execute(u, "GET", null, campaignHeaders(account))
             } catch (e: Exception) {
                 -1 to (e.message ?: "网络错误")
             }
@@ -1157,7 +1148,7 @@ object QoderApi : BuiltInPlatformApi {
             if (c == 401 || c == 403) return Triple(c, t, u)
             if (c in 200..299 && parseCampaignList(t).isNotEmpty()) return Triple(c, t, u)
         }
-        return Triple(lastCode, lastText, urls.first())
+        return Triple(lastCode, lastText, urls.last())
     }
 
     private fun nowHour(): Int = runCatching {
@@ -1166,7 +1157,7 @@ object QoderApi : BuiltInPlatformApi {
     }.getOrDefault(12)
 
     override suspend fun fetchCheckin(account: BuiltInAccount): BuiltInCheckin = withContext(Dispatchers.IO) {
-        val (code, text, _) = fetchCampaignsWithFallback(account)
+        val (code, text, lastUrl) = fetchCampaignsWithFallback(account)
         if (code == -1) return@withContext BuiltInCheckin(error = text)
         if (code == 401 || code == 403) {
             return@withContext BuiltInCheckin(
@@ -1175,7 +1166,9 @@ object QoderApi : BuiltInPlatformApi {
             )
         }
         if (code !in 200..299) {
-            return@withContext BuiltInCheckin(error = "签到活动返回 HTTP $code" + upstreamSnippet(text))
+            return@withContext BuiltInCheckin(
+                error = "签到活动返回 HTTP $code（$lastUrl）" + upstreamSnippet(text),
+            )
         }
         val campaigns = parseCampaignList(text)
         val base = buildCheckin(campaigns)
@@ -1188,10 +1181,12 @@ object QoderApi : BuiltInPlatformApi {
     }
 
     override suspend fun claimCheckin(account: BuiltInAccount): BuiltInCheckin = withContext(Dispatchers.IO) {
-        val (code, text, _) = fetchCampaignsWithFallback(account)
+        val (code, text, lastUrl) = fetchCampaignsWithFallback(account)
         if (code == -1) return@withContext BuiltInCheckin(error = text)
         if (code !in 200..299) {
-            return@withContext BuiltInCheckin(error = "签到活动返回 HTTP $code" + upstreamSnippet(text))
+            return@withContext BuiltInCheckin(
+                error = "签到活动返回 HTTP $code（$lastUrl）" + upstreamSnippet(text),
+            )
         }
         val campaigns = parseCampaignList(text)
         val claimable = campaigns.filter { it.claimable }
@@ -1210,7 +1205,7 @@ object QoderApi : BuiltInPlatformApi {
         for (c in claimable) {
             val (cc, ct) = try {
                 execute(
-                    dailyBase(account.region) + "/sash/api/v1/me/campaigns/${c.id}/claim",
+                    dailyBase(account.region) + "/sash/api/v1/me/campaigns/${c.id}/claim?clientType=10",
                     "POST", "{}", campaignHeaders(account, post = true),
                 )
             } catch (e: Exception) {
