@@ -1,5 +1,7 @@
 package com.openminis.app.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -32,9 +35,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.openminis.app.data.repository.EnvVarRepository
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +97,16 @@ fun CloudflareConnectScreen(onBack: () -> Unit) {
         }
     }
 
+    val clipboard = LocalClipboardManager.current
+    val authUrl = remember {
+        val perms = "[{\"key\":\"dns\",\"type\":\"edit\"}," +
+            "{\"key\":\"workers_scripts\",\"type\":\"edit\"}," +
+            "{\"key\":\"workers_kv\",\"type\":\"edit\"}," +
+            "{\"key\":\"account_settings\",\"type\":\"read\"}]"
+        "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=" +
+            java.net.URLEncoder.encode(perms, "UTF-8") + "&name=Minis-Agent"
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -118,6 +133,23 @@ fun CloudflareConnectScreen(onBack: () -> Unit) {
             )
             Text(
                 "控制台 → 我的个人资料 → API 令牌 → 创建令牌。建议模板：编辑区域 DNS + Workers 脚本。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)))
+                        }
+                    },
+                ) { Text("在浏览器里授权") }
+                OutlinedButton(onClick = { clipboard.setText(AnnotatedString(authUrl)) }) {
+                    Text("复制授权链接")
+                }
+            }
+            Text(
+                "复制这条链接，用任意一台手机的浏览器打开 → 登录 Cloudflare → 页面已预选权限，点「创建令牌」→ 复制生成的 Token → 回到这里粘贴。Token 只显示一次。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

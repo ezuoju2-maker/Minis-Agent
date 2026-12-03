@@ -23,6 +23,7 @@ import os
 import random
 import re
 import socket
+import subprocess
 import sys
 import threading
 import time
@@ -481,17 +482,41 @@ def cmd_ls(args, c):
         country = args[args.index("--country") + 1].upper()
     alive_only = "--alive" in args
     clean_only = "--clean" in args
+    no_bl = "--no-bl" in args
+    want_idc = "--idc" in args
+    no_idc = "--no-idc" in args
+    anon = args[args.index("--anon") + 1].lower() if "--anon" in args else ""
+    max_lat = int(args[args.index("--max-latency") + 1]) if "--max-latency" in args else 0
+    min_score = int(args[args.index("--min-score") + 1]) if "--min-score" in args else -1
+    as_json = "-j" in args or "--json" in args
     limit = 30
     if "--limit" in args:
         limit = int(args[args.index("--limit") + 1])
     shown = 0
+    picked = []
     for e in entries:
         if alive_only and not e.get("alive"):
             continue
         if clean_only and not is_clean(e):
             continue
+        if no_bl and e.get("blacklist"):
+            continue
+        if want_idc and not e.get("hosting"):
+            continue
+        if no_idc and e.get("hosting"):
+            continue
+        if anon and (e.get("anonymity") or "unknown") != anon:
+            continue
+        if max_lat and (not e.get("latency") or e["latency"] > max_lat):
+            continue
+        if min_score >= 0 and (e.get("score") or 0) < min_score:
+            continue
         if country and e.get("country") != country:
             continue
+        picked.append(e)
+    if as_json:
+        return print(json.dumps(picked[:limit], ensure_ascii=False, indent=1))
+    for e in picked:
         tags = []
         if is_clean(e):
             tags.append("CLEAN")
@@ -511,6 +536,32 @@ def cmd_ls(args, c):
             break
     if not shown:
         print("没有匹配的代理，先 minis-proxy refresh")
+
+
+def cmd_show(args, c):
+    if not args:
+        die("用法: minis-proxy show <id>")
+    pool = load(POOL, {"entries": []})
+    e = next((x for x in pool["entries"] if str(x.get("id")) == str(args[0])), None)
+    if not e:
+        die("没有这个 id")
+    print(json.dumps(e, ensure_ascii=False, indent=1))
+
+
+def cmd_run(args, c):
+    """用当前出口跑一条命令：minis-proxy run curl -sI https://x"""
+    if not args:
+        die("用法: minis-proxy run <命令...>")
+    env = dict(os.environ)
+    try:
+        for line in open(ENVF, encoding="utf-8"):
+            line = line.strip()
+            if line.startswith("export "):
+                k, _, v = line[7:].partition("=")
+                env[k.strip()] = v.strip().strip('"')
+    except Exception:
+        pass
+    sys.exit(subprocess.call(args, env=env))
 
 
 def write_env(entry):
@@ -540,11 +591,13 @@ def cmd_use(args, c, idx=None):
         target = next((e for e in pool["entries"] if e.get("id") == idx and e.get("alive")), None)
     if not target:
         die("没有这个可用代理")
-    if not is_clean(target) and "--force" not in args:
-        die("这个出口不干净（score=%s%s%s），确认要用加 --force" % (
+    if not is_clean(target):
+        print("提示：这个出口 score=%s%s%s%s，仍按你的判断使用" % (
             target.get("score"),
             "，命中黑名单" if target.get("blacklist") else "",
-            "，机房 IP" if target.get("hosting") else ""))
+            "，机房 IP" if target.get("hosting") else "",
+            "，会透传真实 IP" if target.get("anonymity") == "transparent" else ""),
+            file=sys.stderr)
     c["current"] = target["addr"]
     save(CONF, c)
     write_env(target)
@@ -653,6 +706,10 @@ def main():
         if not nums:
             die("用法: minis-proxy use <id> | use --clean")
         return cmd_use(rest, c, int(nums[0]))
+    if cmd == "show":
+        return cmd_show(rest, c)
+    if cmd == "run":
+        return cmd_run(rest, c)
     if cmd == "rotate":
         return cmd_rotate(rest, c)
     if cmd == "off":
