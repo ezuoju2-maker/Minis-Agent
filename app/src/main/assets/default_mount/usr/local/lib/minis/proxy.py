@@ -22,6 +22,7 @@ import json
 import os
 import random
 import re
+import socket
 import sys
 import threading
 import time
@@ -35,16 +36,6 @@ POOL = os.path.join(DIR, "pool.json")
 CONF = os.path.join(DIR, "config.json")
 ENVF = os.path.join(DIR, "env.sh")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/134.0 Safari/537.36"
-
-BUILTIN_SOURCES = {
-    "speedx-http": {"url": "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt", "type": "http"},
-    "speedx-socks5": {"url": "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt", "type": "socks5"},
-    "monosans-http": {"url": "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt", "type": "http"},
-    "monosans-socks5": {"url": "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt", "type": "socks5"},
-    "vpei-http": {"url": "https://raw.githubusercontent.com/vpei/Free-Proxy/main/http.txt", "type": "http"},
-    "proxyscrape-http": {"url": "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http&proxy_format=ipport&format=text", "type": "http"},
-}
-
 
 def die(m):
     print("x " + m, file=sys.stderr)
@@ -94,6 +85,65 @@ def http(url, timeout=15, headers=None, proxy=None):
         return r.read(2 * 1024 * 1024).decode("utf-8", "replace")
 
 
+BUILTIN_SOURCES = {
+    # —— 公开列表（纯文本 / HTML 都能吃，统一按 ip:port 正则提取）——
+    "speedx-http": {"url": "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/http.txt", "type": "http"},
+    "speedx-socks5": {"url": "https://raw.githubusercontent.com/TheSpeedX/PROXY-List/master/socks5.txt", "type": "socks5"},
+    "monosans-http": {"url": "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/http.txt", "type": "http"},
+    "monosans-socks5": {"url": "https://raw.githubusercontent.com/monosans/proxy-list/main/proxies/socks5.txt", "type": "socks5"},
+    "clarketm": {"url": "https://raw.githubusercontent.com/clarketm/proxy-list/master/proxy-list-raw.txt", "type": "http"},
+    "hideip-http": {"url": "https://raw.githubusercontent.com/zloi-user/hideip.me/main/http.txt", "type": "http"},
+    "hideip-socks5": {"url": "https://raw.githubusercontent.com/zloi-user/hideip.me/main/socks5.txt", "type": "socks5"},
+    "proxifly-http": {"url": "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/protocols/http/data.txt", "type": "http"},
+    "proxifly-all": {"url": "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/all/data.txt", "type": "socks5"},
+    "mmpx12": {"url": "https://raw.githubusercontent.com/mmpx12/proxy-list/master/http.txt", "type": "http"},
+    "shiftytr": {"url": "https://raw.githubusercontent.com/ShiftyTR/Proxy-List/master/http.txt", "type": "http"},
+    "aliilapro": {"url": "https://raw.githubusercontent.com/ALIILAPRO/Proxy/main/http.txt", "type": "http"},
+    "sunny9577": {"url": "https://raw.githubusercontent.com/sunny9577/proxy-scraper/master/proxies.txt", "type": "http"},
+    "proxyspace": {"url": "https://proxyspace.pro/http.txt", "type": "http"},
+    "hookzof-socks5": {"url": "https://raw.githubusercontent.com/hookzof/socks5_list/master/proxy.txt", "type": "socks5"},
+    "roosterkid": {"url": "https://raw.githubusercontent.com/roosterkid/openproxylist/main/HTTPS_RAW.txt", "type": "http"},
+    "proxy-list-download-http": {"url": "https://www.proxy-list.download/api/v1/get?type=http", "type": "http"},
+    "proxy-list-download-socks5": {"url": "https://www.proxy-list.download/api/v1/get?type=socks5", "type": "socks5"},
+    # —— API 型（部分网络环境可能被墙，失败自动跳过）——
+    "proxyscrape-http": {"url": "https://api.proxyscrape.com/v4/free-proxy-list/get?request=display_proxies&protocol=http&proxy_format=ipport&format=text", "type": "http"},
+    "geonode-api": {"url": "https://openproxylist.geonode.com/api/proxy-list?limit=500&page=1&sort_by=lastChecked&sort_type=desc", "type": "http", "format": "json"},
+}
+
+IDC_HINTS = ("amazon", "aws", "google", "microsoft", "azure", "digitalocean", "akamai", "linode",
+             "ovh", "hetzner", "vultr", "contabo", "oracle", "cloudflare", "alibaba", "aliyun",
+             "tencent", "leaseweb", "choopa", "m247", "hostinger", "godaddy", "namecheap", "ionos",
+             "scaleway", "upcloud", "racknerd", "colocrossing", "psychz", "cogent", "hurricane",
+             "server", "hosting", "datacenter", "data center", "cloud", "vps")
+
+IPPORT = re.compile(r"(?<![\d.])((?:\d{1,3}\.){3}\d{1,3}):(\d{2,5})(?![\d])")
+
+
+def _parse_json_proxies(body, default_type):
+    out = []
+    try:
+        data = json.loads(body)
+    except Exception:
+        return out
+    rows = data.get("data") if isinstance(data, dict) else data
+    if not isinstance(rows, list):
+        return out
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        ip = r.get("ip") or r.get("host") or r.get("proxy_address") or ""
+        port = r.get("port") or r.get("proxy_port") or ""
+        if not ip or not port:
+            continue
+        proto = (r.get("protocols") or r.get("protocol") or default_type)
+        if isinstance(proto, list):
+            proto = proto[0] if proto else default_type
+        proto = "socks5" if "socks" in str(proto).lower() and "4" not in str(proto) else default_type
+        out.append({"addr": "%s:%s" % (ip, port), "type": proto, "auth": "",
+                    "country": r.get("country") or ""})
+    return out
+
+
 def fetch_source(name, spec):
     try:
         if "url" in spec and spec["url"]:
@@ -103,23 +153,86 @@ def fetch_source(name, spec):
     except Exception as e:
         return name, [], str(e)
     out = []
+    default_type = spec.get("type", "http")
+    if spec.get("format") == "json" or body.lstrip()[:1] in ("[", "{"):
+        out = _parse_json_proxies(body, default_type)
+        if out:
+            return name, out, None
     for line in body.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
+        line = line.strip().strip('",')
+        if not line or line.startswith("#") or line.startswith("//"):
             continue
-        if line.startswith("http://") or line.startswith("https://"):
+        if line.startswith("http://") or line.startswith("https://") or line.startswith("socks"):
             u = urllib.parse.urlparse(line)
-            # 支持 http://user:pass@host:port
             auth = ""
             if u.username:
                 auth = u.username + ":" + (u.password or "")
             addr = (u.hostname or "") + ":" + str(u.port or 80)
-            out.append({"addr": addr, "type": spec.get("type", "http"), "auth": auth})
+            typ = "socks5" if u.scheme.startswith("socks") else default_type
+            out.append({"addr": addr, "type": typ, "auth": auth})
             continue
-        m = re.match(r"^([\d\.]+|\[[0-9a-fA-F:]+\]):(\d{2,5})$", line)
-        if m:
-            out.append({"addr": line, "type": spec.get("type", "http"), "auth": ""})
+        for m in IPPORT.finditer(line):
+            ip, port = m.group(1), m.group(2)
+            if not (1 <= int(port) <= 65535):
+                continue
+            out.append({"addr": "%s:%s" % (ip, port), "type": default_type, "auth": ""})
     return name, out, None
+
+
+def dnsbl(ip):
+    """两个免费 DNSBL，命中返回黑名单名。"""
+    if not re.match(r"^(?:\d{1,3}\.){3}\d{1,3}$", ip or ""):
+        return []
+    rev = ".".join(reversed(ip.split(".")))
+    hit = []
+    for zone in ("zen.spamhaus.org", "bl.spamcop.net"):
+        try:
+            r = socket.gethostbyname(rev + "." + zone)
+            if r.startswith("127.") and not r.startswith("127.255.255"):
+                hit.append(zone)
+        except Exception:
+            pass
+    return hit
+
+
+def anonymity(entry, timeout=6):
+    proxy_url = "http://" + (entry.get("auth") + "@" if entry.get("auth") else "") + entry["addr"]
+    try:
+        body = http("http://httpbin.org/headers", timeout=timeout, proxy=proxy_url)
+        h = json.loads(body).get("headers", {})
+        low = {k.lower(): v for k, v in h.items()}
+        if "x-forwarded-for" in low or "via" in low or "proxy-connection" in low:
+            return "transparent"
+        return "elite"
+    except Exception:
+        return "unknown"
+
+
+def looks_idc(isp):
+    low = (isp or "").lower()
+    return any(h in low for h in IDC_HINTS)
+
+
+def score(e):
+    if not e.get("alive"):
+        return 0
+    s = 80
+    lat = e.get("latency") or 99999
+    s += 10 if lat < 800 else 6 if lat < 2000 else 2 if lat < 5000 else -5
+    if e.get("hosting"):
+        s -= 25
+    if e.get("blacklist"):
+        s -= 35
+    if e.get("anonymity") == "transparent":
+        s -= 15
+    if e.get("exit_ip") and not e.get("hosting"):
+        s += 5
+    return max(0, min(100, s))
+
+
+def is_clean(e):
+    return bool(e.get("alive")) and not e.get("blacklist") and not e.get("hosting") \
+        and e.get("anonymity") != "transparent" and (e.get("score") or 0) >= 60
 
 
 def fetch_webshare(token, page_size=100):
@@ -320,20 +433,44 @@ def cmd_refresh(args, c):
                                               "isp", "probe_fail") if old.get(k) is not None})
         e.setdefault("probe_fail", 0)
     if not no_check:
-        sample = entries[:600]
-        print("校验 %d 个（并发 60，约 1-2 分钟）…" % len(sample))
-        with cf.ThreadPoolExecutor(max_workers=60) as ex:
-            for r in ex.map(check, sample):
+        random.shuffle(entries)
+        cap = 1200
+        if "--check" in args:
+            try:
+                cap = int(args[args.index("--check") + 1])
+            except Exception:
                 pass
+        sample = entries[:cap]
+        print("校验 %d 个（并发 60，约 2-4 分钟）…" % len(sample))
+        with cf.ThreadPoolExecutor(max_workers=60) as ex:
+            sample = list(ex.map(check, sample))
+        alive = [e for e in sample if e.get("alive")]
+        print("存活 %d，测匿名性与黑名单…" % len(alive))
+
+        def enrich(e):
+            if not e.get("alive"):
+                e["score"] = 0
+                return e
+            e["anonymity"] = anonymity(e)
+            if looks_idc(e.get("isp")):
+                e["hosting"] = True
+            e["blacklist"] = dnsbl(e.get("exit_ip", ""))
+            e["score"] = score(e)
+            return e
+
+        with cf.ThreadPoolExecutor(max_workers=40) as ex:
+            sample = list(ex.map(enrich, sample))
         entries = sample
-    # 排序：活 + 延迟低优先
-    entries.sort(key=lambda e: (0 if e.get("alive") else 1, e.get("latency") or 99999))
+    # 排序：纯净优先，其次分数，其次延迟
+    entries.sort(key=lambda e: (0 if is_clean(e) else 1, -(e.get("score") or 0),
+                                e.get("latency") or 99999))
     for i, e in enumerate(entries):
         e["id"] = i + 1
     pool = {"entries": entries, "updated": int(time.time())}
     save(POOL, pool)
     alive = sum(1 for e in entries if e.get("alive"))
-    print("已更新：%d 个，可用 %d 个" % (len(entries), alive))
+    clean = sum(1 for e in entries if is_clean(e))
+    print("已更新：%d 个，可用 %d 个，纯净 %d 个" % (len(entries), alive, clean))
 
 
 def cmd_ls(args, c):
@@ -343,6 +480,7 @@ def cmd_ls(args, c):
     if "--country" in args:
         country = args[args.index("--country") + 1].upper()
     alive_only = "--alive" in args
+    clean_only = "--clean" in args
     limit = 30
     if "--limit" in args:
         limit = int(args[args.index("--limit") + 1])
@@ -350,12 +488,24 @@ def cmd_ls(args, c):
     for e in entries:
         if alive_only and not e.get("alive"):
             continue
+        if clean_only and not is_clean(e):
+            continue
         if country and e.get("country") != country:
             continue
-        print("%-4d %-22s %-7s %-6s %-5s %-24s %s" % (
-            e.get("id", 0), e["addr"], e.get("country") or "-", e.get("type", "http"),
+        tags = []
+        if is_clean(e):
+            tags.append("CLEAN")
+        if e.get("blacklist"):
+            tags.append("BL:" + ",".join(x.split(".")[0] for x in e["blacklist"]))
+        if e.get("hosting"):
+            tags.append("IDC")
+        if e.get("anonymity") == "transparent":
+            tags.append("TRANS")
+        print("%-4d %-22s %-5s %-4s %-6s %-5s %-22s %-16s %s" % (
+            e.get("id", 0), e["addr"], e.get("type", "http"), e.get("country") or "-",
             ("%dms" % e["latency"]) if e.get("latency") else "-",
-            (e.get("isp") or "")[:24], e.get("source", "")))
+            e.get("score", 0), (e.get("isp") or "")[:22],
+            ",".join(tags) or "-", e.get("source", "")))
         shown += 1
         if shown >= limit:
             break
@@ -382,10 +532,19 @@ def write_env(entry):
 def cmd_use(args, c, idx=None):
     pool = load(POOL, {"entries": []})
     target = None
-    if idx is not None:
+    if idx is None and "--clean" in args:
+        target = next((e for e in pool["entries"] if is_clean(e)), None)
+        if not target:
+            die("池里还没有纯净代理：先 minis-proxy refresh，或放宽用 ls --alive")
+    elif idx is not None:
         target = next((e for e in pool["entries"] if e.get("id") == idx and e.get("alive")), None)
     if not target:
         die("没有这个可用代理")
+    if not is_clean(target) and "--force" not in args:
+        die("这个出口不干净（score=%s%s%s），确认要用加 --force" % (
+            target.get("score"),
+            "，命中黑名单" if target.get("blacklist") else "",
+            "，机房 IP" if target.get("hosting") else ""))
     c["current"] = target["addr"]
     save(CONF, c)
     write_env(target)
@@ -487,8 +646,13 @@ def main():
         return cmd_ls(rest, c)
     if cmd == "use":
         if not rest:
-            die("用法: minis-proxy use <id>")
-        return cmd_use(rest, c, int(rest[0]))
+            die("用法: minis-proxy use <id> | use --clean | use <id> --force")
+        if "--clean" in rest:
+            return cmd_use(rest, c, None)
+        nums = [a for a in rest if a.isdigit()]
+        if not nums:
+            die("用法: minis-proxy use <id> | use --clean")
+        return cmd_use(rest, c, int(nums[0]))
     if cmd == "rotate":
         return cmd_rotate(rest, c)
     if cmd == "off":
