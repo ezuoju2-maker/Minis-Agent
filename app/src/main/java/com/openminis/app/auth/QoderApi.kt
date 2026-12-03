@@ -1072,8 +1072,20 @@ object QoderApi : BuiltInPlatformApi {
                     if (start in 1L until now) return
                     if (end in 1L until now) return
                     val st = status.uppercase()
-                    val claimable = st in setOf("CLAIMABLE", "AVAILABLE", "CAN_CLAIM", "UNCLAIMED", "PENDING")
-                    val claimed = st in setOf("CLAIMED", "CLAIMED_TODAY", "RECEIVED", "DONE", "FINISHED", "ALREADY_CLAIMED")
+                    var claimable = st in setOf("CLAIMABLE", "AVAILABLE", "CAN_CLAIM", "UNCLAIMED",
+                        "PENDING", "NOT_CLAIMED", "INIT", "0")
+                    var claimed = st in setOf("CLAIMED", "CLAIMED_TODAY", "RECEIVED", "DONE",
+                        "FINISHED", "ALREADY_CLAIMED", "1")
+                    // 有些版本不给状态字符串，只给布尔
+                    if (!claimable && !claimed) {
+                        val b = when {
+                            node.has("claimed") -> node.optBoolean("claimed", false)
+                            node.has("isClaimed") -> node.optBoolean("isClaimed", false)
+                            node.has("is_claimed") -> node.optBoolean("is_claimed", false)
+                            else -> null
+                        }
+                        if (b == true) claimed = true else if (b == false) claimable = true
+                    }
                     if (!claimable && !claimed) return
                     out[id] = QoderCampaign(id, claimable, claimed, pointsOf(node))
                 }
