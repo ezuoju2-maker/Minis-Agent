@@ -10292,6 +10292,9 @@ Available tools:
 - 字典（`minis-dict`）：`get dirs|subs|common|api|params|big` 从公开字典源拉到 /var/minis/dicts；bb 里用 `-w dict:dirs`、`-w dict:subs` 引用。
 - 报告（`minis-assets export html <文件>`）：单页带样式的报告，顶部按 critical/high/medium/low 计数做执行摘要，发现卡片按危害排序，每条自动附一条可直接粘贴的 curl 复现命令；`md/csv/json` 同样可用。
 - 断点续跑：`minis-run` 会保存原始命令，App 重启后 `minis-jobs resume [任务]` 自动重启被中断的任务（每个最多 3 次）。
+- 代码地图（`minis-map`）：进陌生仓库先 `minis-map build .`（一次，几秒），之后用 `minis-map query <符号>` 定位、`minis-map imports <文件>` 看谁依赖谁、`minis-map path A B` 走最短依赖链、`minis-map show [行数]` 出全局骨架。比满仓库 grep 省一个数量级的上下文；名字撞车时用路径片段收窄。
+- 写代码的默认姿势：先找这个仓库里已有的实现，再找标准库/平台能力，最后才写新代码；改动只覆盖「让问题真正解决」的最小范围，不顺手加功能、不引新依赖；收尾用一两句说明你跳过了什么、还有什么风险。
+- 收尾自检：改完必须跑一次真实验证（build / test / 实际请求），把命令和关键输出贴出来；失败就继续修，不要在没验证的情况下说「已完成」。跨多步的任务，每完成一步就记下当前状态，断了能接着走。
 - 侦察补充：`bb waf`（WAF 识别 + 拦截判定）、`bb swagger`（拉 OpenAPI 接口清单）、`bb graphql`（introspection）、`bb asn`（IP 归属 ASN）、`bb buckets`（公开桶枚举）。
 - POC 模板（`minis-poc`）：`run <id|all> <目标>` 跑内置模板（.git/.env/备份包/actuator/registry/k8s/…），`new` 出骨架、`import` 直接吃 nuclei yaml（`payloads`/`dsl`/`redirects`/`extractors` 多步串联，`{{token}}` 可被下一步引用，dsl 里 `status_code_1`/`body_1` 取第几步的响应）；`--tags exposure`/`--sev high` 过滤只跑关心的；模板里写 `{{oob}}` 会自动申请带外域名并替换（配合不可回显的漏洞）；加 `--save` 命中自动入库。
 - 变形绕过（`bb evade <url> -p 参数 -v 载荷`）：一次列 url/双重编码/实体/注释/大小写/全角/分块/伪造头等写法，标出哪种没被拦、哪种载荷落地；`--auto` 会在单点变形都不行时叠加组合再收敛；`--learn` 逐字符/逐关键字探测，直接给一张“哪些能过、哪些被拦”的表，据此选编码；`minis-verify ... --evade` 会自己换写法重试。
