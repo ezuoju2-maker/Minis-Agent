@@ -168,6 +168,31 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+_HOST_NEXT = {}
+_RATE_LOCK = threading.Lock()
+
+
+def _rate_wait(url):
+    """按 MINIS_RATE（每域每秒请求数）限速，带 ±30% 抖动，避免整齐的机器人节奏。"""
+    try:
+        rate = float(os.environ.get("MINIS_RATE", "0") or 0)
+    except ValueError:
+        rate = 0.0
+    if rate <= 0:
+        return
+    host = urllib.parse.urlsplit(url).netloc.split(":")[0].lower()
+    gap = (1.0 / rate) * random.uniform(0.7, 1.3)
+    while True:
+        with _RATE_LOCK:
+            now = time.time()
+            nxt = _HOST_NEXT.get(host, 0)
+            if now >= nxt:
+                _HOST_NEXT[host] = now + gap
+                return
+            wait = nxt - now
+        time.sleep(min(wait, gap))
+
+
 def fetch(url, method="GET", data=None, headers=None, timeout=None, redirect=True):
     """返回 dict(status, headers, body(bytes), url, chain, elapsed, error)。"""
     timeout = timeout or TIMEOUT
@@ -188,6 +213,7 @@ def fetch(url, method="GET", data=None, headers=None, timeout=None, redirect=Tru
             pass
     if headers:
         h.update(headers)
+    _rate_wait(url)
     if isinstance(data, str):
         data = data.encode()
     if DELAY:
@@ -209,6 +235,19 @@ def fetch(url, method="GET", data=None, headers=None, timeout=None, redirect=Tru
             return {"status": 0, "headers": {}, "body": b"", "url": cur,
                     "chain": chain, "elapsed": round(time.time() - started, 3),
                     "error": "%s: %s" % (type(e).__name__, e)}
+        if status in (429, 503) and method == "GET":
+            ra = 0
+            for k, v in hdrs.items():
+                if k.lower() == "retry-after":
+                    try:
+                        ra = int(str(v).strip())
+                    except ValueError:
+                        ra = 0
+            if 0 < ra <= 20:
+                time.sleep(ra + random.uniform(0.2, 0.8))
+                _rate_wait(cur)
+                chain.append((status, "retry-after=%ds" % ra))
+                continue
         if redirect and status in (301, 302, 303, 307, 308) and hdrs.get("Location"):
             nxt = urllib.parse.urljoin(cur, hdrs["Location"])
             chain.append((status, nxt))
@@ -2427,17 +2466,32 @@ def cmd_pool(args):
         base = [shutil.which("minis-pool")]
     else:
         base = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pool.py")]
+    shards = 0
+    for j, a in enumerate(args[1:i]):
+        if a == "--shards" and j + 2 <= i:
+            try:
+                shards = int(args[1 + j + 1])
+            except Exception:
+                shards = 0
     n = 0
     for t in targets:
         cmd = [x.replace("{}", t) for x in tpl]
         label = "%s %s" % (os.path.basename(cmd[0]), t)
-        r = subprocess.run(base + ["add", label, "--"] + cmd, capture_output=True, text=True)
+        sarg = []
+        if shards > 0:
+            hh = int(hashlib.md5(host_of(t).encode()).hexdigest()[:8], 16)
+            sarg = ["--shard", str(hh % shards)]
+        r = subprocess.run(base + ["add", label, "--"] + sarg + cmd, capture_output=True, text=True)
         if r.returncode == 0:
             n += 1
         else:
             err("! 入队失败 %s: %s" % (t, (r.stderr or "").strip()[:80]))
-    out("已入队 %d / %d 个目标" % (n, len(targets)))
-    out("开跑: minis-pool run -w 4       看进度: minis-pool status")
+    out("已入队 %d / %d 个目标%s" % (n, len(targets), ("，分 %d 片" % shards) if shards else ""))
+    if shards:
+        out("开跑: minis-pool run -w %d --shards %d   （每进程只吃自己那片，多设备同样加 --shard i）" % (shards, shards))
+    else:
+        out("开跑: minis-pool run -w 4       看进度: minis-pool status")
+    out("按域限速: 任意命令加环境变量 MINIS_RATE=2 表示每域每秒 2 个请求")
 
 CMDS = {
     "http": cmd_http, "ports": cmd_ports, "dns": cmd_dns, "axfr": cmd_axfr, "sub": cmd_sub,

@@ -5,7 +5,7 @@
 每站连接复用、请求间隔抖动、碰到 403/429 自动降速换身份，才算得上会话级伪装。
 
   minis-stealth profiles                 列出内置浏览器身份
-  minis-stealth get <url> [--p chrome-win] [--ref URL] [-H k:v] [--tls]
+  minis-stealth get <url> [--p chrome-win] [--ref URL] [-H k:v] [--tls] [--h2]
   minis-stealth seq <url...> [--p ...]   按人速依次访问，自动带 referer 链
   minis-stealth ja3                      打印 TLS 层可控参数与自述指纹
 
@@ -183,10 +183,21 @@ def _decode(body, headers):
 
 
 def request(url, profile="chrome-win", referer=None, extra=None, timeout=15,
-            use_tls=False, allow_redirect=True):
+            use_tls=False, allow_redirect=True, use_h2=False):
     up = urllib.parse.urlsplit(url)
     if up.scheme not in ("http", "https"):
         raise ValueError("只支持 http/https")
+    if use_h2 and up.scheme == "https":
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import h2fp
+            hh = dict(build_headers(profile, url, referer, extra))
+            hh["accept-language"] = PROFILES[profile]["lang"]
+            r = h2fp.http2_get(url, hh, timeout)
+            return {"status": r["status"], "headers": r["headers"], "body": r["body"],
+                    "url": url, "tls": r["tls"], "proto": "h2"}
+        except Exception:
+            pass  # 协商不到 h2 或帧异常，回落到 HTTP/1.1 路径
     if use_tls:
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -194,7 +205,7 @@ def request(url, profile="chrome-win", referer=None, extra=None, timeout=15,
             r = tlsfp.http_get(url, dict(build_headers(profile, url, referer, extra)), timeout,
                                {"Accept-Language": PROFILES[profile]["lang"]})
             return {"status": r["status"], "headers": r["headers"], "body": r["body"],
-                    "url": url, "tls": r["tls"]}
+                    "url": url, "tls": r["tls"], "proto": "http/1.1"}
         except Exception:
             pass  # 自建握手失败就走系统 ssl，行为与指纹无关
     host = up.hostname
@@ -239,13 +250,13 @@ def request(url, profile="chrome-win", referer=None, extra=None, timeout=15,
         conn.close()
 
 
-def get(url, profile="chrome-win", referer=None, extra=None, timeout=15, use_tls=False):
+def get(url, profile="chrome-win", referer=None, extra=None, timeout=15, use_tls=False, use_h2=False):
     """带自适应：403/429/503 时指数退避，第三次还不行就换一个身份。"""
     profs = [profile] + [p for p in PROFILES if p != profile]
     delay = 1.0
     last = None
     for attempt in range(3):
-        last = request(url, profs[attempt], referer, extra, timeout, use_tls)
+        last = request(url, profs[attempt], referer, extra, timeout, use_tls, True, use_h2)
         if last["status"] not in (403, 429, 503):
             return last
         time.sleep(delay * (1 + random.random()))
@@ -268,6 +279,7 @@ def main():
     ref = None
     extra = {}
     use_tls = "--tls" in args
+    use_h2 = "--h2" in args
     vals = []
     i = 1
     while i < len(args):
@@ -282,7 +294,7 @@ def main():
             k, _, v = args[i + 1].partition(":")
             extra[k.strip()] = v.strip()
             i += 2
-        elif a == "--tls":
+        elif a in ("--tls", "--h2"):
             i += 1
         else:
             vals.append(a)
@@ -305,8 +317,8 @@ def main():
         if not vals:
             print("用法: minis-stealth get <url>")
             return
-        r = get(vals[0], profile, ref, extra, use_tls=use_tls)
-        print("状态 %s  %s" % (r["status"], r["tls"].get("version")))
+        r = get(vals[0], profile, ref, extra, use_tls=use_tls, use_h2=use_h2)
+        print("状态 %s  %s %s" % (r["status"], r["tls"].get("version"), r.get("proto", "")))
         for k in ("content-type", "content-length", "server", "set-cookie", "location"):
             if k in r["headers"]:
                 print("%s: %s" % (k, r["headers"][k][:160]))
@@ -319,7 +331,7 @@ def main():
             return
         prev = ref
         for u in vals:
-            r = get(u, profile, prev, extra, use_tls=use_tls)
+            r = get(u, profile, prev, extra, use_tls=use_tls, use_h2=use_h2)
             print("%s -> %s (%d B)" % (u, r["status"], len(r["body"])))
             prev = u
             human_pause(profile)

@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS tasks(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   label TEXT, cmd TEXT NOT NULL, state TEXT DEFAULT 'todo',
   lease REAL DEFAULT 0, attempts INTEGER DEFAULT 0, rc INTEGER,
-  out TEXT, priority INTEGER DEFAULT 0,
+  out TEXT, priority INTEGER DEFAULT 0, shard INTEGER DEFAULT 0,
   created REAL, updated REAL
 );
 CREATE INDEX IF NOT EXISTS idx_state ON tasks(state, priority);
@@ -45,6 +45,10 @@ def conn():
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
     c.execute("PRAGMA journal_mode=WAL")
+    try:
+        c.execute("ALTER TABLE tasks ADD COLUMN shard INTEGER DEFAULT 0")
+    except Exception:
+        pass
     return c
 
 
@@ -71,20 +75,36 @@ def cmd_add(c, args):
         cmd = args[1:]
     if not cmd:
         die("用法: minis-pool add <名字> -- <命令...>")
+    shard = 0
+    if "--shard" in cmd:
+        i = cmd.index("--shard")
+        try:
+            shard = int(cmd[i + 1])
+        except Exception:
+            shard = 0
+        cmd = cmd[:i] + cmd[i + 2:]
     n = time.time()
-    c.execute("INSERT INTO tasks(label, cmd, created, updated) VALUES(?,?,?,?)",
-              (label, json.dumps(cmd, ensure_ascii=False), n, n))
+    c.execute("INSERT INTO tasks(label, cmd, created, updated, shard) VALUES(?,?,?,?,?)",
+              (label, json.dumps(cmd, ensure_ascii=False), n, n, shard))
     c.commit()
     print("已入队 #%d %s" % (c.execute("SELECT last_insert_rowid()").fetchone()[0], label))
 
 
-def _claim(c, lease):
+def _claim(c, lease, shard=None):
     now = time.time()
-    row = c.execute(
-        "UPDATE tasks SET state='running', lease=?, attempts=attempts+1, updated=? "
-        "WHERE id=(SELECT id FROM tasks WHERE state='todo' OR (state='running' AND lease<?) "
-        "ORDER BY priority DESC, id LIMIT 1) "
-        "RETURNING id, label, cmd, attempts", (now + lease, now, now)).fetchone()
+    if shard is None:
+        sel = "(state='todo' OR (state='running' AND lease<?))"
+        row = c.execute(
+            "UPDATE tasks SET state='running', lease=?, attempts=attempts+1, updated=? "
+            "WHERE id=(SELECT id FROM tasks WHERE " + sel + " "
+            "ORDER BY priority DESC, id LIMIT 1) "
+            "RETURNING id, label, cmd, attempts", (now + lease, now, now)).fetchone()
+    else:
+        row = c.execute(
+            "UPDATE tasks SET state='running', lease=?, attempts=attempts+1, updated=? "
+            "WHERE id=(SELECT id FROM tasks WHERE shard=? AND (state='todo' OR (state='running' AND lease<?)) "
+            "ORDER BY priority DESC, id LIMIT 1) "
+            "RETURNING id, label, cmd, attempts", (now + lease, now, int(shard), now)).fetchone()
     c.commit()
     return row
 
@@ -109,6 +129,8 @@ def _run_one(cmd, timeout=3600):
 
 def cmd_worker(args):
     lease = float(opt(args, "--lease", "300"))
+    shard = opt(args, "--shard")
+    shard = int(shard) if shard not in (None, "", "-1") else None
     timeout = int(opt(args, "--timeout", "3600"))
     remote = opt(args, "--remote")
     token = opt(args, "--token", "")
@@ -141,7 +163,7 @@ def cmd_worker(args):
     idle = 0
     c = conn()
     while not os.path.exists(STOPFILE):
-        row = _claim(c, lease)
+        row = _claim(c, lease, shard)
         if not row:
             if once:
                 return
@@ -168,9 +190,13 @@ def cmd_run(c_or_args, args=None):
     here = os.path.abspath(__file__)
     procs = []
     extra = ["--drain", "--once"] if "--drain" in args else []
-    for _ in range(n):
+    shards = opt(args, "--shards")
+    for i in range(n):
+        sarg = []
+        if shards:
+            sarg = ["--shard", str(i % int(shards))]
         procs.append(subprocess.Popen([sys.executable, here, "worker", "--lease", lease,
-                                       "--timeout", timeout] + extra))
+                                       "--timeout", timeout] + sarg + extra))
     with open(PIDFILE, "w") as f:
         f.write("\n".join(str(p.pid) for p in procs))
     print("已起 %d 个 worker，Ctrl-C 结束" % n)

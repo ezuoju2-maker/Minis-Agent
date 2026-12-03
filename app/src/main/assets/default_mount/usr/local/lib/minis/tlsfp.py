@@ -177,7 +177,8 @@ class AESGCM:
 
     def _ctr(self, nonce, data):
         out = bytearray()
-        ctr = int.from_bytes(nonce + b"\x00\x00\x00\x01", "big")
+        # GCM 的数据块从 J0+1 开始，即计数器 = nonce||0x00000002（||1 只用于 tag 掩码）
+        ctr = int.from_bytes(nonce + b"\x00\x00\x00\x02", "big")
         for i in range(0, len(data), 16):
             ks = _encrypt_block(self.w, ctr.to_bytes(16, "big"))
             blk = data[i:i + 16]
@@ -212,6 +213,12 @@ def hkdf_expand(prk, info, length):
         out += t
         i += 1
     return out[:length]
+
+
+def traffic_keys(secret, key_len=16, iv_len=12):
+    """TLS 1.3 的 traffic secret 不是密钥本身：key/iv 要用 label 再展开一次。"""
+    return (expand_label(secret, "key", b"", key_len),
+            expand_label(secret, "iv", b"", iv_len))
 
 
 def expand_label(secret, label, context, length):
@@ -304,7 +311,9 @@ class TLS13:
         self.seq_s = 0
         self._finished_seen = False
         self.buf = b""
+        self.rbuf = bytearray()
         self.app = None
+        self.alpn = "http/1.1"
         self.handshake()
 
     # ---- record helpers
@@ -390,24 +399,32 @@ class TLS13:
         thash = hashlib.sha256(self.transcript).digest()
         self.c_hs = expand_label(hs, "c hs traffic", thash, 32)
         self.s_hs = expand_label(hs, "s hs traffic", thash, 32)
+        self.c_hs_keys = traffic_keys(self.c_hs)
+        self.s_hs_keys = traffic_keys(self.s_hs)
         # 读加密的握手消息
         self._read_hs(True)
-        # 客户端 Finished
+        # 客户端 Finished（用「到 server Finished 为止」的 transcript）
         thash = hashlib.sha256(self.transcript).digest()
+        thash_sf = thash
         fk = expand_label(self.c_hs, "finished", b"", 32)
         verify = hmac.new(fk, thash, hashlib.sha256).digest()
         fin_hs = b"\x14" + struct.pack(">I", len(verify))[1:] + verify
         self.transcript += fin_hs
         self.sock.sendall(bytes([20, 3, 3, 0, 1, 1]))
-        rec = self._enc(self.c_hs[:16], self.c_hs[16:28], self.seq_c, fin_hs)
+        rec = self._enc(*self.c_hs_keys, self.seq_c, fin_hs, 22)
         self.seq_c += 1
         self.sock.sendall(rec)
+        # 换 epoch：序列号从 0 重新计数（否则应用数据必然 bad tag）
+        self.seq_c = 0
+        self.seq_s = 0
         # 应用密钥
         derived2 = expand_label(hs, "derived", hashlib.sha256(b"").digest(), 32)
         master = hkdf_extract(derived2, zeros)
-        thash = hashlib.sha256(self.transcript).digest()
-        self.c_ap = expand_label(master, "c ap traffic", thash, 32)
-        self.s_ap = expand_label(master, "s ap traffic", thash, 32)
+        # 应用密钥的上下文是 ClientHello..server Finished，不含客户端 Finished
+        self.c_ap = expand_label(master, "c ap traffic", thash_sf, 32)
+        self.s_ap = expand_label(master, "s ap traffic", thash_sf, 32)
+        self.c_ap_keys = traffic_keys(self.c_ap)
+        self.s_ap_keys = traffic_keys(self.s_ap)
 
     def _read_hs(self, pre_finished=True):
         """读服务端握手直到其 Finished（包含 EncryptedExtensions/Cert/CertVerify）。"""
@@ -420,7 +437,7 @@ class TLS13:
                 raise TLSError("alert during handshake")
             if t != 23:
                 continue
-            data, _ = self._dec(self.s_hs[:16], self.s_hs[16:28], self.seq_s, payload)
+            data, _ = self._dec(*self.s_hs_keys, self.seq_s, payload)
             self.seq_s += 1
             msgs = pending + data
             while len(msgs) >= 4:
@@ -429,12 +446,24 @@ class TLS13:
                     break
                 msg, msgs = msgs[:4 + ln], msgs[4 + ln:]
                 self.transcript += msg
+                if msg[0] == 8 and len(msg) > 6:
+                    p2 = 6
+                    elen = int.from_bytes(msg[4:6], "big")
+                    end2 = min(len(msg), p2 + elen)
+                    while p2 + 4 <= end2:
+                        et = int.from_bytes(msg[p2:p2 + 2], "big")
+                        ln2 = int.from_bytes(msg[p2 + 2:p2 + 4], "big")
+                        body2 = msg[p2 + 4:p2 + 4 + ln2]
+                        if et == 16 and len(body2) >= 3:
+                            n2 = body2[2]
+                            self.alpn = body2[3:3 + n2].decode("ascii", "replace")
+                        p2 += 4 + ln2
                 if msg[0] == 20:
                     self._finished_seen = True
             pending = msgs
 
     def send(self, data):
-        rec = self._enc(self.c_ap[:16], self.c_ap[16:28], self.seq_c, data)
+        rec = self._enc(*self.c_ap_keys, self.seq_c, data)
         self.seq_c += 1
         self.sock.sendall(rec)
 
@@ -450,11 +479,21 @@ class TLS13:
                 continue
             if t != 23:
                 continue
-            data, itype = self._dec(self.s_ap[:16], self.s_ap[16:28], self.seq_s, payload)
+            data, itype = self._dec(*self.s_ap_keys, self.seq_s, payload)
             self.seq_s += 1
             if itype != 23:
                 continue  # NewSessionTicket / KeyUpdate 之类，跳过
             return data
+
+    def recv_bytes(self, n, timeout=None):
+        while len(self.rbuf) < n:
+            chunk = self.recv(timeout)
+            if not chunk:
+                break
+            self.rbuf += chunk
+        out = bytes(self.rbuf[:n])
+        self.rbuf = self.rbuf[n:]
+        return out
 
     def close(self):
         try:
