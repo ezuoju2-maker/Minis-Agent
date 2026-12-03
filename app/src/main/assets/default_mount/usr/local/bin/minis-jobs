@@ -11,6 +11,7 @@ usage() {
       minis-jobs stop <任务>          停止任务
       minis-jobs rm <任务>            删除日志与状态
       minis-jobs wait <任务> [秒]     等任务结束（默认 60 秒）
+      minis-jobs resume [任务]        重启上次被中断的任务（最多 3 次）
 HELP
 }
 
@@ -51,9 +52,34 @@ stop)
     alive "$name" && { kill -KILL -"$pid" 2>/dev/null || kill -KILL "$pid" 2>/dev/null; }
     echo "✓ 已停止：$name"
     ;;
+resume)
+    want="${1:-}"
+    found=0
+    for f in "$RUNS"/*.cmd; do
+        [ -f "$f" ] || continue
+        n=$(basename "$f" .cmd)
+        [ -n "$want" ] && [ "$n" != "$want" ] && continue
+        if alive "$n"; then echo "  $n 仍在运行，跳过"; continue; fi
+        cnt=$(cat "$RUNS/$n.resumed" 2>/dev/null || echo 0)
+        if [ "$cnt" -ge 3 ]; then echo "  $n 已重启 $cnt 次，跳过"; continue; fi
+        cmd=$(cat "$f")
+        echo "[$(date '+%F %T')] resume #$((cnt+1))" >> "$RUNS/$n.log"
+        if command -v setsid >/dev/null 2>&1; then
+            setsid sh -c "$cmd" >> "$RUNS/$n.log" 2>&1 < /dev/null &
+        else
+            nohup sh -c "$cmd" >> "$RUNS/$n.log" 2>&1 < /dev/null &
+        fi
+        pid=$!
+        echo "$pid" > "$RUNS/$n.pid"
+        echo $((cnt+1)) > "$RUNS/$n.resumed"
+        echo "  ✓ 已重启 $n（pid $pid）"
+        found=1
+    done
+    [ "$found" = 1 ] || echo "没有可重启的任务"
+    ;;
 rm)
     name="${1:?任务名}"
-    rm -f "$RUNS/$name.log" "$RUNS/$name.pid"
+    rm -f "$RUNS/$name.log" "$RUNS/$name.pid" "$RUNS/$name.cmd" "$RUNS/$name.resumed"
     echo "✓ 已删除：$name"
     ;;
 wait)

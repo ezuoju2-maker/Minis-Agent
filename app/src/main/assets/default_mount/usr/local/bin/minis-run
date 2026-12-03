@@ -42,6 +42,13 @@ fi
 printf '# %s\n# %s\n' "$name" "$(date '+%F %T')" > "$log"
 printf 'command: %s\n\n' "$*" >> "$log"
 
+# 保存原始命令，供 minis-jobs resume 重启
+if [ $# -eq 1 ]; then
+    printf '%s\n' "$1" > "$RUNS/$name.cmd"
+else
+    printf '%s ' "$@" > "$RUNS/$name.cmd"
+fi
+
 # 单个参数按 shell 片段执行（可用管道）；多个参数按 argv 直接执行，
 # 避免引号在二次解析里被吃掉。
 if [ $# -eq 1 ]; then

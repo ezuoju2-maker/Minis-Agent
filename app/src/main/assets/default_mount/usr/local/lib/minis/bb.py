@@ -127,6 +127,17 @@ def fetch(url, method="GET", data=None, headers=None, timeout=None, redirect=Tru
     """返回 dict(status, headers, body(bytes), url, chain, elapsed, error)。"""
     timeout = timeout or TIMEOUT
     h = {"User-Agent": UA, "Accept": "*/*", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
+    prof = os.environ.get("MINIS_AUTH_PROFILE", "").strip()
+    if prof:
+        try:
+            with open(os.path.join("/etc/minis/auth", prof + ".json"), encoding="utf-8") as _f:
+                _d = json.load(_f)
+            h.update(_d.get("headers") or {})
+            _ck = _d.get("cookies") or {}
+            if _ck:
+                h["Cookie"] = "; ".join("%s=%s" % (k, v) for k, v in _ck.items())
+        except Exception:
+            pass
     if headers:
         h.update(headers)
     if isinstance(data, str):
@@ -556,7 +567,7 @@ def cmd_sub(args):
         die("用法: bb sub <domain> [-w wordlist] [--threads 40]")
     domain = args[1].strip(".")
     wl = opt(args, "-w")
-    words = [w.strip() for w in open(wl).read().splitlines() if w.strip()] if wl and os.path.exists(wl) else WORDS.split()
+    words = _load_words(wl)
     wildcard = set()
     for _ in range(2):
         probe = "%s.%s" % ("".join(random.choice("abcdefghijklmnopqrstuvwxyz") for _ in range(10)), domain)
@@ -642,12 +653,24 @@ DIRWORDS = ("admin administrator login manage manager console dashboard panel ap
 STATUS_BAD = {0, 400, 401, 403, 404, 405, 500, 502, 503}
 
 
+def _load_words(wl, fallback=None):
+    if wl:
+        path = wl
+        if wl.startswith("dict:"):
+            path = os.path.join(os.environ.get("MINIS_DICT_DIR", "/var/minis/dicts"),
+                                wl[5:] + ".txt")
+        if os.path.exists(path):
+            return [w.strip() for w in open(path, encoding="utf-8", errors="replace") if w.strip()]
+        err("! 字典不存在: " + path)
+    return list(fallback) if fallback else WORDS.split()
+
+
 def cmd_dir(args):
     if len(args) < 2:
         die("用法: bb dir <url> [-w wordlist] [-s 200,301,302,403]")
     base = args[1].rstrip("/")
     wl = opt(args, "-w")
-    words = [w for w in (open(wl).read().splitlines() if wl and os.path.exists(wl) else DIRWORDS.split()) if w.strip()]
+    words = _load_words(wl, DIRWORDS.split())
     want = opt(args, "-s")
     allowed = {int(x) for x in want.split(",")} if want else None
     r0 = fetch(base + "/" + "minis-not-exist-%d" % random.randint(1000, 9999))
@@ -1071,11 +1094,202 @@ def cmd_digest(args):
         out("错误行: " + " | ".join("%s(%d)" % (k[:60], v) for k, v in errc.most_common(4)))
 
 
+
+
+WAF_SIGS = {
+    "Cloudflare": ["cf-ray", "cloudflare"],
+    "AWS WAF/CloudFront": ["x-amz-cf-id", "awselb", "cloudfront"],
+    "Akamai": ["akamai", "x-akamai"],
+    "Imperva/Incapsula": ["x-iinfo", "incap_ses", "visid_incap"],
+    "F5 BIG-IP": ["bigip", "tscookie"],
+    "Sucuri": ["x-sucuri", "sucuri"],
+    "Fastly": ["x-fastly", "fastly"],
+    "360 网站卫士": ["360wzws", "wangzhan.360"],
+    "安全狗": ["safedog", "waf"],
+    "云锁": ["yunsuo"],
+    "Wallarm": ["wallarm"],
+    "阿里云盾": ["aliyun", "yundun"],
+}
+
+
+def cmd_waf(args):
+    if len(args) < 2:
+        die("用法: bb waf <url>")
+    url = args[1] if "://" in args[1] else "https://" + args[1]
+    normal = fetch(url)
+    hb = " ".join("%s:%s" % (k.lower(), v) for k, v in (normal.get("headers") or {}).items()).lower()
+    hits = [name for name, sigs in WAF_SIGS.items() if any(s in hb for s in sigs)]
+    attack = fetch(url + ("&" if "?" in url else "?") + "minis=<script>alert(1)</script>")
+    blocked = attack.get("status") in (403, 406, 429, 501) or attack.get("status") != normal.get("status")
+    body = text_of(attack).lower()
+    blockwords = [w for w in ("blocked", "forbidden", "拦截", "拒绝", "security policy", "waf") if w in body]
+    res = {"url": url, "waf": hits, "baseline_status": normal.get("status"),
+           "attack_status": attack.get("status"), "blocked": blocked, "block_words": blockwords[:3]}
+    if JSON_OUT:
+        return jout(res)
+    out("WAF: " + (", ".join(hits) if hits else "未识别"))
+    out("正常请求 %s / 攻击载荷 %s%s" % (normal.get("status"), attack.get("status"),
+                                    "（疑似拦截）" if blocked else ""))
+    if blockwords:
+        out("拦截特征: " + ", ".join(blockwords))
+
+
+SWAGGER_PATHS = ("/swagger-ui.html", "/swagger-ui/", "/swagger-ui/index.html", "/v2/api-docs",
+                 "/v3/api-docs", "/openapi.json", "/swagger-resources", "/api-docs",
+                 "/api/swagger.json", "/docs")
+
+
+def cmd_swagger(args):
+    if len(args) < 2:
+        die("用法: bb swagger <url>")
+    base = args[1].rstrip("/")
+    if "://" not in base:
+        base = "https://" + base
+    found = []
+    for p in SWAGGER_PATHS:
+        r = fetch(base + p, timeout=min(TIMEOUT, 10))
+        if r.get("status") != 200:
+            continue
+        body = text_of(r)
+        try:
+            d = json.loads(body)
+        except Exception:
+            if "swagger" in body.lower()[:2000]:
+                found.append({"path": p, "type": "html", "endpoints": []})
+            continue
+        paths = list((d.get("paths") or {}).keys())
+        found.append({"path": p, "type": "json", "title": (d.get("info") or {}).get("title", ""),
+                      "count": len(paths), "endpoints": paths[:80]})
+        break
+    if JSON_OUT:
+        return jout(found)
+    if not found:
+        return out("没找到 Swagger/OpenAPI")
+    for f in found:
+        out("%s (%s) %s" % (f["path"], f["type"], f.get("title", "")))
+        for ep in f.get("endpoints", [])[:40]:
+            out("  " + ep)
+        if f.get("count"):
+            out("  共 %d 个接口" % f["count"])
+
+
+def cmd_graphql(args):
+    if len(args) < 2:
+        die("用法: bb graphql <url>")
+    url = args[1]
+    if not url.endswith("graphql") and "graphql" not in url:
+        url = url.rstrip("/") + "/graphql"
+    if "://" not in url:
+        url = "https://" + url
+    q = {"query": "{__schema{queryType{name} types{name kind}}}"}
+    r = fetch(url, method="POST", data=json.dumps(q),
+              headers={"Content-Type": "application/json"})
+    body = text_of(r)
+    try:
+        d = json.loads(body)
+    except Exception:
+        d = {}
+    types = ((d.get("data") or {}).get("__schema") or {}).get("types") or []
+    names = [t.get("name") for t in types if t.get("name") and not t["name"].startswith("__")][:60]
+    res = {"url": url, "status": r.get("status"), "introspection": bool(types),
+           "type_count": len(types), "types": names}
+    if JSON_OUT:
+        return jout(res)
+    if types:
+        out("introspection 开启，%d 个类型" % len(types))
+        out(", ".join(names[:30]))
+    else:
+        out("introspection 关闭或不是 GraphQL（状态 %s）" % r.get("status"))
+
+
+def cmd_asn(args):
+    ips = [a for a in args[1:] if not a.startswith("-")]
+    if not ips:
+        die("用法: bb asn <ip...>")
+    rows = []
+    for ip in ips:
+        r = fetch("https://ipwho.is/%s" % ip, timeout=10)
+        try:
+            d = json.loads(text_of(r))
+        except Exception:
+            d = {}
+        conn = d.get("connection") or {}
+        rows.append({"ip": ip, "asn": conn.get("asn"), "org": conn.get("org") or conn.get("isp"),
+                     "domain": conn.get("domain")})
+    if JSON_OUT:
+        return jout(rows)
+    for x in rows:
+        out("%-16s %-10s %s" % (x["ip"], x["asn"] or "-", x["org"] or "-"))
+
+
+def cmd_buckets(args):
+    names = [a for a in args[1:] if not a.startswith("-")]
+    if not names:
+        die("用法: bb buckets <名字...>")
+    hits = []
+    for n in names:
+        for url, sig in (("https://%s.s3.amazonaws.com/?list-type=2" % n, "<ListBucketResult"),
+                         ("https://storage.googleapis.com/%s" % n, "\"items\""),
+                         ("https://%s.blob.core.windows.net/?comp=list" % n, "<EnumerationResults")):
+            r = fetch(url, timeout=8)
+            if r.get("status") == 200 and sig in text_of(r):
+                hits.append({"bucket": n, "url": url})
+                break
+    if JSON_OUT:
+        return jout(hits)
+    for h in hits:
+        out("可列出: %s" % h["url"])
+    if not hits:
+        out("没有可公开列出的桶")
+
 CMDS = {
     "http": cmd_http, "ports": cmd_ports, "dns": cmd_dns, "axfr": cmd_axfr, "sub": cmd_sub,
     "ct": cmd_ct, "dir": cmd_dir, "tech": cmd_tech, "crawl": cmd_crawl, "js": cmd_js,
     "cors": cmd_cors, "tls": cmd_tls, "takeover": cmd_takeover, "geo": cmd_geo, "digest": cmd_digest,
+    "waf": cmd_waf, "swagger": cmd_swagger, "graphql": cmd_graphql, "asn": cmd_asn, "buckets": cmd_buckets,
 }
+
+
+def _in_scope(target, d):
+    def host(t):
+        if "://" in t:
+            return (urllib.parse.urlparse(t).hostname or "").lower()
+        return t.split("/")[0].split(":")[0].lower()
+
+    h = host(target)
+    for rule in d.get("deny") or []:
+        r = rule.lower().lstrip("*.")
+        if h == r or h.endswith("." + r):
+            return False
+    for rule in d.get("allow") or []:
+        r = rule.lower().lstrip("*.")
+        try:
+            if ipaddress.ip_address(h) in ipaddress.ip_network(r, strict=False):
+                return True
+        except Exception:
+            pass
+        if h == r or h.endswith("." + r):
+            return True
+    return False
+
+
+def scope_guard(argv):
+    if os.environ.get("MINIS_SCOPE") == "off":
+        return
+    try:
+        with open("/etc/minis/scope/scope.json", encoding="utf-8") as f:
+            d = json.load(f)
+    except Exception:
+        return
+    if not d.get("allow") or d.get("disabled"):
+        return
+    for a in argv[1:]:
+        if a.startswith("-") or a.startswith("/") or a.startswith("dict:") or os.path.exists(a):
+            continue
+        if "://" in a or re.match(r"^[\w.\-]+\.[A-Za-z]{2,}", a):
+            if not _in_scope(a, d):
+                err("x 越界：%s 不在授权范围（%s）。minis-scope add 后重试" % (a, d.get("project") or "?"))
+                sys.exit(3)
 
 
 def main():
@@ -1086,6 +1300,7 @@ def main():
     fn = CMDS.get(argv[0])
     if not fn:
         die("未知子命令: %s（bb help 看列表）" % argv[0])
+    scope_guard(argv)
     fn(argv)
 
 

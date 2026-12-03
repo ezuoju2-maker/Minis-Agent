@@ -356,6 +356,43 @@ def cmd_export(c, args):
                            "assets": [dict(r) for r in assets],
                            "findings": [dict(r) for r in finds],
                            "stages": [dict(r) for r in stages]}, ensure_ascii=False, indent=1)
+    elif fmt == "html":
+        rows = []
+        for r in assets:
+            rows.append("<tr><td>%d</td><td>%s</td><td><code>%s</code></td><td>%s</td><td>%s</td></tr>" % (
+                r["id"], r["kind"], r["value"], r["status"], (r["note"] or "").replace("<", "&lt;")))
+        cards = []
+        for r in finds:
+            cards.append(
+                "<div class='card %s'><h3>[%s] %s</h3><p>置信度：<b>%s</b>　资产：<code>%s</code></p>"
+                "<pre>%s</pre></div>" % (
+                    r["sev"], r["sev"].upper(), r["title"].replace("<", "&lt;"), r["conf"],
+                    (r["asset"] or "-").replace("<", "&lt;"),
+                    (r["evidence"] or "").replace("<", "&lt;")[:2000]))
+        stage_html = "".join("<li>%s — %s</li>" % (x["name"], x["status"]) for x in stages)
+        data = """<!doctype html><html lang="zh"><meta charset="utf-8">
+<title>%s 测试报告</title>
+<style>
+body{font-family:-apple-system,"PingFang SC",sans-serif;max-width:960px;margin:32px auto;padding:0 16px;color:#1c1c1e}
+h1{font-size:26px}h2{font-size:19px;margin-top:32px;border-bottom:1px solid #eee;padding-bottom:6px}
+table{width:100%%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid #eee;padding:6px 8px;text-align:left;vertical-align:top}
+code{background:#f5f5f7;padding:1px 4px;border-radius:4px;font-size:12px}
+.card{border:1px solid #eee;border-left:4px solid #999;border-radius:8px;padding:10px 14px;margin:10px 0}
+.card.critical{border-left-color:#d70015}.card.high{border-left-color:#ff9500}
+.card.medium{border-left-color:#ffcc00}.card.low{border-left-color:#34c759}
+pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:#fafafa;padding:8px;border-radius:6px}
+.meta{color:#8e8e93;font-size:12px}
+</style>
+<h1>%s 测试报告</h1>
+<p class="meta">资产 %d 条　发现 %d 条　生成于 %s</p>
+<h2>资产</h2>
+<table><tr><th>#</th><th>类型</th><th>值</th><th>状态</th><th>备注</th></tr>%s</table>
+<h2>发现</h2>%s
+<h2>阶段</h2><ul>%s</ul>
+</html>""" % (project, project, len(assets), len(finds),
+              time.strftime("%Y-%m-%d %H:%M"), "".join(rows), "".join(cards) or "<p>暂无</p>",
+              stage_html or "<li>暂无</li>")
     elif fmt == "csv":
         buf = io.StringIO()
         w = csv.writer(buf)
