@@ -12,6 +12,7 @@
   minis-proxy use <id>               设为当前出口（写 /etc/minis/proxy/env.sh）
   minis-proxy env                    输出 export 行，配 eval "$(minis-proxy env)"
   minis-proxy rotate                 换下一个可用出口
+  minis-proxy pick [--n 3] [--clean] [--env]   按健康度排序挑最优出口
   minis-proxy test [--all]           复测
   minis-proxy off                    关掉
   minis-proxy status
@@ -214,6 +215,19 @@ def looks_idc(isp):
     return any(h in low for h in IDC_HINTS)
 
 
+def mark(e, good):
+    """EWMA 健康度：单次探测权重 0.3，长期成功率高的排前面。"""
+    old = e.get("health")
+    old = 0.5 if old is None else float(old)
+    e["health"] = round(old * 0.7 + (1.0 if good else 0.0) * 0.3, 3)
+    if good:
+        e["ok_count"] = int(e.get("ok_count") or 0) + 1
+        e["last_ok"] = int(time.time())
+    else:
+        e["fail_count"] = int(e.get("fail_count") or 0) + 1
+    return e
+
+
 def score(e):
     if not e.get("alive"):
         return 0
@@ -228,6 +242,11 @@ def score(e):
         s -= 15
     if e.get("exit_ip") and not e.get("hosting"):
         s += 5
+    h = e.get("health")
+    if h is not None:
+        s += int(round((float(h) - 0.5) * 20))
+        if int(e.get("fail_count") or 0) >= 3 and int(e.get("ok_count") or 0) == 0:
+            s -= 30
     return max(0, min(100, s))
 
 
@@ -312,6 +331,7 @@ def check(entry, timeout=8):
         except Exception:
             entry.update({"alive": False, "latency": None})
         entry["checked"] = int(time.time())
+        mark(entry, bool(entry.get("alive")))
         return entry
     addr = entry["addr"]
     started = time.time()
@@ -338,6 +358,7 @@ def check(entry, timeout=8):
         except Exception:
             entry.update({"alive": False, "latency": None})
     entry["checked"] = int(time.time())
+    mark(entry, bool(entry.get("alive")))
     return entry
 
 
@@ -580,6 +601,34 @@ def write_env(entry):
         f.write('export MINIS_PROXY_CURRENT="%s"\n' % entry["addr"])
 
 
+def cmd_pick(args, c, idx=None):
+    """按健康度挑最优出口：pick [--n 3] [--clean] [--env]"""
+    pool = load(POOL, {"entries": []})
+    n = 1
+    if "--n" in args:
+        try:
+            n = max(1, int(args[args.index("--n") + 1]))
+        except Exception:
+            n = 1
+    cands = [e for e in pool["entries"] if e.get("alive")]
+    if "--clean" in args:
+        cands = [e for e in cands if is_clean(e)]
+    cands.sort(key=lambda e: (score(e), float(e.get("health") or 0), -(e.get("latency") or 99999)),
+               reverse=True)
+    if not cands:
+        die("没有可用代理：先 minis-proxy refresh")
+    top = cands[:n]
+    if "--env" in args and top:
+        write_env(top[0])
+    for e in top:
+        print("%-22s score=%-3s 健康=%-5s 延迟=%-6s %s %s" % (
+            e["addr"], score(e), e.get("health", "-"), e.get("latency") or "-",
+            e.get("country") or "?", "机房" if e.get("hosting") else "住宅/未知"))
+    if "--env" in args and top:
+        print('已设为当前出口，生效: eval "$(minis-proxy env)"')
+    return top
+
+
 def cmd_use(args, c, idx=None):
     pool = load(POOL, {"entries": []})
     target = None
@@ -706,6 +755,8 @@ def main():
         if not nums:
             die("用法: minis-proxy use <id> | use --clean")
         return cmd_use(rest, c, int(nums[0]))
+    if cmd in ("pick", "best"):
+        return cmd_pick(rest, c)
     if cmd == "show":
         return cmd_show(rest, c)
     if cmd == "run":

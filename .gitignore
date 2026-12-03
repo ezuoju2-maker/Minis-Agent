@@ -15,3 +15,5 @@ local.properties
 *.aab
 
 app/build/
+__pycache__/
+*.pyc

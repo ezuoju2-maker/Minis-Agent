@@ -10,7 +10,7 @@
   bb axfr   <domain>            区域传送尝试
   bb sub    <domain>            子域枚举（字典 + 泛解析识别）
   bb ct     <domain>            证书透明日志找子域（certspotter）
-  bb dir    <url> [-w file] [-s 200,302] [--resume]   目录/文件探测（--resume 断点续扫）
+  bb dir    <url> [-w 字典] [-s 200,302] [--ext php,zip] [--depth 2] [--bypass] [--resume]
   bb tech   <url>               指纹识别（响应头 / Cookie / 页面特征）
   bb crawl  <url> [-d 2]        抓取链接、表单、脚本、注释、邮箱
   bb js     <url|file>          JS 里的接口、路径、密钥特征、sourcemap
@@ -20,10 +20,15 @@
   bb geo    <ip...>             归属地 / IDC / 代理标记
   bb digest <file>              大文件摘要（体积、行数、头尾、高频模式）
   bb evade  <url> [-p 参数 -v 载荷] [--auto]  载荷变形 + 组合收敛，实测哪种写法没被拦
+  bb evade  <url> -p 参数 --learn      逐字符探测哪些能过 WAF，出可用字符表
   bb vhost  <url> -d 域名 [-w 字典]  虚拟主机枚举（Host 头）
   bb param  <url> [-w 字典]      隐藏参数发现（加参看响应差异）
   bb fuzz   <url> [--params a,b]  参数 × 六类探针一把梭（sqli/xss/traversal/ssti/redirect/crlf）
   bb api    <url|js> [--save]     从页面与 JS 里抽接口清单（axios/fetch/$.ajax/路径字面量）
+  bb alive  <文件|url...>         批量存活（https→http 自动回退，可写资产库）
+  bb cidr   <ip|AS号>            ASN/归属 → 网段列表（bgpview 免费）
+  bb suball <域名> [--brute --perm --http]  被动+字典+排列合并的子域总攻
+  bb forms  <url>               表单结构（action/method/字段/是否有 csrf）
   bb passive <domain>           被动子域：crt.sh/certspotter/otx/urlscan/rapiddns/hackertarget
   bb sourcemap <js-url> [--save 目录]  拉 sourcemap 并还原前端源码
   bb help
@@ -164,7 +169,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def fetch(url, method="GET", data=None, headers=None, timeout=None, redirect=True):
     """返回 dict(status, headers, body(bytes), url, chain, elapsed, error)。"""
     timeout = timeout or TIMEOUT
-    h = {"User-Agent": UA, "Accept": "*/*", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
+    h = {"User-Agent": random.choice(UA_POOL) if os.environ.get("MINIS_UA_ROTATE") == "1" else UA,
+         "Accept": "*/*", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
     prof = os.environ.get("MINIS_AUTH_PROFILE", "").strip()
     if os.environ.get("MINIS_AUTH_ROTATE") == "1":
         prof = _rotate_profile() or prof
@@ -707,46 +713,51 @@ def _load_words(wl, fallback=None):
     return list(fallback) if fallback else WORDS.split()
 
 
-def cmd_dir(args):
-    if len(args) < 2:
-        die("用法: bb dir <url> [-w wordlist] [-s 200,301,302,403]")
-    base = args[1].rstrip("/")
-    wl = opt(args, "-w")
-    words = _load_words(wl, DIRWORDS.split())
-    want = opt(args, "-s")
-    allowed = {int(x) for x in want.split(",")} if want else None
+
+
+
+
+def _bypass_403(url):
+    """对 403 的路径试几种常见绕过写法，返回可用的那个。"""
+    u = urllib.parse.urlsplit(url)
+    path = u.path
+    cands = [
+        ("slash", path + "/", {}),
+        ("dot", path + "/.", {}),
+        ("encdot", path.replace("/", "/%2e/", 1), {}),
+        ("semidot", path + "/..;/", {}),
+        ("double", path.replace("/", "//", 1), {}),
+        ("case", path.upper(), {}),
+        ("xff", path, {"X-Forwarded-For": "127.0.0.1"}),
+        ("origurl", path, {"X-Original-URL": path}),
+        ("rewrite", path, {"X-Rewrite-URL": path}),
+    ]
+    for name, p, h in cands:
+        nu = urllib.parse.urlunsplit((u.scheme, u.netloc, p, u.query, ""))
+        r = fetch(nu, headers=h, timeout=min(TIMEOUT, 8))
+        if r.get("status") in (200, 201, 204, 301, 302, 307):
+            return {"variant": name, "url": nu, "status": r.get("status"),
+                    "len": len(r.get("body") or b"")}
+    return None
+
+
+def _dir_pass(base, words, allowed, prog=None, done=None, lock=None):
     r0 = fetch(base + "/" + "minis-not-exist-%d" % random.randint(1000, 9999))
     base_len = len(r0.get("body") or b"")
     base_status = r0.get("status")
     found = []
-    resume = "--resume" in args
-    prog = os.path.join(os.environ.get("MINIS_RUNS", "/var/minis/offloads"),
-                        "dir-" + hashlib.md5(base.encode()).hexdigest() + ".done")
-    done = set()
-    if resume:
-        os.makedirs(os.path.dirname(prog), exist_ok=True)
-        if os.path.exists(prog):
-            try:
-                done = {l.strip() for l in open(prog, encoding="utf-8", errors="replace") if l.strip()}
-            except Exception:
-                done = set()
-            err("! 续跑：已完成 %d，剩余 %d" % (len(done), max(0, len(words) - len(done))))
-    plock = threading.Lock()
-
-    def mark(w):
-        if not resume:
-            return
-        with plock:
-            try:
-                with open(prog, "a", encoding="utf-8") as f:
-                    f.write(w + "\n")
-            except Exception:
-                pass
+    fhash = hashlib.md5((r0.get("body") or b"")).hexdigest()
 
     def one(w):
-        if w in done:
+        if done is not None and w in done:
             return None
-        mark(w)
+        if prog is not None:
+            with lock:
+                try:
+                    with open(prog, "a", encoding="utf-8") as f:
+                        f.write(w + "\n")
+                except Exception:
+                    pass
         url = base + "/" + w.lstrip("/")
         r = fetch(url, timeout=min(TIMEOUT, 10))
         st = r.get("status")
@@ -761,6 +772,8 @@ def cmd_dir(args):
             if st in (401, 403):
                 return {"path": "/" + w, "status": st, "len": ln, "title": ""}
             return None
+        if st == base_status and hashlib.md5((r.get("body") or b"")).hexdigest() == fhash and ln < 2000:
+            return None
         if st == base_status and abs(ln - base_len) < 32 and ln < 2000:
             return None
         return {"path": "/" + w, "status": st, "len": ln, "title": title_of(text_of(r))}
@@ -769,20 +782,83 @@ def cmd_dir(args):
         for r in ex.map(one, words):
             if r:
                 found.append(r)
-    found.sort(key=lambda x: (x["status"], x["path"]))
-    if resume and len(done) + len(words) >= 1 and not found:
-        pass
+    return found, base_status, base_len
+
+
+def cmd_dir(args):
+    if len(args) < 2:
+        die("用法: bb dir <url> [-w 字典] [-s 200,302] [--ext php,zip] [--depth 2] [--bypass] [--resume]")
+    base = args[1].rstrip("/")
+    wl = opt(args, "-w")
+    words = _load_words(wl, DIRWORDS.split())
+    want = opt(args, "-s")
+    allowed = {int(x) for x in want.split(",")} if want else None
+    exts = [e.strip().lstrip(".") for e in (opt(args, "--ext") or "").split(",") if e.strip()]
+    depth = int(opt(args, "--depth", "1"))
+    do_bypass = "--bypass" in args
+    resume = "--resume" in args
+    prog = os.path.join(os.environ.get("MINIS_RUNS", "/var/minis/offloads"),
+                        "dir-" + hashlib.md5(base.encode()).hexdigest() + ".done")
+    done = set()
+    lock = threading.Lock()
+    if resume:
+        os.makedirs(os.path.dirname(prog), exist_ok=True)
+        if os.path.exists(prog):
+            try:
+                done = {l.strip() for l in open(prog, encoding="utf-8", errors="replace") if l.strip()}
+            except Exception:
+                done = set()
+
+    queue = [(base, 1)]
+    seen = {base}
+    found_all = []
+    while queue:
+        cur, level = queue.pop(0)
+        words_here = list(words)
+        if exts:
+            extra = []
+            for w in words:
+                if "." in w.split("/")[-1]:
+                    continue
+                for e in exts:
+                    extra.append("%s.%s" % (w.rstrip("/"), e))
+            words_here = words + extra
+        res, bst, blen = _dir_pass(cur, words_here, allowed,
+                                   prog if resume else None, done if resume else None, lock)
+        for r in res:
+            r["dir"] = cur
+            found_all.append(r)
+        if level < depth:
+            subdirs = [r for r in res if r["status"] in (200, 301, 302)
+                       and (r["path"].endswith("/") or "index of" in (r["title"] or "").lower())]
+            for r in subdirs[:10]:
+                nu = cur + r["path"].rstrip("/")
+                if nu not in seen:
+                    seen.add(nu)
+                    queue.append((nu, level + 1))
+
+    if do_bypass:
+        for r in found_all:
+            if r["status"] in (401, 403):
+                b = _bypass_403(r["dir"] + r["path"])
+                if b:
+                    r["bypass"] = b
+
     if resume:
         try:
             if os.path.exists(prog):
                 os.unlink(prog)
         except Exception:
             pass
+    found_all.sort(key=lambda x: (x["status"], x["path"]))
     if JSON_OUT:
-        return jout({"baseline": {"status": base_status, "len": base_len}, "found": found})
-    for r in found:
-        out("%-4s %8d  %-45s %s" % (r["status"], r["len"], r["path"], r["title"]))
-    out("共 %d 条（基线 %s/%d）" % (len(found), base_status, base_len))
+        return jout({"found": found_all})
+    for r in found_all:
+        b = r.get("bypass")
+        extra = ("  → 绕过: %s %s" % (b["variant"], b["status"])) if b else ""
+        out("%-4s %8d  %-46s %s%s" % (r["status"], r["len"], (r.get("dir", "") + r["path"])[:46],
+                                      (r["title"] or "")[:30], extra))
+    out("共 %d 条" % len(found_all))
 
 
 TECH_SIGS = {
@@ -803,6 +879,45 @@ TECH_SIGS = {
     "jquery": ["jquery"], "bootstrap": ["bootstrap"], "element-ui": ["element-ui"],
     "swagger": ["swagger-ui", "swagger-resources"], "graphql": ["graphql"],
 }
+
+TECH_SIGS.update({
+    "nacos": ["nacos"], "eureka": ["eureka"], "dubbo-admin": ["dubbo-admin", "dubbo admin"],
+    "sentinel": ["sentinel dashboard"], "seata": ["seata"], "xxl-job": ["xxl-job", "xxl_job"],
+    "apollo": ["apollo config", "apolloconfig"], "spring cloud gateway": ["spring cloud gateway"],
+    "druid-monitor": ["druid stat index", "druid monitor"], "actuator": ["\"_links\"", "whitelabel error page"],
+    "zipkin": ["zipkin"], "skywalking": ["skywalking"], "jaeger": ["jaeger"], "pinpoint": ["pinpoint"],
+    "argocd": ["argocd"], "tekton": ["tekton"], "drone": ["drone ci"], "teamcity": ["teamcity"],
+    "sonarqube": ["sonarqube", "sonar"], "nexus": ["nexus repository"], "artifactory": ["artifactory"],
+    "harbor": ["harbor"], "registry": ["docker-registry", "docker registry"],
+    "rancher": ["rancher"], "portainer": ["portainer"], "k8s-dashboard": ["kubernetes dashboard"],
+    "minio": ["minio"], "ceph": ["ceph"], "etcd": ["etcd"], "consul": ["consul"], "vault": ["vault"],
+    "zabbix": ["zabbix"], "prometheus": ["prometheus"], "alertmanager": ["alertmanager"],
+    "grafana": ["grafana"], "kibana": ["kibana"], "elasticsearch": ["you know, for search"],
+    "rabbitmq": ["rabbitmq"], "rocketmq": ["rocketmq"], "kafka": ["kafka-manager", "kafka manager"],
+    "clickhouse": ["clickhouse"], "starrocks": ["starrocks"], "tdengine": ["tdengine"],
+    "influxdb": ["influxdb"], "neo4j": ["neo4j"], "memcached": ["memcached"],
+    "jumpserver": ["jumpserver"], "guacamole": ["guacamole"], "webmin": ["webmin"],
+    "cpanel": ["cpanel"], "plesk": ["plesk"], "directadmin": ["directadmin"],
+    "宝塔": ["bt-panel", "宝塔面板", "bt default"], "wdcp": ["wdcp"], "kangle": ["kangle"],
+    "phpstudy": ["phpstudy"], "amh": ["amh"],
+    "泛微": ["weaver", "ecology", "泛微"], "致远": ["seeyon", "致远"], "通达": ["tongda", "通达oa"],
+    "蓝凌": ["landray", "蓝凌"], "用友": ["yonyou", "用友", "nc cloud"], "金蝶": ["kingdee", "金蝶", "apusic"],
+    "帆软": ["finereport", "帆软", "finebi"], "smartbi": ["smartbi"],
+    "禅道": ["zentao", "禅道"], "jira": ["jira"], "confluence": ["confluence"],
+    "gitlab": ["gitlab"], "gitea": ["gitea"], "gogs": ["gogs"], "svn": ["subversion"],
+    "jenkins": ["x-jenkins", "jenkins"],
+    "dedecms": ["dedecms", "dede"], "phpcms": ["phpcms"], "ecshop": ["ecshop"],
+    "discuz": ["discuz"], "wordpress": ["wp-content", "wordpress"], "typecho": ["typecho"],
+    "thinkphp": ["thinkphp"], "laravel": ["laravel_session"], "yii": ["yii"], "codeigniter": ["codeigniter"],
+    "微擎": ["we7", "微擎"], "onethink": ["onethink"],
+    "shiro": ["rememberme=deleteme", "shiro"], "struts2": ["struts"], "weblogic": ["weblogic"],
+    "jboss": ["jboss"], "tongweb": ["tongweb"], "apusic": ["apusic"],
+    "hikvision": ["hikvision", "dvrdvs"], "dahua": ["dahua", "webs"], "uniview": ["uniview"],
+    "sangfor": ["sangfor", "深信服"], "fortinet": ["fortinet", "fortigate"],
+    "cisco": ["cisco"], "huawei": ["huawei"], "h3c": ["h3c"], "ruijie": ["ruijie"],
+    "f5": ["bigip", "f5 networks"], "citrix": ["citrix", "netscaler"],
+})
+
 
 
 def cmd_tech(args):
@@ -1356,6 +1471,8 @@ def cmd_evade(args):
     kinds = (opt(args, "--kinds") or "").split(",") if opt(args, "--kinds") else None
     show_all = "--all" in args
 
+    if "--learn" in args:
+        return _evade_learn(url, param)
     base = fetch(url)
     bst = base.get("status")
     up = urllib.parse.urlsplit(url)
@@ -1430,6 +1547,295 @@ def cmd_evade(args):
         out("")
         out("可用写法: " + ", ".join(r["variant"] for r in ok))
         out("首个可用 URL: " + ok[0]["url"])
+
+
+# ---------------------------------------------------------------- 批量存活
+
+UA_POOL = [
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0 Safari/537.36",
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:127.0) Gecko/20100101 Firefox/127.0",
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0 Mobile Safari/537.36",
+    "curl/8.4.0",
+]
+
+
+def cmd_alive(args):
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if not vals:
+        die("用法: bb alive <文件|url...> [--threads 16] [--save] [--code 200,301]")
+    targets = []
+    for v in vals:
+        if os.path.exists(v):
+            with open(v, encoding="utf-8", errors="replace") as f:
+                targets += [l.strip() for l in f if l.strip() and not l.startswith("#")]
+        else:
+            targets.append(v)
+    targets = list(dict.fromkeys(targets))
+    want = opt(args, "--code")
+    allowed = {int(x) for x in want.split(",")} if want else None
+    threads = int(opt(args, "--threads", "16"))
+
+    def one(u):
+        tried = []
+        if "://" in u:
+            r = fetch(u, timeout=min(TIMEOUT, 10))
+            tried.append((u, r))
+        else:
+            for scheme in ("https", "http"):
+                r = fetch(scheme + "://" + u, timeout=min(TIMEOUT, 10))
+                tried.append((scheme + "://" + u, r))
+                if r.get("status"):
+                    break
+        for url, r in tried:
+            st = r.get("status") or 0
+            if st and (allowed is None or st in allowed):
+                return {"url": url, "status": st, "len": len(r.get("body") or b""),
+                        "title": title_of(text_of(r)),
+                        "server": (r.get("headers") or {}).get("Server", "")}
+        return None
+
+    hits = []
+    with cf.ThreadPoolExecutor(max_workers=threads) as ex:
+        for r in ex.map(one, targets):
+            if r:
+                hits.append(r)
+    hits.sort(key=lambda x: x["url"])
+    if "--save" in args and hits:
+        import subprocess
+        for h in hits[:300]:
+            try:
+                subprocess.run(["minis-assets", "add", h["url"], "-k", "url", "--source", "bb alive"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+            except Exception:
+                pass
+    if JSON_OUT:
+        return jout({"tested": len(targets), "alive": hits})
+    for h in hits:
+        out("%-4s %-8d %-46s %s" % (h["status"], h["len"], h["url"][:46], h["title"][:40]))
+    out("存活 %d / 输入 %d" % (len(hits), len(targets)))
+
+
+def _asn_of_ip(ip):
+    """Team Cymru DNS：8.8.8.8.origin.asn.cymru.com TXT -> "15169 | 8.8.8.0/24 | US | arin | ..." """
+    try:
+        ans = dns(ip + ".origin.asn.cymru.com", "TXT")
+        for rec in ans or []:
+            txt = rec if isinstance(rec, str) else str(rec)
+            m = re.match(r"\s*(\d+)", txt)
+            if m:
+                return m.group(1)
+    except Exception:
+        pass
+    return None
+
+
+def _prefixes_of_asn(asn):
+    out = []
+    r = fetch("https://stat.ripe.net/data/announced-prefixes/data.json?resource=AS%s" % asn, timeout=25)
+    try:
+        d = json.loads(text_of(r)).get("data") or {}
+        for p in d.get("prefixes") or []:
+            if p.get("prefix"):
+                out.append(p["prefix"])
+    except Exception:
+        pass
+    return out
+
+
+def cmd_cidr(args):
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if not vals:
+        die("用法: bb cidr <ip|AS12345> [--max 80]")
+    t = vals[0].strip()
+    mx = int(opt(args, "--max", "80"))
+    low = t.lower()
+    asn = None
+    if low.startswith("as"):
+        asn = low[2:]
+    elif low.isdigit():
+        asn = low
+    if asn:
+        pre = _prefixes_of_asn(asn)
+    else:
+        asn = _asn_of_ip(t)
+        pre = _prefixes_of_asn(asn) if asn else []
+        if not pre:
+            r = fetch("https://stat.ripe.net/data/prefix-overview/data.json?resource=%s" % t, timeout=25)
+            try:
+                d = json.loads(text_of(r)).get("data") or {}
+                asns = [a.get("asn") for a in (d.get("asns") or []) if a.get("asn")]
+                if asns:
+                    asn = str(asns[0])
+                    pre = _prefixes_of_asn(asn)
+            except Exception:
+                pass
+    pre = sorted(dict.fromkeys(pre))[:mx]
+    if JSON_OUT:
+        return jout({"target": t, "asn": asn, "count": len(pre), "prefixes": pre})
+    out("ASN: %s" % (asn or "未识别"))
+    for p in pre:
+        out("  " + p)
+    out("共 %d 个网段（RIPE Stat 数据，用 bb ports / bb alive 展开）" % len(pre))
+
+
+# ---------------------------------------------------------------- 子域总攻
+
+PERM_PREFIX = ("dev", "test", "staging", "uat", "pre", "prod", "beta", "demo", "m", "api",
+               "admin", "vpn", "git", "jenkins", "monitor", "internal", "oa", "mail", "ftp",
+               "db", "cache", "static", "img", "pay", "open", "gateway", "auth", "sso", "log")
+PERM_SUFFIX = ("-dev", "-test", "-uat", "-prod", "-old", "-new", "-bak", "-2", "1", "2", "-app", "-api")
+
+
+def _wildcard_ips(domain):
+    try:
+        return {ai[4][0] for ai in socket.getaddrinfo("minis-wildcard-%d.%s" % (random.randint(1, 999999), domain),
+                                                     None)}
+    except Exception:
+        return set()
+
+
+def cmd_suball(args):
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if not vals:
+        die("用法: bb suball <domain> [--brute] [-w dict:subs] [--perm] [--http] [--save] [-j]")
+    domain = vals[0].lower().lstrip("*.").strip(".")
+    use_brute = "--brute" in args
+    use_perm = "--perm" in args
+    probe_http = "--http" in args
+    wild = _wildcard_ips(domain)
+    if wild:
+        err("! 检测到泛解析，将按 IP 过滤：%s" % ", ".join(sorted(wild)[:3]))
+
+    found = {}
+
+    def add(name, source):
+        name = name.strip().lower().lstrip("*.")
+        if not name.endswith(domain):
+            return
+        if name == domain:
+            return
+        found.setdefault(name, set()).add(source)
+
+    # 1) 被动六源
+    for src, fn in PASSIVE_SRC:
+        try:
+            for n in fn(domain):
+                add(n, src)
+        except Exception:
+            pass
+    # 2) 字典爆破（DNS）
+    if use_brute or not found:
+        words = _load_words(opt(args, "-w"), WORDS)
+        words = words[: int(opt(args, "--max", "3000"))]
+
+        def brute(w):
+            name = w + "." + domain
+            try:
+                ips = {ai[4][0] for ai in socket.getaddrinfo(name, None)}
+            except Exception:
+                return
+            if not ips:
+                return
+            if wild and ips <= wild:
+                return
+            add(name, "brute")
+
+        with cf.ThreadPoolExecutor(max_workers=30) as ex:
+            list(ex.map(brute, words))
+    # 3) 排列组合
+    if use_perm:
+        base = sorted({n.split(".")[0] for n in found})
+        cands = set()
+        for b in base[:60]:
+            for p in PERM_PREFIX:
+                cands.add("%s-%s" % (p, b))
+                cands.add("%s%s" % (p, b))
+            for s in PERM_SUFFIX:
+                cands.add(b + s)
+        for name in sorted(cands)[:2000]:
+            full = name + "." + domain
+            try:
+                ips = {ai[4][0] for ai in socket.getaddrinfo(full, None)}
+            except Exception:
+                continue
+            if wild and ips <= wild:
+                continue
+            add(full, "perm")
+    rows = [{"host": h, "sources": sorted(s)} for h, s in sorted(found.items())]
+    if probe_http and rows:
+        def probe(row):
+            r = fetch("https://" + row["host"], timeout=6)
+            if not r.get("status"):
+                r = fetch("http://" + row["host"], timeout=6)
+            row["status"] = r.get("status")
+            row["title"] = title_of(text_of(r))
+            return row
+
+        with cf.ThreadPoolExecutor(max_workers=16) as ex:
+            rows = list(ex.map(probe, rows))
+    if "--save" in args:
+        import subprocess
+        for r in rows:
+            try:
+                subprocess.run(["minis-assets", "add", r["host"], "-k", "domain", "--source",
+                                "bb suball:" + ",".join(r["sources"])],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+            except Exception:
+                pass
+    if JSON_OUT:
+        return jout({"domain": domain, "wildcard": sorted(wild), "count": len(rows), "hosts": rows})
+    for r in rows:
+        extra = ""
+        if probe_http:
+            extra = "%s %s" % (r.get("status") or "-", (r.get("title") or "")[:36])
+        out("%-46s %-22s %s" % (r["host"], ",".join(r["sources"])[:22], extra))
+    out("唯一子域 %d（泛解析 %d 个 IP）" % (len(rows), len(wild)))
+
+
+# ---------------------------------------------------------------- 表单抽取
+
+FORM_RE = re.compile(r"<form\b([^>]*)>(.*?)</form>", re.I | re.S)
+INPUT_RE = re.compile(r"<(input|textarea|select)\b([^>]*)>", re.I)
+
+
+def _attrs(s):
+    return {k.lower(): (v or "") for k, v in re.findall(r'([\w\-:]+)\s*=\s*["\']([^"\']*)["\']', s)}
+
+
+def cmd_forms(args):
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if not vals:
+        die("用法: bb forms <url> [-j]")
+    url = vals[0] if "://" in vals[0] else "https://" + vals[0]
+    r = fetch(url)
+    html = text_of(r)
+    forms = []
+    for m in FORM_RE.finditer(html):
+        attrs = _attrs(m.group(1))
+        action = urllib.parse.urljoin(r.get("url") or url, attrs.get("action") or url)
+        method = (attrs.get("method") or "GET").upper()
+        fields = []
+        for im in INPUT_RE.finditer(m.group(2)):
+            a = _attrs(im.group(2))
+            name = a.get("name")
+            if not name or (a.get("type") or "").lower() in ("submit", "button", "reset", "image"):
+                continue
+            fields.append({"name": name, "type": (a.get("type") or im.group(1)).lower(),
+                           "value": a.get("value", "")})
+        forms.append({"action": action, "method": method, "enctype": attrs.get("enctype", ""),
+                      "fields": fields, "csrf": [f["name"] for f in fields
+                                                 if "csrf" in f["name"].lower() or "token" in f["name"].lower()]})
+    if JSON_OUT:
+        return jout({"page": url, "status": r.get("status"), "forms": forms})
+    for i, f in enumerate(forms, 1):
+        out("[%d] %s %s  (%d 个字段%s)" % (i, f["method"], f["action"], len(f["fields"]),
+                                          "，含 token" if f["csrf"] else ""))
+        for x in f["fields"]:
+            out("    %-20s %-8s %s" % (x["name"], x["type"], x["value"][:30]))
+    if not forms:
+        out("页面上没有 form")
 
 
 # ---------------------------------------------------------------- 隐藏参数
@@ -1659,6 +2065,47 @@ def cmd_api(args):
     for r in rows[:150]:
         out("%-8s %s" % (",".join(r["methods"]), r["url"]))
     out("接口 %d 个" % len(rows))
+
+
+LEARN_TOKENS = [
+    ("尖括号 <>", "<x>"), ("单引号 '", "'"), ("双引号 \"", '"'), ("圆括号 ()", "(1)"),
+    ("分号 ;", ";"), ("竖线 |", "|"), ("和号 &", "&"), ("等号 =", "="),
+    ("斜杠 /", "/"), ("点点 ..", ".."), ("空字节 %00", "%00"), ("反引号 `", "`"),
+    ("select", "select 1"), ("union", "union select"), ("sleep", "sleep(1)"),
+    ("script", "<script>"), ("alert", "alert(1)"), ("onerror", "onerror=alert(1)"),
+    ("passwd", "etc/passwd"), ("模板 {{}}", "{{7*7}}"), ("JNDI", "${jndi:ldap://x/a}"),
+    ("cmd ;id", ";id"), ("换行", "%0a"),
+]
+
+
+def _evade_learn(url, param):
+    """逐字符/逐关键字探测：哪些能过、哪些被拦，给一张可用字符表。"""
+    base = fetch(url)
+    bst = base.get("status")
+    rows = []
+    for name, tok in LEARN_TOKENS:
+        r = fetch(EV.set_param(url, param, "mini" + tok + "mini"))
+        blocked = _looks_blocked(r, bst)
+        rows.append({"token": name, "blocked": blocked, "status": r.get("status"),
+                     "len": len(r.get("body") or b"")})
+    ok = [x["token"] for x in rows if not x["blocked"]]
+    bad = [x["token"] for x in rows if x["blocked"]]
+    if JSON_OUT:
+        return jout({"url": url, "param": param, "baseline": bst, "rows": rows,
+                     "allowed": ok, "blocked": bad})
+    out("%s  参数 %s  基线 %s" % (url, param, bst))
+    out("")
+    out("%-14s %-6s %-5s %s" % ("字符/关键字", "状态", "长度", "判定"))
+    for x in rows:
+        out("%-14s %-6s %-5s %s" % (x["token"], x["status"], x["len"],
+                                    "被拦" if x["blocked"] else "可过"))
+    out("")
+    out("可过 %d / 被拦 %d" % (len(ok), len(bad)))
+    if bad:
+        out("被拦: " + ", ".join(bad))
+        out("建议：对这些字符改用双重编码/实体/全角后再打（见 bb evade --auto）")
+    else:
+        out("没有触发拦截，直接打即可")
 
 
 # ---------------------------------------------------------------- 变形收敛
@@ -1932,6 +2379,7 @@ CMDS = {
     "waf": cmd_waf, "swagger": cmd_swagger, "graphql": cmd_graphql, "asn": cmd_asn, "buckets": cmd_buckets,
     "evade": cmd_evade, "passive": cmd_passive, "sourcemap": cmd_sourcemap, "vhost": cmd_vhost,
     "param": cmd_param, "fuzz": cmd_fuzz, "api": cmd_api,
+    "alive": cmd_alive, "cidr": cmd_cidr, "suball": cmd_suball, "forms": cmd_forms,
 }
 
 

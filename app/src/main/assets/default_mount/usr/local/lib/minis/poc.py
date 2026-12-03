@@ -14,7 +14,7 @@
 用法：
   minis-poc list [--tag x] [--sev high]
   minis-poc show <id>
-  minis-poc run <id|all|目录|文件> <target> [-j] [--save] [--var k=v] [-c 8] [--timeout 8]
+  minis-poc run <id|all|目录|文件> <target> [-j] [--save] [--var k=v] [--tags x] [--sev high]
   minis-poc new <文件>            生成一个模板骨架
   minis-poc import <url|文件>     导入外部模板（nuclei yaml 直接放进来）
   minis-poc path                  打印模板目录
@@ -353,6 +353,19 @@ def match_request(req, resp, ctx=None):
         detail.append({"type": m.get("type"), "hit": r})
     ok = all(d["hit"] for d in detail) if cond == "and" else any(d["hit"] for d in detail)
     return ok, detail
+
+
+def oob_host(label="poc"):
+    try:
+        import subprocess
+        p = subprocess.run(["minis-oob", "new", label], capture_output=True, text=True, timeout=25)
+        for line in (p.stdout or "").splitlines():
+            line = line.strip()
+            if line and not line.startswith("token=") and "." in line:
+                return line
+    except Exception:
+        pass
+    return ""
 
 
 def substitute(s, base, vars=None):
@@ -951,6 +964,179 @@ requests:
         status: [404, 403]
 """
 
+T["nacos-unauth"] = """
+id: nacos-unauth
+info:
+  name: Nacos 未授权访问
+  severity: critical
+  tags: exposure,nacos
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/nacos/v1/auth/users?pageNo=1&pageSize=9"
+      - "{{BaseURL}}/nacos/v1/console/namespaces"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        regex: ["pageItems|username", "namespace"]
+        part: body
+"""
+
+T["druid-monitor"] = """
+id: druid-monitor
+info:
+  name: Druid 监控台暴露
+  severity: high
+  tags: exposure,druid
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/druid/index.html"
+      - "{{BaseURL}}/druid/websession.html"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: word
+        words: ["Druid Stat Index", "druid"]
+        part: body
+"""
+
+T["xxl-job"] = """
+id: xxl-job
+info:
+  name: XXL-JOB 调度台暴露
+  severity: medium
+  tags: exposure,xxljob
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/xxl-job-admin/"
+      - "{{BaseURL}}/xxl-job-admin/toLogin"
+    matchers:
+      - type: word
+        words: ["XXL-JOB", "任务调度中心"]
+        part: body
+"""
+
+T["harbor-api"] = """
+id: harbor-api
+info:
+  name: Harbor 接口暴露
+  severity: medium
+  tags: exposure,harbor
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/api/v2.0/systeminfo"
+      - "{{BaseURL}}/api/v2.0/projects"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        regex: ["harbor_version|with_*chartmuseum|project_name"]
+        part: body
+"""
+
+T["minio-health"] = """
+id: minio-health
+info:
+  name: MinIO 控制台暴露
+  severity: medium
+  tags: exposure,minio
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/minio/health/live"
+      - "{{BaseURL}}/minio/"
+    matchers:
+      - type: regex
+        regex: ["MinIO|minio"]
+        part: header
+"""
+
+T["etcd-version"] = """
+id: etcd-version
+info:
+  name: etcd 未授权
+  severity: high
+  tags: exposure,etcd
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/version"
+      - "{{BaseURL}}/v2/keys/?recursive=true"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        regex: ["etcdserver|etcdcluster|\"node\"\\s*:"]
+        part: body
+"""
+
+T["php-fpm-status"] = """
+id: php-fpm-status
+info:
+  name: PHP-FPM 状态页暴露
+  severity: medium
+  tags: exposure,php
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/status?full"
+      - "{{BaseURL}}/php-status?full"
+      - "{{BaseURL}}/fpm-status"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        regex: ["pool:\\s+www|process manager|accepted conn"]
+        part: body
+"""
+
+T["apache-server-status"] = """
+id: apache-server-status
+info:
+  name: Apache server-status 暴露
+  severity: low
+  tags: exposure,apache
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/server-status"
+      - "{{BaseURL}}/server-status?auto"
+    matchers:
+      - type: regex
+        regex: ["Apache Server Status|Total Accesses|Server uptime"]
+        part: body
+"""
+
+T["git-logs"] = """
+id: git-logs
+info:
+  name: .git/logs 泄露提交者信息
+  severity: medium
+  tags: exposure,git
+requests:
+  - method: GET
+    path:
+      - "{{BaseURL}}/.git/logs/HEAD"
+      - "{{BaseURL}}/.git/logs/refs/heads/main"
+      - "{{BaseURL}}/.git/logs/refs/heads/master"
+    matchers-condition: and
+    matchers:
+      - type: status
+        status: [200]
+      - type: regex
+        regex: ["[0-9a-f]{40} [0-9a-f]{40} .* <.*> \\d{10}"]
+        part: body
+"""
+
 
 def ensure_builtin():
     os.makedirs(BUILTIN_DIR, exist_ok=True)
@@ -1050,6 +1236,12 @@ def cmd_run(args):
     if "://" not in target:
         target = "https://" + target
     tpls, errs = load_templates(spec)
+    tag = opt(args, "--tags") or opt(args, "--tag")
+    sev = opt(args, "--sev")
+    if tag:
+        tpls = [t for t in tpls if tag in str((t.get("info") or {}).get("tags") or "")]
+    if sev:
+        tpls = [t for t in tpls if str((t.get("info") or {}).get("severity") or "").lower() == sev.lower()]
     if not tpls:
         return print("没有可用模板" + ("：" + "; ".join(errs) if errs else ""))
     conc = int(opt(args, "--concurrency", "8"))
@@ -1063,6 +1255,11 @@ def cmd_run(args):
             extra[k.strip()] = v.strip()
             i += 1
         i += 1
+    if any("{{oob}}" in json.dumps(t, ensure_ascii=False) for t in tpls):
+        host = oob_host("poc")
+        if host:
+            extra["oob"] = host
+            print("OOB 域名: %s（minis-oob wait 取回连）" % host, file=sys.stderr)
     hits = []
     with cf.ThreadPoolExecutor(max_workers=conc) as ex:
         futs = {ex.submit(run_template, t, target, extra): t for t in tpls}

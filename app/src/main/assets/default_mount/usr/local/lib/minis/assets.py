@@ -21,7 +21,8 @@
   minis-assets sql "SELECT ..."            只读查询
   minis-assets import <文件>               每行一个值，可写 值,类型
   minis-assets push <url> [--token T]      整库推到远程（PUT JSON），多机/多人共用一份
-  minis-assets pull <url> [--token T]      从远程合并回来（按 项目+类型+值 去重）
+  minis-assets pull <url> [--token T]
+  minis-assets serve [--port 8787] [--token T]   开同步点，同网设备 pull 本机 /dump      从远程合并回来（按 项目+类型+值 去重）
 
 环境变量 MINIS_ASSETS_DIR 可改库目录（默认 /var/minis/assets）。
 """
@@ -29,6 +30,7 @@ import csv
 import io
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -363,6 +365,14 @@ def cmd_export(c, args):
         for r in assets:
             rows.append("<tr><td>%d</td><td>%s</td><td><code>%s</code></td><td>%s</td><td>%s</td></tr>" % (
                 r["id"], r["kind"], r["value"], r["status"], (r["note"] or "").replace("<", "&lt;")))
+        # 每条发现给一条可直接复现的 curl
+        for idx, r in enumerate(finds):
+            ev = (r["evidence"] or "")
+            m = re.search(r"(https?://[^\s,;\"']+)", ev)
+            if m:
+                r = dict(r)
+                finds[idx] = r
+                r["evidence"] = ev + "\n\n# 复现\ncurl -sS -k -i '%s'" % m.group(1)
         cards = []
         for r in finds:
             cards.append(
@@ -372,6 +382,12 @@ def cmd_export(c, args):
                     (r["asset"] or "-").replace("<", "&lt;"),
                     (r["evidence"] or "").replace("<", "&lt;")[:2000]))
         stage_html = "".join("<li>%s — %s</li>" % (x["name"], x["status"]) for x in stages)
+        sev_count = {}
+        for r in finds:
+            sev_count[r["sev"]] = sev_count.get(r["sev"], 0) + 1
+        summary = "".join(
+            "<div class='stat %s'><b>%d</b><span>%s</span></div>" % (k, sev_count.get(k, 0), k.upper())
+            for k in ("critical", "high", "medium", "low", "info"))
         data = """<!doctype html><html lang="zh"><meta charset="utf-8">
 <title>%s 测试报告</title>
 <style>
@@ -385,15 +401,22 @@ code{background:#f5f5f7;padding:1px 4px;border-radius:4px;font-size:12px}
 .card.medium{border-left-color:#ffcc00}.card.low{border-left-color:#34c759}
 pre{white-space:pre-wrap;word-break:break-all;font-size:12px;background:#fafafa;padding:8px;border-radius:6px}
 .meta{color:#8e8e93;font-size:12px}
+.stats{display:flex;gap:10px;margin:14px 0}
+.stat{flex:1;border:1px solid #eee;border-radius:10px;padding:10px;text-align:center}
+.stat b{display:block;font-size:22px}
+.stat span{font-size:11px;color:#8e8e93}
+.stat.critical{border-color:#d70015}.stat.high{border-color:#ff9500}
+.stat.medium{border-color:#ffcc00}
 </style>
 <h1>%s 测试报告</h1>
 <p class="meta">资产 %d 条　发现 %d 条　生成于 %s</p>
+<div class="stats">%s</div>
 <h2>资产</h2>
 <table><tr><th>#</th><th>类型</th><th>值</th><th>状态</th><th>备注</th></tr>%s</table>
 <h2>发现</h2>%s
 <h2>阶段</h2><ul>%s</ul>
 </html>""" % (project, project, len(assets), len(finds),
-              time.strftime("%Y-%m-%d %H:%M"), "".join(rows), "".join(cards) or "<p>暂无</p>",
+              time.strftime("%Y-%m-%d %H:%M"), summary, "".join(rows), "".join(cards) or "<p>暂无</p>",
               stage_html or "<li>暂无</li>")
     elif fmt == "csv":
         buf = io.StringIO()
@@ -504,17 +527,7 @@ def cmd_push(c, args):
         die("推送失败: %s" % e)
 
 
-def cmd_pull(c, args):
-    import urllib.request
-    vals = positional(args)
-    if not vals:
-        return die("用法: minis-assets pull <url> [--token T]")
-    url = vals[0]
-    req = urllib.request.Request(url, headers=_headers(args), method="GET")
-    try:
-        d = json.loads(urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace"))
-    except Exception as e:
-        return die("拉取失败: %s" % e)
+def _merge(c, d):
     n = {"project": 0, "asset": 0, "finding": 0, "stage": 0}
     for p in d.get("projects") or []:
         try:
@@ -547,7 +560,123 @@ def cmd_pull(c, args):
                   (s.get("project"), s.get("name"), s.get("status"), s.get("note") or "", s.get("ts") or time.time()))
         n["stage"] += 1
     c.commit()
+    c.commit()
+    return n
+
+
+def cmd_pull(c, args):
+    import urllib.request
+    vals = positional(args)
+    if not vals:
+        return die("用法: minis-assets pull <url> [--token T]")
+    url = vals[0]
+    req = urllib.request.Request(url, headers=_headers(args), method="GET")
+    try:
+        d = json.loads(urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace"))
+    except Exception as e:
+        return die("拉取失败: %s" % e)
+    n = _merge(c, d)
     print("已合并：项目 %(project)d / 资产 %(asset)d / 发现 %(finding)d / 阶段 %(stage)d" % n)
+
+
+
+
+
+
+
+def _dump(c):
+    rows = lambda q: [dict(r) for r in c.execute(q).fetchall()]
+    return {"projects": rows("SELECT name, scope, created FROM projects"),
+            "assets": rows("SELECT project, kind, value, source, status, note, created, updated FROM assets"),
+            "findings": rows("SELECT project, asset, title, sev, conf, evidence, created FROM findings"),
+            "stages": rows("SELECT project, name, status, note, ts FROM stages")}
+
+
+def cmd_serve(c, args):
+    """在手机上开一个同步点：同一 Wi-Fi 下另一台设备 assets pull http://<ip>:8787/dump 即可合并。"""
+    import socket
+    import urllib.parse
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    port = int(opt(args, "--port", "8787"))
+    token = opt(args, "--token", "")
+
+    class H(BaseHTTPRequestHandler):
+        def _ok(self, obj):
+            body = obj if isinstance(obj, bytes) else json.dumps(obj, ensure_ascii=False).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _auth(self):
+            if not token:
+                return True
+            got = self.headers.get("X-Minis-Token")
+            if got and got == token:
+                return True
+            q = urllib.parse.urlsplit(self.path).query
+            if "token=" in q and urllib.parse.parse_qs(q).get("token", [""])[0] == token:
+                return True
+            self.send_response(403)
+            self.end_headers()
+            self.wfile.write(b'{"error":"bad token"}')
+            return False
+
+        def do_GET(self):
+            if not self._auth():
+                return
+            if self.path.startswith("/dump"):
+                cc = conn()
+                try:
+                    return self._ok(_dump(cc))
+                finally:
+                    cc.close()
+            html = ("<h3>Minis 资产同步点</h3><p>在另一台设备执行：</p>"
+                    "<pre>minis-assets pull http://%s:%d/dump%s</pre>"
+                    "<p>或 POST 本机数据到 <code>/merge</code> 合并。</p>")
+            body = (html % (self.server.addr, port, ("?token=" + token) if token else "")).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self):
+            if not self._auth() or not self.path.startswith("/merge"):
+                return
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                d = json.loads(self.rfile.read(n).decode("utf-8", "replace"))
+                cc = conn()
+                try:
+                    r = _merge(cc, d)
+                finally:
+                    cc.close()
+            except Exception as e:
+                return self._ok({"error": str(e)})
+            self._ok({"merged": r})
+
+        def log_message(self, *a):
+            pass
+
+    ip = "127.0.0.1"
+    try:
+        sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sk.connect(("8.8.8.8", 80))
+        ip = sk.getsockname()[0]
+        sk.close()
+    except Exception:
+        pass
+    srv = ThreadingHTTPServer(("0.0.0.0", port), H)
+    srv.addr = ip
+    print("同步点已开：http://%s:%d/dump%s" % (ip, port, ("?token=" + token) if token else ""))
+    print("另一台设备：minis-assets pull http://%s:%d/dump%s" % (ip, port, ("?token=" + token) if token else ""))
+    print("Ctrl-C 结束（前台运行）")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        print("已关闭")
 
 
 def main():
@@ -562,7 +691,7 @@ def main():
         "status": cmd_status, "note": cmd_note, "finding": cmd_finding, "findings": cmd_findings,
         "stage": cmd_stage, "stages": cmd_stage, "stats": cmd_stats, "export": cmd_export,
         "sql": cmd_sql, "import": cmd_import,
-        "push": cmd_push, "pull": cmd_pull,
+        "push": cmd_push, "pull": cmd_pull, "serve": cmd_serve,
     }
     fn = table.get(cmd)
     if not fn:
