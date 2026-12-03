@@ -344,7 +344,9 @@ fun BuiltInAccountScreen(
     val totalValue = q("总额度")
     val usedPctRow = q("已用占比")
     val remainPctRow = q("剩余占比")
-    val usedValue = if (remainValue != null && totalValue != null) totalValue - remainValue else null
+    val usedRow = q("已用额度")
+    val usedValue = usedRow
+        ?: if (remainValue != null && totalValue != null) (totalValue - remainValue).coerceAtLeast(0.0) else null
     val usedPct: Double? = usedPctRow
         ?: (if (usedValue != null && totalValue != null && totalValue > 0) usedValue / totalValue * 100 else null)
         ?: remainPctRow?.let { 100.0 - it }
@@ -702,6 +704,16 @@ private fun CheckinCard(checkin: BuiltInCheckin, periodLabel: String?) {
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 checkin.week.forEach { day -> WeekCell(day, Modifier.weight(1f)) }
+            }
+            checkin.message?.takeIf { it.isNotBlank() }?.let { msg ->
+                Text(
+                    msg,
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 4.dp),
+                )
             }
             Row(
                 modifier = Modifier

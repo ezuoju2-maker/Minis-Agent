@@ -500,34 +500,69 @@ object QoderApi : BuiltInPlatformApi {
 
         var sumRemain: Double? = null
         var sumTotal: Double? = null
-        fun collect(obj: JSONObject) {
-            fun numOf(vararg keys: String): Double? = keys.firstNotNullOfOrNull { k ->
-                (obj.opt(k) as? Number)?.toDouble()
-            }
-            numOf("remaining", "remain", "remainingQuota", "quota_remaining")?.let {
-                sumRemain = (sumRemain ?: 0.0) + it
-            }
-            numOf("total", "totalQuota", "quota_total")?.let {
-                sumTotal = (sumTotal ?: 0.0) + it
-            }
-            listOf("userQuota", "addOnQuota", "data", "quota").forEach { k ->
-                obj.optJSONObject(k)?.let { collect(it) }
+        var sumUsed: Double? = null
+        var pct: Double? = null
+        fun nameOf(k: String) = k.lowercase().replace("_", "")
+
+        fun collect(node: Any?) {
+            when (node) {
+                is JSONObject -> {
+                    val keys = node.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = node.opt(k)
+                        val n = (v as? Number)?.toDouble()
+                        if (n != null && n.isFinite() && n >= 0) {
+                            when (nameOf(k)) {
+                                "total", "totalquota", "quotatotal", "totalcredits", "totalcredit",
+                                "monthlyquota", "allocation", "granted" ->
+                                    sumTotal = (sumTotal ?: 0.0) + n
+                                "remaining", "remain", "remainingquota", "quotaremaining", "left",
+                                "leftquota", "balance", "available", "availablequota" ->
+                                    sumRemain = (sumRemain ?: 0.0) + n
+                                "used", "usedquota", "quotaused", "consumed", "usage", "usedcredits",
+                                "usedcredit", "spent" ->
+                                    sumUsed = (sumUsed ?: 0.0) + n
+                                "totalusagepercentage", "usagepercentage", "usedpercentage",
+                                "usedpercent", "usedrate", "percent" ->
+                                    pct = n
+                            }
+                        }
+                        collect(v)
+                    }
+                }
+                is JSONArray -> for (i in 0 until node.length()) collect(node.opt(i))
             }
         }
-        for (u in listOf("$open/api/v2/quota/usage", "$open/sash/api/v2/me/usage")) {
+        for (u in listOf("$open/api/v2/quota/usage", "$open/sash/api/v2/me/usage",
+                         "$open/api/v2/user/quota", "$open/sash/api/v2/me/quota")) {
             runCatching { execute(u, "GET", null, auth) }.getOrNull()?.let { (code, text) ->
                 if (code in 200..299) {
-                    val d = runCatching { JSONObject(text).optJSONObject("data") ?: JSONObject(text) }.getOrNull()
-                    d?.let { collect(it) }
+                    val parsed = runCatching { JSONObject(text) }.getOrNull() ?: return@let
+                    collect(parsed.opt("data") ?: parsed)
                 }
             }
-            if (sumRemain != null && sumTotal != null) break
+            if (sumRemain != null && sumTotal != null && (sumUsed != null || pct != null)) break
+        }
+        // 只拿到“已用比例”时，用总量换算已用
+        if (sumUsed == null && pct != null && sumTotal != null && sumTotal!! > 0) {
+            sumUsed = sumTotal!! * pct!! / 100.0
+        }
+        if (sumUsed == null && sumRemain != null && sumTotal != null) {
+            sumUsed = (sumTotal!! - sumRemain!!).coerceAtLeast(0.0)
+        }
+        if (sumRemain == null && sumTotal != null && sumUsed != null) {
+            sumRemain = (sumTotal!! - sumUsed!!).coerceAtLeast(0.0)
         }
         if (sumTotal != null && sumTotal!! > 0) {
             rows += "剩余额度" to trimNum(sumRemain ?: 0.0)
             rows += "总额度" to trimNum(sumTotal!!)
-            val usedPct = ((sumTotal!! - (sumRemain ?: 0.0)) / sumTotal!! * 100).coerceIn(0.0, 100.0)
-            rows += "已用占比" to trimNum(usedPct)
+            if (sumUsed != null) rows += "已用额度" to trimNum(sumUsed!!)
+            val usedPct = pct ?: sumUsed?.let { (it / sumTotal!! * 100.0).coerceIn(0.0, 100.0) }
+            if (usedPct != null) {
+                rows += "已用占比" to trimNum(usedPct)
+                rows += "剩余占比" to trimNum((100.0 - usedPct).coerceIn(0.0, 100.0))
+            }
         }
         rows.distinctBy { it.first }
     }
@@ -979,28 +1014,74 @@ object QoderApi : BuiltInPlatformApi {
         val points: Int,
     )
 
-    private fun parseCampaignList(text: String): List<QoderCampaign> {
-        val root = runCatching { JSONObject(text) }.getOrNull() ?: return emptyList()
-        val arr = root.optJSONArray("campaigns") ?: return emptyList()
-        val now = System.currentTimeMillis()
-        val out = mutableListOf<QoderCampaign>()
-        for (i in 0 until arr.length()) {
-            val c = arr.optJSONObject(i) ?: continue
-            if (!c.optString("actionType", "").equals("CLAIM_BENEFIT", true)) continue
-            val endAt = c.optLong("endAt", 0) * 1000
-            if (endAt in 1 until now) continue
-            val id = c.optString("campaignId", "")
-            if (id.isBlank()) continue
-            val status = c.optString("claimStatus", "")
-            val points = c.optJSONObject("benefit")?.optInt("amount", 0) ?: 0
-            out += QoderCampaign(
-                id = id,
-                claimable = status.equals("CLAIMABLE", true),
-                claimed = status.equals("CLAIMED", true),
-                points = points,
-            )
+    private val DAILY_ACTIONS = setOf(
+        "", "CLAIM_BENEFIT", "CLAIMBENEFIT", "SIGN_IN", "SIGNIN", "CHECK_IN", "CHECKIN",
+        "DAILY_CHECK_IN", "DAILY_CHECKIN", "DAILY_SIGN_IN", "DAILY_SIGNIN", "DAILY_BENEFIT",
+        "DAILY_REWARD", "LOGIN", "LOGIN_REWARD",
+    )
+
+    /** 把秒/毫秒/ISO 三种时间写法统一成毫秒；0 表示没有。 */
+    private fun timeMs(node: JSONObject, vararg keys: String): Long {
+        for (k in keys) {
+            if (!node.has(k)) continue
+            val v = node.opt(k)
+            val n = when (v) {
+                is Number -> v.toLong()
+                is String -> v.toDoubleOrNull()?.toLong()
+                    ?: runCatching {
+                        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+                            .apply { timeZone = TimeZone.getTimeZone("UTC") }
+                            .parse(v.replace("Z", ""))?.time
+                    }.getOrNull()
+                else -> null
+            } ?: continue
+            if (n <= 0) continue
+            return if (n < 100_000_000_000L) n * 1000 else n
         }
-        return out
+        return 0
+    }
+
+    private fun parseCampaignList(text: String): List<QoderCampaign> {
+        val root = runCatching { JSONObject(text) }.getOrNull()
+            ?: runCatching { JSONArray(text) }.getOrNull()
+            ?: return emptyList()
+        val now = System.currentTimeMillis()
+        val out = LinkedHashMap<String, QoderCampaign>()
+
+        fun pointsOf(c: JSONObject): Int =
+            c.optJSONObject("benefit")?.optInt("amount", 0)
+                ?: c.optJSONObject("reward")?.optInt("amount", 0)
+                ?: c.optInt("points", 0)
+
+        fun visit(node: Any?) {
+            when (node) {
+                is JSONObject -> {
+                    val keys = node.keys()
+                    while (keys.hasNext()) visit(node.opt(keys.next()))
+                    val id = sequenceOf("campaignId", "campaign_id", "id", "activityId", "activity_id")
+                        .map { node.optString(it, "") }.firstOrNull { it.isNotBlank() }
+                    val status = sequenceOf("claimStatus", "claim_status", "status", "state")
+                        .map { node.optString(it, "") }.firstOrNull { it.isNotBlank() } ?: ""
+                    val action = sequenceOf("actionType", "action_type", "campaignType", "type")
+                        .map { node.optString(it, "") }.firstOrNull { it.isNotBlank() } ?: ""
+                    val hasBenefit = node.has("benefit") || node.has("reward") || node.has("points")
+                    if (id == null || !hasBenefit) return
+                    if (action.uppercase() !in DAILY_ACTIONS) return
+                    val start = timeMs(node, "startAt", "start_at", "startTime", "start_time")
+                    val end = timeMs(node, "endAt", "end_at", "endTime", "end_time")
+                    if (start in 1L until now) return
+                    if (end in 1L until now) return
+                    val st = status.uppercase()
+                    val claimable = st in setOf("CLAIMABLE", "AVAILABLE", "CAN_CLAIM", "UNCLAIMED", "PENDING")
+                    val claimed = st in setOf("CLAIMED", "CLAIMED_TODAY", "RECEIVED", "DONE", "FINISHED", "ALREADY_CLAIMED")
+                    if (!claimable && !claimed) return
+                    out[id] = QoderCampaign(id, claimable, claimed, pointsOf(node))
+                }
+                is JSONArray -> for (i in 0 until node.length()) visit(node.opt(i))
+            }
+        }
+        visit(root)
+        return out.values.toList()
     }
 
     private fun buildCheckin(campaigns: List<QoderCampaign>): BuiltInCheckin {
@@ -1042,8 +1123,38 @@ object QoderApi : BuiltInPlatformApi {
         -1 to "活动查询失败：${e.message}"
     }
 
+    /** 主接口解析不到活动时，再试几个等价地址；返回第一个有内容的。 */
+    private fun fetchCampaignsWithFallback(account: BuiltInAccount): Triple<Int, String, String> {
+        val base = dailyBase(account.region)
+        val urls = listOf(
+            "/sash/api/v1/me/campaigns?forceRefresh=true",
+            "/sash/api/v1/me/campaigns",
+            "/sash/api/v1/me/campaigns?status=ALL",
+            "/sash/api/v1/campaigns/me",
+        )
+        var lastCode = -1
+        var lastText = ""
+        for (u in urls) {
+            val (c, t) = try {
+                execute(base + u, "GET", null, campaignHeaders(account))
+            } catch (e: Exception) {
+                -1 to (e.message ?: "网络错误")
+            }
+            lastCode = c
+            lastText = t
+            if (c == 401 || c == 403) return Triple(c, t, u)
+            if (c in 200..299 && parseCampaignList(t).isNotEmpty()) return Triple(c, t, u)
+        }
+        return Triple(lastCode, lastText, urls.first())
+    }
+
+    private fun nowHour(): Int = runCatching {
+        val cal = java.util.Calendar.getInstance(TimeZone.getTimeZone("Asia/Shanghai"))
+        cal.get(java.util.Calendar.HOUR_OF_DAY)
+    }.getOrDefault(12)
+
     override suspend fun fetchCheckin(account: BuiltInAccount): BuiltInCheckin = withContext(Dispatchers.IO) {
-        val (code, text) = fetchCampaignsRaw(account)
+        val (code, text, _) = fetchCampaignsWithFallback(account)
         if (code == -1) return@withContext BuiltInCheckin(error = text)
         if (code == 401 || code == 403) {
             return@withContext BuiltInCheckin(
@@ -1054,11 +1165,18 @@ object QoderApi : BuiltInPlatformApi {
         if (code !in 200..299) {
             return@withContext BuiltInCheckin(error = "签到活动返回 HTTP $code" + upstreamSnippet(text))
         }
-        buildCheckin(parseCampaignList(text))
+        val campaigns = parseCampaignList(text)
+        val base = buildCheckin(campaigns)
+        if (campaigns.isNotEmpty()) return@withContext base
+        // 解析为空：把上游到底返回了什么摊开，别让用户只看到“没有活动”
+        val head = text.trim().replace(Regex("\\s+"), " ").take(160)
+        val hint = if (nowHour() < 10) "官方 10:00 发放，现在还没到点"
+                   else "10:00 已过，接口没给出可领取活动（可能已领完，或活动字段变了）"
+        return@withContext base.copy(message = "$hint\nHTTP 200，返回：${if (head.isBlank()) "（空）" else head}")
     }
 
     override suspend fun claimCheckin(account: BuiltInAccount): BuiltInCheckin = withContext(Dispatchers.IO) {
-        val (code, text) = fetchCampaignsRaw(account)
+        val (code, text, _) = fetchCampaignsWithFallback(account)
         if (code == -1) return@withContext BuiltInCheckin(error = text)
         if (code !in 200..299) {
             return@withContext BuiltInCheckin(error = "签到活动返回 HTTP $code" + upstreamSnippet(text))
@@ -1066,10 +1184,13 @@ object QoderApi : BuiltInPlatformApi {
         val campaigns = parseCampaignList(text)
         val claimable = campaigns.filter { it.claimable }
         if (claimable.isEmpty()) {
-            return@withContext buildCheckin(campaigns).copy(
-                message = if (campaigns.any { it.claimed }) "今日已签到，无需重复领取"
-                          else "当前没有可领取的签到活动（官方每天 10:00 发放新一轮）",
-            )
+            val head = text.trim().replace(Regex("\\s+"), " ").take(160)
+            val msg = when {
+                campaigns.any { it.claimed } -> "今日已签到，无需重复领取"
+                nowHour() < 10 -> "还没到 10:00，官方这一轮还没发"
+                else -> "10:00 已过，但接口没给出可领取活动；HTTP 200 返回：${if (head.isBlank()) "（空）" else head}"
+            }
+            return@withContext buildCheckin(campaigns).copy(message = msg)
         }
         var gained = 0
         var already = false

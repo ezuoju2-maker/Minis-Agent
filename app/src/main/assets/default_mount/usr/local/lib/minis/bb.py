@@ -28,7 +28,8 @@
   bb sourcemap <js-url> [--save 目录]  拉 sourcemap 并还原前端源码
   bb help
 
-通用：-j 输出 JSON；-t 超时秒；--proxy http://127.0.0.1:7890 走代理；--delay 秒（每个请求间隔，带抖动）。
+通用：-j 输出 JSON；-t 超时秒；--proxy http://127.0.0.1:7890 走代理；--delay 秒（每请求间隔）；
+      --rotate 多账号轮换（读 /etc/minis/auth 下所有档案，适合 bb fuzz/dir 这类批量场景）。
 """
 import base64
 import ipaddress
@@ -94,6 +95,8 @@ def parse_global(argv):
         elif a == "--proxy" and i + 1 < len(argv):
             i += 1
             PROXY = argv[i]
+        elif a == "--rotate":
+            os.environ["MINIS_AUTH_ROTATE"] = "1"
         elif a == "--delay" and i + 1 < len(argv):
             i += 1
             DELAY = float(argv[i])
@@ -124,6 +127,24 @@ def opt_all(args, name):
     return res
 
 
+_ROT = {"i": 0, "lock": threading.Lock()}
+
+
+def _rotate_profile():
+    """MINIS_AUTH_ROTATE=1 时，按请求轮换 /etc/minis/auth 下的档案。"""
+    d = "/etc/minis/auth"
+    try:
+        names = sorted(f[:-5] for f in os.listdir(d) if f.endswith(".json"))
+    except Exception:
+        return None
+    if not names:
+        return None
+    with _ROT["lock"]:
+        name = names[_ROT["i"] % len(names)]
+        _ROT["i"] += 1
+    return name
+
+
 def _opener():
     handlers = []
     if PROXY:
@@ -145,6 +166,8 @@ def fetch(url, method="GET", data=None, headers=None, timeout=None, redirect=Tru
     timeout = timeout or TIMEOUT
     h = {"User-Agent": UA, "Accept": "*/*", "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
     prof = os.environ.get("MINIS_AUTH_PROFILE", "").strip()
+    if os.environ.get("MINIS_AUTH_ROTATE") == "1":
+        prof = _rotate_profile() or prof
     if prof:
         try:
             with open(os.path.join("/etc/minis/auth", prof + ".json"), encoding="utf-8") as _f:
