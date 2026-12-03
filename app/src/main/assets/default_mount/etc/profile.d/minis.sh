@@ -20,7 +20,7 @@ if [ -n "${BASH_VERSION:-}" ]; then
 else
     unset ENV
     # dash does not expand \u / \w in PS1 — resolve them once at startup.
-    PS1="$(id -un 2>/dev/null || echo root)@minis:$(pwd)# "
+    PS1="root@minis:$(pwd)# "
     export PS1
 fi
 

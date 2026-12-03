@@ -236,6 +236,7 @@ class RootfsManager private constructor(private val context: Context) {
         }
 
         migrateSystemGitConfig()
+        ensureShellPrompt()
 
         val rootEntries = try {
             context.assets.list(DEFAULT_MOUNT_ASSET)
@@ -278,6 +279,24 @@ class RootfsManager private constructor(private val context: Context) {
     }
 
     private fun migrateSystemGitConfig(): Int = migrateGitConfigFile(File(rootfsDir, "etc/gitconfig"))
+
+    /**
+     * Ubuntu's stock .bashrc builds PS1 with \h, which inside PRoot resolves to the
+     * Android host name ("localhost"). Append a literal prompt so every shell opens
+     * with root@minis and no host lookup.
+     */
+    private fun ensureShellPrompt(): Boolean {
+        val bashrc = File(rootfsDir, "root/.bashrc")
+        if (!bashrc.exists()) return false
+        val marker = "# minis: stable prompt"
+        val existing = runCatching { bashrc.readText() }.getOrNull() ?: return false
+        if (existing.contains(marker)) return false
+        return runCatching {
+            bashrc.appendText("\n$marker\nPS1='\\u@minis:\\w\\${'$'} '\n")
+            Log.i(TAG, "[Prompt] pinned root@minis prompt in /root/.bashrc")
+            true
+        }.getOrDefault(false)
+    }
 
     private fun removeExternallyManagedMarker(): Int {
         val usrLib = File(rootfsDir, "usr/lib")
