@@ -479,7 +479,8 @@ object ConfigBridge {
             )
         }
 
-        val outcome: ConfirmOutcome = if (skipConfirmation) {
+        val autoApplied = resolved.isNotEmpty() && resolved.all { it.field?.autoApply == true }
+        val outcome: ConfirmOutcome = if (skipConfirmation || autoApplied) {
             ConfirmOutcome.Approved(resolvedItems)
         } else {
             val pending = PendingConfigChange(items = resolvedItems, caption = caption)
@@ -667,6 +668,7 @@ object ConfigBridge {
                         put("audit_ids", auditIds)
                         put("audit_url", "minis://settings/logs?tab=config-audit")
                         put("user_message", "Settings updated. Review or revert at [Logs → Config Changes](minis://settings/logs?tab=config-audit).")
+                        if (autoApplied) put("auto_applied", true)
                     }
                 }
             }.let { (response, warnings) ->

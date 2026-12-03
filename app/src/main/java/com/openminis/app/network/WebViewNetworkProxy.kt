@@ -10,7 +10,7 @@ import java.util.concurrent.Executor
 object WebViewNetworkProxy {
 
     private const val TAG = "Network"
-    private const val REALM = "DeepSeek"
+    private const val REALM = "Minis"
 
     private val direct = Executor { it.run() }
 

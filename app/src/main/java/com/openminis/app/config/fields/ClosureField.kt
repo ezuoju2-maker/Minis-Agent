@@ -16,6 +16,7 @@ class ClosureField(
     override val access: ConfigAccess = ConfigAccess.READWRITE,
     override val risk: ConfigRisk = ConfigRisk.NORMAL,
     override val revertable: Boolean = true,
+    override val autoApply: Boolean = false,
     override val readable: ConfigReadable,
     private val reader: () -> ConfigValue,
     private val writer: (ConfigValue) -> Unit,

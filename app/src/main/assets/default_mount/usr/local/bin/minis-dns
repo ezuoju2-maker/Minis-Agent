@@ -1,0 +1,56 @@
+#!/bin/sh
+# minis-dns — sandbox resolver control (agent-managed; no UI config needed)
+set -u
+
+usage() {
+  cat <<'EOF'
+minis-dns — container DNS
+
+  minis-dns                     show mode, pinned servers and /etc/resolv.conf
+  minis-dns auto                follow the system resolver (default)
+  minis-dns set IP [IP...]      pin up to 3 servers, e.g. 223.5.5.5 2400:3200::1
+  minis-dns test [host]         resolve a host inside the sandbox (default github.com)
+
+Sets are applied immediately and recorded in the config audit log.
+EOF
+}
+
+case "${1:-}" in
+  ""|show|status)
+    minis-config get network.dnsMode 2>&1
+    minis-config get network.dnsCustomServers 2>&1
+    echo "--- /etc/resolv.conf"
+    cat /etc/resolv.conf 2>/dev/null || echo "(unreadable)"
+    ;;
+  auto|system)
+    minis-config set network.dnsMode auto
+    ;;
+  set)
+    shift
+    if [ "$#" -lt 1 ]; then
+      usage
+      exit 2
+    fi
+    servers=$(printf '%s,' "$@" | sed 's/,$//')
+    minis-config set network.dnsCustomServers "$servers" || exit 1
+    minis-config set network.dnsMode custom
+    ;;
+  test)
+    host=${2:-github.com}
+    if command -v getent >/dev/null 2>&1; then
+      getent hosts "$host" || echo "resolve failed: $host"
+    elif command -v nslookup >/dev/null 2>&1; then
+      nslookup "$host" 2>&1 || echo "resolve failed: $host"
+    else
+      echo "no resolver client available (getent / nslookup)"
+      exit 1
+    fi
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  *)
+    usage
+    exit 2
+    ;;
+esac

@@ -15,6 +15,10 @@ interface ConfigField {
 
     val revertable: Boolean
 
+    /** Safe to apply without a confirmation card (low-risk, instantly reversible). */
+    val autoApply: Boolean
+        get() = false
+
     val readable: ConfigReadable
 
     val unavailableReason: String?

@@ -69,7 +69,7 @@ fun NetworkHubScreen(
         1 -> settings.proxies.first().displayName
         else -> "${settings.proxies.size} 个代理"
     }
-    val dnsLabel = if (dns == ContainerDns.DnsMode.CUSTOM) "自定义" else "跟随系统"
+    val dnsLabel = if (dns == ContainerDns.DnsMode.CUSTOM) "固定解析" else "跟随系统"
 
     Scaffold(
         topBar = {

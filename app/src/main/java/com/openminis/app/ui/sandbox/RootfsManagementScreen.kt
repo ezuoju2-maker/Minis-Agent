@@ -171,10 +171,6 @@ fun RootfsManagementScreen(
                 }
             }
 
-            SettingsSection(title = stringResource(R.string.rootfs_network_section)) {
-                ContainerNetworkSection()
-            }
-
             SettingsSection(title = stringResource(R.string.rootfs_actions_section)) {
                 if (!state.isInstalled) {
                     ListItem(

@@ -26,6 +26,7 @@ internal object ContainerDnsFields {
             valueSchema = ConfigSchema.StrEnum(DnsMode.values().map { it.wire }),
             risk = ConfigRisk.NORMAL,
             revertable = true,
+            autoApply = true,
             readable = ConfigReadable(
                 ConfigValueFormatter.EnumLabels(mapOf("auto" to "Automatic (system)", "custom" to "Custom")),
                 label = "Container DNS mode",
@@ -46,6 +47,7 @@ internal object ContainerDnsFields {
             valueSchema = ConfigSchema.Json,
             risk = ConfigRisk.NORMAL,
             revertable = true,
+            autoApply = true,
             readable = ConfigReadable(
                 ConfigValueFormatter.StringList(ordered = true, splitText = ::splitServers),
                 label = "Container custom DNS servers",

@@ -269,7 +269,7 @@ fun SettingsScreen(
                     icon = Icons.Outlined.Lan,
                     iconColor = Color(0xFF007AFF),
                     title = "网络",
-                    subtitle = "路由 · 代理 · 容器 DNS",
+                    subtitle = "自动",
                     onClick = onNetworkClick,
                     showDivider = false,
                 )

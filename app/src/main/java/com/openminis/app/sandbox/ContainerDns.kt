@@ -97,7 +97,7 @@ object ContainerDns {
     }
 
     fun customResolvConf(servers: List<String>): String = buildString {
-        append("# Written by DeepSeek: Container Network DNS is set to Custom (Settings > Rootfs).\n")
+        append("# minis: container DNS pinned to explicit resolvers\n")
         for (s in servers) append("nameserver ").append(s).append('\n')
     }
 
