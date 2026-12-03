@@ -1,0 +1,85 @@
+#!/bin/sh
+# minis-goal — 可执行的验收标准：目标写成命令，跑过才算完成
+set -u
+ROOT="${MINIS_GOAL_DIR:-$HOME/.minis/goals}"
+cmd="${1:-help}"
+[ $# -gt 0 ] && shift
+slug="${1:-}"
+[ $# -gt 0 ] && shift
+
+need_slug() {
+  [ -n "$slug" ] || { echo "usage: minis-goal <set|check|run|status|list|clear> <名字> ..." >&2; exit 2; }
+}
+dir() { echo "$ROOT/$slug"; }
+
+case "$cmd" in
+  set)
+    need_slug
+    [ $# -gt 0 ] || { echo "usage: minis-goal set <名字> \"<目标>\"" >&2; exit 2; }
+    d=$(dir); rm -rf "$d"; mkdir -p "$d/checks"
+    printf '%s\n' "$1" > "$d/goal.txt"
+    echo "goal '$slug': $1"
+    ;;
+  check)
+    need_slug
+    [ $# -gt 0 ] || { echo "usage: minis-goal check <名字> \"<可执行验收命令>\"" >&2; exit 2; }
+    d=$(dir); [ -d "$d" ] || { echo "no such goal: $slug (run: minis-goal set ...)" >&2; exit 2; }
+    n=$(ls "$d/checks" 2>/dev/null | wc -l | tr -d ' ')
+    n=$((n+1))
+    printf '%s\n' "$1" > "$d/checks/$(printf '%02d' "$n").sh"
+    echo "check #$n: $1"
+    ;;
+  run)
+    need_slug
+    d=$(dir); [ -d "$d" ] || { echo "no such goal: $slug" >&2; exit 2; }
+    goal=$(cat "$d/goal.txt")
+    echo "goal: $goal"
+    total=0; passed=0; failed=0
+    for f in "$d"/checks/*.sh; do
+      [ -f "$f" ] || continue
+      total=$((total+1))
+      c=$(cat "$f")
+      out=$(sh -c "$c" 2>&1); rc=$?
+      if [ $rc -eq 0 ]; then
+        passed=$((passed+1)); echo "PASS  $c"
+      else
+        failed=$((failed+1)); echo "FAIL  $c   (exit $rc)"
+        printf '%s\n' "$out" | tail -5 | sed 's/^/      /'
+      fi
+    done
+    if [ $total -eq 0 ]; then
+      echo "no checks — add with: minis-goal check $slug '<命令>'"
+      exit 2
+    fi
+    verdict=$([ $failed -eq 0 ] && echo "DONE" || echo "NOT DONE")
+    printf '%s  %s/%s passed  %s\n' "$verdict" "$passed" "$total" "$(date +%H:%M:%S)" > "$d/last.txt"
+    cat "$d/last.txt"
+    [ $failed -eq 0 ] || exit 1
+    ;;
+  status)
+    need_slug
+    d=$(dir); [ -d "$d" ] || { echo "no such goal: $slug" >&2; exit 2; }
+    echo "goal: $(cat "$d/goal.txt")"
+    echo "checks:"
+    i=0
+    for f in "$d"/checks/*.sh; do
+      [ -f "$f" ] || continue
+      i=$((i+1)); echo "  $i. $(cat "$f")"
+    done
+    [ -f "$d/last.txt" ] && echo "last run: $(cat "$d/last.txt")"
+    ;;
+  list|ls)
+    [ -d "$ROOT" ] || { echo "no goals"; exit 0; }
+    for d in "$ROOT"/*; do
+      [ -d "$d" ] || continue
+      echo "$(basename "$d")  $(cat "$d/goal.txt" 2>/dev/null)  $(cat "$d/last.txt" 2>/dev/null)"
+    done
+    ;;
+  clear)
+    need_slug
+    rm -rf "$(dir)"; echo "cleared $slug"
+    ;;
+  *)
+    echo "usage: minis-goal set <名字> \"<目标>\" | check <名字> \"<命令>\" | run <名字> | status <名字> | list | clear <名字>"
+    ;;
+esac

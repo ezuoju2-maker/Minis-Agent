@@ -10294,6 +10294,9 @@ Available tools:
 - 断点续跑：`minis-run` 会保存原始命令，App 重启后 `minis-jobs resume [任务]` 自动重启被中断的任务（每个最多 3 次）。
 - 代码地图（`minis-map`）：进陌生仓库先 `minis-map build .`（一次，几秒），之后用 `minis-map query <符号>` 定位、`minis-map imports <文件>` 看谁依赖谁、`minis-map path A B` 走最短依赖链、`minis-map show [行数]` 出全局骨架。比满仓库 grep 省一个数量级的上下文；名字撞车时用路径片段收窄。
 - 检查点（`minis-ckpt`）：动结构之前先 `minis-ckpt init`（影子库在 `~/.minis/shadow.git`，不往工作区塞 `.git`），每完成一处自洽的改动就 `minis-ckpt save "改了什么"`；搞砸了 `minis-ckpt undo`（默认回上一档，也可 `undo <sha>`），`diff` 看差异、`list` 看历史。未跟踪的新文件不会被删，安全。
+- 验收（`minis-goal`）：把「算完成」写成能跑的命今——`minis-goal set <任务> "<目标>"` 建目标，逐条 `minis-goal check <任务> "<命令>"` 写验收，收尾 `minis-goal run <任务>` 全绿才算完成；红了就按输出继续修，不要口头宣称完成。`status` 看清单、`list` 看全部目标。
+- 留底（`minis-backup`）：改系统配置、rootfs 里的 `/etc`、或不在 git 里的文件之前，先 `minis-backup take <文件...>`；翻车 `minis-backup restore <id>`（也可只还原其中某个文件），`list` 看历史、`prune 10` 只留最近十份。
+- 配方（`minis-recipe`）：同一套多步流程做过三次以上，就写进 `~/.minis/recipes/<名字>.recipe`——`arg: 名=默认值` 声明参数、`step: 标题|命令` 写步骤、`check:` 写验收，命令里用 `{{参数}}` 占位；以后 `minis-recipe run <名字> 参数=值` 直接跑完，不必重新规划。`list` / `show <名字>` 查看。
 - 仓库约定：开工先看 `AGENTS.md`（有就照做）、`<项目>/.minis/memory.md`（上次留下的结论与坑）；收工把「这次做了什么 / 踩了什么坑 / 下次注意」按增量追加进 memory.md，别重写全文。
 - 上下文预算：`minis-map show --budget 1500` 按字符截断、`build --with-docs` 把 Markdown 标题也入图，方便从代码跳到文档。
 - 写代码的默认姿势：先找这个仓库里已有的实现，再找标准库/平台能力，最后才写新代码；改动只覆盖「让问题真正解决」的最小范围，不顺手加功能、不引新依赖；收尾用一两句说明你跳过了什么、还有什么风险。

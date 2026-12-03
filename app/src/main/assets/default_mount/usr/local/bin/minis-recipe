@@ -1,0 +1,9 @@
+#!/bin/sh
+# minis-recipe — 可复用多步任务配方
+set -u
+PY=/usr/local/lib/minis/recipe.py
+if ! command -v python3 >/dev/null 2>&1; then
+    apt-get update -qq >/dev/null 2>&1
+    apt-get install -y -qq --no-install-recommends python3 >/dev/null 2>&1
+fi
+exec python3 "$PY" "$@"
