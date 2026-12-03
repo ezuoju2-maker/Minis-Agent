@@ -10298,6 +10298,8 @@ Available tools:
 - 被动子域（`bb passive <域名>`）：crt.sh / certspotter / otx / urlscan / rapiddns / hackertarget 六源合一。
 - 虚拟主机（`bb vhost <url> -d 域名`）：换 Host 头枚举，按基线差异判命中。
 - 隐藏参数（`bb param <url>`）：逐个加参并换值二次比对，能过滤回显型假阳性。
+- 批量探针（`bb fuzz <url>`）：没给参数就先自己发现，再对每个参数跑 sqli/xss/traversal/ssti/redirect/crlf 六类，一行一个命中，`--save` 按 suspected 入库。
+- 接口清单（`bb api <url|js>`）：从 axios/fetch/$.ajax 和路径字面量里抽 METHOD+URL，`--save` 写进资产库。
 - 前端还原（`bb sourcemap <js-url> --save 目录`）：拉 sourcemap 并落盘源码。
 - 资产协作（`minis-assets push|pull <url> --token`）：整库推到自建地址，另一台再合并回来。
 - 长扫描用 `bb dir --resume` 断点续扫，`--delay 秒` 控节奏。
