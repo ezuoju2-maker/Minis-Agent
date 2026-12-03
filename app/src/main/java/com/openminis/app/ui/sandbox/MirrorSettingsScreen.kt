@@ -16,6 +16,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.openminis.app.ui.settings.SettingsSection
+import com.openminis.app.ui.settings.SettingsRow
+import com.openminis.app.ui.settings.SettingsScaffold
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,6 +45,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -178,6 +187,7 @@ object MirrorCatalog {
 
 
 object MirrorSpeedTestViewModel {
+    const val CUSTOM_ID = "custom"
     private const val TAG = "MirrorSpeedTest"
     private const val PREFS = "mirror_settings"
 
@@ -193,6 +203,8 @@ object MirrorSpeedTestViewModel {
     val results: SnapshotStateMap<MirrorCategory, List<MirrorTestResult>> = mutableStateMapOf()
     val selectedMirrorId: SnapshotStateMap<MirrorCategory, String> = mutableStateMapOf()
     val useCustomMirror: SnapshotStateMap<MirrorCategory, Boolean> = mutableStateMapOf()
+    /** Self-provided base URL per category; id "custom". */
+    val customUrls: SnapshotStateMap<MirrorCategory, String> = mutableStateMapOf()
 
     var isTesting by mutableStateOf(false)
         private set
@@ -213,9 +225,16 @@ object MirrorSpeedTestViewModel {
                 val savedUrl = p.getString("mirror.selected.${cat.key}", null)
                 if (savedUrl != null) {
                     val entry = MirrorCatalog.findByBaseURL(savedUrl)
-                    if (entry != null) selectedMirrorId[cat] = entry.id
+                    if (entry != null) {
+                        selectedMirrorId[cat] = entry.id
+                    } else if (p.getString("mirror.custom.${cat.key}", null) == savedUrl) {
+                        selectedMirrorId[cat] = CUSTOM_ID
+                    }
                 }
                 useCustomMirror[cat] = p.getBoolean("mirror.useCustom.${cat.key}", false)
+                p.getString("mirror.custom.${cat.key}", null)?.takeIf { it.isNotBlank() }?.let {
+                    customUrls[cat] = it
+                }
             }
             loaded = true
         }
@@ -225,7 +244,7 @@ object MirrorSpeedTestViewModel {
         val p = prefs(context)
         val editor = p.edit()
         val mirrorId = selectedMirrorId[category]
-        val entry = mirrorId?.let { MirrorCatalog.findById(it) }
+        val entry = mirrorId?.let { selectedMirror(category) }
         if (entry != null) {
             editor.putString("mirror.selected.${category.key}", entry.baseURL)
         }
@@ -392,7 +411,56 @@ object MirrorSpeedTestViewModel {
 
     fun selectedMirror(category: MirrorCategory): MirrorEntry? {
         val id = selectedMirrorId[category] ?: return null
+        if (id == CUSTOM_ID) return customEntry(category, customUrls[category] ?: return null)
         return MirrorCatalog.findById(id)
+    }
+
+    private fun customEntry(category: MirrorCategory, url: String): MirrorEntry {
+        val base = if (url.endsWith("/")) url else "$url/"
+        return when (category) {
+            MirrorCategory.UBUNTU -> MirrorEntry(
+                id = CUSTOM_ID, name = "自定义", baseURL = base,
+                testURL = base + "dists/noble/Release",
+                category = category, region = "自定义",
+            )
+            MirrorCategory.PIP, MirrorCategory.NPM -> MirrorEntry(
+                id = CUSTOM_ID, name = "自定义", baseURL = base, testURL = base,
+                category = category, region = "自定义",
+            )
+        }
+    }
+
+    /** Saves a user-supplied base URL and makes it the active mirror. */
+    fun setCustomUrl(context: Context, category: MirrorCategory, rawUrl: String): Boolean {
+        val url = rawUrl.trim()
+        if (url.isEmpty()) return false
+        val scheme = url.substringBefore("://", "").lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        if (url.substringAfter("://").isBlank()) return false
+        customUrls[category] = url
+        selectedMirrorId[category] = CUSTOM_ID
+        useCustomMirror[category] = true
+        val editor = prefs(context).edit()
+            .putString("mirror.custom.${category.key}", url)
+            .putString("mirror.selected.${category.key}", url)
+            .putBoolean("mirror.useCustom.${category.key}", true)
+        editor.apply()
+        applyMirror(context, category)
+        return true
+    }
+
+    fun clearCustomUrl(context: Context, category: MirrorCategory) {
+        customUrls.remove(category)
+        if (selectedMirrorId[category] == CUSTOM_ID) {
+            selectedMirrorId.remove(category)
+            useCustomMirror[category] = false
+            restoreOfficial(context, category)
+        }
+        prefs(context).edit()
+            .remove("mirror.custom.${category.key}")
+            .remove("mirror.selected.${category.key}")
+            .putBoolean("mirror.useCustom.${category.key}", false)
+            .apply()
     }
 
     fun fastestResult(category: MirrorCategory): MirrorTestResult? =
@@ -589,7 +657,6 @@ private fun LatencyBadge(ms: Int) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MirrorCategoryDetailScreen(
     category: MirrorCategory,
@@ -598,205 +665,157 @@ fun MirrorCategoryDetailScreen(
     val context = LocalContext.current
     MirrorSpeedTestViewModel.ensureLoaded(context)
     val vm = MirrorSpeedTestViewModel
-    val scope = rememberCoroutineScope()
 
-    val sortedResults = vm.results[category] ?: emptyList()
-    val allForCategory = MirrorCatalog.mirrors(category)
+    var showCustomDialog by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf(vm.customUrls[category].orEmpty()) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(category.displayName) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.mirror_back))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState()),
+    val selected = vm.selectedMirror(category)
+    val active = vm.isActive(category)
+    val results = vm.results[category]
+    val mirrors = results?.map { it.mirror } ?: MirrorCatalog.mirrors(category)
+    fun latencyOf(entry: MirrorEntry): Int? =
+        results?.firstOrNull { it.mirror.id == entry.id }?.latencyMs
+
+    SettingsScaffold(title = category.displayName, onBack = onBack) {
+        SettingsSection(
+            header = "当前",
+            footer = if (active) "已写入容器配置，装包会走这个地址。" else "现在用官方默认地址。",
         ) {
-            Text(
-                text = stringResource(R.string.mirror_current_section),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-
-            val selected = vm.selectedMirror(category)
-            val useCustomEnabled = selected != null
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.mirror_use_mirror_toggle)) },
-                trailingContent = {
+            SettingsRow(
+                title = selected?.name ?: "官方默认",
+                subtitle = if (active) selected?.baseURL else "跟随系统默认源",
+                trailing = {
                     SettingsSwitch(
-                        checked = vm.useCustomMirror[category] == true,
-                        onCheckedChange = { checked ->
-                            vm.setUseCustom(context, category, checked)
-                        },
-                        enabled = useCustomEnabled,
+                        checked = active,
+                        enabled = selected != null,
+                        onCheckedChange = { vm.setUseCustom(context, category, it) },
                     )
                 },
+                showChevron = false,
+                showDivider = false,
             )
+        }
 
-            HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
-            if (vm.isActive(category) && selected != null) {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            selected.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                            selected.baseURL,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-            } else {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.mirror_official_default)) },
-                    colors = ListItemDefaults.colors(
-                        headlineColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
+        SettingsSection(
+            header = "可用源",
+            footer = if (results == null) "还没测过速，点下面的「测一遍」。" else "按延迟从低到高排好了。",
+        ) {
+            mirrors.forEachIndexed { index, mirror ->
+                MirrorOptionRow(
+                    mirror = mirror,
+                    latencyMs = latencyOf(mirror),
+                    selected = vm.selectedMirrorId[category] == mirror.id,
+                    onClick = { vm.selectMirror(context, mirror) },
+                    showDivider = index < mirrors.lastIndex,
                 )
             }
+        }
 
-            HorizontalDivider()
-            Text(
-                text = if (sortedResults.isEmpty()) stringResource(R.string.mirror_mirrors_section) else stringResource(R.string.mirror_speed_test_results_section),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-
-            if (sortedResults.isEmpty()) {
-                allForCategory.forEachIndexed { index, mirror ->
-                    MirrorRow(
-                        mirror = mirror,
-                        latencyMs = null,
-                        failed = false,
-                        isSelected = vm.selectedMirrorId[category] == mirror.id,
-                        onClick = { vm.selectMirror(context, mirror) },
-                    )
-                    if (index < allForCategory.size - 1) {
-                        HorizontalDivider(modifier = Modifier.padding(start = 48.dp))
-                    }
-                }
-            } else {
-                sortedResults.forEachIndexed { index, result ->
-                    MirrorRow(
-                        mirror = result.mirror,
-                        latencyMs = result.latencyMs,
-                        failed = result.latencyMs == null,
-                        isSelected = vm.selectedMirrorId[category] == result.mirror.id,
-                        onClick = { vm.selectMirror(context, result.mirror) },
-                    )
-                    if (index < sortedResults.size - 1) {
-                        HorizontalDivider(modifier = Modifier.padding(start = 48.dp))
-                    }
-                }
-            }
-
-            HorizontalDivider()
-            ListItem(
-                headlineContent = { Text(if (vm.isTesting) stringResource(R.string.mirror_test_speed_testing) else stringResource(R.string.mirror_test_speed_label)) },
-                leadingContent = {
-                    CircleIconBadge(icon = Icons.Filled.Bolt, tint = Color(0xFFFF9500))
+        SettingsSection(
+            header = "自己填",
+            footer = "填镜像站根地址就行，比如 https://mirrors.example.com/ubuntu-ports/。",
+        ) {
+            SettingsRow(
+                title = "自定义地址",
+                subtitle = vm.customUrls[category]?.takeIf { it.isNotBlank() } ?: "未设置",
+                onClick = {
+                    draft = vm.customUrls[category].orEmpty()
+                    showCustomDialog = true
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = !vm.isTesting) {
-                        scope.launch { vm.runTest(context, category) }
-                    },
+                showDivider = vm.customUrls[category] != null,
+            )
+            if (vm.customUrls[category] != null) {
+                SettingsRow(
+                    title = "清除自定义",
+                    titleColor = MaterialTheme.colorScheme.error,
+                    onClick = { vm.clearCustomUrl(context, category) },
+                    showChevron = false,
+                    showDivider = false,
+                )
+            }
+        }
+
+        SettingsSection(header = "测速") {
+            SettingsRow(
+                title = if (vm.isTesting) "正在测…" else "测一遍",
+                subtitle = "只发 HEAD 请求，不下东西",
+                onClick = if (vm.isTesting) null else ({ vm.runTest(context, category) }),
+                showChevron = false,
+                showDivider = false,
             )
             if (vm.isTesting) {
                 LinearProgressIndicator(
                     progress = { vm.testProgress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).height(3.dp),
                 )
             }
-
-            Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showCustomDialog) {
+        AlertDialog(
+            onDismissRequest = { showCustomDialog = false },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("自定义地址", fontSize = 16.sp) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = draft,
+                        onValueChange = { draft = it },
+                        singleLine = true,
+                        label = { Text("根地址", fontSize = 12.sp) },
+                        placeholder = { Text("https://", fontSize = 12.sp, fontFamily = FontFamily.Monospace) },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "会立刻生效，原配置备份成 .bak，随时可以切回官方。",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        if (vm.setCustomUrl(context, category, draft)) showCustomDialog = false
+                    },
+                    enabled = draft.startsWith("http"),
+                ) { Text("保存并启用") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomDialog = false }) { Text("取消") }
+            },
+        )
     }
 }
 
 @Composable
-private fun MirrorRow(
+private fun MirrorOptionRow(
     mirror: MirrorEntry,
     latencyMs: Int?,
-    failed: Boolean,
-    isSelected: Boolean,
+    selected: Boolean,
     onClick: () -> Unit,
+    showDivider: Boolean,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (isSelected) MaterialTheme.colorScheme.primary
-                   else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
+    SettingsRow(
+        title = mirror.name,
+        subtitle = mirror.baseURL,
+        trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(mirror.name, style = MaterialTheme.typography.bodyMedium)
-                if (mirror.isOfficial) {
-                    Spacer(Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f))
-                            .padding(horizontal = 5.dp, vertical = 1.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.mirror_official_badge),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    mirror.region,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                if (latencyMs != null) LatencyBadge(latencyMs)
+                Icon(
+                    if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = 8.dp).size(18.dp),
+                    tint = if (selected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
                 )
             }
-            Text(
-                mirror.baseURL,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (latencyMs != null) {
-            LatencyBadge(latencyMs)
-        } else if (failed) {
-            Text(
-                stringResource(R.string.mirror_timeout_label),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
+        },
+        onClick = onClick,
+        showChevron = false,
+        showDivider = showDivider,
+    )
 }

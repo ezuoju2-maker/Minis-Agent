@@ -1,9 +1,8 @@
 package com.openminis.app.ui.sandbox
 
-import com.openminis.app.R
-import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -15,30 +14,37 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.AppShortcut
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.AppShortcut
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -51,44 +57,38 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.FolderZip
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.ui.graphics.Color
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import com.openminis.app.ui.components.MinisTextButton
+import androidx.compose.ui.unit.sp
+import com.openminis.app.ui.components.MinisMenu
+import com.openminis.app.ui.settings.SettingsScaffold
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val TILE = 32.dp
+private val ROW_H_PAD = 14.dp
+
+/**
+ * File list used both by Settings → Rootfs → Browse and by a chat's file sheet.
+ * Deliberately flat: one breadcrumb strip, one column of rows, every action one
+ * long-press away instead of a trail of buttons on each row.
+ */
 @Composable
 fun FileBrowserScreen(
     viewModel: FileBrowserViewModel,
@@ -99,101 +99,71 @@ fun FileBrowserScreen(
     var deleteTarget by remember { mutableStateOf<FileItem?>(null) }
     var webAppSheetSource by remember { mutableStateOf<com.openminis.app.webapp.WebAppSource.HostFile?>(null) }
 
-    val handleBack = {
-        if (!state.canGoBack || !viewModel.goBack()) onBack()
-    }
-
+    val handleBack = { if (!state.canGoBack || !viewModel.goBack()) onBack() }
     BackHandler(enabled = true, onBack = handleBack)
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.filebrowser_title)) },
-                navigationIcon = {
-                    IconButton(onClick = handleBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
-                    }
-                },
-                actions = {
-                    MoreMenu(
-                        sortKey = state.sortKey,
-                        ascending = state.sortAscending,
-                        foldersFirst = state.foldersFirst,
-                        showHidden = state.showHidden,
-                        onSelectKey = { viewModel.setSort(key = it) },
-                        onToggleDirection = { viewModel.setSort(ascending = !state.sortAscending) },
-                        onToggleFoldersFirst = { viewModel.setSort(foldersFirst = !state.foldersFirst) },
-                        onToggleShowHidden = { viewModel.setShowHidden(!state.showHidden) },
-                    )
-                },
+    val title = state.pathComponents.lastOrNull()?.takeIf { it.isNotBlank() } ?: "文件"
+
+    SettingsScaffold(
+        title = title,
+        onBack = handleBack,
+        scrollable = false,
+        actions = {
+            SortMenu(
+                sortKey = state.sortKey,
+                ascending = state.sortAscending,
+                foldersFirst = state.foldersFirst,
+                showHidden = state.showHidden,
+                onSelectKey = { viewModel.setSort(key = it) },
+                onToggleDirection = { viewModel.setSort(ascending = !state.sortAscending) },
+                onToggleFoldersFirst = { viewModel.setSort(foldersFirst = !state.foldersFirst) },
+                onToggleShowHidden = { viewModel.setShowHidden(!state.showHidden) },
             )
         },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            BreadcrumbBar(
-                pathComponents = state.pathComponents,
-                onNavigate = { index -> viewModel.navigateToPathComponent(index) },
-            )
+    ) {
+        PathStrip(
+            components = state.pathComponents,
+            onNavigate = { viewModel.navigateToPathComponent(it) },
+        )
 
-            HorizontalDivider()
+        when {
+            state.isLoading -> Box(Modifier.fillMaxWidth().padding(top = 60.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+            }
 
-            when {
-                state.isLoading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
+            state.isEmpty -> Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 72.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    Icons.Filled.Folder,
+                    contentDescription = null,
+                    modifier = Modifier.size(34.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text("这里什么都没有", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
 
-                state.isEmpty -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Filled.Folder,
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                stringResource(R.string.filebrowser_empty_folder),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                    ) {
-                        items(state.items, key = { it.file.absolutePath }) { item ->
-                            FileItemRow(
-                                item = item,
-                                currentLinuxPath = state.currentLinuxPath,
-                                onClick = {
-                                    if (item.isDirectory) {
-                                        viewModel.navigateTo(item)
-                                    } else {
-                                        onPreviewFile(item)
-                                    }
-                                },
-                                onDelete = { deleteTarget = item },
-                                onAddToHome = { source -> webAppSheetSource = source },
-                            )
-                            HorizontalDivider(modifier = Modifier.padding(start = ROW_TEXT_START))
-                        }
-                    }
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                items(state.items, key = { it.file.absolutePath }) { item ->
+                    FileRow(
+                        item = item,
+                        currentLinuxPath = state.currentLinuxPath,
+                        onOpen = {
+                            if (item.isDirectory) viewModel.navigateTo(item) else onPreviewFile(item)
+                        },
+                        onDelete = { deleteTarget = item },
+                        onAddToHome = { webAppSheetSource = it },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = ROW_H_PAD + TILE + 12.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    )
                 }
             }
         }
@@ -202,376 +172,238 @@ fun FileBrowserScreen(
     deleteTarget?.let { item ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.filebrowser_delete_title, item.name)) },
-            text = { Text(stringResource(R.string.filebrowser_delete_message)) },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("删除 ${item.name}？", fontSize = 16.sp) },
+            text = { Text("删除后无法恢复。", fontSize = 13.sp) },
             confirmButton = {
-                MinisTextButton(onClick = {
+                TextButton(onClick = {
                     viewModel.deleteItem(item)
                     deleteTarget = null
-                }) {
-                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
-                }
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                MinisTextButton(onClick = { deleteTarget = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
+                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
             },
         )
     }
 
     webAppSheetSource?.let { src ->
-        com.openminis.app.webapp.AddToHomeSheet(
-            source = src,
-            onDismiss = { webAppSheetSource = null },
-        )
+        com.openminis.app.webapp.AddToHomeSheet(source = src, onDismiss = { webAppSheetSource = null })
     }
 
-    (state.errorMessage ?: state.refusedMountPointName?.let {
-        stringResource(R.string.filebrowser_delete_mount_point_refused, it)
-    })?.let { msg ->
+    (state.errorMessage ?: state.refusedMountPointName?.let { "$it 是挂载点，不能删除" })?.let { msg ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissError() },
-            title = { Text(stringResource(R.string.filebrowser_error_title)) },
-            text = { Text(msg) },
+            shape = RoundedCornerShape(20.dp),
+            title = { Text("操作失败", fontSize = 16.sp) },
+            text = { Text(msg, fontSize = 13.sp) },
             confirmButton = {
-                MinisTextButton(onClick = { viewModel.dismissError() }) {
-                    Text("OK")
-                }
+                TextButton(onClick = { viewModel.dismissError() }) { Text("好") }
             },
         )
     }
 }
 
 @Composable
-private fun BreadcrumbBar(
-    pathComponents: List<String>,
-    onNavigate: (Int) -> Unit,
-) {
-    val scrollState = rememberScrollState()
-    LaunchedEffect(pathComponents) {
+private fun PathStrip(components: List<String>, onNavigate: (Int) -> Unit) {
+    val scroll = rememberScrollState()
+    LaunchedEffect(components) {
         withFrameNanos { }
-        scrollState.animateScrollTo(scrollState.maxValue)
+        scroll.animateScrollTo(scroll.maxValue)
     }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(scrollState)
-            .padding(horizontal = 12.dp),
+            .horizontalScroll(scroll)
+            .padding(horizontal = ROW_H_PAD, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        val slots = breadcrumbSlots(pathComponents.size)
-        slots.forEachIndexed { slotIndex, slot ->
-            when (slot) {
-                is BreadcrumbSlot.Component -> BreadcrumbCapsule(
-                    label = pathComponents[slot.index],
-                    isCurrent = slot.index == pathComponents.lastIndex,
-                    onClick = { onNavigate(slot.index) },
-                )
-                is BreadcrumbSlot.Collapsed -> CollapsedBreadcrumbCapsule(
-                    hidden = slot.indices.map { it to pathComponents[it] },
-                    onNavigate = onNavigate,
-                )
-            }
-            if (slotIndex < slots.lastIndex) {
-                Icon(
-                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (components.isEmpty()) {
+            Text("/", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            return@Row
+        }
+        val start = maxOf(0, components.size - 4)
+        if (start > 0) {
+            Text(
+                "… / ",
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable { onNavigate(0) }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+        }
+        for (index in start until components.size) {
+            val isLast = index == components.lastIndex
+            Text(
+                text = components[index],
+                fontSize = 12.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = if (isLast) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isLast) MaterialTheme.colorScheme.onSurface
+                else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = !isLast) { onNavigate(index) }
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
+            )
+            if (!isLast) {
+                Text(
+                    "/",
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                 )
             }
         }
     }
 }
-
-internal sealed interface BreadcrumbSlot {
-    data class Component(val index: Int) : BreadcrumbSlot
-
-    data class Collapsed(val indices: IntRange) : BreadcrumbSlot
-}
-
-internal const val BREADCRUMB_FULL_MAX = 4
-
-internal fun breadcrumbSlots(count: Int): List<BreadcrumbSlot> {
-    if (count <= BREADCRUMB_FULL_MAX) return List(count) { BreadcrumbSlot.Component(it) }
-    return listOf(
-        BreadcrumbSlot.Component(0),
-        BreadcrumbSlot.Collapsed(1 until count - 2),
-        BreadcrumbSlot.Component(count - 2),
-        BreadcrumbSlot.Component(count - 1),
-    )
-}
-
-@Composable
-private fun CollapsedBreadcrumbCapsule(
-    hidden: List<Pair<Int, String>>,
-    onNavigate: (Int) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val more = stringResource(R.string.filebrowser_more_action)
-    Box {
-        BreadcrumbCapsule(
-            label = "···",
-            isCurrent = false,
-            onClick = { expanded = true },
-            contentDescription = more,
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            hidden.forEach { (index, name) ->
-                DropdownMenuItem(
-                    text = { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                    onClick = {
-                        expanded = false
-                        onNavigate(index)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BreadcrumbCapsule(
-    label: String,
-    isCurrent: Boolean,
-    onClick: () -> Unit,
-    contentDescription: String? = null,
-) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier = Modifier
-            .heightIn(min = 48.dp)
-            .widthIn(min = 48.dp)
-            .clip(shape)
-            .then(
-                if (isCurrent) Modifier.semantics { heading() }
-                else Modifier.clickable(role = Role.Button, onClick = onClick),
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (isCurrent) {
-                MaterialTheme.colorScheme.onSecondaryContainer
-            } else {
-                MaterialTheme.colorScheme.primary
-            },
-            modifier = Modifier
-                .then(
-                    if (contentDescription != null) {
-                        Modifier.semantics { this.contentDescription = contentDescription }
-                    } else {
-                        Modifier
-                    },
-                )
-                .widthIn(max = 180.dp)
-                .background(
-                    if (isCurrent) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
-                    },
-                    shape,
-                )
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-    }
-}
-
-private val ROW_PADDING_H = 16.dp
-private val ROW_TILE = 36.dp
-private val ROW_TILE_GAP = 12.dp
-private val ROW_TEXT_START = ROW_PADDING_H + ROW_TILE + ROW_TILE_GAP
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun FileItemRow(
+private fun FileRow(
     item: FileItem,
     currentLinuxPath: String?,
-    onClick: () -> Unit,
+    onOpen: () -> Unit,
     onDelete: () -> Unit,
     onAddToHome: (com.openminis.app.webapp.WebAppSource.HostFile) -> Unit,
 ) {
-    val ext = item.file.extension.lowercase()
-    val isHtml = !item.isDirectory && (ext == "html" || ext == "htm")
-    var menuExpanded by remember(item.file.absolutePath) { mutableStateOf(false) }
-    val context = LocalContext.current
-
-    val absolutePath = currentLinuxPath?.let { "${it.trimEnd('/')}/${item.name}" }
-        ?: item.file.absolutePath
+    var menuOpen by remember(item.file.absolutePath) { mutableStateOf(false) }
+    val kind = FileIconKind.of(item.file.extension.lowercase(), item.isDirectory)
+    val absolutePath = currentLinuxPath?.let { "${it.trimEnd('/')}/${item.name}" } ?: item.file.absolutePath
+    val meta = buildList {
+        if (!item.isDirectory) add(item.formattedSize)
+        item.formattedDate.takeIf { it.isNotEmpty() }?.let { add(it) }
+    }.joinToString(" · ")
 
     Box {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = { menuExpanded = true },
-            )
-            .padding(start = ROW_PADDING_H, end = 8.dp, top = 10.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        FileIconTile(kind = FileIconKind.of(ext, item.isDirectory), isSymlink = item.isSymlink)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = onOpen, onLongClick = { menuOpen = true })
+                .padding(horizontal = ROW_H_PAD, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconTile(kind = kind, isSymlink = item.isSymlink)
 
-        Spacer(modifier = Modifier.width(ROW_TILE_GAP))
+            Spacer(Modifier.width(12.dp))
 
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val mtime = item.formattedDate
-            if (!item.isDirectory || mtime.isNotEmpty()) {
-                val parts = buildList {
-                    if (!item.isDirectory) add(item.formattedSize)
-                    if (mtime.isNotEmpty()) add(mtime)
-                }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = parts.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    item.name,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
+                if (meta.isNotEmpty()) {
+                    Spacer(Modifier.height(1.dp))
+                    Text(
+                        meta,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+
+            if (item.isDirectory) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                )
+            } else {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        Icons.Filled.MoreVert,
+                        contentDescription = "更多",
+                        modifier = Modifier.size(17.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    )
+                }
             }
         }
 
-        if (item.isDirectory) {
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                modifier = Modifier.padding(end = 8.dp).size(22.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-            )
-        } else {
-            Box {
-                RowActionButton(
-                    icon = Icons.Filled.MoreVert,
-                    contentDescription = stringResource(R.string.filebrowser_more_action),
-                    onClick = { menuExpanded = true },
-                )
-                FileRowMenu(
-                    expanded = menuExpanded,
-                    onDismiss = { menuExpanded = false },
-                    item = item,
-                    absolutePath = absolutePath,
-                    isHtml = isHtml,
-                    onDelete = onDelete,
-                    onAddToHome = onAddToHome,
-                )
-            }
-            RowActionButton(
-                icon = Icons.Filled.Share,
-                contentDescription = stringResource(R.string.filepreview_share),
-                onClick = { shareFile(context, item) },
-            )
-        }
-    }
-    if (item.isDirectory) {
-        FileRowMenu(
-            expanded = menuExpanded,
-            onDismiss = { menuExpanded = false },
+        FileMenu(
+            expanded = menuOpen,
+            onDismiss = { menuOpen = false },
             item = item,
             absolutePath = absolutePath,
-            isHtml = false,
             onDelete = onDelete,
             onAddToHome = onAddToHome,
         )
     }
-    }
 }
 
 @Composable
-private fun FileIconTile(kind: FileIconKind, isSymlink: Boolean) {
+private fun IconTile(kind: FileIconKind, isSymlink: Boolean) {
     val tint = kind.tint()
-    Box(modifier = Modifier.size(ROW_TILE)) {
+    Box(modifier = Modifier.size(TILE)) {
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .clip(RoundedCornerShape(8.dp))
-                .background(tint.copy(alpha = 0.15f)),
+                .clip(RoundedCornerShape(9.dp))
+                .background(tint.copy(alpha = 0.14f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(kind.icon(), contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+            Icon(kind.icon(), contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
         }
         if (isSymlink) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .offset(x = 3.dp, y = 3.dp)
-                    .size(14.dp)
+                    .size(12.dp)
                     .clip(CircleShape)
-                    .background(SYMLINK_BADGE)
-                    .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                    .background(Color(0xFFFF9800)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(9.dp), tint = Color.White)
+                Icon(Icons.Filled.Link, contentDescription = null, modifier = Modifier.size(8.dp), tint = Color.White)
             }
         }
     }
 }
 
 @Composable
-private fun RowActionButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun FileRowMenu(
+private fun FileMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     item: FileItem,
     absolutePath: String,
-    isHtml: Boolean,
     onDelete: () -> Unit,
     onAddToHome: (com.openminis.app.webapp.WebAppSource.HostFile) -> Unit,
 ) {
     val context = LocalContext.current
-    com.openminis.app.ui.components.MinisMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    MinisMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.filebrowser_copy_abs_path)) },
+            text = { Text("复制路径") },
             leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
             onClick = {
                 onDismiss()
                 val clip = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
                     as android.content.ClipboardManager
                 clip.setPrimaryClip(android.content.ClipData.newPlainText("path", absolutePath))
-                android.widget.Toast.makeText(
-                    context,
-                    context.getString(R.string.filebrowser_copy_abs_path_toast),
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
+                android.widget.Toast.makeText(context, "路径已复制", android.widget.Toast.LENGTH_SHORT).show()
             },
         )
-        if (false && isHtml) {
+        if (!item.isDirectory) {
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.webapp_add_to_home)) },
+                text = { Text("分享") },
+                leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    shareFile(context, item)
+                },
+            )
+        }
+        val ext = item.file.extension.lowercase()
+        if (!item.isDirectory && (ext == "html" || ext == "htm")) {
+            DropdownMenuItem(
+                text = { Text("添加到主页") },
                 leadingIcon = { Icon(Icons.Filled.AppShortcut, contentDescription = null) },
                 onClick = {
                     onDismiss()
@@ -592,10 +424,12 @@ private fun FileRowMenu(
             )
         }
         if (!item.isDirectory) {
-            val danger = MaterialTheme.colorScheme.error
+            HorizontalDivider()
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.delete), color = danger) },
-                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = danger) },
+                text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                leadingIcon = {
+                    Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                },
                 onClick = {
                     onDismiss()
                     onDelete()
@@ -605,7 +439,83 @@ private fun FileRowMenu(
     }
 }
 
-private val SYMLINK_BADGE = Color(0xFFFF9800)
+@Composable
+private fun SortMenu(
+    sortKey: FileSortKey,
+    ascending: Boolean,
+    foldersFirst: Boolean,
+    showHidden: Boolean,
+    onSelectKey: (FileSortKey) -> Unit,
+    onToggleDirection: () -> Unit,
+    onToggleFoldersFirst: () -> Unit,
+    onToggleShowHidden: () -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "排序", modifier = Modifier.size(19.dp))
+        }
+        MinisMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            FileSortKey.entries.forEach { key ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            when (key) {
+                                FileSortKey.NAME -> "名称"
+                                FileSortKey.MODIFIED -> "修改时间"
+                                FileSortKey.SIZE -> "大小"
+                                FileSortKey.KIND -> "类型"
+                            },
+                        )
+                    },
+                    leadingIcon = {
+                        if (key == sortKey) Icon(Icons.Filled.Check, contentDescription = null)
+                        else Spacer(Modifier.size(24.dp))
+                    },
+                    onClick = {
+                        onSelectKey(key)
+                        expanded = false
+                    },
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(if (ascending) "正序" else "倒序") },
+                leadingIcon = {
+                    Icon(if (ascending) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward, contentDescription = null)
+                },
+                onClick = {
+                    onToggleDirection()
+                    expanded = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text("文件夹优先") },
+                leadingIcon = {
+                    if (foldersFirst) Icon(Icons.Filled.Check, contentDescription = null)
+                    else Spacer(Modifier.size(24.dp))
+                },
+                onClick = {
+                    onToggleFoldersFirst()
+                    expanded = false
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(if (showHidden) "不显示隐藏文件" else "显示隐藏文件") },
+                leadingIcon = {
+                    Icon(
+                        if (showHidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = null,
+                    )
+                },
+                onClick = {
+                    onToggleShowHidden()
+                    expanded = false
+                },
+            )
+        }
+    }
+}
 
 internal enum class FileIconKind {
     FOLDER, CODE, SHELL, IMAGE, AUDIO, VIDEO, TEXT, PDF, ARCHIVE, OTHER;
@@ -645,101 +555,13 @@ private fun FileIconKind.icon(): ImageVector = when (this) {
 
 @Composable
 private fun FileIconKind.tint(): Color = when (this) {
-    FileIconKind.FOLDER -> MaterialTheme.colorScheme.primary
-    FileIconKind.CODE -> Color(0xFF9C27B0)
-    FileIconKind.SHELL -> Color(0xFF4CAF50)
-    FileIconKind.IMAGE -> Color(0xFFFF9800)
-    FileIconKind.AUDIO -> Color(0xFFE91E63)
-    FileIconKind.VIDEO -> Color(0xFFF44336)
-    FileIconKind.TEXT, FileIconKind.PDF -> Color(0xFF2196F3)
-    FileIconKind.ARCHIVE -> Color(0xFF795548)
-    FileIconKind.OTHER -> Color(0xFF757575)
-}
-
-@Composable
-private fun MoreMenu(
-    sortKey: FileSortKey,
-    ascending: Boolean,
-    foldersFirst: Boolean,
-    showHidden: Boolean,
-    onSelectKey: (FileSortKey) -> Unit,
-    onToggleDirection: () -> Unit,
-    onToggleFoldersFirst: () -> Unit,
-    onToggleShowHidden: () -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.filebrowser_more_action))
-        }
-        com.openminis.app.ui.components.MinisMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            for (key in FileSortKey.entries) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(when (key) {
-                        FileSortKey.NAME -> R.string.filebrowser_sort_name
-                        FileSortKey.MODIFIED -> R.string.filebrowser_sort_modified
-                        FileSortKey.SIZE -> R.string.filebrowser_sort_size
-                        FileSortKey.KIND -> R.string.filebrowser_sort_kind
-                    })) },
-                    leadingIcon = {
-                        if (key == sortKey) {
-                            Icon(Icons.Filled.Check, contentDescription = null)
-                        } else {
-                            Spacer(modifier = Modifier.size(24.dp))
-                        }
-                    },
-                    onClick = {
-                        onSelectKey(key)
-                        expanded = false
-                    },
-                )
-            }
-            HorizontalDivider()
-            DropdownMenuItem(
-                text = { Text(stringResource(if (ascending) R.string.filebrowser_sort_ascending else R.string.filebrowser_sort_descending)) },
-                leadingIcon = {
-                    Icon(
-                        if (ascending) Icons.Filled.ArrowUpward else Icons.Filled.ArrowDownward,
-                        contentDescription = null,
-                    )
-                },
-                onClick = {
-                    onToggleDirection()
-                    expanded = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.filebrowser_sort_folders_first)) },
-                leadingIcon = {
-                    if (foldersFirst) {
-                        Icon(Icons.Filled.Check, contentDescription = null)
-                    } else {
-                        Spacer(modifier = Modifier.size(24.dp))
-                    }
-                },
-                onClick = {
-                    onToggleFoldersFirst()
-                    expanded = false
-                },
-            )
-            DropdownMenuItem(
-                text = {
-                    Text(stringResource(
-                        if (showHidden) R.string.filebrowser_hide_hidden
-                        else R.string.filebrowser_show_hidden
-                    ))
-                },
-                leadingIcon = {
-                    Icon(
-                        if (showHidden) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                        contentDescription = null,
-                    )
-                },
-                onClick = {
-                    onToggleShowHidden()
-                    expanded = false
-                },
-            )
-        }
-    }
+    FileIconKind.FOLDER -> Color(0xFF007AFF)
+    FileIconKind.CODE -> Color(0xFFAF52DE)
+    FileIconKind.SHELL -> Color(0xFF34C759)
+    FileIconKind.IMAGE -> Color(0xFFFF9500)
+    FileIconKind.AUDIO -> Color(0xFFFF2D55)
+    FileIconKind.VIDEO -> Color(0xFFFF3B30)
+    FileIconKind.TEXT, FileIconKind.PDF -> Color(0xFF5AC8FA)
+    FileIconKind.ARCHIVE -> Color(0xFF8E8E93)
+    FileIconKind.OTHER -> Color(0xFF8E8E93)
 }

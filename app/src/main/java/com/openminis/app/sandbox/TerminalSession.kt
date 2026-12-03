@@ -338,7 +338,7 @@ class TerminalSession(private val context: Context) {
         cmd.add("--fake-netlink")
         cmd.addAll(com.openminis.app.network.ShellTransparentNet.prootArgs(rootfsManager.prootBinary))
 
-        cmd.add("/bin/sh")
+        cmd.add(if (java.io.File(rootfsManager.rootfsDir, "bin/bash").exists()) "/bin/bash" else "/bin/sh")
         cmd.add("-l")
         cmd.add("-i")
         return cmd

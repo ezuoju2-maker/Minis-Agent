@@ -12,8 +12,17 @@ export PS1='\u@minis:\w\$ '
 export HISTFILE="$HOME/.bash_history"
 export HISTSIZE=1000
 
-# Point ENV to .bashrc so interactive shells pick up line-editing config
-export ENV="$HOME/.bashrc"
+# Interactive POSIX shells (dash) source $ENV; pointing that at .bashrc makes
+# dash choke on its bash-only syntax (shopt: not found) and print the bash PS1
+# escape sequence verbatim. Only bash gets .bashrc via ENV.
+if [ -n "${BASH_VERSION:-}" ]; then
+    export ENV="$HOME/.bashrc"
+else
+    unset ENV
+    # dash does not expand \u / \w in PS1 — resolve them once at startup.
+    PS1="$(id -un 2>/dev/null || echo root)@minis:$(pwd)# "
+    export PS1
+fi
 
 # Default pager — keep explicit for scripts
 # that probe $PAGER.
