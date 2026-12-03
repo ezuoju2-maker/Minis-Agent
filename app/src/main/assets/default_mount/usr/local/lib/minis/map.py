@@ -113,7 +113,7 @@ def lang_of(path: str) -> str | None:
     return LANG.get(ext.lower())
 
 
-def iter_files(root: str):
+def iter_files(root: str, with_docs: bool = False):
     count = 0
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
@@ -121,7 +121,7 @@ def iter_files(root: str):
             if name.startswith("."):
                 continue
             full = os.path.join(dirpath, name)
-            if lang_of(full) is None:
+            if lang_of(full) is None and not (with_docs and name.lower().endswith(".md")):
                 continue
             count += 1
             if count > MAX_FILES:
@@ -163,10 +163,29 @@ def extract(root: str, full: str):
                  "imports": sorted(set(imports))[:500]}
 
 
-def build(root: str) -> dict:
+def extract_doc(root: str, full: str):
+    rel = os.path.relpath(full, root)
+    try:
+        if os.path.getsize(full) > MAX_BYTES:
+            return rel, None
+        with open(full, "r", encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError:
+        return rel, None
+    symbols = []
+    for idx, line in enumerate(lines, 1):
+        m = re.match(r"^(#{1,4})\s+(.{1,80})$", line.strip())
+        if m:
+            symbols.append([m.group(2).strip(), "h%d" % len(m.group(1)), idx])
+        if len(symbols) > 400:
+            break
+    return rel, {"size": len(lines), "lang": "md", "symbols": symbols, "imports": []}
+
+
+def build(root: str, with_docs: bool = False) -> dict:
     files = {}
-    for full in iter_files(root):
-        rel, data = extract(root, full)
+    for full in iter_files(root, with_docs=with_docs):
+        rel, data = extract(root, full) if lang_of(full) else extract_doc(root, full)
         if data:
             files[rel] = data
     graph = {"root": os.path.abspath(root), "built": int(time.time()), "files": files}
@@ -193,9 +212,15 @@ def norm_import(ref: str, src: str) -> str | None:
 
 
 def cmd_build(args):
-    root = args[0] if args else "."
+    root = "."
+    with_docs = False
+    for a in args:
+        if a == "--with-docs":
+            with_docs = True
+        else:
+            root = a
     t0 = time.time()
-    g = build(root)
+    g = build(root, with_docs=with_docs)
     n = len(g["files"])
     syms = sum(len(f["symbols"]) for f in g["files"].values())
     print(f"mapped {n} files, {syms} symbols in {int(time.time() - t0)}s -> {MAP_PATH}")
@@ -290,7 +315,19 @@ def cmd_path(args):
 
 def cmd_show(args):
     g = load()
-    budget = int(args[0]) if args else 400
+    budget = 400
+    char_budget = 0
+    i = 0
+    while i < len(args):
+        if args[i] == "--budget" and i + 1 < len(args):
+            char_budget = int(args[i + 1])
+            i += 2
+        elif args[i].isdigit():
+            budget = int(args[i])
+            i += 1
+        else:
+            i += 1
+    used = 0
     adj = edges(g)
     indeg = defaultdict(int)
     for _src, dsts in adj.items():
@@ -306,12 +343,14 @@ def cmd_show(args):
             print(f"… ({len(ranked) - printed} more files; raise budget or query)")
             return
         names = ", ".join(s[0] for s in info["symbols"][:12])
-        print(f"{path} ({info['lang']}, {len(info['symbols'])} sym{'s' if len(info['symbols']) != 1 else ''})")
-        if names:
-            print(f"    {names}")
-            printed += 2
-        else:
-            printed += 1
+        head = f"{path} ({info['lang']}, {len(info['symbols'])} sym{'s' if len(info['symbols']) != 1 else ''})"
+        block = head + ("\n    " + names if names else "")
+        if char_budget and used + len(block) > char_budget:
+            print(f"… (char budget {char_budget} reached; narrow with query/imports)")
+            return
+        print(block)
+        used += len(block) + 1
+        printed += 2 if names else 1
 
 
 def cmd_imports(args):

@@ -10293,6 +10293,9 @@ Available tools:
 - 报告（`minis-assets export html <文件>`）：单页带样式的报告，顶部按 critical/high/medium/low 计数做执行摘要，发现卡片按危害排序，每条自动附一条可直接粘贴的 curl 复现命令；`md/csv/json` 同样可用。
 - 断点续跑：`minis-run` 会保存原始命令，App 重启后 `minis-jobs resume [任务]` 自动重启被中断的任务（每个最多 3 次）。
 - 代码地图（`minis-map`）：进陌生仓库先 `minis-map build .`（一次，几秒），之后用 `minis-map query <符号>` 定位、`minis-map imports <文件>` 看谁依赖谁、`minis-map path A B` 走最短依赖链、`minis-map show [行数]` 出全局骨架。比满仓库 grep 省一个数量级的上下文；名字撞车时用路径片段收窄。
+- 检查点（`minis-ckpt`）：动结构之前先 `minis-ckpt init`（影子库在 `$HOME/.minis/shadow.git`，不往工作区塞 `.git`），每完成一处自洽的改动就 `minis-ckpt save "改了什么"`；搞砸了 `minis-ckpt undo`（默认回上一档，也可 `undo <sha>`），`diff` 看差异、`list` 看历史。未跟踪的新文件不会被删，安全。
+- 仓库约定：开工先看 `AGENTS.md`（有就照做）、`<项目>/.minis/memory.md`（上次留下的结论与坑）；收工把「这次做了什么 / 踩了什么坑 / 下次注意」按增量追加进 memory.md，别重写全文。
+- 上下文预算：`minis-map show --budget 1500` 按字符截断、`build --with-docs` 把 Markdown 标题也入图，方便从代码跳到文档。
 - 写代码的默认姿势：先找这个仓库里已有的实现，再找标准库/平台能力，最后才写新代码；改动只覆盖「让问题真正解决」的最小范围，不顺手加功能、不引新依赖；收尾用一两句说明你跳过了什么、还有什么风险。
 - 收尾自检：改完必须跑一次真实验证（build / test / 实际请求），把命令和关键输出贴出来；失败就继续修，不要在没验证的情况下说「已完成」。跨多步的任务，每完成一步就记下当前状态，断了能接着走。
 - 侦察补充：`bb waf`（WAF 识别 + 拦截判定）、`bb swagger`（拉 OpenAPI 接口清单）、`bb graphql`（introspection）、`bb asn`（IP 归属 ASN）、`bb buckets`（公开桶枚举）。
