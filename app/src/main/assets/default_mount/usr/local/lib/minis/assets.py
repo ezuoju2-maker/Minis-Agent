@@ -20,6 +20,8 @@
   minis-assets export md|json|csv [输出路径]
   minis-assets sql "SELECT ..."            只读查询
   minis-assets import <文件>               每行一个值，可写 值,类型
+  minis-assets push <url> [--token T]      整库推到远程（PUT JSON），多机/多人共用一份
+  minis-assets pull <url> [--token T]      从远程合并回来（按 项目+类型+值 去重）
 
 环境变量 MINIS_ASSETS_DIR 可改库目录（默认 /var/minis/assets）。
 """
@@ -469,6 +471,85 @@ def cmd_import(c, args):
     print("导入 %d 条" % n)
 
 
+def _dump(c):
+    def rows(q):
+        return [dict(r) for r in c.execute(q).fetchall()]
+    return {"v": 1, "ts": time.time(),
+            "projects": rows("SELECT name, scope, created FROM projects"),
+            "assets": rows("SELECT project, kind, value, source, status, note, created, updated FROM assets"),
+            "findings": rows("SELECT project, asset, title, sev, conf, evidence, created FROM findings"),
+            "stages": rows("SELECT project, name, status, note, ts FROM stages")}
+
+
+def _headers(args):
+    h = {"Content-Type": "application/json", "User-Agent": "minis-assets/1"}
+    tok = opt(args, "--token")
+    if tok:
+        h["Authorization"] = "Bearer " + tok
+    return h
+
+
+def cmd_push(c, args):
+    import urllib.request
+    vals = positional(args)
+    if not vals:
+        return die("用法: minis-assets push <url> [--token T]（PUT 整库 JSON 到这个地址）")
+    url = vals[0]
+    body = json.dumps(_dump(c), ensure_ascii=False).encode()
+    req = urllib.request.Request(url, data=body, headers=_headers(args), method="PUT")
+    try:
+        r = urllib.request.urlopen(req, timeout=30)
+        print("已推送 %d 字节 → %s (%s)" % (len(body), url, r.status))
+    except Exception as e:
+        die("推送失败: %s" % e)
+
+
+def cmd_pull(c, args):
+    import urllib.request
+    vals = positional(args)
+    if not vals:
+        return die("用法: minis-assets pull <url> [--token T]")
+    url = vals[0]
+    req = urllib.request.Request(url, headers=_headers(args), method="GET")
+    try:
+        d = json.loads(urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace"))
+    except Exception as e:
+        return die("拉取失败: %s" % e)
+    n = {"project": 0, "asset": 0, "finding": 0, "stage": 0}
+    for p in d.get("projects") or []:
+        try:
+            c.execute("INSERT OR IGNORE INTO projects(name, scope, created) VALUES(?,?,?)",
+                      (p.get("name"), p.get("scope") or "", p.get("created") or time.time()))
+            n["project"] += 1
+        except Exception:
+            pass
+    for a in d.get("assets") or []:
+        try:
+            c.execute("INSERT OR IGNORE INTO assets(project, kind, value, source, status, note, created, updated) "
+                      "VALUES(?,?,?,?,?,?,?,?)",
+                      (a.get("project"), a.get("kind"), a.get("value"), a.get("source") or "",
+                       a.get("status") or "unknown", a.get("note") or "",
+                       a.get("created") or time.time(), a.get("updated") or time.time()))
+            n["asset"] += 1
+        except Exception:
+            pass
+    for f in d.get("findings") or []:
+        dup = c.execute("SELECT 1 FROM findings WHERE project=? AND title=? AND created=?",
+                        (f.get("project"), f.get("title"), f.get("created"))).fetchone()
+        if dup:
+            continue
+        c.execute("INSERT INTO findings(project, asset, title, sev, conf, evidence, created) VALUES(?,?,?,?,?,?,?)",
+                  (f.get("project"), f.get("asset"), f.get("title"), f.get("sev"), f.get("conf"),
+                   f.get("evidence") or "", f.get("created") or time.time()))
+        n["finding"] += 1
+    for s in d.get("stages") or []:
+        c.execute("INSERT INTO stages(project, name, status, note, ts) VALUES(?,?,?,?,?)",
+                  (s.get("project"), s.get("name"), s.get("status"), s.get("note") or "", s.get("ts") or time.time()))
+        n["stage"] += 1
+    c.commit()
+    print("已合并：项目 %(project)d / 资产 %(asset)d / 发现 %(finding)d / 阶段 %(stage)d" % n)
+
+
 def main():
     args = sys.argv[1:]
     if not args or args[0] in ("help", "-h", "--help"):
@@ -481,6 +562,7 @@ def main():
         "status": cmd_status, "note": cmd_note, "finding": cmd_finding, "findings": cmd_findings,
         "stage": cmd_stage, "stages": cmd_stage, "stats": cmd_stats, "export": cmd_export,
         "sql": cmd_sql, "import": cmd_import,
+        "push": cmd_push, "pull": cmd_pull,
     }
     fn = table.get(cmd)
     if not fn:

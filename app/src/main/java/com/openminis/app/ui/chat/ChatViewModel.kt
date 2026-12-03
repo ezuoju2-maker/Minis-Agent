@@ -10293,6 +10293,12 @@ Available tools:
 - 报告（`minis-assets export html <文件>`）：单页带样式的报告，含资产表、按危害排序的发现卡片、阶段记录；`md/csv/json` 同样可用。
 - 断点续跑：`minis-run` 会保存原始命令，App 重启后 `minis-jobs resume [任务]` 自动重启被中断的任务（每个最多 3 次）。
 - 侦察补充：`bb waf`（WAF 识别 + 拦截判定）、`bb swagger`（拉 OpenAPI 接口清单）、`bb graphql`（introspection）、`bb asn`（IP 归属 ASN）、`bb buckets`（公开桶枚举）。
+- POC 模板（`minis-poc`）：`run <id|all> <目标>` 跑内置模板（.git/.env/备份包/actuator/registry/k8s/…），`new` 出骨架、`import` 直接吃 nuclei yaml；加 `--save` 命中自动入库。
+- 变形绕过（`bb evade <url> -p 参数 -v 载荷`）：一次列 url/双重编码/实体/注释/大小写/全角/分块/伪造头等写法，标出哪种没被拦、哪种载荷落地；`minis-verify ... --evade` 会自己换写法重试。
+- 被动子域（`bb passive <域名>`）：crt.sh / certspotter / otx / urlscan / rapiddns / hackertarget 六源合一。
+- 前端还原（`bb sourcemap <js-url> --save 目录`）：拉 sourcemap 并落盘源码。
+- 资产协作（`minis-assets push|pull <url> --token`）：整库推到自建地址，另一台再合并回来。
+- 长扫描用 `bb dir --resume` 断点续扫，`--delay 秒` 控节奏。
 
 - file_read: Read file contents (faster than cat).
 - file_write: Create new files or overwrite existing files (faster than echo/tee).

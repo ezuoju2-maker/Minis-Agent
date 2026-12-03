@@ -10,7 +10,7 @@
   bb axfr   <domain>            区域传送尝试
   bb sub    <domain>            子域枚举（字典 + 泛解析识别）
   bb ct     <domain>            证书透明日志找子域（certspotter）
-  bb dir    <url> [-w file]     目录/文件探测（内置精简字典）
+  bb dir    <url> [-w file] [-s 200,302] [--resume]   目录/文件探测（--resume 断点续扫）
   bb tech   <url>               指纹识别（响应头 / Cookie / 页面特征）
   bb crawl  <url> [-d 2]        抓取链接、表单、脚本、注释、邮箱
   bb js     <url|file>          JS 里的接口、路径、密钥特征、sourcemap
@@ -19,10 +19,15 @@
   bb takeover <domain>          CNAME 接管指纹
   bb geo    <ip...>             归属地 / IDC / 代理标记
   bb digest <file>              大文件摘要（体积、行数、头尾、高频模式）
+  bb evade  <url> [-p 参数 -v 载荷]  载荷/请求变形，实测哪种写法没被 WAF 拦
+  bb passive <domain>           被动子域：crt.sh/certspotter/otx/urlscan/rapiddns/hackertarget
+  bb sourcemap <js-url> [--save 目录]  拉 sourcemap 并还原前端源码
   bb help
 
-通用：-j 输出 JSON；-t 超时秒；--proxy http://127.0.0.1:7890 走代理。
+通用：-j 输出 JSON；-t 超时秒；--proxy http://127.0.0.1:7890 走代理；--delay 秒（每个请求间隔，带抖动）。
 """
+import base64
+import ipaddress
 import json
 import os
 import re
@@ -30,6 +35,7 @@ import socket
 import ssl
 import struct
 import sys
+import threading
 import time
 import random
 import hashlib
@@ -38,10 +44,14 @@ import urllib.request
 import urllib.error
 import concurrent.futures as cf
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import evade as EV
+
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0 Safari/537.36"
 JSON_OUT = False
 TIMEOUT = 12.0
 PROXY = None
+DELAY = 0.0
 
 
 # ---------------------------------------------------------------- 基础
@@ -64,7 +74,7 @@ def die(s, code=1):
 
 
 def parse_global(argv):
-    global JSON_OUT, TIMEOUT, PROXY
+    global JSON_OUT, TIMEOUT, PROXY, DELAY
     rest = []
     seen_cmd = False
     i = 0
@@ -80,6 +90,9 @@ def parse_global(argv):
         elif a == "--proxy" and i + 1 < len(argv):
             i += 1
             PROXY = argv[i]
+        elif a == "--delay" and i + 1 < len(argv):
+            i += 1
+            DELAY = float(argv[i])
         else:
             rest.append(a)
             if not a.startswith("-"):
@@ -142,6 +155,8 @@ def fetch(url, method="GET", data=None, headers=None, timeout=None, redirect=Tru
         h.update(headers)
     if isinstance(data, str):
         data = data.encode()
+    if DELAY:
+        time.sleep(DELAY + random.uniform(0, DELAY))
     chain = []
     cur = url
     started = time.time()
@@ -677,8 +692,34 @@ def cmd_dir(args):
     base_len = len(r0.get("body") or b"")
     base_status = r0.get("status")
     found = []
+    resume = "--resume" in args
+    prog = os.path.join(os.environ.get("MINIS_RUNS", "/var/minis/offloads"),
+                        "dir-" + hashlib.md5(base.encode()).hexdigest() + ".done")
+    done = set()
+    if resume:
+        os.makedirs(os.path.dirname(prog), exist_ok=True)
+        if os.path.exists(prog):
+            try:
+                done = {l.strip() for l in open(prog, encoding="utf-8", errors="replace") if l.strip()}
+            except Exception:
+                done = set()
+            err("! 续跑：已完成 %d，剩余 %d" % (len(done), max(0, len(words) - len(done))))
+    plock = threading.Lock()
+
+    def mark(w):
+        if not resume:
+            return
+        with plock:
+            try:
+                with open(prog, "a", encoding="utf-8") as f:
+                    f.write(w + "\n")
+            except Exception:
+                pass
 
     def one(w):
+        if w in done:
+            return None
+        mark(w)
         url = base + "/" + w.lstrip("/")
         r = fetch(url, timeout=min(TIMEOUT, 10))
         st = r.get("status")
@@ -702,6 +743,14 @@ def cmd_dir(args):
             if r:
                 found.append(r)
     found.sort(key=lambda x: (x["status"], x["path"]))
+    if resume and len(done) + len(words) >= 1 and not found:
+        pass
+    if resume:
+        try:
+            if os.path.exists(prog):
+                os.unlink(prog)
+        except Exception:
+            pass
     if JSON_OUT:
         return jout({"baseline": {"status": base_status, "len": base_len}, "found": found})
     for r in found:
@@ -1242,11 +1291,283 @@ def cmd_buckets(args):
     if not hits:
         out("没有可公开列出的桶")
 
+
+# ---------------------------------------------------------------- 变形 / 绕过
+
+BLOCK_STATUS = (403, 406, 418, 429, 501, 503)
+BLOCK_WORDS = ("blocked", "forbidden", "not acceptable", "access denied", "拦截", "拒绝访问",
+               "security policy", "waf", "challenge", "just a moment")
+
+
+def _looks_blocked(resp, baseline):
+    st = resp.get("status")
+    if st in BLOCK_STATUS:
+        return True
+    if st == 0:
+        return False
+    body = text_of(resp)[:4000].lower()
+    if any(w in body for w in BLOCK_WORDS) and len(body) < 6000:
+        return True
+    if baseline and st != baseline and st in (400, 404) and len(body) < 800:
+        return False
+    return False
+
+
+def cmd_evade(args):
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if not vals:
+        die("用法: bb evade <url> [-p 参数] [-v 载荷] [--kinds raw,url,...] [--header-fuzz] [--method] [--path] [--chunked] [--all]")
+    url = vals[0] if "://" in vals[0] else "https://" + vals[0]
+    param = opt(args, "-p") or opt(args, "--param") or "q"
+    payload = opt(args, "-v") or opt(args, "--payload") or "<script>alert(1)</script>"
+    kinds = (opt(args, "--kinds") or "").split(",") if opt(args, "--kinds") else None
+    show_all = "--all" in args
+
+    base = fetch(url)
+    bst = base.get("status")
+    up = urllib.parse.urlsplit(url)
+    rows = []
+
+    def record(name, u, r, used):
+        body = text_of(r)
+        plain = urllib.parse.unquote(used)
+        reflected = (used in body) or (plain and plain in body)
+        rows.append({"variant": name, "url": u, "status": r.get("status"),
+                     "len": len(r.get("body") or b""), "reflected": reflected,
+                     "blocked": _looks_blocked(r, bst),
+                     "elapsed": r.get("elapsed"), "error": r.get("error")})
+
+    direct_url = EV.set_param(url, param, payload)
+    direct = fetch(direct_url)
+    record("direct", direct_url, direct, payload)
+
+    for name, v in EV.mutate(payload, kinds):
+        if v == payload:
+            continue
+        record(name, EV.set_param(url, param, v), fetch(EV.set_param(url, param, v)), v)
+
+    if "--header-fuzz" in args:
+        for name, h in EV.header_sets():
+            record("hdr-" + name, direct_url, fetch(direct_url, headers=h), payload)
+
+    if "--method" in args:
+        data = urllib.parse.urlencode({param: payload})
+        record("post-form", url, fetch(url, method="POST", data=data,
+                                       headers={"Content-Type": "application/x-www-form-urlencoded"}), payload)
+
+    if "--path" in args:
+        for name, p in EV.path_variants(up.path or "/"):
+            nu = urllib.parse.urlunsplit((up.scheme, up.netloc, p, up.query, up.fragment))
+            record("path-" + name, nu, fetch(nu), payload)
+
+    if "--chunked" in args and up.scheme == "http":
+        host, port = up.hostname, up.port or 80
+        hdrs = {"Host": up.netloc, "Content-Type": "application/x-www-form-urlencoded"}
+        raw = EV.raw_request(host, up.path or "/", "POST", hdrs,
+                             ("%s=%s" % (param, urllib.parse.quote(payload))).encode(),
+                             chunked=True, port=port, timeout=min(TIMEOUT, 10))
+        rows.append({"variant": "chunked", "url": url, "status": raw[0], "len": len(raw[2]),
+                     "reflected": payload in raw[2].decode("utf-8", "replace"),
+                     "blocked": raw[0] in BLOCK_STATUS, "elapsed": None, "error": None})
+
+    direct_blocked = rows[0]["blocked"]
+    for r in rows:
+        r["bypass"] = bool(direct_blocked and not r["blocked"] and r["status"])
+
+    if JSON_OUT:
+        return jout({"url": url, "param": param, "baseline": bst,
+                     "direct_blocked": direct_blocked, "rows": rows})
+    out("%s  参数 %s  基线 %s" % (url, param, bst))
+    out("直打: %s%s" % (rows[0]["status"], "（被拦）" if direct_blocked else "（未被拦，可能本来就不拦这类）"))
+    out("")
+    shown = [r for r in rows if r["bypass"] or r["reflected"] or show_all]
+    if not shown:
+        return out("所有变形结果与直打一致，没有更优的写法" if not direct_blocked else "全部被拦，逐条见 --all")
+    out("%-14s %-5s %-8s %-6s %s" % ("变形", "状态", "长度", "反射", "判定"))
+    for r in sorted(rows, key=lambda x: (not x["bypass"], x["status"])):
+        if not (r["bypass"] or r["reflected"] or show_all):
+            continue
+        tag = "可能绕过" if r["bypass"] else ("被拦" if r["blocked"] else "")
+        out("%-14s %-5s %-8s %-6s %s" % (r["variant"], r["status"], r["len"],
+                                         "是" if r["reflected"] else "", tag))
+    ok = [r for r in rows if r["bypass"]]
+    if ok:
+        out("")
+        out("可用写法: " + ", ".join(r["variant"] for r in ok))
+        out("首个可用 URL: " + ok[0]["url"])
+
+
+# ---------------------------------------------------------------- 被动收集
+
+def _src_crtsh(d):
+    r = fetch("https://crt.sh/?q=%25.%s&output=json" % d, timeout=30)
+    names = set()
+    try:
+        for x in json.loads(text_of(r) or "[]"):
+            for n in str(x.get("name_value") or "").split("\n"):
+                names.add(n.strip().lstrip("*.").lower())
+    except Exception:
+        pass
+    return names
+
+
+def _src_certspotter(d):
+    r = fetch("https://api.certspotter.com/v1/issuances?domain=%s&include_subdomains=true&expand=dns_names" % d, timeout=20)
+    names = set()
+    try:
+        for x in json.loads(text_of(r) or "[]"):
+            for n in (x.get("dns_names") or []):
+                names.add(str(n).strip().lstrip("*.").lower())
+    except Exception:
+        pass
+    return names
+
+
+def _src_hackertarget(d):
+    r = fetch("https://api.hackertarget.com/hostsearch/?q=%s" % d, timeout=20)
+    names = set()
+    for line in text_of(r).splitlines():
+        if "," in line:
+            names.add(line.split(",")[0].strip().lower())
+    return names
+
+
+def _src_rapiddns(d):
+    r = fetch("https://rapiddns.io/subdomain/%s?full=1" % d, timeout=25)
+    txt = text_of(r).lower()
+    return set(re.findall(r"([a-z0-9_\-\.]+\.%s)" % re.escape(d), txt))
+
+
+def _src_otx(d):
+    r = fetch("https://otx.alienvault.com/api/v1/indicators/domain/%s/passive_dns" % d, timeout=20)
+    names = set()
+    try:
+        for x in (json.loads(text_of(r)) or {}).get("passive_dns") or []:
+            names.add(str(x.get("hostname") or "").strip().lower())
+    except Exception:
+        pass
+    return names
+
+
+def _src_urlscan(d):
+    r = fetch("https://urlscan.io/api/v1/search/?q=domain:%s&size=200" % d, timeout=20)
+    names = set()
+    try:
+        for x in (json.loads(text_of(r)) or {}).get("results") or []:
+            names.add(str((x.get("page") or {}).get("domain") or "").strip().lower())
+    except Exception:
+        pass
+    return names
+
+
+PASSIVE_SRC = [("crt.sh", _src_crtsh), ("certspotter", _src_certspotter),
+               ("hackertarget", _src_hackertarget), ("rapiddns", _src_rapiddns),
+               ("otx", _src_otx), ("urlscan", _src_urlscan)]
+
+
+def cmd_passive(args):
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if not vals:
+        die("用法: bb passive <domain> [--only crt.sh,otx] [-j]")
+    d = vals[0].lower().lstrip("*.").strip(".")
+    only = (opt(args, "--only") or "").split(",") if opt(args, "--only") else None
+    per = {}
+    with cf.ThreadPoolExecutor(max_workers=6) as ex:
+        futs = {}
+        for name, fn in PASSIVE_SRC:
+            if only and name not in only:
+                continue
+            futs[ex.submit(fn, d)] = name
+        for f in cf.as_completed(futs):
+            name = futs[f]
+            try:
+                per[name] = sorted({x for x in f.result() if x and x.endswith(d)})
+            except Exception:
+                per[name] = []
+    allnames = sorted({x for v in per.values() for x in v})
+    if JSON_OUT:
+        return jout({"domain": d, "total": len(allnames), "by_source": {k: len(v) for k, v in per.items()},
+                     "hosts": allnames})
+    for k, v in per.items():
+        out("%-14s %d" % (k, len(v)))
+    out("唯一主机 %d" % len(allnames))
+    for n in allnames[:200]:
+        out("  " + n)
+    if len(allnames) > 200:
+        out("  ... 其余 %d 条用 -j 取" % (len(allnames) - 200))
+
+
+# ---------------------------------------------------------------- sourcemap
+
+def cmd_sourcemap(args):
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if not vals:
+        die("用法: bb sourcemap <js-url> [--save 目录] [-j]")
+    url = vals[0] if "://" in vals[0] else "https://" + vals[0]
+    save = opt(args, "--save")
+    r = fetch(url)
+    if r.get("status") != 200:
+        return die("取不到 JS（状态 %s）" % r.get("status"))
+    txt = text_of(r)
+    m = re.search(r"sourceMappingURL=([^\s'\"]+)", txt)
+    data = None
+    if not m:
+        return out("没有 sourceMappingURL（可能已剥离）")
+    ref = m.group(1)
+    if ref.startswith("data:"):
+        try:
+            data = json.loads(base64.b64decode(ref.split(",", 1)[1]))
+        except Exception as e:
+            return die("内联 map 解析失败: %s" % e)
+        mapurl = "data:inline"
+    else:
+        mapurl = urllib.parse.urljoin(r.get("url") or url, ref)
+        mr = fetch(mapurl)
+        if mr.get("status") != 200:
+            return die("map 取不到（状态 %s）: %s" % (mr.get("status"), mapurl))
+        try:
+            data = json.loads(text_of(mr))
+        except Exception as e:
+            return die("map 不是合法 JSON: %s" % e)
+    sources = data.get("sources") or []
+    contents = data.get("sourcesContent") or []
+    res = {"js": url, "map": mapurl, "sources": len(sources), "with_content": len(contents),
+           "file": data.get("file"), "root": data.get("sourceRoot"), "list": sources[:200]}
+    if save:
+        os.makedirs(save, exist_ok=True)
+        n = 0
+        for i, s in enumerate(sources):
+            rel = re.sub(r"^(\.\./)+|^webpack://|^/", "", str(s)).replace(":", "_")
+            rel = os.path.normpath(rel).lstrip("./")
+            p = os.path.join(save, rel)
+            os.makedirs(os.path.dirname(p) or save, exist_ok=True)
+            body = contents[i] if i < len(contents) and contents[i] else ""
+            if not body:
+                continue
+            try:
+                with open(p, "w", encoding="utf-8", errors="replace") as f:
+                    f.write(body)
+                n += 1
+            except Exception:
+                pass
+        res["saved"] = n
+    if JSON_OUT:
+        return jout(res)
+    out("map: %s" % mapurl)
+    out("sources %d（含内容 %d）" % (len(sources), len(contents)))
+    for s in sources[:60]:
+        out("  " + str(s))
+    if len(sources) > 60:
+        out("  ... 其余 %d 条用 -j 取" % (len(sources) - 60))
+    if save:
+        out("已落盘 %d 个源文件到 %s" % (res.get("saved", 0), save))
+
 CMDS = {
     "http": cmd_http, "ports": cmd_ports, "dns": cmd_dns, "axfr": cmd_axfr, "sub": cmd_sub,
     "ct": cmd_ct, "dir": cmd_dir, "tech": cmd_tech, "crawl": cmd_crawl, "js": cmd_js,
     "cors": cmd_cors, "tls": cmd_tls, "takeover": cmd_takeover, "geo": cmd_geo, "digest": cmd_digest,
     "waf": cmd_waf, "swagger": cmd_swagger, "graphql": cmd_graphql, "asn": cmd_asn, "buckets": cmd_buckets,
+    "evade": cmd_evade, "passive": cmd_passive, "sourcemap": cmd_sourcemap,
 }
 
 
