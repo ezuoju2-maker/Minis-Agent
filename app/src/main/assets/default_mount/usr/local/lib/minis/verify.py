@@ -27,6 +27,7 @@ import hmac
 import json
 import os
 import re
+import shutil
 import socket
 import ssl
 import subprocess
@@ -699,6 +700,21 @@ def cmd_batch(args):
             tasks.append((check, target, param))
     if not tasks:
         return out("清单里没有可执行的行")
+    if "--pool" in args:
+        if shutil.which("minis-pool"):
+            base = [shutil.which("minis-pool")]
+        else:
+            base = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pool.py")]
+        n = 0
+        for check, target, param in tasks:
+            cmd = [sys.executable, os.path.abspath(__file__), check, target]
+            if param:
+                cmd += ["--param", param]
+            r = subprocess.run(base + ["add", "%s %s" % (check, target), "--"] + cmd,
+                               capture_output=True, text=True)
+            n += 1 if r.returncode == 0 else 0
+        out("已入队 %d / %d 条；开跑: minis-pool run -w 4" % (n, len(tasks)))
+        return
     results = []
     for check, target, param in tasks:
         argv = [check, target]

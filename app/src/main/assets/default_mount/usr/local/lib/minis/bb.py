@@ -41,9 +41,11 @@ import ipaddress
 import json
 import os
 import re
+import shutil
 import socket
 import ssl
 import struct
+import subprocess
 import sys
 import threading
 import time
@@ -420,11 +422,24 @@ def cmd_http(args):
     if not urls:
         die("用法: bb http <url...>")
     rows = []
+    stealth_on = "--stealth" in args
+    profile = opt(args, "--profile", "chrome-win")
 
     def one(u):
         if "://" not in u:
             u = "https://" + u
-        r = fetch(u)
+        if stealth_on:
+            try:
+                sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+                import stealth
+                sr = stealth.get(u, profile)
+                r = {"url": u, "final": sr["url"], "status": sr["status"], "headers": sr["headers"],
+                     "body": sr["body"], "elapsed": 0, "chain": []}
+            except Exception as e:
+                err("! 伪装请求失败(%s)，退回普通请求" % e)
+                r = fetch(u)
+        else:
+            r = fetch(u)
         html = text_of(r) if "html" in str(r.get("headers", {})).lower() or r.get("status") else ""
         row = {
             "url": u, "final": r.get("url"), "status": r.get("status"),
@@ -1976,6 +1991,16 @@ def cmd_fuzz(args):
             return out("没发现可用参数；用 --params 指定已知参数再试")
         err("! 发现 %d 个参数，开始探测" % len(names))
 
+    state_file = opt(args, "--state") or os.path.join(
+        os.environ.get("MINIS_RUNS", "/var/minis/offloads/runs"), "fuzz-%s.json" % hashlib.md5(url.encode()).hexdigest()[:10])
+    done = []
+    if "--resume" in args and os.path.exists(state_file):
+        try:
+            done = json.load(open(state_file, encoding="utf-8")).get("done") or []
+            err("! 断点续跑：已完成 %d 个参数" % len(done))
+        except Exception:
+            done = []
+    todo = [n for n in names if n not in done]
     results = []
 
     def one(name):
@@ -1985,9 +2010,15 @@ def cmd_fuzz(args):
             hits = []
         return {"param": name, "hits": hits}
 
-    with cf.ThreadPoolExecutor(max_workers=4) as ex:
-        for r in ex.map(one, names):
+    with cf.ThreadPoolExecutor(max_workers=int(opt(args, "-c", "4"))) as ex:
+        for r in ex.map(one, todo):
             results.append(r)
+            done.append(r["param"])
+            try:
+                os.makedirs(os.path.dirname(state_file), exist_ok=True)
+                json.dump({"url": url, "done": done}, open(state_file, "w", encoding="utf-8"))
+            except Exception:
+                pass
     total = sum(len(r["hits"]) for r in results)
     if JSON_OUT:
         return jout({"url": url, "params": names, "results": results})
@@ -2372,6 +2403,42 @@ def cmd_sourcemap(args):
     if save:
         out("已落盘 %d 个源文件到 %s" % (res.get("saved", 0), save))
 
+
+def cmd_pool(args):
+    """把一份目标清单拆成队列任务，交给 minis-pool 多进程/多设备跑。
+    用法: bb pool <清单文件> -- <命令模板，用 {} 代表目标>
+    例:   bb pool hosts.txt -- bb dir {} --depth 1 --ext
+    """
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if "--" not in args:
+        die("用法: bb pool <清单文件> -- <命令模板，{} 代表目标>")
+    i = args.index("--")
+    path = next((a for a in args[1:i] if not a.startswith("-")), "")
+    tpl = args[i + 1:]
+    if not path or not tpl:
+        die("用法: bb pool <清单文件> -- <命令模板，{} 代表目标>")
+    if not os.path.exists(path):
+        die("清单不存在: " + path)
+    targets = [x.strip() for x in open(path, encoding="utf-8", errors="replace")
+               if x.strip() and not x.strip().startswith("#")]
+    if not targets:
+        return out("清单是空的")
+    if shutil.which("minis-pool"):
+        base = [shutil.which("minis-pool")]
+    else:
+        base = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "pool.py")]
+    n = 0
+    for t in targets:
+        cmd = [x.replace("{}", t) for x in tpl]
+        label = "%s %s" % (os.path.basename(cmd[0]), t)
+        r = subprocess.run(base + ["add", label, "--"] + cmd, capture_output=True, text=True)
+        if r.returncode == 0:
+            n += 1
+        else:
+            err("! 入队失败 %s: %s" % (t, (r.stderr or "").strip()[:80]))
+    out("已入队 %d / %d 个目标" % (n, len(targets)))
+    out("开跑: minis-pool run -w 4       看进度: minis-pool status")
+
 CMDS = {
     "http": cmd_http, "ports": cmd_ports, "dns": cmd_dns, "axfr": cmd_axfr, "sub": cmd_sub,
     "ct": cmd_ct, "dir": cmd_dir, "tech": cmd_tech, "crawl": cmd_crawl, "js": cmd_js,
@@ -2380,6 +2447,7 @@ CMDS = {
     "evade": cmd_evade, "passive": cmd_passive, "sourcemap": cmd_sourcemap, "vhost": cmd_vhost,
     "param": cmd_param, "fuzz": cmd_fuzz, "api": cmd_api,
     "alive": cmd_alive, "cidr": cmd_cidr, "suball": cmd_suball, "forms": cmd_forms,
+    "pool": cmd_pool,
 }
 
 
