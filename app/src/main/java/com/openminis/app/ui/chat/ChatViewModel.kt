@@ -10301,6 +10301,9 @@ Available tools:
 - 批量探针（`bb fuzz <url>`）：没给参数就先自己发现，再对每个参数跑 sqli/xss/traversal/ssti/redirect/crlf 六类，一行一个命中，`--save` 按 suspected 入库。
 - 接口清单（`bb api <url|js>`）：从 axios/fetch/$.ajax 和路径字面量里抽 METHOD+URL，`--save` 写进资产库。
 - 前端还原（`bb sourcemap <js-url> --save 目录`）：拉 sourcemap 并落盘源码。
+- 会话伪装（`minis-stealth`）：不是改 UA，而是把请求做成真人浏览器——头顺序、Client Hints、sec-fetch-*、referer 链、cookie 复用、每站连接复用、请求间隔抖动；`get <url> --p chrome-win|chrome-mac|chrome-android|safari-ios|firefox|wechat` 选身份，`seq <url...>` 按人速连续访问并自动带 referer，遇 403/429/503 指数退避并换身份重试；`--tls` 走自建 ClientHello（实验）。
+- TLS 指纹（`minis-tlsfp`）：`ja3` 打印本实现固定的 cipher/扩展/分组顺序与 JA3 值；`get <url>` 用自建 ClientHello 握手（TLS1.3，Chrome 风格，含 GREASE）。注意：部分服务端对自建握手不友好，失败会自动退回系统 ssl，此时指纹不再是 Chrome。
+- 并发队列（`minis-pool`）：`add <名字> -- <命令...>` 入队，`run -w 4` 起多进程抢任务，租约 5 分钟、进程被杀也能被下一个 worker 接管（真正断点，不是重启）；`status/list/retry/stop` 管队列；`serve --port 8790 --token T` 对外开放领取口，另一台设备 `worker --remote http://ip:8790 --token T` 直接加入——单机多进程，多设备即插即用。
 - 资产协作（`minis-assets push|pull <url> --token`）：整库推到自建地址，另一台再合并回来；`serve --port 8787 --token T` 直接在手机上开同步点，同一 Wi-Fi 下另一台 `pull http://<ip>:8787/dump?token=T` 即可，也可 POST 到 `/merge` 反向合并。
 - 长扫描用 `bb dir --resume` 断点续扫，`--delay 秒` 控节奏。
 
