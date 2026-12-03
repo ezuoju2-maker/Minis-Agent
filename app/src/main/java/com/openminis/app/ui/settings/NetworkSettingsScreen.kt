@@ -86,214 +86,93 @@ fun NetworkSettingsScreen(
 ) {
     val settings by NetworkHub.settings.collectAsState()
     val lastError by NetworkHub.lastError.collectAsState()
-    val context = LocalContext.current
-
-    var routePicker by remember { mutableStateOf<RoutePickerTarget?>(null) }
-    var editingProxy by remember { mutableStateOf<ProxyServer?>(null) }
-    var addingProviderRoutes by remember { mutableStateOf(false) }
-
-    val pollLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(pollLifecycle) {
-        var polling = false
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_START -> if (!polling) { polling = true; NetworkHub.startPolling() }
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> if (polling) { polling = false; NetworkHub.stopPolling() }
-                else -> {}
-            }
-        }
-        pollLifecycle.lifecycle.addObserver(observer)
-        onDispose {
-            pollLifecycle.lifecycle.removeObserver(observer)
-            if (polling) NetworkHub.stopPolling()
-        }
-    }
-
     val failing by com.openminis.app.network.NetworkAlertCenter.failing.collectAsState()
-    val pendingProxy by NetworkHub.pendingProxyEditor.collectAsState()
-    LaunchedEffect(page, pendingProxy) {
-        val id = pendingProxy ?: return@LaunchedEffect
-        if (page != NetworkPage.PROXIES) return@LaunchedEffect
-        NetworkHub.pendingProxyEditor.value = null
-        settings.proxies.firstOrNull { it.id == id }?.let { editingProxy = it }
+
+    val title = when (page) {
+        NetworkPage.ROUTING -> "路由"
+        NetworkPage.PROXIES -> "代理"
     }
 
-    val title = stringResource(
-        when (page) {
-            NetworkPage.ROUTING -> R.string.network_routing_title
-            NetworkPage.PROXIES -> R.string.network_proxies
-        },
-    )
     SettingsScaffold(title = title, onBack = onBack) {
-        if (settings.forceDirect) {
-            SettingsSection(footer = stringResource(R.string.network_paused_message)) {
+        if (page == NetworkPage.ROUTING) {
+            if (settings.forceDirect) {
+                SettingsSection(footer = "当前所有连接都直连。恢复后由 Agent 自动接管出口。") {
+                    SettingsRow(
+                        title = "网络已暂停",
+                        icon = Icons.Outlined.Restore,
+                        iconColor = Color(0xFFFF9500),
+                        trailing = {
+                            MinisTextButton(onClick = { NetworkHub.resume() }) { Text("恢复") }
+                        },
+                        showDivider = false,
+                    )
+                }
+            }
+            SettingsSection(footer = "出口由 Agent 按当前任务自己挑：能直连就直连，遇到限速、地区限制或被拦时才换代理池里的出口，不需要你选。") {
                 SettingsRow(
-                    title = stringResource(R.string.network_paused_title),
+                    title = "出口策略",
+                    subtitle = "自动",
+                    showChevron = false,
+                    showDivider = false,
+                )
+            }
+            lastError?.let { err ->
+                SettingsSection {
+                    Text(
+                        err,
+                        color = Color(0xFFFF9500),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+            }
+            DiagnosticsSection()
+            SettingsSection(footer = "清掉所有代理与路由，回到最原始的直连状态。") {
+                SettingsRow(
+                    title = "恢复直连",
                     icon = Icons.Outlined.Restore,
-                    iconColor = Color(0xFFFF9500),
-                    trailing = {
-                        MinisTextButton(onClick = { NetworkHub.resume() }) {
-                            Text(stringResource(R.string.network_turn_back_on))
-                        }
-                    },
+                    titleColor = MaterialTheme.colorScheme.error,
+                    iconColor = MaterialTheme.colorScheme.error,
+                    onClick = if (settings.forceDirect || settings.isUnconfigured) null else ({ NetworkHub.restoreDirect() }),
+                    showChevron = false,
                     showDivider = false,
                 )
             }
         }
 
-        // Default route
-        if (page == NetworkPage.ROUTING) SettingsSection(
-            footer = stringResource(R.string.network_default_route_footer) + "\n\n" + stringResource(R.string.network_default_route_covers),
-        ) {
-            SettingsValueRow(
-                title = stringResource(R.string.network_default_route),
-                value = routeLabel(NetworkRoute.parse(settings.defaultRoute), settings),
-                onClick = { routePicker = RoutePickerTarget.Default },
-                showDivider = false,
-            )
-        }
-
-
-        if (page == NetworkPage.PROXIES) SettingsSection(
-            header = stringResource(R.string.network_proxies),
-            footer = stringResource(R.string.network_proxies_footer),
-        ) {
-            for (p in settings.proxies) {
-                val keepsFailing = failing.containsKey(com.openminis.app.network.NetworkAlertEvent.Subject.Proxy(p.id))
+        if (page == NetworkPage.PROXIES) {
+            SettingsSection(footer = "代理池由 Agent 自己维护：自动抓公开源、校验、按健康度排序，用的时候直接取最快的那个。你不需要填地址、端口或订阅链接。") {
                 SettingsRow(
-                    title = p.displayName,
-                    subtitle = "${ProxyServer.kindLabel(p.kind)} · ${p.host}:${p.port}",
-                    onClick = { editingProxy = p },
-                    trailing = if (keepsFailing) ({
-                        Text(
-                            stringResource(R.string.network_alert_keeps_failing),
-                            color = Color(0xFFFF9500),
-                            style = MaterialTheme.typography.labelSmall,
+                    title = "代理池",
+                    subtitle = if (settings.proxies.isEmpty()) "暂无可用出口，Agent 会先直连" else "${settings.proxies.size} 个出口",
+                    showChevron = false,
+                    showDivider = false,
+                )
+            }
+            val failingProxies = settings.proxies.filter {
+                failing.containsKey(com.openminis.app.network.NetworkAlertEvent.Subject.Proxy(it.id))
+            }
+            if (failingProxies.isNotEmpty()) {
+                SettingsSection(footer = "这些出口最近连续失败，Agent 会先跳过它们，恢复后自动回到候选。") {
+                    failingProxies.forEachIndexed { index, proxy ->
+                        SettingsRow(
+                            title = proxy.displayName,
+                            subtitle = "${proxy.host}:${proxy.port}",
+                            trailing = {
+                                Text(
+                                    "不稳定",
+                                    color = Color(0xFFFF9500),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            },
+                            showChevron = false,
+                            showDivider = index < failingProxies.size - 1,
                         )
-                    }) else null,
-                )
-            }
-            SettingsRow(
-                title = stringResource(R.string.network_add_proxy),
-                icon = Icons.Outlined.Add,
-                onClick = { editingProxy = ProxyServer() },
-                showChevron = false,
-                showDivider = false,
-            )
-        }
-
-        if (page == NetworkPage.ROUTING) SettingsSection(
-            header = stringResource(R.string.network_used_by),
-            footer = stringResource(R.string.network_used_by_footer) + "\n" + stringResource(R.string.network_shell_limits) +
-                (if (!WebViewNetworkProxy.isSupported()) "\n" + stringResource(R.string.network_browser_no_proxy) else ""),
-        ) {
-            NetworkScope.entries.forEachIndexed { i, scope ->
-                SettingsValueRow(
-                    title = scopeTitle(scope),
-                    value = routeLabel(settings.route(scope), settings),
-                    onClick = { routePicker = RoutePickerTarget.Scope(scope) },
-                    showDivider = i < NetworkScope.entries.size - 1,
-                )
-            }
-        }
-
-        val routed = providers.filter { settings.providerRoutes.containsKey(it.id) }
-        val unrouted = providers.filter { !settings.providerRoutes.containsKey(it.id) }
-        if (page == NetworkPage.ROUTING && providers.isNotEmpty()) SettingsSection(
-            header = stringResource(R.string.settings_section_llm_providers),
-            footer = stringResource(R.string.network_providers_unlisted_footer),
-        ) {
-            routed.forEachIndexed { i, p ->
-                SettingsValueRow(
-                    title = p.label,
-                    value = routeLabel(settings.providerRoute(p.id), settings),
-                    onClick = { routePicker = RoutePickerTarget.Provider(p.id, p.label) },
-                    showDivider = i < routed.size - 1 || unrouted.isNotEmpty(),
-                )
-            }
-            if (unrouted.isNotEmpty()) SettingsRow(
-                title = stringResource(R.string.network_add_providers),
-                icon = Icons.Outlined.Add,
-                onClick = { addingProviderRoutes = true },
-                showChevron = false,
-                showDivider = false,
-            )
-        }
-
-        lastError?.let { err ->
-            SettingsSection {
-                Text(
-                    err,
-                    color = Color(0xFFFF9500),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-        }
-
-        if (page == NetworkPage.ROUTING) DiagnosticsSection()
-
-        if (page == NetworkPage.ROUTING) SettingsSection(footer = stringResource(R.string.network_restore_direct_footer) + "\n\n" + stringResource(R.string.network_entry_note)) {
-            SettingsRow(
-                title = stringResource(R.string.network_restore_direct),
-                icon = Icons.Outlined.Restore,
-                iconColor = MaterialTheme.colorScheme.error,
-                titleColor = MaterialTheme.colorScheme.error,
-                onClick = if (settings.forceDirect || settings.isUnconfigured) null else ({ NetworkHub.restoreDirect() }),
-                showChevron = false,
-                showDivider = false,
-            )
-        }
-    }
-
-    routePicker?.let { target ->
-        val current = when (target) {
-            RoutePickerTarget.Default -> NetworkRoute.parse(settings.defaultRoute)
-            is RoutePickerTarget.Scope -> settings.route(target.scope)
-            is RoutePickerTarget.Provider -> settings.providerRoute(target.id)
-        }
-        RoutePickerDialog(
-            title = when (target) {
-                RoutePickerTarget.Default -> stringResource(R.string.network_default_route)
-                is RoutePickerTarget.Scope -> scopeTitle(target.scope)
-                is RoutePickerTarget.Provider -> target.label
-            },
-            includeFollowDefault = target !is RoutePickerTarget.Default,
-            current = current,
-            proxies = settings.proxies,
-            onPick = { r ->
-                when (target) {
-                    RoutePickerTarget.Default -> NetworkHub.update { it.copy(defaultRoute = r.raw) }
-                    is RoutePickerTarget.Scope -> NetworkHub.update { it.copy(scopes = it.scopes + (target.scope.tag to r.raw)) }
-                    is RoutePickerTarget.Provider -> NetworkHub.setProviderRoute(r, target.id)
+                    }
                 }
-                routePicker = null
-            },
-            onDismiss = { routePicker = null },
-        )
+            }
+        }
     }
-
-    if (addingProviderRoutes) {
-        AddProviderRoutesSheet(
-            candidates = providers.filter { !settings.providerRoutes.containsKey(it.id) },
-            proxies = settings.proxies,
-            onAdd = { ids, r ->
-                NetworkHub.update { s -> s.copy(providerRoutes = s.providerRoutes + ids.associateWith { r.raw }) }
-                addingProviderRoutes = false
-            },
-            onDismiss = { addingProviderRoutes = false },
-        )
-    }
-
-    editingProxy?.let { p ->
-        ProxyEditorDialog(
-            proxy = p,
-            isNew = settings.proxies.none { it.id == p.id },
-            onDismiss = { editingProxy = null },
-        )
-    }
-
-
 }
 
 @Composable

@@ -108,7 +108,6 @@ fun SettingsScreen(
     onMountedFoldersClick: () -> Unit = {},
     onSharedFoldersClick: () -> Unit = {},
     onBackgroundClick: () -> Unit = {},
-    onAboutClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var showFeedbackSheet by remember { mutableStateOf(false) }
@@ -314,15 +313,6 @@ fun SettingsScreen(
             }
 
             SettingsSection(title = stringResource(R.string.settings_section_about)) {
-                val updateBadge by com.openminis.app.data.UpdateStateStore.hasUpdateBadge.collectAsState()
-                SettingsItem(
-                    icon = Icons.Outlined.Info,
-                    iconColor = Color(0xFF007AFF),
-                    title = stringResource(R.string.settings_about_minis),
-                    subtitle = stringResource(R.string.settings_about_subtitle),
-                    onClick = onAboutClick,
-                    badge = updateBadge,
-                )
                 SettingsItem(
                     icon = Icons.Outlined.FrontHand,
                     iconColor = Color(0xFF007AFF),
