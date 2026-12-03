@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Router
@@ -101,8 +102,7 @@ fun SettingsScreen(
     onAgentsClick: () -> Unit = {},
     onAgentToolsClick: () -> Unit = {},
     onMcpClick: () -> Unit = {},
-    onGitHubClick: () -> Unit = {},
-    onCloudflareClick: () -> Unit = {},
+    onConnectorsClick: () -> Unit = {},
     onSoulClick: () -> Unit = {},
     onPermissionsClick: () -> Unit = {},
     onUsageClick: () -> Unit = {},
@@ -218,18 +218,11 @@ fun SettingsScreen(
                     onClick = onMcpClick,
                 )
                 SettingsItem(
-                    icon = com.openminis.app.ui.icons.GitHubMark.Filled,
-                    iconColor = Color(0xFF1F2328),
-                    title = stringResource(R.string.settings_github),
-                    subtitle = stringResource(R.string.settings_github_subtitle),
-                    onClick = onGitHubClick,
-                )
-                SettingsItem(
-                    icon = Icons.Outlined.Public,
-                    iconColor = Color(0xFFF38020),
-                    title = "Cloudflare",
-                    subtitle = "API Token，DNS / Workers / KV 全权限",
-                    onClick = onCloudflareClick,
+                    icon = Icons.Outlined.Hub,
+                    iconColor = Color(0xFF5E5CE6),
+                    title = "连接器",
+                    subtitle = "GitHub · Cloudflare",
+                    onClick = onConnectorsClick,
                 )
                 SettingsItem(
                     icon = Icons.Outlined.Terminal,
