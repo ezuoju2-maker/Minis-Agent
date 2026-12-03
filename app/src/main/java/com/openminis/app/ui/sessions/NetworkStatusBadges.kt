@@ -42,20 +42,10 @@ import com.openminis.app.ui.navigation.Routes
 fun NetworkStatusBadges(onOpen: (String) -> Unit) {
     val settings by NetworkHub.settings.collectAsState()
     if (settings.forceDirect || !NetworkStatusMonitor.wanted(settings)) return
-    val ts by NetworkHub.tailscale.collectAsState()
-    val applying by NetworkHub.applying.collectAsState()
-    val lastError by NetworkHub.lastError.collectAsState()
     val failing by NetworkAlertCenter.failing.collectAsState()
     val health by NetworkStatusMonitor.proxyHealth.collectAsState()
 
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (settings.nodeWanted) {
-            val level = NetworkStatusMonitor.tailscaleLevel(
-                ts, applying, lastError, NetworkAlertEvent.Subject.Tailscale in failing,
-            )
-            val (state, color) = tailscaleDisplay(level)
-            Pill(Icons.Outlined.VpnLock, "Tailscale", state, color) { onOpen(Routes.NETWORK_TAILSCALE) }
-        }
         val proxies = NetworkStatusMonitor.proxiesInUse(settings)
         if (proxies.isNotEmpty()) {
             val worst = proxies.maxOf { NetworkStatusMonitor.proxyLevel(it.id, health, failing.keys) }

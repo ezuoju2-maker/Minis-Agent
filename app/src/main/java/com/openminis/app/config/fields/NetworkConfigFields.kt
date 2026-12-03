@@ -21,14 +21,14 @@ import com.openminis.app.network.TailscaleStatus
 
 internal object NetworkConfigFields {
 
-    fun build(envVars: EnvVarRepository): List<ConfigField> = routing() + tailscale(envVars)
+    fun build(envVars: EnvVarRepository): List<ConfigField> = routing()
 
     private fun routing(): List<ConfigField> = listOf(
         ClosureField(
             path = "network.routingEnabled",
             displayName = "Network Routing",
             description = "Master switch of Settings › Network. false = everything connects directly, exactly as before the " +
-                "Network settings existed (\"Restore Direct Connections\"); Tailscale, proxies and routes are paused but kept. " +
+                "Network settings existed (\"Restore Direct Connections\"); proxies and routes are paused but kept. " +
                 "Takes effect at once.",
             valueSchema = ConfigSchema.Bool,
             risk = ConfigRisk.SENSITIVE,
@@ -39,9 +39,8 @@ internal object NetworkConfigFields {
         ClosureField(
             path = "network.defaultRoute",
             displayName = "Default Route",
-            description = "Route for every part of the app set to follow the default: direct, tailscale, or proxy:<id> " +
-                "(a proxy's name is accepted too, see `minis-config get proxies`). Addresses in the tailnet always go " +
-                "through Tailscale while it is on.",
+            description = "Route for every part of the app set to follow the default: direct or proxy:<id> " +
+                "(a proxy's name is accepted too, see `minis-config get proxies`).",
             valueSchema = ConfigSchema.Str(maxLength = 128),
             risk = ConfigRisk.SENSITIVE,
             readable = ConfigReadable(ConfigValueFormatter.Custom(NetworkConfigRoute::phrase)),
@@ -54,7 +53,7 @@ internal object NetworkConfigFields {
         ClosureField(
             path = "network.routes.${scope.tag}",
             displayName = scope.configDisplayName,
-            description = "Route for ${scope.configWhat}: default (follow network.defaultRoute), direct, tailscale, or " +
+            description = "Route for ${scope.configWhat}: default (follow network.defaultRoute), direct, or " +
                 "proxy:<id or name>.",
             valueSchema = ConfigSchema.Str(maxLength = 128),
             risk = ConfigRisk.SENSITIVE,
@@ -80,143 +79,6 @@ internal object NetworkConfigFields {
             NetworkHub.entryPort.value?.let { out["entryPort"] = ConfigValue.Int(it) }
             ConfigValue.Obj(out)
         },
-    )
-
-    private fun tailscale(envVars: EnvVarRepository): List<ConfigField> = listOf(
-        ClosureField(
-            path = "network.tailscale.enabled",
-            displayName = "Use Tailscale",
-            description = "Run the built-in Tailscale node (inside Minis, no VPN). Needs network.routingEnabled. After " +
-                "turning it on, log in with network.tailscale.authKey or open the login link in network.tailscale.status.",
-            valueSchema = ConfigSchema.Bool,
-            risk = ConfigRisk.SENSITIVE,
-            readable = ConfigReadable(ConfigValueFormatter.Bool()),
-            reader = { ConfigValue.Bool(NetworkHub.settings.value.tailscaleEnabled) },
-            writer = { v -> NetworkHub.update { it.copy(tailscaleEnabled = (v as ConfigValue.Bool).value) } },
-        ),
-        ClosureField(
-            path = "network.tailscale.hostname",
-            displayName = "Device Name",
-            description = "This device's name in the tailnet. Empty = automatic (minis-android). Letters, digits and '-' " +
-                "only; changing it restarts the node.",
-            valueSchema = ConfigSchema.Str(maxLength = 63, regex = "^[A-Za-z0-9-]*$"),
-            risk = ConfigRisk.NORMAL,
-            readable = ConfigReadable(ConfigValueFormatter.Text(empty = "Automatic")),
-            reader = { ConfigValue.Str(NetworkHub.settings.value.hostname) },
-            writer = { v -> NetworkHub.update { it.copy(hostname = (v as ConfigValue.Str).value) } },
-            normalizer = { v -> if (v is ConfigValue.Str) ConfigValue.Str(v.value.trim()) else v },
-        ),
-        ClosureField(
-            path = "network.tailscale.acceptRoutes",
-            displayName = "Use Subnet Routes",
-            description = "Let addresses that other tailnet devices share (such as a home network) go through Tailscale.",
-            valueSchema = ConfigSchema.Bool,
-            risk = ConfigRisk.NORMAL,
-            readable = ConfigReadable(ConfigValueFormatter.Bool()),
-            reader = { ConfigValue.Bool(NetworkHub.settings.value.acceptRoutes) },
-            writer = { v -> NetworkHub.update { it.copy(acceptRoutes = (v as ConfigValue.Bool).value) } },
-        ),
-        ClosureField(
-            path = "network.tailscale.exitNodeDNS",
-            displayName = "Exit Node DNS",
-            description = "With an exit node in use, the shell's DNS lookups of non-tailnet names go through the exit node too. " +
-                "Off (default): they go to this device's own DNS server, as without Tailscale - that server sees the names looked up, " +
-                "but DNS that only works on this device (a VPN app's, a company's) keeps working. Tailnet names always resolve through Tailscale.",
-            valueSchema = ConfigSchema.Bool,
-            risk = ConfigRisk.NORMAL,
-            readable = ConfigReadable(ConfigValueFormatter.Bool()),
-            reader = { ConfigValue.Bool(NetworkHub.settings.value.exitNodeDNS) },
-            writer = { v -> NetworkHub.update { it.copy(exitNodeDNS = (v as ConfigValue.Bool).value) } },
-        ),
-        ClosureField(
-            path = "network.tailscale.exitNodeFailClosed",
-            displayName = "Block Shell Traffic When the Exit Node Is Unreachable",
-            description = "With an exit node in use, a shell connection that the app's local network entry cannot take fails instead of going out directly. " +
-                "Off (default): it goes out directly, which shows the destination this device's own address. On: a stopped entry cuts the shell off until it is back.",
-            valueSchema = ConfigSchema.Bool,
-            risk = ConfigRisk.NORMAL,
-            readable = ConfigReadable(ConfigValueFormatter.Bool()),
-            reader = { ConfigValue.Bool(NetworkHub.settings.value.exitNodeFailClosed) },
-            writer = { v -> NetworkHub.update { it.copy(exitNodeFailClosed = (v as ConfigValue.Bool).value) } },
-        ),
-        ClosureField(
-            path = "network.tailscale.exitNode",
-            displayName = "Exit Node",
-            description = "Tailnet device that internet traffic sent over Tailscale leaves through. Empty (or none) = no " +
-                "exit node. Accepts the device's Tailscale IPv4, name or MagicDNS name; it must offer itself as an exit " +
-                "node (exitNodeOption in network.tailscale.status). Stored as the IPv4.",
-            valueSchema = ConfigSchema.Str(maxLength = 253),
-            risk = ConfigRisk.SENSITIVE,
-            readable = ConfigReadable(ConfigValueFormatter.Custom(NetworkConfigTailscale::exitNodePhrase)),
-            reader = { ConfigValue.Str(NetworkHub.settings.value.exitNodeIP.orEmpty()) },
-            writer = { v ->
-                val ip = (v as ConfigValue.Str).value
-                NetworkHub.update { it.copy(exitNodeIP = ip.ifEmpty { null }) }
-            },
-            normalizer = { NetworkConfigTailscale.normalizeExitNode(it, NetworkConfigTailscale.status()) },
-            validator = { NetworkConfigTailscale.validateExitNode(it, NetworkConfigTailscale.status()) },
-        ),
-        ClosureField(
-            path = "network.tailscale.loggedIn",
-            displayName = "Tailscale login",
-            description = "Whether the node is logged in to a tailnet. Set false to Sign Out (Tailscale stays on and waits " +
-                "for a new login; the device identity is kept). It cannot be set true: log in with " +
-                "network.tailscale.authKey, or have the user open the login link from network.tailscale.status.",
-            valueSchema = ConfigSchema.Bool,
-            risk = ConfigRisk.SENSITIVE,
-            revertable = false,
-            readable = ConfigReadable(ConfigValueFormatter.Bool(on = "Logged in", off = "Signed out")),
-            reader = { ConfigValue.Bool(NetworkConfigTailscale.status().isLoggedIn) },
-            writer = { v -> if (!(v as ConfigValue.Bool).value) NetworkHub.logout() },
-            validator = { v ->
-                if (v == ConfigValue.Bool(true)) {
-                    throw ConfigError.InvalidValue(
-                        "Log in with network.tailscale.authKey, or open the login link from network.tailscale.status",
-                    )
-                }
-            },
-        ),
-        ClosureField(
-            path = "network.tailscale.authKey",
-            displayName = "Tailscale auth key",
-            description = "Write-only. Log In with Auth Key: write a tskey-auth-… key (or a `\$\$ENV_VAR` reference) to add " +
-                "this device to the tailnet. Used once and not stored; turns Tailscale on if it is off. Cannot be read back.",
-            valueSchema = ConfigSchema.Str(maxLength = 1000),
-            risk = ConfigRisk.SENSITIVE,
-            revertable = false,
-            readable = ConfigReadable(ConfigValueFormatter.Secret),
-            reader = { throw ConfigError.PermissionDenied("Tailscale auth keys are used once and never stored or exposed") },
-            writer = { v ->
-                val key = resolveEnvReference(envVars, (v as ConfigValue.Str).value.trim(), "network.tailscale.authKey")
-                if (!key.startsWith("tskey-")) throw ConfigError.InvalidValue("A Tailscale auth key starts with tskey-")
-                if (NetworkHub.settings.value.forceDirect) {
-                    throw ConfigError.InvalidValue("Network routing is off; set network.routingEnabled true first")
-                }
-                NetworkHub.update { it.copy(tailscaleEnabled = true) }
-                NetworkHub.login(key)
-            },
-        ),
-        ClosureField(
-            path = "network.tailscale.signOutAndClear",
-            displayName = "Sign Out and Clear",
-            description = "Write true to sign out, turn Tailscale off and delete the device key: turning Tailscale on " +
-                "again adds this device as a new machine. Always reads false.",
-            valueSchema = ConfigSchema.Bool,
-            risk = ConfigRisk.DESTRUCTIVE,
-            revertable = false,
-            readable = ConfigReadable(ConfigValueFormatter.Bool(on = "Sign out and delete the device key", off = "No change")),
-            reader = { ConfigValue.Bool(false) },
-            writer = { v -> if ((v as ConfigValue.Bool).value) NetworkHub.clearTailscale() },
-        ),
-        ReadOnlyField(
-            path = "network.tailscale.status",
-            displayName = "Tailscale status",
-            description = "Read-only: state (off / starting / connecting / needsLogin / connected), loginURL (the browser " +
-                "login link while logged out - give it to the user to open), tailnet, this device's IPs and MagicDNS " +
-                "name, and devices[] (name, ips, os, online, exitNodeOption, exitNode).",
-            valueSchema = ConfigSchema.Json,
-            reader = { NetworkConfigTailscale.statusValue(NetworkHub.settings.value.nodeWanted, NetworkConfigTailscale.status()) },
-        ),
     )
 
     private fun proxies(): List<ProxyServer> = NetworkHub.settings.value.proxies

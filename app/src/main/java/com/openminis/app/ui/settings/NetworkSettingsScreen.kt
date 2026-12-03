@@ -59,7 +59,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
-import com.openminis.app.auth.OAuthTabLauncher
 import com.openminis.app.network.NetworkDiagnostics
 import com.openminis.app.network.NetworkAlertCenter
 import com.openminis.app.network.NetworkAlertEvent
@@ -68,7 +67,6 @@ import com.openminis.app.network.NetworkRoute
 import com.openminis.app.network.NetworkScope
 import com.openminis.app.network.NetworkSettings
 import com.openminis.app.network.ProxyServer
-import com.openminis.app.network.TailscaleStatus
 import com.openminis.app.network.WebViewNetworkProxy
 import com.openminis.app.ui.components.DialogTextField
 import com.openminis.app.ui.components.MinisTextButton
@@ -76,7 +74,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class NetworkPage { ROUTING, TAILSCALE, PROXIES }
+enum class NetworkPage { ROUTING, PROXIES }
 
 data class NetworkProviderRow(val id: String, val label: String)
 
@@ -87,18 +85,11 @@ fun NetworkSettingsScreen(
     providers: List<NetworkProviderRow> = emptyList(),
 ) {
     val settings by NetworkHub.settings.collectAsState()
-    val ts by NetworkHub.tailscale.collectAsState()
-    val applying by NetworkHub.applying.collectAsState()
     val lastError by NetworkHub.lastError.collectAsState()
     val context = LocalContext.current
 
     var routePicker by remember { mutableStateOf<RoutePickerTarget?>(null) }
     var editingProxy by remember { mutableStateOf<ProxyServer?>(null) }
-    var showAuthKey by remember { mutableStateOf(false) }
-    var showHostname by remember { mutableStateOf(false) }
-    var showExitNode by remember { mutableStateOf(false) }
-    var showDevices by remember { mutableStateOf(false) }
-    var confirmClear by remember { mutableStateOf(false) }
     var addingProviderRoutes by remember { mutableStateOf(false) }
 
     val pollLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
@@ -127,29 +118,9 @@ fun NetworkSettingsScreen(
         settings.proxies.firstOrNull { it.id == id }?.let { editingProxy = it }
     }
 
-    val login by NetworkHub.browserLogin.state.collectAsState()
-    LaunchedEffect(Unit) {
-        NetworkHub.browserLogin.opens.collect { url ->
-            if (!openSignInPage(context, url)) NetworkHub.browserLogin.browserUnavailable()
-        }
-    }
-    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_STOP -> NetworkHub.browserLogin.appHidden()
-                androidx.lifecycle.Lifecycle.Event.ON_START -> NetworkHub.browserLogin.appShown()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     val title = stringResource(
         when (page) {
             NetworkPage.ROUTING -> R.string.network_routing_title
-            NetworkPage.TAILSCALE -> R.string.network_tailscale
             NetworkPage.PROXIES -> R.string.network_proxies
         },
     )
@@ -182,109 +153,6 @@ fun NetworkSettingsScreen(
             )
         }
 
-        if (page == NetworkPage.TAILSCALE) SettingsSection(
-            header = stringResource(R.string.network_tailscale),
-            footer = stringResource(R.string.network_tailscale_footer),
-        ) {
-            SettingsSwitchRow(
-                title = stringResource(R.string.network_tailscale),
-                checked = settings.tailscaleEnabled,
-                onCheckedChange = { on -> NetworkHub.update { it.copy(tailscaleEnabled = on) } },
-                showDivider = settings.tailscaleEnabled,
-            )
-            if (settings.tailscaleEnabled) {
-                StatusRow(ts, applying, settings.forceDirect)
-                if (ts.needsLogin) {
-                    val opening = login == com.openminis.app.network.TailscaleLoginFlow.State.OpeningPage
-                    SettingsRow(
-                        title = stringResource(R.string.network_login_browser),
-                        subtitle = when (val l = login) {
-                            com.openminis.app.network.TailscaleLoginFlow.State.OpeningPage -> stringResource(R.string.network_login_opening)
-                            com.openminis.app.network.TailscaleLoginFlow.State.InBrowser -> stringResource(R.string.network_login_in_browser)
-                            is com.openminis.app.network.TailscaleLoginFlow.State.Failed -> stringResource(
-                                if (l.reason == com.openminis.app.network.TailscaleLoginFlow.Reason.NO_BROWSER) R.string.network_login_no_browser
-                                else R.string.network_login_no_page,
-                            )
-                            else -> null
-                        },
-                        icon = Icons.Outlined.OpenInBrowser,
-                        onClick = { NetworkHub.browserLogin.begin() },
-                        showChevron = !opening,
-                        trailing = if (opening) ({ CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp) }) else null,
-                    )
-                    val url = NetworkHub.browserLogin.lastUrl
-                    val noBrowser = (login as? com.openminis.app.network.TailscaleLoginFlow.State.Failed)?.reason ==
-                        com.openminis.app.network.TailscaleLoginFlow.Reason.NO_BROWSER
-                    if (noBrowser && url != null) {
-                        val clipboard = LocalClipboardManager.current
-                        SettingsRow(
-                            title = stringResource(R.string.network_copy_login_link),
-                            icon = Icons.Outlined.ContentCopy,
-                            onClick = { clipboard.setText(AnnotatedString(url)) },
-                        )
-                    }
-                    SettingsRow(
-                        title = stringResource(R.string.network_login_auth_key),
-                        icon = Icons.Outlined.Key,
-                        onClick = { showAuthKey = true },
-                    )
-                }
-                SettingsValueRow(
-                    title = stringResource(R.string.network_device_name),
-                    value = settings.hostname.ifEmpty { stringResource(R.string.network_device_name_automatic) },
-                    onClick = { showHostname = true },
-                )
-                SettingsSwitchRow(
-                    title = stringResource(R.string.network_use_subnet_routes),
-                    checked = settings.acceptRoutes,
-                    onCheckedChange = { on -> NetworkHub.update { it.copy(acceptRoutes = on) } },
-                )
-                if (ts.isLoggedIn) {
-                    val exit = ts.peers.firstOrNull { p -> p.ips.contains(settings.exitNodeIP) }
-                    SettingsValueRow(
-                        title = stringResource(R.string.network_exit_node),
-                        value = exit?.displayName ?: stringResource(R.string.network_exit_node_none),
-                        onClick = { showExitNode = true },
-                    )
-                    SettingsValueRow(
-                        title = stringResource(R.string.network_devices),
-                        value = "${ts.peers.count { it.online }}/${ts.peers.size}",
-                        onClick = { showDevices = true },
-                    )
-                    SettingsRow(title = stringResource(R.string.network_sign_out), onClick = { NetworkHub.logout() })
-                }
-                SettingsRow(
-                    title = stringResource(R.string.network_sign_out_clear_ellipsis),
-                    titleColor = MaterialTheme.colorScheme.error,
-                    onClick = { confirmClear = true },
-                    showChevron = false,
-                    showDivider = false,
-                )
-            }
-        }
-
-        if (page == NetworkPage.TAILSCALE && settings.tailscaleEnabled && ts.isLoggedIn && settings.exitNodeIP != null) {
-            SettingsSection(footer = stringResource(R.string.network_exit_node_privacy_footer)) {
-                SettingsSwitchRow(
-                    title = stringResource(R.string.network_exit_node_dns),
-                    checked = settings.exitNodeDNS,
-                    onCheckedChange = { on -> NetworkHub.update { it.copy(exitNodeDNS = on) } },
-                )
-                SettingsSwitchRow(
-                    title = stringResource(R.string.network_exit_node_fail_closed),
-                    checked = settings.exitNodeFailClosed,
-                    onCheckedChange = { on -> NetworkHub.update { it.copy(exitNodeFailClosed = on) } },
-                    showDivider = false,
-                )
-            }
-        }
-
-        val tsFailure = failing[com.openminis.app.network.NetworkAlertEvent.Subject.Tailscale]
-        if (page == NetworkPage.TAILSCALE && settings.tailscaleEnabled && tsFailure != null) {
-            SettingsSection(footer = stringResource(R.string.network_tailscale_failing_footer)) {
-                NetworkFailureNote(tsFailure, Modifier.padding(16.dp))
-            }
-        }
 
         if (page == NetworkPage.PROXIES) SettingsSection(
             header = stringResource(R.string.network_proxies),
@@ -425,111 +293,7 @@ fun NetworkSettingsScreen(
         )
     }
 
-    if (showAuthKey) AuthKeyDialog(onDismiss = { showAuthKey = false })
 
-    if (showHostname) {
-        var draft by remember { mutableStateOf(settings.hostname) }
-        AlertDialog(
-            onDismissRequest = { showHostname = false },
-            title = { Text(stringResource(R.string.network_device_name)) },
-            text = {
-                DialogTextField(value = draft, onValueChange = { draft = it }, placeholder = "minis-android")
-            },
-            confirmButton = {
-                MinisTextButton(onClick = {
-                    NetworkHub.update { it.copy(hostname = draft.trim()) }
-                    showHostname = false
-                }) { Text(stringResource(R.string.network_save)) }
-            },
-            dismissButton = {
-                MinisTextButton(onClick = { showHostname = false }) { Text(stringResource(R.string.network_cancel)) }
-            },
-        )
-    }
-
-    if (showExitNode) {
-        val options = ts.peers.filter { it.exitNodeOption }
-        AlertDialog(
-            onDismissRequest = { showExitNode = false },
-            title = { Text(stringResource(R.string.network_exit_node)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    SettingsChoiceRow(
-                        title = stringResource(R.string.network_exit_node_none),
-                        selected = settings.exitNodeIP == null,
-                        onSelect = { NetworkHub.update { it.copy(exitNodeIP = null) }; showExitNode = false },
-                    )
-                    for (p in options) {
-                        val ip = p.ips.firstOrNull { !it.contains(':') } ?: continue
-                        SettingsChoiceRow(
-                            title = if (p.online) p.displayName else stringResource(R.string.network_peer_offline, p.displayName),
-                            selected = settings.exitNodeIP == ip,
-                            onSelect = { NetworkHub.update { it.copy(exitNodeIP = ip) }; showExitNode = false },
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                MinisTextButton(onClick = { showExitNode = false }) { Text(stringResource(R.string.network_cancel)) }
-            },
-        )
-    }
-
-    if (showDevices) {
-        AlertDialog(
-            onDismissRequest = { showDevices = false },
-            title = { Text(stringResource(R.string.network_devices)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (p in ts.peers) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                Modifier.size(8.dp).background(
-                                    if (p.online) Color(0xFF34C759) else MaterialTheme.colorScheme.outline,
-                                    CircleShape,
-                                ),
-                            )
-                            Spacer(Modifier.size(10.dp))
-                            Column {
-                                Text(p.displayName, style = MaterialTheme.typography.bodyMedium)
-                                SelectionContainer {
-                                    Text(
-                                        listOfNotNull(p.ipv4, p.os.ifEmpty { null }).joinToString(" · "),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            if (p.exitNode) {
-                                Spacer(Modifier.weight(1f))
-                                Text(stringResource(R.string.network_exit_node), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                MinisTextButton(onClick = { showDevices = false }) { Text("OK") }
-            },
-        )
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.network_sign_out_clear_title)) },
-            text = { Text(stringResource(R.string.network_sign_out_clear_message)) },
-            confirmButton = {
-                MinisTextButton(onClick = { NetworkHub.clearTailscale(); confirmClear = false }) {
-                    Text(stringResource(R.string.network_sign_out_clear), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                MinisTextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.network_cancel)) }
-            },
-        )
-    }
 }
 
 @Composable
@@ -580,7 +344,7 @@ private fun scopeTitle(scope: NetworkScope): String = stringResource(
 internal fun routeLabel(route: NetworkRoute, settings: NetworkSettings): String = when (route) {
     NetworkRoute.FollowDefault -> stringResource(R.string.network_route_follow_default)
     NetworkRoute.Direct -> stringResource(R.string.network_route_direct)
-    NetworkRoute.Tailscale -> stringResource(R.string.network_route_tailscale)
+    NetworkRoute.Tailscale -> stringResource(R.string.network_route_direct)
     is NetworkRoute.Proxy -> settings.proxies.firstOrNull { it.id == route.id }?.displayName
         ?: stringResource(R.string.network_route_direct)
 }
@@ -597,7 +361,6 @@ internal fun RoutePickerDialog(
     val options = buildList {
         if (includeFollowDefault) add(NetworkRoute.FollowDefault)
         add(NetworkRoute.Direct)
-        add(NetworkRoute.Tailscale)
         proxies.forEach { add(NetworkRoute.Proxy(it.id)) }
     }
     val s = NetworkSettings(proxies = proxies)
@@ -630,11 +393,10 @@ private fun AddProviderRoutesSheet(
     onAdd: (Set<String>, NetworkRoute) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var route by remember { mutableStateOf<NetworkRoute>(NetworkRoute.Tailscale) }
+    var route by remember { mutableStateOf<NetworkRoute>(NetworkRoute.Direct) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
     val routes = buildList {
         add(NetworkRoute.Direct)
-        add(NetworkRoute.Tailscale)
         proxies.forEach { add(NetworkRoute.Proxy(it.id)) }
     }
     val s = NetworkSettings(proxies = proxies)
@@ -710,28 +472,6 @@ private fun AddProviderRoutesSheet(
             }
         }
     }
-}
-
-@Composable
-private fun StatusRow(ts: TailscaleStatus, applying: Boolean, paused: Boolean) {
-    val (label, color) = when {
-        paused -> stringResource(R.string.network_status_off) to MaterialTheme.colorScheme.onSurfaceVariant
-        applying && !ts.running -> stringResource(R.string.network_status_starting) to MaterialTheme.colorScheme.onSurfaceVariant
-        ts.isLoggedIn -> stringResource(R.string.network_status_connected) to Color(0xFF34C759)
-        ts.needsLogin -> stringResource(R.string.network_status_not_logged_in) to Color(0xFFFF9500)
-        ts.running -> stringResource(R.string.network_status_connecting) to MaterialTheme.colorScheme.onSurfaceVariant
-        else -> stringResource(R.string.network_status_off) to MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val ip = ts.ips.firstOrNull { !it.contains(':') } ?: ts.ips.firstOrNull()
-    SettingsValueRow(
-        title = stringResource(R.string.network_status),
-        value = label,
-        valueColor = color,
-        subtitle = if (ts.isLoggedIn) listOfNotNull(
-            ts.tailnet.ifEmpty { null },
-            ip?.let { it + (if (ts.dnsName.isEmpty()) "" else " · " + ts.dnsName) },
-        ).joinToString("\n") else null,
-    )
 }
 
 @Composable
@@ -902,49 +642,4 @@ private fun ProxyEditorDialog(proxy: ProxyServer, isNew: Boolean, onDismiss: () 
             MinisTextButton(onClick = onDismiss) { Text(stringResource(R.string.network_cancel)) }
         },
     )
-}
-
-@Composable
-private fun AuthKeyDialog(onDismiss: () -> Unit) {
-    var key by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.network_auth_key)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                DialogTextField(value = key, onValueChange = { key = it }, placeholder = "tskey-auth-…",
-                    visualTransformation = PasswordVisualTransformation())
-                Text(stringResource(R.string.network_auth_key_footer), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-        confirmButton = {
-            MinisTextButton(enabled = key.isNotBlank(), onClick = { NetworkHub.login(key); onDismiss() }) {
-                Text(stringResource(R.string.network_log_in))
-            }
-        },
-        dismissButton = {
-            MinisTextButton(onClick = onDismiss) { Text(stringResource(R.string.network_cancel)) }
-        },
-    )
-}
-
-private fun openSignInPage(context: android.content.Context, url: String): Boolean {
-    val uri = Uri.parse(url)
-    val provider = androidx.browser.customtabs.CustomTabsClient.getPackageName(context, null)
-    if (provider != null) {
-        try {
-            OAuthTabLauncher.launch(context, uri)
-            com.openminis.app.logging.AppLogger.info("Network", "[Net][TS] login: sign-in page opened in a Custom Tab ($provider)")
-            return true
-        } catch (_: android.content.ActivityNotFoundException) {
-        }
-    }
-    return try {
-        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
-        com.openminis.app.logging.AppLogger.info("Network", "[Net][TS] login: no Custom Tabs provider, sign-in page opened with ACTION_VIEW")
-        true
-    } catch (_: android.content.ActivityNotFoundException) {
-        false
-    }
 }

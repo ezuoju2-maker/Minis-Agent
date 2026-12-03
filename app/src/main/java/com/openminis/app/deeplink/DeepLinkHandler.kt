@@ -102,7 +102,7 @@ object DeepLinkHandler {
             "background" -> DeepLinkAction.OpenSettingsScreen(Routes.BACKGROUND)
             "about" -> DeepLinkAction.OpenSettingsScreen(Routes.ABOUT)
             "network" -> DeepLinkAction.OpenSettingsScreen(Routes.NETWORK)
-            "tailscale" -> DeepLinkAction.OpenSettingsScreen(Routes.NETWORK_TAILSCALE)
+            "tailscale" -> DeepLinkAction.OpenSettingsScreen(Routes.NETWORK)
             "proxy", "proxies" -> {
                 uri.getQueryParameter("id")?.takeIf { it.isNotBlank() }
                     ?.let { com.openminis.app.network.NetworkHub.pendingProxyEditor.value = it }

@@ -329,7 +329,7 @@ internal fun ToolDetailSheet(
                 Spacer(modifier = Modifier.weight(1f))
 
                 Text(
-                    text = "DeepSeek Computer",
+                    text = "Minis",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = ChatColors.primaryText,

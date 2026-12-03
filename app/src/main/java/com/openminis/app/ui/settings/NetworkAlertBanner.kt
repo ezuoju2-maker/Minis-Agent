@@ -66,7 +66,7 @@ fun NetworkAlertBannerHost(navController: NavController) {
                                 NetworkHub.pendingProxyEditor.value = s.id
                                 navController.safeNavigate(Routes.NETWORK_PROXIES)
                             }
-                            NetworkAlertEvent.Subject.Tailscale -> navController.safeNavigate(Routes.NETWORK_TAILSCALE)
+                            NetworkAlertEvent.Subject.Tailscale -> navController.safeNavigate(Routes.NETWORK)
                         }
                     },
                     onDismiss = { NetworkAlertCenter.dismissBanner() },

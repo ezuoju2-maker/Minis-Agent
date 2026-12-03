@@ -93,9 +93,6 @@ fun SettingsScreen(
     onBackupClick: () -> Unit = {},
     onEnvVarsClick: () -> Unit = {},
     onNetworkClick: () -> Unit = {},
-    onTailscaleClick: () -> Unit = {},
-    onProxiesClick: () -> Unit = {},
-    onContainerDnsClick: () -> Unit = {},
     onSkillsClick: () -> Unit = {},
     onTerminalClick: () -> Unit = {},
     onMemoryClick: () -> Unit = {},
@@ -272,30 +269,9 @@ fun SettingsScreen(
                 SettingsItem(
                     icon = Icons.Outlined.Lan,
                     iconColor = Color(0xFF007AFF),
-                    title = stringResource(R.string.network_routing_title),
-                    subtitle = null,
+                    title = "网络",
+                    subtitle = "路由 · 代理 · 容器 DNS",
                     onClick = onNetworkClick,
-                )
-                SettingsItem(
-                    icon = Icons.Outlined.VpnLock,
-                    iconColor = Color(0xFF5856D6),
-                    title = stringResource(R.string.network_tailscale),
-                    subtitle = null,
-                    onClick = onTailscaleClick,
-                )
-                SettingsItem(
-                    icon = Icons.Outlined.Router,
-                    iconColor = Color(0xFFFF9500),
-                    title = stringResource(R.string.network_proxies),
-                    subtitle = null,
-                    onClick = onProxiesClick,
-                )
-                SettingsItem(
-                    icon = Icons.Outlined.Dns,
-                    iconColor = Color(0xFF8E8E93),
-                    title = stringResource(R.string.network_container_dns),
-                    subtitle = null,
-                    onClick = onContainerDnsClick,
                     showDivider = false,
                 )
             }

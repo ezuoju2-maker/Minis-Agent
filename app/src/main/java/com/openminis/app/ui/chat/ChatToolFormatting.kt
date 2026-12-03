@@ -95,7 +95,7 @@ internal fun toolAccentColorInt(toolName: String?): Int = when (toolName) {
 }
 
 internal fun friendlyToolTitleFor(toolName: String?): String = when (toolName) {
-    null, "" -> "DeepSeek"
+    null, "" -> "Minis"
     "shell_execute" -> "Execute Shell"
     "file_read" -> "Read File"
     "file_write" -> "Write File"
@@ -126,16 +126,16 @@ internal fun toolDisplayName(toolName: String): String = when (toolName) {
 }
 
 internal fun toolTitleLabel(toolName: String): String = when (toolName) {
-    "shell_execute" -> "DeepSeek is using Shell"
-    "file_read" -> "DeepSeek is reading File"
-    "file_write" -> "DeepSeek is using Editor"
-    "file_edit" -> "DeepSeek is editing File"
-    "browser_use" -> "DeepSeek is using Browser"
-    "read_image" -> "DeepSeek is reading Image"
-    "memory_write", "memory_get" -> "DeepSeek is using Memory"
-    "web_search" -> "DeepSeek is using Search"
-    "subagent_task", "delegate_task", "agent_status" -> "DeepSeek is using an Agent"
-    else -> "DeepSeek is using ${toolDisplayName(toolName)}"
+    "shell_execute" -> "Minis is using Shell"
+    "file_read" -> "Minis is reading File"
+    "file_write" -> "Minis is using Editor"
+    "file_edit" -> "Minis is editing File"
+    "browser_use" -> "Minis is using Browser"
+    "read_image" -> "Minis is reading Image"
+    "memory_write", "memory_get" -> "Minis is using Memory"
+    "web_search" -> "Minis is using Search"
+    "subagent_task", "delegate_task", "agent_status" -> "Minis is using an Agent"
+    else -> "Minis is using ${toolDisplayName(toolName)}"
 }
 
 internal fun formatToolDuration(ms: Long): String {

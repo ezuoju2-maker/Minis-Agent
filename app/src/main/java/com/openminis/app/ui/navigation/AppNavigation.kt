@@ -119,7 +119,7 @@ object Routes {
     const val FILE_PREVIEW = "file_preview"
     const val ENV_VARS = "env_vars"
     const val NETWORK = "network"
-    const val NETWORK_TAILSCALE = "network_tailscale"
+    const val NETWORK_ROUTING = "network_routing"
     const val NETWORK_PROXIES = "network_proxies"
     const val CONTAINER_DNS = "container_dns"
     const val SKILLS = "skills"
@@ -430,9 +430,6 @@ fun AppNavigation(
                 onBackupClick = { navController.safeNavigate(Routes.BACKUP) },
                 onEnvVarsClick = { navController.safeNavigate(Routes.ENV_VARS) },
                 onNetworkClick = { navController.safeNavigate(Routes.NETWORK) },
-                onTailscaleClick = { navController.safeNavigate(Routes.NETWORK_TAILSCALE) },
-                onProxiesClick = { navController.safeNavigate(Routes.NETWORK_PROXIES) },
-                onContainerDnsClick = { navController.safeNavigate(Routes.CONTAINER_DNS) },
                 onSkillsClick = { navController.safeNavigate(Routes.SKILLS) },
                 onTerminalClick = { navController.safeNavigate(Routes.terminal()) },
                 onMemoryClick = { navController.safeNavigate(Routes.MEMORY) },
@@ -980,15 +977,17 @@ fun AppNavigation(
         }
 
         composable(Routes.NETWORK) {
+            com.openminis.app.ui.settings.NetworkHubScreen(
+                onBack = { navController.safePopBackStack() },
+                onRouting = { navController.safeNavigate(Routes.NETWORK_ROUTING) },
+                onProxies = { navController.safeNavigate(Routes.NETWORK_PROXIES) },
+                onDns = { navController.safeNavigate(Routes.CONTAINER_DNS) },
+            )
+        }
+        composable(Routes.NETWORK_ROUTING) {
             com.openminis.app.ui.settings.NetworkSettingsScreen(
                 onBack = { navController.safePopBackStack() },
                 providers = providerRepository.instances.map { com.openminis.app.ui.settings.NetworkProviderRow(it.id, it.label) },
-            )
-        }
-        composable(Routes.NETWORK_TAILSCALE) {
-            com.openminis.app.ui.settings.NetworkSettingsScreen(
-                onBack = { navController.safePopBackStack() },
-                page = com.openminis.app.ui.settings.NetworkPage.TAILSCALE,
             )
         }
         composable(Routes.NETWORK_PROXIES) {
