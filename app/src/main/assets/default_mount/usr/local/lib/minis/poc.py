@@ -37,6 +37,7 @@ BUILTIN_DIR = os.path.join(POC_DIR, "builtin")
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0 Safari/537.36"
 TIMEOUT = 10.0
 JSON_OUT = False
+RANDSTR = "minis" + "".join(__import__("random").choice("abcdefghijklmnopqrstuvwxyz0123456789") for _ in range(8))
 
 
 # ---------------------------------------------------------------- 迷你 YAML
@@ -225,14 +226,20 @@ def load_templates(spec):
 
 # ---------------------------------------------------------------- 请求与匹配
 
-def fetch(url, method="GET", headers=None, body=None, timeout=None):
+def fetch(url, method="GET", headers=None, body=None, timeout=None, follow=False):
     h = {"User-Agent": UA, "Accept": "*/*", "Connection": "close"}
     h.update(headers or {})
     data = body.encode() if isinstance(body, str) else body
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    op = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx))
+    handlers = [urllib.request.HTTPSHandler(context=ctx)]
+    if not follow:
+        class _NR(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        handlers.append(_NR())
+    op = urllib.request.build_opener(*handlers)
     req = urllib.request.Request(url, data=data, headers=h, method=method)
     started = time.time()
     try:
@@ -259,6 +266,29 @@ def _part_text(resp, part):
     return body
 
 
+def _dsl(expr, resp):
+    body = (resp.get("body") or b"").decode("utf-8", "replace")
+    head = "\r\n".join("%s: %s" % (k, v) for k, v in (resp.get("headers") or {}).items())
+    import hashlib as _h
+    env = {
+        "status_code": resp.get("status") or 0,
+        "body": body, "header": head, "all": head + body, "content_length": len(body),
+        "contains": lambda a, b: str(b) in str(a),
+        "icontains": lambda a, b: str(b).lower() in str(a).lower(),
+        "regex": lambda p, a: bool(re.search(str(p), str(a), re.I | re.M)),
+        "md5": lambda s: _h.md5(str(s).encode()).hexdigest(),
+        "len": len, "tolower": lambda s: str(s).lower(), "toupper": lambda s: str(s).upper(),
+        "concat": lambda a, b: str(a) + str(b), "trim": lambda s: str(s).strip(),
+    }
+    py = str(expr).replace("&&", " and ").replace("||", " or ")
+    py = re.sub(r"\bstatus\b", "status_code", py)
+    py = re.sub(r"!(?!=)", " not ", py)
+    try:
+        return bool(eval(py, {"__builtins__": {}}, env))
+    except Exception:
+        return False
+
+
 def _match_one(m, resp):
     t = (m.get("type") or "").lower()
     neg = bool(m.get("negative"))
@@ -282,6 +312,11 @@ def _match_one(m, resp):
         hits = [w for w in words if w and str(w) in text]
         cond = (m.get("condition") or "or").lower()
         ok = bool(hits) and (len(hits) == len(words) if cond == "and" else True)
+    elif t == "dsl":
+        exprs = m.get("dsl") or []
+        if not isinstance(exprs, list):
+            exprs = [exprs]
+        ok = any(_dsl(e, resp) for e in exprs)
     elif t == "regex":
         pats = m.get("regex") or m.get("patterns") or []
         if not isinstance(pats, list):
@@ -312,9 +347,13 @@ def match_request(req, resp):
     return ok, detail
 
 
-def substitute(s, base):
+def substitute(s, base, vars=None):
     if not isinstance(s, str):
         return s
+    if vars:
+        for k, v in vars.items():
+            s = s.replace("{{%s}}" % k, str(v))
+    s = s.replace("{{randstr}}", RANDSTR)
     s = s.replace("{{BaseURL}}", base.rstrip("/"))
     s = s.replace("{{RootURL}}", base.rstrip("/"))
     u = urllib.parse.urlsplit(base)
@@ -326,44 +365,71 @@ def substitute(s, base):
     return s
 
 
+def _combos(payloads, attack):
+    if not payloads or not isinstance(payloads, dict):
+        return [{}]
+    keys = list(payloads.keys())
+    lists = [payloads[k] if isinstance(payloads[k], list) else [payloads[k]] for k in keys]
+    out = []
+    if (attack or "clusterbomb").lower() in ("pitchfork", "batteringram"):
+        n = max(len(x) for x in lists)
+        for i in range(min(n, 200)):
+            out.append({k: (l[i] if i < len(l) else l[-1]) for k, l in zip(keys, lists)})
+    else:
+        import itertools
+        for combo in itertools.product(*lists):
+            out.append(dict(zip(keys, combo)))
+            if len(out) >= 200:
+                break
+    return out or [{}]
+
+
 def run_template(tpl, base):
     info = tpl.get("info") or {}
     hits = []
+    combos = _combos(tpl.get("payloads"), tpl.get("attack"))
     for req in (tpl.get("requests") or tpl.get("http") or []):
         if not isinstance(req, dict):
             continue
-        method = (req.get("method") or "GET").upper()
-        paths = req.get("path") or req.get("paths") or ["/"]
-        if not isinstance(paths, list):
-            paths = [paths]
-        headers = {substitute(k, base): substitute(v, base) for k, v in (req.get("headers") or {}).items()}
-        body = req.get("body")
-        if isinstance(body, str):
-            body = substitute(body, base)
-        raws = req.get("raw") or []
-        if raws:
-            # raw 模式：第一行是 "METHOD path HTTP/1.1"
-            first = raws[0] if isinstance(raws, list) else str(raws)
-            parts = str(first).split()
-            if len(parts) >= 2:
-                method, paths = parts[0].upper(), [parts[1]]
-                for line in raws[1:]:
-                    if ":" in str(line):
-                        k, _, v = str(line).partition(":")
-                        headers[substitute(k.strip(), base)] = substitute(v.strip(), base)
-        for p in paths:
-            url = substitute(str(p), base)
-            if not url.startswith("http"):
-                url = base.rstrip("/") + "/" + url.lstrip("/")
-            resp = fetch(url, method=method, headers=headers, body=body)
-            ok, detail = match_request(req, resp)
-            if ok:
-                hits.append({"id": tpl["id"], "name": info.get("name") or tpl["id"],
-                             "severity": (info.get("severity") or "info").lower(),
-                             "url": url, "method": method, "status": resp.get("status"),
-                             "len": len(resp.get("body") or b""), "detail": detail})
+        follow = bool(req.get("redirects") or req.get("follow-redirects"))
+        for pv in combos:
+            method = (req.get("method") or "GET").upper()
+            paths = req.get("path") or req.get("paths") or ["/"]
+            if not isinstance(paths, list):
+                paths = [paths]
+            headers = {substitute(k, base, pv): substitute(v, base, pv)
+                       for k, v in (req.get("headers") or {}).items()}
+            body = req.get("body")
+            if isinstance(body, str):
+                body = substitute(body, base, pv)
+            raws = req.get("raw") or []
+            if raws:
+                first = raws[0] if isinstance(raws, list) else str(raws)
+                parts = str(first).split()
+                if len(parts) >= 2:
+                    method, paths = parts[0].upper(), [parts[1]]
+                    for line in raws[1:]:
+                        if ":" in str(line):
+                            k, _, v = str(line).partition(":")
+                            headers[substitute(k.strip(), base, pv)] = substitute(v.strip(), base, pv)
+            matched = False
+            for p in paths:
+                url = substitute(str(p), base, pv)
+                if not url.startswith("http"):
+                    url = base.rstrip("/") + "/" + url.lstrip("/")
+                resp = fetch(url, method=method, headers=headers, body=body, follow=follow)
+                ok, detail = match_request(req, resp)
+                if ok:
+                    hits.append({"id": tpl["id"], "name": info.get("name") or tpl["id"],
+                                 "severity": (info.get("severity") or "info").lower(),
+                                 "url": url, "method": method, "status": resp.get("status"),
+                                 "len": len(resp.get("body") or b""), "payload": pv or None,
+                                 "detail": detail})
+                    matched = True
+                    break
+            if matched and (tpl.get("stop-at-first-match") or req.get("stop-at-first-match")):
                 break
-        if hits and (tpl.get("stop-at-first-match") or req.get("stop-at-first-match")):
+        if hits and tpl.get("stop-at-first-match"):
             break
     return hits
 

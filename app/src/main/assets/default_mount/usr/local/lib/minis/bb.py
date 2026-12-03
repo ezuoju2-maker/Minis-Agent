@@ -19,7 +19,8 @@
   bb takeover <domain>          CNAME 接管指纹
   bb geo    <ip...>             归属地 / IDC / 代理标记
   bb digest <file>              大文件摘要（体积、行数、头尾、高频模式）
-  bb evade  <url> [-p 参数 -v 载荷]  载荷/请求变形，实测哪种写法没被 WAF 拦
+  bb evade  <url> [-p 参数 -v 载荷] [--auto]  载荷变形 + 组合收敛，实测哪种写法没被拦
+  bb vhost  <url> -d 域名 [-w 字典]  虚拟主机枚举（Host 头）
   bb passive <domain>           被动子域：crt.sh/certspotter/otx/urlscan/rapiddns/hackertarget
   bb sourcemap <js-url> [--save 目录]  拉 sourcemap 并还原前端源码
   bb help
@@ -1371,6 +1372,8 @@ def cmd_evade(args):
                      "blocked": raw[0] in BLOCK_STATUS, "elapsed": None, "error": None})
 
     direct_blocked = rows[0]["blocked"]
+    if "--auto" in args:
+        _evolve(payload, url, param, rows, bst)
     for r in rows:
         r["bypass"] = bool(direct_blocked and not r["blocked"] and r["status"])
 
@@ -1395,6 +1398,105 @@ def cmd_evade(args):
         out("")
         out("可用写法: " + ", ".join(r["variant"] for r in ok))
         out("首个可用 URL: " + ok[0]["url"])
+
+
+# ---------------------------------------------------------------- 变形收敛
+
+STACK_CHAINS = [
+    ("url+case", ["url", "case"]),
+    ("url2+case", ["url2", "case"]),
+    ("url+sqlcomment", ["url", "sqlcomment"]),
+    ("sqlcomment+tab", ["sqlcomment", "tab"]),
+    ("entity+case", ["entity", "case"]),
+    ("fullwidth+url", ["fullwidth", "url"]),
+    ("nul+url", ["nul", "url"]),
+    ("url+entity+case", ["url", "entity", "case"]),
+    ("sqlcomment+tab+case", ["sqlcomment", "tab", "case"]),
+    ("url2+sqlcomment+tab", ["url2", "sqlcomment", "tab"]),
+    ("case+entity+fullwidth", ["case", "entity", "fullwidth"]),
+    ("newline+url+case", ["newline", "url", "case"]),
+]
+
+
+def _apply_chain(payload, names):
+    fns = dict(EV.MUTATORS)
+    v = payload
+    for n in names:
+        fn = fns.get(n)
+        if not fn:
+            continue
+        v = fn(v)
+    return v
+
+
+# ---------------------------------------------------------------- 虚拟主机
+
+VHOST_WORDS = ("www mail webmail smtp pop imap vpn ns1 ns2 dev test staging uat pre prod "
+               "admin portal api gateway git gitlab jenkins ci cd build deploy monitor "
+               "grafana kibana status internal intranet oa crm erp hr finance app m mobile "
+               "static cdn img image upload file files db mysql redis cache proxy").split()
+
+
+def cmd_vhost(args):
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if not vals:
+        die("用法: bb vhost <url|ip> -d 域名 [-w 字典] [--port 80]")
+    url = vals[0]
+    if "://" not in url:
+        url = "https://" + url
+    domain = opt(args, "-d") or opt(args, "--domain")
+    if not domain:
+        die("需要 -d 指定要枚举的域名（Host 头用 名字.域名）")
+    words = _load_words(opt(args, "-w"), VHOST_WORDS)
+    rnd = "minis-%d.%s" % (random.randint(10000, 99999), domain)
+    base = fetch(url, headers={"Host": rnd})
+    bst, bbody = base.get("status"), base.get("body") or b""
+    bh = hashlib.md5(bbody).hexdigest()
+    bl = len(bbody)
+
+    def one(w):
+        host = "%s.%s" % (w, domain)
+        r = fetch(url, headers={"Host": host}, timeout=min(TIMEOUT, 10))
+        body = r.get("body") or b""
+        h = hashlib.md5(body).hexdigest()
+        if r.get("status") == 0:
+            return None
+        if h == bh and r.get("status") == bst:
+            return None
+        if abs(len(body) - bl) < 64 and r.get("status") == bst:
+            return None
+        return {"host": host, "status": r.get("status"), "len": len(body),
+                "title": title_of(text_of(r))}
+
+    found = []
+    with cf.ThreadPoolExecutor(max_workers=16) as ex:
+        for r in ex.map(one, words):
+            if r:
+                found.append(r)
+    if JSON_OUT:
+        return jout({"baseline": {"status": bst, "len": bl}, "found": found})
+    for r in sorted(found, key=lambda x: x["host"]):
+        out("%-40s %-4s %-8s %s" % (r["host"], r["status"], r["len"], r["title"]))
+    out("共 %d 个虚拟主机（基线 %s/%d）" % (len(found), bst, bl))
+
+
+def _evolve(payload, url, param, rows, bst, rounds=1):
+    """在单点变形都没绕过的前提下，叠加组合再试。"""
+    tried = {r["variant"] for r in rows}
+    for name, chain in STACK_CHAINS:
+        if name in tried:
+            continue
+        v = _apply_chain(payload, chain)
+        if v == payload:
+            continue
+        r = fetch(EV.set_param(url, param, v))
+        row = {"variant": name, "url": EV.set_param(url, param, v), "status": r.get("status"),
+               "len": len(r.get("body") or b""), "reflected": v in text_of(r),
+               "blocked": _looks_blocked(r, bst), "elapsed": r.get("elapsed"), "error": r.get("error")}
+        rows.append(row)
+        if not row["blocked"] and row["status"]:
+            break
+    return rows
 
 
 # ---------------------------------------------------------------- 被动收集
@@ -1567,7 +1669,7 @@ CMDS = {
     "ct": cmd_ct, "dir": cmd_dir, "tech": cmd_tech, "crawl": cmd_crawl, "js": cmd_js,
     "cors": cmd_cors, "tls": cmd_tls, "takeover": cmd_takeover, "geo": cmd_geo, "digest": cmd_digest,
     "waf": cmd_waf, "swagger": cmd_swagger, "graphql": cmd_graphql, "asn": cmd_asn, "buckets": cmd_buckets,
-    "evade": cmd_evade, "passive": cmd_passive, "sourcemap": cmd_sourcemap,
+    "evade": cmd_evade, "passive": cmd_passive, "sourcemap": cmd_sourcemap, "vhost": cmd_vhost,
 }
 
 
