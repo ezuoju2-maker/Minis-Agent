@@ -237,6 +237,7 @@ class RootfsManager private constructor(private val context: Context) {
 
         migrateSystemGitConfig()
         ensureShellPrompt()
+        silenceGroupLookups()
 
         val rootEntries = try {
             context.assets.list(DEFAULT_MOUNT_ASSET)
@@ -279,6 +280,31 @@ class RootfsManager private constructor(private val context: Context) {
     }
 
     private fun migrateSystemGitConfig(): Int = migrateGitConfigFile(File(rootfsDir, "etc/gitconfig"))
+
+    /**
+     * Ubuntu's /etc/bash.bashrc probes `groups` and /etc/profile probes `id -u`.
+     * Both resolve the supplementary groups inherited from Android, whose GIDs have
+     * no name inside the rootfs, so every shell opens with
+     * "groups: cannot find name for group ID …". Silence the stderr instead of
+     * inventing entries in /etc/group (the GIDs differ per device).
+     */
+    private fun silenceGroupLookups(): Int {
+        var patched = 0
+        patched += patchFile(File(rootfsDir, "etc/bash.bashrc"), "$(groups)", "$(groups 2>/dev/null)")
+        patched += patchFile(File(rootfsDir, "etc/profile"), "$(id -u)", "$(id -u 2>/dev/null)")
+        if (patched > 0) Log.i(TAG, "[Shell] silenced group lookups in $patched file(s)")
+        return patched
+    }
+
+    private fun patchFile(file: File, from: String, to: String): Int {
+        if (!file.exists()) return 0
+        val text = runCatching { file.readText() }.getOrNull() ?: return 0
+        if (!text.contains(from) || text.contains(to)) return 0
+        return runCatching {
+            file.writeText(text.replace(from, to))
+            1
+        }.getOrDefault(0)
+    }
 
     /**
      * Ubuntu's stock .bashrc builds PS1 with \h, which inside PRoot resolves to the
