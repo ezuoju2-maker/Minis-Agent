@@ -14,7 +14,7 @@
 用法：
   minis-poc list [--tag x] [--sev high]
   minis-poc show <id>
-  minis-poc run <id|all|目录|文件> <target> [-j] [--save] [--concurrency 8] [--timeout 8]
+  minis-poc run <id|all|目录|文件> <target> [-j] [--save] [--var k=v] [-c 8] [--timeout 8]
   minis-poc new <文件>            生成一个模板骨架
   minis-poc import <url|文件>     导入外部模板（nuclei yaml 直接放进来）
   minis-poc path                  打印模板目录
@@ -266,7 +266,7 @@ def _part_text(resp, part):
     return body
 
 
-def _dsl(expr, resp):
+def _dsl(expr, resp, ctx=None):
     body = (resp.get("body") or b"").decode("utf-8", "replace")
     head = "\r\n".join("%s: %s" % (k, v) for k, v in (resp.get("headers") or {}).items())
     import hashlib as _h
@@ -280,6 +280,14 @@ def _dsl(expr, resp):
         "len": len, "tolower": lambda s: str(s).lower(), "toupper": lambda s: str(s).upper(),
         "concat": lambda a, b: str(a) + str(b), "trim": lambda s: str(s).strip(),
     }
+    for idx, r in enumerate(ctx or [], 1):
+        rb = (r.get("body") or b"").decode("utf-8", "replace")
+        rh = "\r\n".join("%s: %s" % (k, v) for k, v in (r.get("headers") or {}).items())
+        env["status_code_%d" % idx] = r.get("status") or 0
+        env["body_%d" % idx] = rb
+        env["header_%d" % idx] = rh
+        env["duration_%d" % idx] = r.get("elapsed") or 0
+        env["len_%d" % idx] = len(rb)
     py = str(expr).replace("&&", " and ").replace("||", " or ")
     py = re.sub(r"\bstatus\b", "status_code", py)
     py = re.sub(r"!(?!=)", " not ", py)
@@ -289,7 +297,7 @@ def _dsl(expr, resp):
         return False
 
 
-def _match_one(m, resp):
+def _match_one(m, resp, ctx=None):
     t = (m.get("type") or "").lower()
     neg = bool(m.get("negative"))
     part = (m.get("part") or "body").lower()
@@ -316,7 +324,7 @@ def _match_one(m, resp):
         exprs = m.get("dsl") or []
         if not isinstance(exprs, list):
             exprs = [exprs]
-        ok = any(_dsl(e, resp) for e in exprs)
+        ok = any(_dsl(e, resp, ctx) for e in exprs)
     elif t == "regex":
         pats = m.get("regex") or m.get("patterns") or []
         if not isinstance(pats, list):
@@ -334,14 +342,14 @@ def _match_one(m, resp):
     return (not ok) if neg else ok
 
 
-def match_request(req, resp):
+def match_request(req, resp, ctx=None):
     ms = req.get("matchers") or []
     if not ms:
         return True, []
     cond = (req.get("matchers-condition") or "or").lower()
     detail = []
     for m in ms:
-        r = _match_one(m, resp)
+        r = _match_one(m, resp, ctx)
         detail.append({"type": m.get("type"), "hit": r})
     ok = all(d["hit"] for d in detail) if cond == "and" else any(d["hit"] for d in detail)
     return ok, detail
@@ -384,24 +392,65 @@ def _combos(payloads, attack):
     return out or [{}]
 
 
-def run_template(tpl, base):
+def _extract(req, resp, variables):
+    for ex in (req.get("extractors") or []):
+        if not isinstance(ex, dict):
+            continue
+        name = ex.get("name") or "extracted"
+        part = (ex.get("part") or "body").lower()
+        text = _part_text(resp, part)
+        group = int(ex.get("group") or 1)
+        val = ""
+        if (ex.get("type") or "regex").lower() == "regex":
+            pats = ex.get("regex") or ex.get("patterns") or []
+            if not isinstance(pats, list):
+                pats = [pats]
+            for pat in pats:
+                try:
+                    m = re.search(pat, text, re.S)
+                except re.error:
+                    continue
+                if m:
+                    try:
+                        val = m.group(group) or ""
+                    except Exception:
+                        val = m.group(0)
+                    break
+        elif (ex.get("type") or "").lower() == "kval":
+            keys = ex.get("kval") or []
+            h = {k.lower(): v for k, v in (resp.get("headers") or {}).items()}
+            for k in keys:
+                if str(k).lower() in h:
+                    val = h[str(k).lower()]
+                    break
+        if val:
+            variables[name] = val
+    return variables
+
+
+def run_template(tpl, base, extra=None):
     info = tpl.get("info") or {}
     hits = []
     combos = _combos(tpl.get("payloads"), tpl.get("attack"))
-    for req in (tpl.get("requests") or tpl.get("http") or []):
-        if not isinstance(req, dict):
-            continue
-        follow = bool(req.get("redirects") or req.get("follow-redirects"))
-        for pv in combos:
+    reqs = tpl.get("requests") or tpl.get("http") or []
+    for pv in combos:
+        variables = dict(extra or {})
+        variables.update(pv or {})
+        responses = []
+        matched = False
+        for req in reqs:
+            if not isinstance(req, dict):
+                continue
+            follow = bool(req.get("redirects") or req.get("follow-redirects"))
             method = (req.get("method") or "GET").upper()
             paths = req.get("path") or req.get("paths") or ["/"]
             if not isinstance(paths, list):
                 paths = [paths]
-            headers = {substitute(k, base, pv): substitute(v, base, pv)
+            headers = {substitute(k, base, variables): substitute(v, base, variables)
                        for k, v in (req.get("headers") or {}).items()}
             body = req.get("body")
             if isinstance(body, str):
-                body = substitute(body, base, pv)
+                body = substitute(body, base, variables)
             raws = req.get("raw") or []
             if raws:
                 first = raws[0] if isinstance(raws, list) else str(raws)
@@ -411,25 +460,28 @@ def run_template(tpl, base):
                     for line in raws[1:]:
                         if ":" in str(line):
                             k, _, v = str(line).partition(":")
-                            headers[substitute(k.strip(), base, pv)] = substitute(v.strip(), base, pv)
-            matched = False
+                            headers[substitute(k.strip(), base, variables)] = substitute(v.strip(), base, variables)
             for p in paths:
-                url = substitute(str(p), base, pv)
+                url = substitute(str(p), base, variables)
                 if not url.startswith("http"):
                     url = base.rstrip("/") + "/" + url.lstrip("/")
                 resp = fetch(url, method=method, headers=headers, body=body, follow=follow)
-                ok, detail = match_request(req, resp)
+                responses.append(resp)
+                ok, detail = match_request(req, resp, responses)
+                _extract(req, resp, variables)
                 if ok:
                     hits.append({"id": tpl["id"], "name": info.get("name") or tpl["id"],
                                  "severity": (info.get("severity") or "info").lower(),
                                  "url": url, "method": method, "status": resp.get("status"),
-                                 "len": len(resp.get("body") or b""), "payload": pv or None,
+                                 "len": len(resp.get("body") or b""),
+                                 "step": len(responses), "payload": pv or None,
+                                 "vars": {k: v for k, v in variables.items() if k not in (pv or {})},
                                  "detail": detail})
                     matched = True
                     break
             if matched and (tpl.get("stop-at-first-match") or req.get("stop-at-first-match")):
                 break
-        if hits and tpl.get("stop-at-first-match"):
+        if matched and tpl.get("stop-at-first-match"):
             break
     return hits
 
@@ -1003,9 +1055,17 @@ def cmd_run(args):
     conc = int(opt(args, "--concurrency", "8"))
     global TIMEOUT
     TIMEOUT = float(opt(args, "--timeout", str(TIMEOUT)))
+    extra = {}
+    i = 0
+    while i < len(args):
+        if args[i] == "--var" and i + 1 < len(args) and "=" in args[i + 1]:
+            k, _, v = args[i + 1].partition("=")
+            extra[k.strip()] = v.strip()
+            i += 1
+        i += 1
     hits = []
     with cf.ThreadPoolExecutor(max_workers=conc) as ex:
-        futs = {ex.submit(run_template, t, target): t for t in tpls}
+        futs = {ex.submit(run_template, t, target, extra): t for t in tpls}
         for f in cf.as_completed(futs):
             try:
                 hits.extend(f.result())

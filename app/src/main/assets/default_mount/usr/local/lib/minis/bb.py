@@ -21,6 +21,7 @@
   bb digest <file>              大文件摘要（体积、行数、头尾、高频模式）
   bb evade  <url> [-p 参数 -v 载荷] [--auto]  载荷变形 + 组合收敛，实测哪种写法没被拦
   bb vhost  <url> -d 域名 [-w 字典]  虚拟主机枚举（Host 头）
+  bb param  <url> [-w 字典]      隐藏参数发现（加参看响应差异）
   bb passive <domain>           被动子域：crt.sh/certspotter/otx/urlscan/rapiddns/hackertarget
   bb sourcemap <js-url> [--save 目录]  拉 sourcemap 并还原前端源码
   bb help
@@ -878,6 +879,7 @@ JS_PATTERNS = {
     "jwt": r'eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}',
     "token_field": r'["\'](?:token|secret|apiKey|apikey|accessKey|password)["\']\s*[:=]\s*["\'][^"\']{6,}["\']',
     "sourcemap": r'//# sourceMappingURL=([^\s]+)',
+    "param": r'[?&]([A-Za-z_][A-Za-z0-9_]{1,30})=',
 }
 
 
@@ -888,6 +890,11 @@ def cmd_js(args):
     if os.path.exists(target):
         content = open(target, encoding="utf-8", errors="replace").read()
         srcs = [target]
+    elif re.search(r"\.js(\?|$)", target):
+        url = target if "://" in target else "https://" + target
+        r = fetch(url, timeout=min(TIMEOUT, 20))
+        content = text_of(r)
+        srcs = [url]
     else:
         url = target if "://" in target else "https://" + target
         page = fetch(url)
@@ -1400,6 +1407,69 @@ def cmd_evade(args):
         out("首个可用 URL: " + ok[0]["url"])
 
 
+# ---------------------------------------------------------------- 隐藏参数
+
+PARAM_WORDS = ("id uid user userid username name account email phone mobile token key apikey api_key "
+               "secret password passwd pwd auth sid session lang language locale theme template view "
+               "page p pagesize limit offset size count num start end from to date time year month day "
+               "type kind category cat tag tags status state action mode op cmd command exec run url "
+               "uri path file filename dir folder pathname host domain ip port server target src dest "
+               "redirect redirect_uri return_url callback next continue goto ref referer referrer source "
+               "format format_type output debug test admin role group org company dept project app "
+               "version ver v debug_token access_token refresh_token client_id client_secret scope "
+               "code verify vcode captcha otp nonce sign signature timestamp ts sort order by desc asc "
+               "json callback jsonp pretty indent wsdl data body content text message msg title").split()
+
+
+def cmd_param(args):
+    vals = [a for a in args[1:] if not a.startswith("-")]
+    if not vals:
+        die("用法: bb param <url> [-w 字典] [--max 200] [--save]")
+    url = vals[0] if "://" in vals[0] else "https://" + vals[0]
+    words = _load_words(opt(args, "-w"), PARAM_WORDS)
+    mx = int(opt(args, "--max", "200"))
+    words = words[:mx]
+    base = fetch(url)
+    bst = base.get("status")
+    bbody = base.get("body") or b""
+    bh = hashlib.md5(bbody).hexdigest()
+    blen = len(bbody)
+
+    def one(name):
+        canary = "%s%d" % (name, random.randint(1000, 9999))
+        u = EV.set_param(url, name, canary)
+        r = fetch(u, timeout=min(TIMEOUT, 10))
+        if r.get("status") == 0:
+            return None
+        body = r.get("body") or b""
+        h = hashlib.md5(body).hexdigest()
+        if r.get("status") == bst and h == bh:
+            return None
+        if abs(len(body) - blen) < 24 and r.get("status") == bst:
+            return None
+        # 再打一次换个值：只有“把值归一化后仍然不同”才算真的参数生效
+        canary2 = "%s%d" % (name, random.randint(100000, 999999))
+        r2 = fetch(EV.set_param(url, name, canary2), timeout=min(TIMEOUT, 10))
+        b2 = r2.get("body") or b""
+        if (body.replace(canary.encode(), b"X") == b2.replace(canary2.encode(), b"X")
+                and r2.get("status") == r.get("status")):
+            return None
+        return {"param": name, "status": r.get("status"), "len": len(body),
+                "diff": len(body) - blen, "title": title_of(text_of(r))}
+
+    hits = []
+    with cf.ThreadPoolExecutor(max_workers=8) as ex:
+        for r in ex.map(one, words):
+            if r:
+                hits.append(r)
+    hits.sort(key=lambda x: -abs(x["diff"]))
+    if JSON_OUT:
+        return jout({"baseline": {"status": bst, "len": blen}, "tested": len(words), "found": hits})
+    for r in hits:
+        out("%-18s %-4s %-8d %+d  %s" % (r["param"], r["status"], r["len"], r["diff"], r["title"]))
+    out("试了 %d 个名字，有差异 %d 个（基线 %s/%d）" % (len(words), len(hits), bst, blen))
+
+
 # ---------------------------------------------------------------- 变形收敛
 
 STACK_CHAINS = [
@@ -1670,6 +1740,7 @@ CMDS = {
     "cors": cmd_cors, "tls": cmd_tls, "takeover": cmd_takeover, "geo": cmd_geo, "digest": cmd_digest,
     "waf": cmd_waf, "swagger": cmd_swagger, "graphql": cmd_graphql, "asn": cmd_asn, "buckets": cmd_buckets,
     "evade": cmd_evade, "passive": cmd_passive, "sourcemap": cmd_sourcemap, "vhost": cmd_vhost,
+    "param": cmd_param,
 }
 
 
