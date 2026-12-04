@@ -38,7 +38,8 @@ object AppLocale {
 
     fun resolve(context: Context): String {
         if (hasExplicitChoice(context)) {
-            return prefs(context).getString(KEY_LANGUAGE, "").orEmpty()
+            val stored = prefs(context).getString(KEY_LANGUAGE, "").orEmpty()
+            if (stored in SUPPORTED) return stored
         }
         return systemPick(context)
     }

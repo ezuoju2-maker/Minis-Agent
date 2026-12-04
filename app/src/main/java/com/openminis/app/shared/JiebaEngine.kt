@@ -15,6 +15,7 @@ internal class JiebaEngine(context: Context) {
     @Synchronized
     fun ensureInitialized(): Boolean {
         if (initialized) return true
+        if (!nativeAvailable) return false
         return try {
             val dictDir = extractDictionaries()
             initialized = nativeInit(dictDir.absolutePath)
@@ -89,8 +90,13 @@ internal class JiebaEngine(context: Context) {
 
         private val DICT_FILES = listOf("jieba.dict.utf8", "hmm_model.utf8")
 
-        init {
+        /** so 缺失时不能抛 ExceptionInInitializerError：降级到系统分词器即可。 */
+        private val nativeAvailable: Boolean = runCatching {
             System.loadLibrary("jieba_jni")
+            true
+        }.getOrElse {
+            android.util.Log.w(TAG, "jieba_jni not loadable, falling back to system segmenter", it)
+            false
         }
     }
 }

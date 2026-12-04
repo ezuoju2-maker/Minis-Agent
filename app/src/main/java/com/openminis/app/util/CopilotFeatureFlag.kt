@@ -6,9 +6,6 @@ object CopilotFeatureFlag {
 
     private const val PREFS = "feature_flags"
 
-    @Suppress("unused")
-    private const val KEY = "copilotProviderEnabled"
-
     private const val KEY_CONSENT = "copilotSignInConsentAccepted"
 
     fun hasAcceptedConsent(context: Context): Boolean =

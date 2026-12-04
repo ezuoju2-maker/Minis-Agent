@@ -32,9 +32,11 @@ object LocaleWrap {
     }
 
     private fun forceLtr(base: Context): Context {
-        if (base.resources.configuration.layoutDirection != View.LAYOUT_DIRECTION_RTL) return base
-        val ltr = Configuration().apply {
-            fontScale = 0f
+        val current = base.resources.configuration
+        if (current.layoutDirection != View.LAYOUT_DIRECTION_RTL) return base
+        // 必须基于现有配置派生：新建 Configuration() 会丢掉 density / 屏幕尺寸 / fontScale，
+        // 导致文字被缩放成 0 或布局按 1.0 密度排布。
+        val ltr = Configuration(current).apply {
             setLayoutDirection(Locale.ENGLISH)
         }
         return base.createConfigurationContext(ltr)
