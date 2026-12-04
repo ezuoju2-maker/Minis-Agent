@@ -127,8 +127,57 @@ class AgentForegroundService : Service() {
         Log.d(TAG, "Service created")
     }
 
+    private var contractSatisfied = false
+    private var lastStartId = 0
+
+    /** Typed first, plain second, both logged: a swallowed throw used to kill the process. */
+    private fun enterForeground(notification: Notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+            contractSatisfied = true
+        } catch (t: Throwable) {
+            Log.w(TAG, "typed startForeground failed (${t.javaClass.simpleName}: ${t.message}) - retrying plain")
+            try {
+                startForeground(NOTIFICATION_ID, notification)
+                contractSatisfied = true
+            } catch (t2: Throwable) {
+                Log.e(TAG, "startForeground failed (${t2.javaClass.simpleName}: ${t2.message})")
+            }
+        }
+    }
+
+    private fun contractStub(): Notification =
+        androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle("Minis")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(androidx.core.app.NotificationCompat.PRIORITY_MIN)
+            .build()
+
+    private fun leaveForeground(startId: Int) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } else {
+            @Suppress("DEPRECATION")
+            stopForeground(true)
+        }
+        stopSelfResult(startId)
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val call = onStartCommandCalls.incrementAndGet()
+        lastStartId = startId
+        // Contract first: whichever branch runs below, the notification is already up.
+        if (!contractSatisfied) enterForeground(contractStub())
         val active = SessionActivityTracker.activeSessions.value
         println(
             "[T-STALL-DIAG] FGS onStartCommand#$call pid=${android.os.Process.myPid()} " +
@@ -138,61 +187,20 @@ class AgentForegroundService : Service() {
                 "slots=${SessionConcurrencyManager.diagSnapshot()}",
         )
         if (com.openminis.app.crash.CrashFrequencyDetector.isSafeMode()) {
-            try {
-                val stub = androidx.core.app.NotificationCompat.Builder(this, CHANNEL_ID)
-                    .setContentTitle("Minis")
-                    .setSmallIcon(android.R.drawable.stat_sys_warning)
-                    .setOngoing(false)
-                    .build()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        stub,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, stub)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                } else {
-                    @Suppress("DEPRECATION")
-                    stopForeground(true)
-                }
-            } catch (t: Throwable) {
-                Log.w(TAG, "safe-mode stub startForeground failed: ${t.message}")
-            }
-            stopSelf()
+            enterForeground(contractStub())
+            leaveForeground(startId)
             return START_NOT_STICKY
         }
         if (startHasNothingToRun(intent?.action, SessionActivityTracker.shouldRunServiceNow())) {
             Log.d(TAG, "start with nothing to run — satisfying the FG contract, then stopping")
-            try {
-                val stub = buildNotification(0, "Idle")
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        stub,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, stub)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                } else {
-                    @Suppress("DEPRECATION")
-                    stopForeground(true)
-                }
-            } catch (t: Throwable) {
-                Log.w(TAG, "FG-contract stub failed: ${t.message}")
-            }
-            stopSelf()
+            enterForeground(contractStub())
+            leaveForeground(startId)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP) {
             SessionActivityTracker.stopAllByUser()
-            stopSelf()
+            enterForeground(contractStub())
+            leaveForeground(startId)
             return START_NOT_STICKY
         }
 
@@ -202,16 +210,7 @@ class AgentForegroundService : Service() {
             ?: SessionActivityTracker.statusForNotification()
 
         val notification = buildNotification(sessionCount, toolStatus)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        enterForeground(notification)
         ensureChipTicker()
 
         return START_STICKY
@@ -234,7 +233,7 @@ class AgentForegroundService : Service() {
             SessionActivityTracker.scheduledSessions.value.isEmpty()
         ) {
             Log.d(TAG, "onTaskRemoved with no active or scheduled sessions, stopping self")
-            stopSelf()
+            leaveForeground(lastStartId)
             return
         }
         Log.d(TAG, "onTaskRemoved with ${SessionActivityTracker.activeSessions.value.size} active session(s) — keeping service alive")
@@ -242,15 +241,7 @@ class AgentForegroundService : Service() {
             SessionActivityTracker.sessionCountForNotification(),
             SessionActivityTracker.statusForNotification(),
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        enterForeground(notification)
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

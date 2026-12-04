@@ -556,7 +556,7 @@ class BrowserUseManager(
         }
 
         if (result.success && BrowserAction.visualChangeActions.contains(input.action)) {
-            result = attachSnapshot(result)
+            result = attachDomDigest(result)
         }
 
         if (result.success && BrowserAction.visualChangeActions.contains(input.action)) {
@@ -566,7 +566,7 @@ class BrowserUseManager(
                 val curNoHash = newUrl.substringBefore("#")
                 if (prevNoHash != curNoHash) {
                     result = result.copy(
-                        text = result.text + "\n[URL Changed] Page navigated: $prevUrl -> $newUrl. Take a screenshot to see the current state before continuing."
+                        text = result.text + "\n[URL changed] $prevUrl -> $newUrl. The DOM snapshot below is the new page."
                     )
                 }
             }
@@ -575,19 +575,28 @@ class BrowserUseManager(
         return result
     }
 
-    private suspend fun attachSnapshot(result: BrowserActionResult): BrowserActionResult {
-        return try {
-            delay(300)
-            val bitmap = captureWebViewBitmap(gpu = true) ?: return result
-            val file = saveBitmapToFile(bitmap, "snapshot", SNAPSHOT_QUALITY)
-            bitmap.recycle()
-            result.copy(imageFilePath = file.absolutePath)
-        } catch (e: Exception) {
-            Log.w(TAG, "Auto-snapshot failed: ${e.message}")
-            result
+    /**
+     * After anything that changes the page we return the semantic DOM, not a
+     * bitmap: the agent reads labels and selectors and clicks them, which is
+     * both cheaper and far steadier than looking at pixels.
+     */
+    private suspend fun attachDomDigest(result: BrowserActionResult): BrowserActionResult {
+        val digest = try {
+            val dom = evaluateAndReturn(BrowserUseJS.getBackbone(4))
+            if (dom.success) dom.text else null
+        } catch (t: Throwable) {
+            Log.w(TAG, "DOM digest failed: ${t.message}")
+            null
+        } ?: return result
+        val trimmed = digest.trim()
+        if (trimmed.isEmpty()) return result
+        val capped = if (trimmed.length > 5000) {
+            trimmed.take(5000) + "\n… (truncated - get-backbone --max-depth 6, or find-elements <selector>)"
+        } else {
+            trimmed
         }
+        return result.copy(text = result.text.trimEnd() + "\n\n[DOM]\n" + capped)
     }
-
 
     private suspend fun navigate(urlString: String?): BrowserActionResult {
         if (urlString.isNullOrEmpty()) return BrowserActionResult.error("Missing 'url' parameter")

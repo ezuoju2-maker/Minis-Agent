@@ -10,7 +10,7 @@ import org.junit.Test
 
 class PastePlaceholderTest {
 
-    private val longCjk = "中".repeat(1201)
+    private val longCjk = "中".repeat(PASTE_AS_FILE_THRESHOLD + 1)
     private val longEnglish = (1..1001).joinToString(" ") { "word" }
     private val shortText = "hello world"
 
@@ -27,26 +27,20 @@ class PastePlaceholderTest {
 
 
     @Test
-    fun `cjk over 1200 chars is long, at or under is not`() {
-        assertTrue(isLongPastedText("中".repeat(1201)))
-        assertFalse(isLongPastedText("中".repeat(1200)))
+    fun `only content past the 40k ceiling folds, one char under stays inline`() {
+        assertTrue(isLongPastedText("中".repeat(PASTE_AS_FILE_THRESHOLD + 1)))
+        assertFalse(isLongPastedText("中".repeat(PASTE_AS_FILE_THRESHOLD)))
     }
 
     @Test
-    fun `english over 1000 words is long, at or under is not`() {
-        assertTrue(isLongPastedText((1..1001).joinToString(" ") { "word" }))
-        assertFalse(isLongPastedText((1..1000).joinToString(" ") { "word" }))
+    fun `a 20k paste stays in the box instead of looking like a file`() {
+        assertFalse(isLongPastedText("中".repeat(20_073)))
     }
 
     @Test
-    fun `long english under 1200 chars still folds via the word rule`() {
-        assertTrue(isLongPastedText((1..1001).joinToString(" ") { "a" }))
-    }
-
-    @Test
-    fun `english prose over 1200 chars but under 1000 words does NOT fold`() {
-        val prose = (1..300).joinToString(" ") { "internationalization" }
-        assertTrue("setup: should exceed 1200 chars", prose.length > 1200)
+    fun `english prose under the ceiling never folds, however many words`() {
+        val prose = (1..1001).joinToString(" ") { "word" }
+        assertTrue("setup: still under 40k", prose.length < PASTE_AS_FILE_THRESHOLD)
         assertFalse(isLongPastedText(prose))
     }
 

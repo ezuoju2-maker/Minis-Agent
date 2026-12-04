@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.graphics.Path
 import android.hardware.HardwareBuffer
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -239,10 +242,65 @@ class MinisAccessibilityService : AccessibilityService() {
         return resultRef.get()
     }
 
+    /**
+     * Types into a field the way a person would: focus it first (a field that is
+     * not focused silently drops ACTION_SET_TEXT on many IMEs), then set the text;
+     * when an app ignores SET_TEXT, fall back to clipboard + ACTION_PASTE.
+     */
     fun setNodeText(node: AccessibilityNodeInfo, text: String): Boolean {
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        if (!node.isFocused) {
+            val r = android.graphics.Rect()
+            node.getBoundsInScreen(r)
+            val path = Path().apply {
+                moveTo(r.centerX().toFloat(), r.centerY().toFloat())
+                lineTo(r.centerX() + 0.1f, r.centerY() + 0.1f)
+            }
+            dispatchSimpleGesture(path, 0L, 40L)
+        }
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return true
+        if (text.isEmpty()) return false
+        return runCatching {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("minis", text))
+            node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+            node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+        }.getOrDefault(false)
+    }
+
+    /**
+     * A view container is usually the clickable one, not the label a caller
+     * points at, so walk up until something accepts the click. Screen
+     * coordinates stay as the last resort.
+     */
+    fun tapClickable(node: AccessibilityNodeInfo, longClick: Boolean = false): Boolean {
+        val action = if (longClick) AccessibilityNodeInfo.ACTION_LONG_CLICK
+                     else AccessibilityNodeInfo.ACTION_CLICK
+        var cur: AccessibilityNodeInfo? = node
+        var hops = 0
+        while (cur != null && hops < 6) {
+            val clickable = if (longClick) cur.isLongClickable else cur.isClickable
+            if (clickable) {
+                cur.performAction(AccessibilityNodeInfo.ACTION_SHOW_ON_SCREEN)
+                if (cur.performAction(action)) return true
+            }
+            cur = cur.parent
+            hops++
+        }
+        return false
+    }
+
+    /** ENTER on the focused field: submit search boxes without a key event. */
+    fun pressEnter(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val roots = rootNodes()
+        for (root in roots) {
+            val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: continue
+            if (focused.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)) return true
+        }
+        return false
     }
 }

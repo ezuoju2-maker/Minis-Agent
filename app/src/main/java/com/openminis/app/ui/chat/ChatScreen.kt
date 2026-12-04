@@ -3888,12 +3888,10 @@ fun ChatScreen(
                                     old = inputFieldValue,
                                     new = tfv,
                                     stash = { pasted ->
-                                        if (pasted.length > PASTE_AS_FILE_THRESHOLD) {
-                                            if (viewModel.stashPastedTextAsFile(pasted) != null) {
-                                                ""
-                                            } else {
-                                                viewModel.stashPastedText(pasted)
-                                            }
+                                        // Over 40k it becomes a real .txt attachment; below
+                                        // that it never folds, so the box keeps the text.
+                                        if (viewModel.stashPastedTextAsFile(pasted) != null) {
+                                            ""
                                         } else {
                                             viewModel.stashPastedText(pasted)
                                         }

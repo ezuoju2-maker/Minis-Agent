@@ -54,7 +54,7 @@ Use --compact to emit on a single line; --quiet to strip the envelope.
 First-run: enable "DeepSeek" under Settings → Accessibility, then `service ping`.
 """
         private const val SERVICE_HELP = "service status | ping\n"
-        private const val UI_HELP = """ui dump [--diff] | find | info | node | screenshot
+        private const val UI_HELP = """ui dump [--diff] | screen | find | info | node | screenshot
 
   ui dump --diff              Same tree as a full dump, but returns only the delta
                               against the previous dump in this process (added
@@ -207,6 +207,7 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
         return when (args.positional.getOrNull(1)) {
             null         -> NativeOffloadResult(2, UI_HELP)
             "dump"       -> uiDump(args)
+            "screen"     -> uiScreen(args)
             "find"       -> uiFind(args)
             "info"       -> uiInfo(args)
             "node"       -> uiNode(args)
@@ -216,6 +217,69 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
     }
 
     private var lastDumpNodes: List<ScreenTreeDiff.Node>? = null
+
+    /**
+     * The screenshot-free view of a screen: only the things a person can touch,
+     * each with a live node id, so the agent acts on the tree instead of pixels.
+     */
+    private fun uiScreen(args: OffloadArgs): NativeOffloadResult {
+        val svc = svcOrThrow()
+        val limit = args.getInt("limit") ?: 80
+        val arr = JSONArray()
+        var pkg = ""
+        var focusedId: String? = null
+        for (root in svc.rootNodes()) {
+            if (pkg.isEmpty()) pkg = root.packageName?.toString().orEmpty()
+            val focused = runCatching { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
+            if (focused != null) focusedId = svc.nodeRegistry.put(focused)
+            collectInteractive(svc.nodeRegistry, root, 0, 30, limit, arr)
+            if (arr.length() >= limit) break
+        }
+        return ok(
+            args,
+            JSONObject()
+                .put("package", pkg)
+                .put("focus", focusedId ?: JSONObject.NULL)
+                .put("count", arr.length())
+                .put("nodes", arr),
+        )
+    }
+
+    private fun collectInteractive(
+        registry: NodeRegistry,
+        node: AccessibilityNodeInfo?,
+        depth: Int,
+        maxDepth: Int,
+        limit: Int,
+        out: JSONArray,
+    ) {
+        if (node == null || depth > maxDepth || out.length() >= limit) return
+        val text = node.text?.toString().orEmpty()
+        val desc = node.contentDescription?.toString().orEmpty()
+        val interesting = node.isClickable || node.isEditable || node.isScrollable ||
+            node.isCheckable || node.isLongClickable
+        val labelled = text.isNotEmpty() || desc.isNotEmpty()
+        if (node.isVisibleToUser && (interesting || labelled) && (text.length + desc.length) <= 200) {
+            val rect = Rect(); node.getBoundsInScreen(rect)
+            if (rect.width() > 0 && rect.height() > 0) {
+                out.put(
+                    JSONObject()
+                        .put("id", registry.put(node))
+                        .put("label", if (labelled) (text.ifEmpty { desc }).take(120) else "")
+                        .put("cls", (node.className?.toString() ?: "").substringAfterLast('.'))
+                        .put("x", rect.centerX())
+                        .put("y", rect.centerY())
+                        .put("click", node.isClickable)
+                        .put("edit", node.isEditable)
+                        .put("scroll", node.isScrollable)
+                        .put("checked", if (node.isCheckable) node.isChecked else JSONObject.NULL),
+                )
+            }
+        }
+        for (i in 0 until node.childCount) {
+            collectInteractive(registry, node.getChild(i), depth + 1, maxDepth, limit, out)
+        }
+    }
 
     private fun uiDump(args: OffloadArgs): NativeOffloadResult {
         val svc = svcOrThrow()
@@ -498,15 +562,17 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             ?: return NativeOffloadResult(2, "$TOOL tap node: missing <nodeId>\n")
         val n = svc.nodeRegistry.get(nodeId)
             ?: return err(args, "NODE_NOT_FOUND", "no live node with id=$nodeId")
-        val action = if (args.hasFlag("long")) AccessibilityNodeInfo.ACTION_LONG_CLICK
-                     else AccessibilityNodeInfo.ACTION_CLICK
-        if (!n.isClickable && !args.hasFlag("long")) {
-            val r = Rect(); n.getBoundsInScreen(r)
-            return tapXYRaw(svc, r.centerX(), r.centerY(), args)
+        val long = args.hasFlag("long")
+        if (svc.tapClickable(n, long)) {
+            return ok(
+                args,
+                JSONObject().put("nodeId", nodeId)
+                    .put("action", if (long) "longClick" else "click")
+                    .put("via", "accessibility"),
+            )
         }
-        return if (n.performAction(action))
-            ok(args, JSONObject().put("nodeId", nodeId).put("action", "click"))
-        else err(args, "ACTION_FAILED", "performAction($action) returned false")
+        val r = Rect(); n.getBoundsInScreen(r)
+        return tapXYRaw(svc, r.centerX(), r.centerY(), args)
     }
 
     private fun tapXY(args: OffloadArgs): NativeOffloadResult {
@@ -544,10 +610,9 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
         val n = matches.getOrNull(index)
             ?: return err(args, "NODE_NOT_FOUND",
                 "no node with text${if (contains) " containing " else "="}\"$text\" (matches: ${matches.size})")
-        if (n.isClickable) n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-        else {
+        if (!svc.tapClickable(n)) {
             val r = Rect(); n.getBoundsInScreen(r)
-            tapXYRaw(svc, r.centerX(), r.centerY(), args)
+            return tapXYRaw(svc, r.centerX(), r.centerY(), args)
         }
         return ok(args, JSONObject().put("text", text).put("action", "click"))
     }
@@ -575,9 +640,11 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
         for (root in svc.rootNodes()) findByResourceId(root, rid, 30, 0, matches)
         val n = matches.firstOrNull()
             ?: return err(args, "NODE_NOT_FOUND", "no node with resource-id=$rid")
-        return if (n.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-            ok(args, JSONObject().put("resourceId", rid).put("action", "click"))
-        else err(args, "ACTION_FAILED", "performAction(CLICK) returned false")
+        if (svc.tapClickable(n)) {
+            return ok(args, JSONObject().put("resourceId", rid).put("action", "click"))
+        }
+        val r = Rect(); n.getBoundsInScreen(r)
+        return tapXYRaw(svc, r.centerX(), r.centerY(), args)
     }
 
     private fun findByResourceId(
@@ -634,8 +701,12 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             "HOME" -> { svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME); ok(args, JSONObject().put("key", "HOME")) }
             "RECENTS" -> { svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS); ok(args, JSONObject().put("key", "RECENTS")) }
             "NOTIFICATIONS" -> { svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); ok(args, JSONObject().put("key", "NOTIFICATIONS")) }
+            "ENTER", "SEARCH" -> {
+                if (svc.pressEnter()) ok(args, JSONObject().put("key", "ENTER"))
+                else err(args, "ACTION_FAILED", "no focused field accepted ACTION_IME_ENTER")
+            }
             else -> err(args, "INVALID_ARGS",
-                "key '$keyName' not supported via accessibility (try BACK/HOME/RECENTS/NOTIFICATIONS; for ENTER/DPAD use shizuku-cli `input keyevent`)")
+                "key '$keyName' not supported via accessibility (try BACK/HOME/RECENTS/NOTIFICATIONS/ENTER)")
         }
     }
 

@@ -138,15 +138,12 @@ object PastedMedia {
 // 主聊天里的长文本：4 万字以内按正文发送，超过才转成 .txt 附件
 const val PASTE_AS_FILE_THRESHOLD = 40_000
 
-fun isLongPastedText(inserted: String): Boolean {
-    val asciiLetters = inserted.count { it in 'A'..'Z' || it in 'a'..'z' }
-    val englishDominant = asciiLetters > inserted.length / 2
-    return if (englishDominant) {
-        inserted.split(' ', '\n', '\t', '\r').count { it.isNotEmpty() } > 1000
-    } else {
-        inserted.length > 1200
-    }
-}
+/**
+ * Input stays exactly as typed until it passes the same 40k ceiling that turns a
+ * message into a .txt attachment. Folding earlier used to make a 20k paste look
+ * like a file even though it was still sent inline.
+ */
+fun isLongPastedText(inserted: String): Boolean = inserted.length > PASTE_AS_FILE_THRESHOLD
 
 fun foldLongPasteIfNeeded(
     old: TextFieldValue,
