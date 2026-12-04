@@ -71,7 +71,7 @@ import com.openminis.app.ui.settings.LogManagementScreen
 import com.openminis.app.ui.settings.MemoryFileEditScreen
 import com.openminis.app.ui.settings.MemoryManagementScreen
 import com.openminis.app.ui.settings.OffloadPermissionScreen
-import com.openminis.app.ui.settings.ShizukuPermissionScreen
+import com.openminis.app.ui.settings.AdbPermissionScreen
 import com.openminis.app.sandbox.RootfsManager
 import com.openminis.app.sandbox.TerminalSession
 import com.openminis.app.ui.terminal.TerminalScreen
@@ -157,7 +157,7 @@ object Routes {
     const val SOUL = "soul"
     const val MEMORY_FILE_EDIT = "memory_file/{fileName}/{isGlobal}"
     const val PERMISSIONS = "permissions"
-    const val SHIZUKU = "shizuku"
+    const val ADB = "adb"
     const val SYSTEM_PERMISSIONS = "system_permissions"
     const val USAGE_STATS = "usage_stats"
     const val LOGS = "logs"
@@ -1153,12 +1153,12 @@ fun AppNavigation(
         composable(Routes.PERMISSIONS) {
             OffloadPermissionScreen(
                 onBack = { navController.safePopBackStack() },
-                onOpenPrivilegedBackend = { navController.safeNavigate(Routes.SHIZUKU) },
+                onOpenPrivilegedBackend = { navController.safeNavigate(Routes.ADB) },
             )
         }
 
-        composable(Routes.SHIZUKU) {
-            ShizukuPermissionScreen(
+        composable(Routes.ADB) {
+            AdbPermissionScreen(
                 onBack = { navController.safePopBackStack() },
             )
         }

@@ -33,7 +33,7 @@ import com.openminis.app.accessibility.MinisAccessibilityService
 import com.openminis.app.accessibility.RestrictedSettingsManager
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.offload.OffloadPermissionManager
-import com.openminis.app.offload.ShizukuManager
+import com.openminis.app.adb.AdbManager
 import com.openminis.app.ui.components.MinisMenu
 import com.openminis.app.ui.components.MinisTextButton
 import kotlinx.coroutines.delay
@@ -68,7 +68,7 @@ fun OffloadPermissionScreen(
             delay(1000)
         }
     }
-    val shizukuSnap by ShizukuManager.snapshot.collectAsState()
+    val adbSnap by AdbManager.state.collectAsState()
 
     SettingsScaffold(
         title = stringResource(R.string.perm_title),
@@ -124,23 +124,23 @@ fun OffloadPermissionScreen(
                 header = stringResource(R.string.system_permissions_a11y_restricted_header),
                 footer = stringResource(R.string.system_permissions_a11y_restricted_footer),
             ) {
-                if (shizukuSnap.state == ShizukuManager.State.READY) {
+                if (adbSnap.state == AdbManager.State.CONNECTED) {
                     SettingsRow(
-                        title = stringResource(R.string.system_permissions_a11y_restricted_shizuku),
+                        title = stringResource(R.string.system_permissions_a11y_restricted_adb),
                         subtitle = when {
                             unrestricting ->
                                 stringResource(R.string.system_permissions_a11y_restricted_working)
                             unrestrictFailed ->
                                 stringResource(R.string.system_permissions_a11y_restricted_failed)
                             else ->
-                                stringResource(R.string.system_permissions_a11y_restricted_shizuku_sub)
+                                stringResource(R.string.system_permissions_a11y_restricted_adb_sub)
                         },
                         onClick = {
                             if (unrestricting) return@SettingsRow
                             unrestricting = true
                             unrestrictFailed = false
                             scope.launch {
-                                val ok = RestrictedSettingsManager.clearWithShizuku(context)
+                                val ok = RestrictedSettingsManager.clearWithAdb(context)
                                 unrestricting = false
                                 unrestrictFailed = !ok
                             }
@@ -160,12 +160,12 @@ fun OffloadPermissionScreen(
             iconVector = Icons.Outlined.Shield,
             iconTint = Color(0xFFAF52DE),
             sectionHeaderRes = R.string.perm_section_privileged_backend,
-            sectionFooterRes = R.string.perm_shizuku_section_footer,
-            toolName = "shizuku_cli",
+            sectionFooterRes = R.string.perm_adb_section_footer,
+            toolName = "adb_cli",
             descriptionRes = R.string.perm_privileged_cli_description,
-            systemReady = ShizukuManager.isReady(),
-            systemStatusTitleRes = shizukuSubtitleRes(shizukuSnap.state),
-            systemActionTitleRes = shizukuActionTitleRes(shizukuSnap.state),
+            systemReady = AdbManager.isConnected(),
+            systemStatusTitleRes = adbSubtitleRes(adbSnap.state),
+            systemActionTitleRes = adbActionTitleRes(adbSnap.state),
             onSystemAction = onOpenPrivilegedBackend,
             onStatusRowClick = onOpenPrivilegedBackend,
         )
@@ -356,7 +356,7 @@ private fun toolTitleRes(toolName: String): Int = when (toolName) {
     "contacts" -> R.string.perm_tool_contacts
     "photos" -> R.string.perm_tool_photos
     "a11y_cli" -> R.string.perm_tool_a11y_cli
-    "shizuku_cli" -> R.string.perm_tool_shizuku_cli
+    "adb_cli" -> R.string.perm_tool_adb_cli
     else -> 0
 }
 
@@ -422,25 +422,16 @@ private fun openAppDetailsSettings(context: Context) {
     }
 }
 
-private fun shizukuSubtitleRes(state: ShizukuManager.State): Int = when (state) {
-    ShizukuManager.State.NOT_INSTALLED -> R.string.shizuku_state_not_installed
-    ShizukuManager.State.NOT_RUNNING -> R.string.shizuku_state_not_running
-    ShizukuManager.State.NEED_PERMISSION -> R.string.shizuku_state_need_permission
-    ShizukuManager.State.READY -> R.string.shizuku_state_ready
+private fun adbSubtitleRes(state: AdbManager.State): Int = when (state) {
+    AdbManager.State.NO_BINARY -> R.string.adb_state_no_binary
+    AdbManager.State.NEEDS_PAIR -> R.string.adb_state_needs_pair
+    AdbManager.State.CONNECTED -> R.string.adb_state_connected
+    AdbManager.State.ERROR -> R.string.adb_state_error
 }
 
-private fun shizukuActionTitleRes(state: ShizukuManager.State): Int = when (state) {
-    ShizukuManager.State.NOT_INSTALLED -> R.string.shizuku_install_btn
-    ShizukuManager.State.NOT_RUNNING -> R.string.shizuku_open_btn
-    ShizukuManager.State.NEED_PERMISSION -> R.string.shizuku_grant_btn
-    ShizukuManager.State.READY -> 0
-}
-
-private fun performShizukuAction(context: Context, state: ShizukuManager.State) {
-    when (state) {
-        ShizukuManager.State.NOT_INSTALLED -> ShizukuManager.openInstallPage(context)
-        ShizukuManager.State.NOT_RUNNING -> ShizukuManager.openShizukuApp(context)
-        ShizukuManager.State.NEED_PERMISSION -> ShizukuManager.requestPermission()
-        ShizukuManager.State.READY -> {}
-    }
+private fun adbActionTitleRes(state: AdbManager.State): Int = when (state) {
+    AdbManager.State.NO_BINARY -> R.string.adb_action_install
+    AdbManager.State.NEEDS_PAIR -> R.string.adb_action_pair
+    AdbManager.State.CONNECTED -> 0
+    AdbManager.State.ERROR -> R.string.adb_action_pair
 }

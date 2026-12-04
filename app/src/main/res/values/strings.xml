@@ -2613,4 +2613,20 @@
     <string name="add_provider_account_verify_title">Complete sign-in</string>
     <string name="add_provider_account_verify_body">Enter this code on the page that just opened in your browser, then confirm to authorize.</string>
     <string name="add_provider_account_timeout">Timed out waiting for authorization (5 minutes). Open sign-in again and confirm in the browser; if it keeps failing, switch Region and retry.</string>
+
+    <!-- ADB channel (replaces Shizuku) -->
+    <string name="adb_title">ADB channel</string>
+    <string name="perm_tool_adb_cli">android-adb-cli</string>
+    <string name="perm_adb_section_footer">android-adb-cli talks to this phone\'s own Wireless debugging through an adb client that ships inside the app\'s Linux sandbox. No Shizuku, no root, no third-party app: pair once with the six-digit code, and the sandbox keeps the key.</string>
+    <string name="adb_state_no_binary">adb client not installed</string>
+    <string name="adb_state_needs_pair">Not paired</string>
+    <string name="adb_state_connected">Connected</string>
+    <string name="adb_state_error">Channel error</string>
+    <string name="adb_action_install">Install adb client</string>
+    <string name="adb_action_pair">Pair / connect</string>
+    <string name="a11y_repair_row_adb">Repair accessibility permission</string>
+    <string name="a11y_repair_footer_adb">Android drops the accessibility grant whenever an app is force-stopped and never restores it. With the ADB channel connected, Minis can write the grant back itself.</string>
+    <string name="a11y_repair_dialog_message_adb">Minis lost its accessibility permission — this happens after the app is force-stopped. The ADB channel is connected, so it can be restored right now without opening Settings.</string>
+    <string name="system_permissions_a11y_restricted_adb">Clear restricted setting via ADB</string>
+    <string name="system_permissions_a11y_restricted_adb_sub">Android 13+ blocks accessibility for sideloaded apps until \"Allow restricted settings\" is enabled. The ADB channel can lift it directly.</string>
 </resources>

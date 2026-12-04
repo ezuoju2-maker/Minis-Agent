@@ -37,6 +37,7 @@ import com.openminis.app.sandbox.NativeOffloadServer
 import com.openminis.app.sandbox.PRootKernel
 import com.openminis.app.sandbox.RootfsManager
 import com.openminis.app.sandbox.offload.AccessibilityOffloadHandler
+import com.openminis.app.sandbox.offload.AdbOffloadHandler
 import com.openminis.app.sandbox.offload.AlarmOffloadHandler
 import com.openminis.app.sandbox.offload.BrowserUseOffloadHandler
 import com.openminis.app.sandbox.offload.CalendarOffloadHandler
@@ -46,7 +47,6 @@ import com.openminis.app.sandbox.offload.DeviceOffloadHandler
 import com.openminis.app.sandbox.offload.LocationOffloadHandler
 import com.openminis.app.sandbox.offload.ModelUseOffloadHandler
 import com.openminis.app.sandbox.offload.SessionsOffloadHandler
-import com.openminis.app.sandbox.offload.ShizukuOffloadHandler
 import com.openminis.app.sandbox.offload.NotificationOffloadHandler
 import com.openminis.app.sandbox.offload.OpenOffloadHandler
 import com.openminis.app.sandbox.offload.PhotosOffloadHandler
@@ -391,8 +391,8 @@ class MinisApp : Application(), ImageLoaderFactory {
             "minis-scheduled",
             com.openminis.app.sandbox.offload.ScheduledTaskOffloadHandler(this),
         )
-        NativeOffloadServer.register("android-shizuku-cli", ShizukuOffloadHandler(this))
-        com.openminis.app.offload.ShizukuManager.init(this)
+        NativeOffloadServer.register("android-adb-cli", AdbOffloadHandler(this))
+        com.openminis.app.adb.AdbManager.init(this)
 
         if (BuildConfig.DEV_TOOLS) {
             NativeOffloadServer.register(

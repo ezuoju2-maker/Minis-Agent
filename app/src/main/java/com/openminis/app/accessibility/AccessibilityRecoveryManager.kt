@@ -3,7 +3,7 @@ package com.openminis.app.accessibility
 import android.content.Context
 import android.provider.Settings
 import com.openminis.app.logging.AppLogger
-import com.openminis.app.offload.ShizukuManager
+import com.openminis.app.adb.AdbManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,7 +30,7 @@ object AccessibilityRecoveryManager {
     enum class Decision { REPAIR, OPEN_SETTINGS, CANCEL }
 
     data class RepairPrompt(
-        val shizukuAvailable: Boolean,
+        val adbAvailable: Boolean,
     )
 
     private val _pendingPrompt = MutableStateFlow<RepairPrompt?>(null)
@@ -103,9 +103,9 @@ object AccessibilityRecoveryManager {
         _revoked.value = isGrantRevoked(context)
     }
 
-    suspend fun repairWithShizuku(context: Context): Boolean {
-        if (!ShizukuManager.isReady()) {
-            AppLogger.info(TAG, "repair skipped: Shizuku not ready")
+    suspend fun repairWithAdb(context: Context): Boolean {
+        if (!AdbManager.isConnected()) {
+            AppLogger.info(TAG, "repair skipped: adb channel not connected")
             return false
         }
         val target = componentId(context)
@@ -119,14 +119,14 @@ object AccessibilityRecoveryManager {
 
         val merged = (existing + target).distinct().joinToString(":")
 
-        val r1 = ShizukuManager.runProcess(
+        val r1 = AdbManager.runProcessBlocking(
             arrayOf("settings", "put", "secure", Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, merged)
         )
         if (r1.exitCode != 0) {
             AppLogger.warning(TAG, "repair failed writing service list: exit=${r1.exitCode} ${r1.combined}")
             return false
         }
-        val r2 = ShizukuManager.runProcess(
+        val r2 = AdbManager.runProcessBlocking(
             arrayOf("settings", "put", "secure", Settings.Secure.ACCESSIBILITY_ENABLED, "1")
         )
         if (r2.exitCode != 0) {
@@ -141,7 +141,7 @@ object AccessibilityRecoveryManager {
 
         invalidateCache()
         _revoked.value = isGrantRevoked(context)
-        AppLogger.info(TAG, "repair via Shizuku wrote grant; rebound=$bound")
+        AppLogger.info(TAG, "repair via adb wrote grant; rebound=$bound")
         return true
     }
 
@@ -174,12 +174,12 @@ object AccessibilityRecoveryManager {
     suspend fun ensureGrantOrPrompt(context: Context): Boolean {
         if (!isGrantRevoked(context)) return true
 
-        val shizuku = ShizukuManager.isReady()
-        AppLogger.info(TAG, "grant revoked — prompting (shizukuReady=$shizuku)")
+        val adb = AdbManager.isConnected()
+        AppLogger.info(TAG, "grant revoked — prompting (adbReady=$adb)")
         _revoked.value = true
 
-        return when (awaitDecision(RepairPrompt(shizukuAvailable = shizuku))) {
-            Decision.REPAIR -> repairWithShizuku(context)
+        return when (awaitDecision(RepairPrompt(adbAvailable = adb))) {
+            Decision.REPAIR -> repairWithAdb(context)
             Decision.OPEN_SETTINGS -> false
             Decision.CANCEL -> false
         }

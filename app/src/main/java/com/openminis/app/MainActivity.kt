@@ -265,8 +265,8 @@ class MainActivity : ComponentActivity() {
                                 AccessibilityRecoveryManager.Decision.CANCEL
                             )
                         }
-                    if (prompt.shizukuAvailable) {
-                        b.setMessage(getString(R.string.a11y_repair_dialog_message_shizuku))
+                    if (prompt.adbAvailable) {
+                        b.setMessage(getString(R.string.a11y_repair_dialog_message_adb))
                             .setPositiveButton(R.string.a11y_repair_action_repair) { d, _ ->
                                 d.dismiss()
                                 AccessibilityRecoveryManager.respond(

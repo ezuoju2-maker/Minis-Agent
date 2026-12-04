@@ -151,10 +151,11 @@ object AgentTools {
             "The browser supports both web URLs and minis:// resource URLs. Use minis:// URLs to preview session files (e.g. navigate to minis://workspace/index.html). " +
             "Sub-resources (JS, CSS, images, fonts) referenced via minis:// absolute paths or relative paths within HTML pages resolve correctly. " +
             "Use navigate to open URLs, screenshot to see the page (returns an image), " +
-            "click/type to interact with elements, get_text/get_readable to extract content, " +
+            "click/type to interact with elements (clicks are delivered as real touch events, so trusted-event handlers and login buttons respond; the result says whether the page actually changed), " +
+            "get_text/get_readable to extract content (get_readable returns Markdown: headings, links, lists, code blocks and tables preserved), " +
             "scroll to navigate long pages, scroll_and_collect to scroll through infinite-scroll/virtual-rendered pages (like Twitter/X timelines) and accumulate unique content items across scroll positions in a single call, " +
             "find_elements to discover interactive elements, " +
-            "get_page_info for page metadata, page_probe to dump the page's attack surface in one call (links, forms, JS endpoints and secret-like strings, HTML comments, meta, storage keys, cookie names, loaded resources, iframes), get_backbone to get a structural overview of the page DOM as a simplified tree, " +
+            "get_page_info for page metadata, page_probe to dump the page's attack surface in one call (links, forms, JS endpoints and secret-like strings, HTML comments, meta, storage keys, cookie names, loaded resources, iframes), get_backbone to get a structural overview of the page DOM as a simplified tree — it descends into shadow roots and same-origin iframes, and every node carries absolute page coordinates (pageXY) plus a 'frame' flag, so cross-frame content is reachable by coordinate, " +
             "fetch to download files/resources using the page's session (returns metadata and a minis:// URL), " +
             "new_tab to open an additional tab, close_tab to close a tab, and list_tabs to see all open tabs. " +
             "Use set_viewport with viewport_width + viewport_height to override the viewport for the current session (e.g. before screenshotting a 1920×1080 HTML composition that would otherwise be cropped to the phone viewport); pass reset=true to drop the session override and fall back to the global browser setting. " +

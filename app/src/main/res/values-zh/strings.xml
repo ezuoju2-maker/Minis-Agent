@@ -2559,4 +2559,20 @@
     <string name="add_provider_account_verify_title">完成登录授权</string>
     <string name="add_provider_account_verify_body">在刚打开的浏览器页面里输入此验证码，并点确认完成授权。</string>
     <string name="add_provider_account_timeout">等待授权超时（5 分钟）。请重新点登录并在浏览器里确认；若反复失败，切换站点后重试。</string>
+
+    <!-- ADB 通道（替代 Shizuku） -->
+    <string name="adb_title">ADB 通道</string>
+    <string name="perm_tool_adb_cli">android-adb-cli</string>
+    <string name="perm_adb_section_footer">android-adb-cli 用 App 自带的 adb 客户端连接本机「无线调试」，运行在内置 Linux 沙箱里。不用 Shizuku、不用 root、不装任何第三方软件：配对一次，密钥留在沙箱。</string>
+    <string name="adb_state_no_binary">未安装 adb 客户端</string>
+    <string name="adb_state_needs_pair">未配对</string>
+    <string name="adb_state_connected">已连接</string>
+    <string name="adb_state_error">通道异常</string>
+    <string name="adb_action_install">安装 adb 客户端</string>
+    <string name="adb_action_pair">配对 / 连接</string>
+    <string name="a11y_repair_row_adb">修复无障碍权限</string>
+    <string name="a11y_repair_footer_adb">应用被强行停止后，系统会收回无障碍授权且不会自动恢复。ADB 通道已连接时，Minis 可以自己把授权写回去，不用打开设置。</string>
+    <string name="a11y_repair_dialog_message_adb">Minis 的无障碍权限被系统收回了（应用被强行停止后常见）。ADB 通道已连接，可以现在就恢复，无需打开设置。</string>
+    <string name="system_permissions_a11y_restricted_adb">用 ADB 清除受限设置</string>
+    <string name="system_permissions_a11y_restricted_adb_sub">Android 13+ 会限制侧载应用的无障碍权限，直到打开「允许受限设置」。ADB 通道可以直接解除。</string>
 </resources>

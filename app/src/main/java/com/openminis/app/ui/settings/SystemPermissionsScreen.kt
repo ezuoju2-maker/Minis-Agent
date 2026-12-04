@@ -44,7 +44,7 @@ import com.openminis.app.ui.components.MinisTextButton
 import com.openminis.app.accessibility.AccessibilityRecoveryManager
 import com.openminis.app.accessibility.MinisAccessibilityService
 import com.openminis.app.accessibility.RestrictedSettingsManager
-import com.openminis.app.offload.ShizukuManager
+import com.openminis.app.adb.AdbManager
 import com.openminis.app.power.PowerOptimizationManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -56,7 +56,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit) {
     var a11yEnabled by remember { mutableStateOf(isAccessibilityEnabled(context)) }
     var a11yDegraded by remember { mutableStateOf(false) }
     var a11yRevoked by remember { mutableStateOf(false) }
-    var shizukuReady by remember { mutableStateOf(false) }
+    var adbReady by remember { mutableStateOf(false) }
     var repairing by remember { mutableStateOf(false) }
     var repairFailed by remember { mutableStateOf(false) }
     var a11yRestricted by remember { mutableStateOf(false) }
@@ -72,7 +72,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit) {
             a11yDegraded = inSettings && !connected
             a11yRevoked = !inSettings && !connected &&
                 AccessibilityRecoveryManager.hasEverBeenGranted(context)
-            shizukuReady = ShizukuManager.isReady()
+            adbReady = AdbManager.isConnected()
             a11yRestricted = !a11yEnabled && RestrictedSettingsManager.isRestricted(context)
             delay(1000)
         }
@@ -118,25 +118,25 @@ fun SystemPermissionsScreen(onBack: () -> Unit) {
                     header = stringResource(R.string.system_permissions_a11y_restricted_header),
                     footer = stringResource(R.string.system_permissions_a11y_restricted_footer),
                 ) {
-                    if (shizukuReady) {
+                    if (adbReady) {
                         SettingsRow(
                             icon = Icons.Outlined.LockOpen,
                             iconColor = Color(0xFF34C759),
-                            title = stringResource(R.string.system_permissions_a11y_restricted_shizuku),
+                            title = stringResource(R.string.system_permissions_a11y_restricted_adb),
                             subtitle = when {
                                 unrestricting ->
                                     stringResource(R.string.system_permissions_a11y_restricted_working)
                                 unrestrictFailed ->
                                     stringResource(R.string.system_permissions_a11y_restricted_failed)
                                 else ->
-                                    stringResource(R.string.system_permissions_a11y_restricted_shizuku_sub)
+                                    stringResource(R.string.system_permissions_a11y_restricted_adb_sub)
                             },
                             onClick = {
                                 if (unrestricting) return@SettingsRow
                                 unrestricting = true
                                 unrestrictFailed = false
                                 scope.launch {
-                                    val ok = RestrictedSettingsManager.clearWithShizuku(context)
+                                    val ok = RestrictedSettingsManager.clearWithAdb(context)
                                     unrestricting = false
                                     unrestrictFailed = !ok
                                 }
@@ -162,7 +162,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit) {
                 SettingsSection(
                     header = stringResource(R.string.a11y_repair_section_header),
                     footer = stringResource(
-                        if (shizukuReady) R.string.a11y_repair_footer_shizuku
+                        if (adbReady) R.string.a11y_repair_footer_adb
                         else R.string.a11y_repair_footer_manual
                     ),
                 ) {
@@ -170,7 +170,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit) {
                         icon = Icons.Outlined.Build,
                         iconColor = Color(0xFFFF3B30),
                         title = stringResource(
-                            if (shizukuReady) R.string.a11y_repair_row_shizuku
+                            if (adbReady) R.string.a11y_repair_row_adb
                             else R.string.a11y_repair_row_manual
                         ),
                         subtitle = when {
@@ -179,7 +179,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit) {
                             else -> stringResource(R.string.a11y_repair_row_sub)
                         },
                         onClick = {
-                            if (!shizukuReady) {
+                            if (!adbReady) {
                                 openAccessibilitySettings(context)
                                 return@SettingsRow
                             }
@@ -188,7 +188,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit) {
                             repairFailed = false
                             scope.launch {
                                 val ok = AccessibilityRecoveryManager
-                                    .repairWithShizuku(context)
+                                    .repairWithAdb(context)
                                 repairing = false
                                 repairFailed = !ok
                             }

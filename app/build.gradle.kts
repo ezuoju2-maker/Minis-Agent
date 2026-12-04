@@ -33,8 +33,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 204
-        versionName = "2.0-core-2026-12-05-audit5"
+        versionCode = 205
+        versionName = "2.0-core-2026-12-05-top"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -315,8 +315,6 @@ dependencies {
 
     implementation("ch.acra:acra-core:5.12.0")
 
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
