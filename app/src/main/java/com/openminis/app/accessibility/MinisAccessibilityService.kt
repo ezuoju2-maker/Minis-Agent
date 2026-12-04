@@ -284,7 +284,7 @@ class MinisAccessibilityService : AccessibilityService() {
         while (cur != null && hops < 6) {
             val clickable = if (longClick) cur.isLongClickable else cur.isClickable
             if (clickable) {
-                cur.performAction(AccessibilityNodeInfo.ACTION_SHOW_ON_SCREEN)
+                cur.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
                 if (cur.performAction(action)) return true
             }
             cur = cur.parent
@@ -299,7 +299,7 @@ class MinisAccessibilityService : AccessibilityService() {
         val roots = rootNodes()
         for (root in roots) {
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: continue
-            if (focused.performAction(AccessibilityNodeInfo.ACTION_IME_ENTER)) return true
+            if (focused.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)) return true
         }
         return false
     }
