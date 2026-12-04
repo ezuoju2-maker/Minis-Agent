@@ -179,8 +179,9 @@ class BrowserJSErrorDetailTest {
 
     @Test fun `every read script is guarded, page info without the body requirement`() {
         val js = ProductionSources.read("browser/BrowserUseJS.kt")
-        assertEquals(11, Regex("guardedRead\\(\"\"\"").findAll(js).count())
-        assertTrue(js.contains("fun getPageInfo(): String = guardedRead(\"\"\""))
+        assertEquals(15, Regex("guardedRead\\(\"\"\"").findAll(js).count())
+        assertTrue(js.contains("fun getPageInfo(): String = guardedRead(\"\"\"")
+        assertTrue(js.contains("fun getMarkdown(): String = guardedRead(\"\"\""))
         assertTrue(js.substringAfter("fun getPageInfo()").substringBefore("// -- Get Backbone --").contains("\"\"\".trimIndent(), requiresBody = false)"))
         assertTrue(js.substringAfter("fun getBackbone(").substringBefore("// -- Fetch").trimEnd().endsWith("\"\"\".trimIndent())"))
     }
