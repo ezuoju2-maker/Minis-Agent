@@ -80,7 +80,7 @@ object AdbPairNotifier {
             .addAction(action)
             .addAction(
                 NotificationCompat.Action.Builder(
-                    0,
+                    R.drawable.ic_notification_question,
                     context.getString(R.string.common_cancel),
                     cancelIntent,
                 ).build(),

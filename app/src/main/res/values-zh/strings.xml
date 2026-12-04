@@ -2555,4 +2555,8 @@
     <string name="perm_pill_notif">通知</string>
     <string name="perm_status_on">已就绪</string>
     <string name="perm_status_off">未开启</string>
+
+    <string name="adb_preparing">准备中…</string>
+
+    <string name="a11y_advanced_protection_hint">Android 16 起的「高级保护模式」会拒绝侧载应用绑定无障碍服务。如果开关打不开或自动关闭，请到 系统设置 → 安全 里关掉该模式。</string>
 </resources>

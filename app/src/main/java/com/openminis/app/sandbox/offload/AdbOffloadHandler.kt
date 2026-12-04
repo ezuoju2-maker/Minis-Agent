@@ -33,23 +33,26 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
             )
         }
 
-        val snap = AdbManager.snapshot()
-        when (snap.state) {
-            AdbManager.State.NO_BINARY ->
-                return errEnvelope(
+        val ready = kotlinx.coroutines.runBlocking { AdbManager.ensureReady() }
+        if (!ready) {
+            val snap = AdbManager.snapshot()
+            return when {
+                snap.state == AdbManager.State.NO_BINARY -> errEnvelope(
                     "ADB_NOT_INSTALLED",
-                    "adb is not installed in the sandbox. Open Settings → Permissions → ADB and tap Install, or run `apt-get install adb`.",
+                    "The bundled adb client has not unpacked yet. Open Settings → Permissions → ADB once and it extracts itself; no download is involved.",
                     args,
                 )
-            AdbManager.State.NEEDS_PAIR ->
-                return errEnvelope(
+                snap.state == AdbManager.State.ERROR -> errEnvelope(
+                    "ADB_ERROR",
+                    snap.detail.ifEmpty { "adb channel is in an error state" },
+                    args,
+                )
+                else -> errEnvelope(
                     "ADB_NOT_PAIRED",
-                    "This device is not paired yet. Open Settings → Permissions → ADB, enable Wireless debugging, tap Pair device with pairing code, then enter the port and code there.",
+                    "ADB channel is not live. Open Settings → Permissions → ADB: turn on Wireless debugging and pair once with the 6-digit code (the shade notification works too), or run `android-adb-cli link connect <port>`.",
                     args,
                 )
-            AdbManager.State.ERROR ->
-                return errEnvelope("ADB_ERROR", snap.detail.ifEmpty { "adb channel is in an error state" }, args)
-            AdbManager.State.CONNECTED -> {  }
+            }
         }
 
         return try {

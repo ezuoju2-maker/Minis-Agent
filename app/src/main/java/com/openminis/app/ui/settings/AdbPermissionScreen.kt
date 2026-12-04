@@ -67,6 +67,7 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
     var connectPort by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf("") }
+    var preparing by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf("") }
     var lines by remember { mutableStateOf(listOf<String>()) }
 
@@ -76,7 +77,8 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
 
     LaunchedEffect(Unit) {
         AdbManager.ensureBinary()
-        AdbManager.refresh()
+        preparing = false
+        AdbManager.ensureReady()
         val ports = AdbManager.discoverPorts()
         ports.pairPort?.let { pairPort = it.toString() }
         (ports.connectPort ?: AdbManager.savedPort().takeIf { it > 0 })?.let {
@@ -107,6 +109,7 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
             serial = snap.serial,
             version = snap.version,
             busy = busy,
+            preparing = preparing,
             onGrant = {
                 if (busy.isNotEmpty()) return@StatusHero
                 busy = "grant"
@@ -304,6 +307,7 @@ private fun StatusHero(
     serial: String,
     version: String,
     busy: String,
+    preparing: Boolean,
     onGrant: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
@@ -343,7 +347,11 @@ private fun StatusHero(
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = version.ifEmpty { "adb —" },
+                text = when {
+                    preparing -> stringResource(R.string.adb_preparing)
+                    version.isNotEmpty() -> version
+                    else -> "adb —"
+                },
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

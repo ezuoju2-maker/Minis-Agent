@@ -186,8 +186,8 @@ object AdbManager {
         publish()
         if (!r.succeeded || !r.combined.contains("Successfully paired", true)) return r
         exec("$ADB_PATH kill-server >/dev/null 2>&1", 10_000)
-        val port = savedPort()
-        if (port > 0) connect(port) else autoConnect()
+        val port = savedPort().takeIf { it > 0 } ?: discoverPorts().connectPort ?: 0
+        if (port > 0) connect(port)
         return r
     }
 
@@ -207,11 +207,6 @@ object AdbManager {
         }
         publish()
         return if (connected) ProcessResult(0, lastDetail) else ProcessResult(1, lastDetail)
-    }
-
-    private suspend fun autoConnect(): ProcessResult? {
-        val port = discoverPorts().connectPort ?: return null
-        return connect(port)
     }
 
     data class Ports(val pairPort: Int? = null, val connectPort: Int? = null)
@@ -244,6 +239,20 @@ object AdbManager {
         connected = false
         lastDetail = "disconnected"
         publish()
+    }
+
+    /**
+     * Cheap self-heal for a process restart: the serial and key survive, only
+     * the live connection does not, so reconnect before declaring failure.
+     */
+    suspend fun ensureReady(): Boolean {
+        if (isConnected()) return true
+        if (serial().isEmpty()) return false
+        if (refresh()) return true
+        val port = savedPort()
+        if (port > 0) return connect(port).succeeded
+        val discovered = discoverPorts().connectPort ?: return false
+        return connect(discovered).succeeded
     }
 
     suspend fun refresh(): Boolean {

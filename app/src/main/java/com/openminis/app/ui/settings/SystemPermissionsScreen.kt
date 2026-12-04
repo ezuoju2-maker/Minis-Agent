@@ -3,6 +3,7 @@ package com.openminis.app.ui.settings
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Spacer
@@ -82,7 +83,14 @@ fun SystemPermissionsScreen(onBack: () -> Unit, onOpenAdb: () -> Unit = {}) {
     }
 
     SettingsScaffold(title = stringResource(R.string.system_permissions_title), onBack = onBack) {
-        SettingsSection(header = stringResource(R.string.system_permissions_section_a11y)) {
+        SettingsSection(
+            header = stringResource(R.string.system_permissions_section_a11y),
+            footer = if (Build.VERSION.SDK_INT >= 36 && a11yDead) {
+                stringResource(R.string.a11y_advanced_protection_hint)
+            } else {
+                null
+            },
+        ) {
             SettingsRow(
                 icon = Icons.Outlined.Accessibility,
                 iconColor = GREEN,
