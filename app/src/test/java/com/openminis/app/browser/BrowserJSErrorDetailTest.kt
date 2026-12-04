@@ -131,7 +131,9 @@ class BrowserJSErrorDetailTest {
         val scroll = one(BrowserUseJS.scroll(ScrollDirection.DOWN, 300, null))
         assertFalse("body guard leaked into a write action: $scroll", scroll.contains("no <body>") || scroll.contains("has no <body>"))
         // Their own failures come back as JSON instead of escaping the JS bridge.
-        assertEquals("{\"error\":\"Element not found: #b\"}", one(BrowserUseJS.click("#b")))
+        val missing = one(BrowserUseJS.click("#b"))
+        assertTrue(missing, missing.startsWith("{\"error\":\"Element not found: #b\""))
+        assertTrue("the caller may retry a vanished element", missing.contains("\"retryable\":true"))
     }
 
     @Test fun `execute_js names the exception, and a syntax error is described`() {
