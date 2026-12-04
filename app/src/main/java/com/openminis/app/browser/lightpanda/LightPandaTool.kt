@@ -24,7 +24,10 @@ object LightPandaTool {
             "Reading tools: `open` (navigate + readable text), `read` (more text, supports `start` paging), " +
             "`links` (list anchors with their hrefs), `html` (raw markup), `find` (keyword with context). " +
             "Interaction: `click`, `type`, `press` (keyboard), `scroll`, `wait` (selector or text appears). " +
-            "`eval` runs JavaScript, `screenshot` returns PNG. `toolchain` installs curl/jq/html2text/base64 " +
+            "`eval` runs JavaScript. `screenshot` asks the engine for a PNG, but Lightpanda 1.x has no layout " +
+            "engine, so pixels and element geometry are unreliable — use the on-device WebView browser when a " +
+            "page must be seen or clicked by position, and this tool for text, links, JS state and bulk reading. " +
+            "`toolchain` installs curl/jq/html2text/base64 " +
             "helpers into the sandbox once so shell scripts can fetch and post-process pages. " +
             "`start`/`stop`/`status` control the engine. Prefer this for scraping, JS-heavy pages, and " +
             "anything you want to run without showing the user a browser.",
@@ -40,7 +43,7 @@ object LightPandaTool {
                     "press: dispatch a key (`key`, e.g. Enter/Tab/Escape/PageDown). " +
                     "scroll: move the viewport (`scroll_y`, negative for up). " +
                     "wait: wait until `selector` exists or `text` appears (`timeout_ms`). " +
-                    "eval: evaluate `expression` and return its value. screenshot: capture the page as PNG. " +
+                    "eval: evaluate `expression` and return its value. screenshot: best-effort PNG (see the tool description: layout is not implemented). " +
                     "toolchain: install curl/jq/html2text/base64 inside the sandbox. " +
                     "start / stop: control the engine. status: report install and connection state.",
                 enumValues = listOf(

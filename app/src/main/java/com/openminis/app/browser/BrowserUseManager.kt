@@ -964,7 +964,21 @@ class BrowserUseManager(
     private suspend fun type(selector: String?, text: String?): BrowserActionResult {
         if (selector == null) return BrowserActionResult.error("type requires 'selector'")
         if (text == null) return BrowserActionResult.error("type requires 'text'")
-        return evaluateAndReturn(BrowserUseJS.type(selector, text))
+        val decoded = runCatching { evaluateJavascriptValue(BrowserUseJS.type(selector, text), 8_000) }.getOrNull()
+            ?: return BrowserActionResult.error("typing into \"$selector\" produced no result; check the selector and retry")
+        val json = runCatching { JSONObject(decoded) }.getOrNull()
+            ?: return BrowserActionResult.error("typing into \"$selector\" returned an unexpected value")
+        json.optString("error").takeIf { it.isNotEmpty() }?.let { return BrowserActionResult.error(it) }
+        // 读回值确认真的写进去了：受控组件经常在下一帧用旧 state 把 DOM 覆盖回去
+        val actual = json.optString("value", "")
+        val expectedHead = text.take(80)
+        val verified = actual.isNotEmpty() &&
+            (actual == expectedHead || actual.startsWith(expectedHead.take(20)) || expectedHead.startsWith(actual.take(20)))
+        val note = if (verified) " · readback verified" else " · readback mismatch (the page may have rejected or reformatted the input)"
+        return BrowserActionResult(
+            text = "Typed ${text.length} chars into ${json.optString("tag", "?")} ($selector)$note" +
+                if (actual.isNotEmpty()) "\n  field now holds: ${actual.take(80)}" else "",
+        )
     }
 
 

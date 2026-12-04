@@ -908,9 +908,18 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             args.hasFlag("append") -> (node.text?.toString() ?: "") + text
             else                   -> text
         }
-        return if (svc.setNodeText(node, finalText))
-            ok(args, JSONObject().put("text", finalText).put("action", "setText"))
-        else err(args, "ACTION_FAILED", "ACTION_SET_TEXT failed (node may not be editable)")
+        val acted = svc.setNodeText(node, finalText)
+        if (!acted) return err(args, "ACTION_FAILED", "ACTION_SET_TEXT failed (node may not be editable)")
+        // 读回确认：部分输入框（自定义编辑器、WebView 内文本框）会接受 ACTION_SET_TEXT 但内容没进去
+        Thread.sleep(120)
+        val readBack = runCatching { node.text?.toString() }.getOrNull() ?: ""
+        val verified = readBack == finalText || (readBack.isNotEmpty() && readBack.contains(finalText.take(24)))
+        return ok(args, JSONObject()
+            .put("text", finalText)
+            .put("action", "setText")
+            .put("changed", verified)
+            .put("readback", readBack.take(80))
+            .put("verified", verified))
     }
 
     private fun inputClear(args: OffloadArgs): NativeOffloadResult {
