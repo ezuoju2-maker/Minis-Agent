@@ -74,8 +74,14 @@ class OAuthWaitService : Service() {
             )
             true
         } catch (e: Exception) {
-            AppLogger.error(TAG, "[OAuthWait] startForeground refused: ${e.javaClass.simpleName}: ${e.message}")
-            false
+            AppLogger.error(TAG, "[OAuthWait] typed startForeground refused: ${e.javaClass.simpleName}: ${e.message}")
+            try {
+                startForeground(NOTIFICATION_ID, notification())
+                true
+            } catch (e2: Exception) {
+                AppLogger.error(TAG, "[OAuthWait] startForeground refused: ${e2.javaClass.simpleName}: ${e2.message}")
+                false
+            }
         }
     }
 
