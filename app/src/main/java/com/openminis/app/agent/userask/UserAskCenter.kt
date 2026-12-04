@@ -18,6 +18,8 @@ import kotlin.coroutines.resume
 object UserAskCenter {
     private const val TAG = "UserAsk"
 
+    private const val DELIVERED_TTL_MS = 10 * 60_000L
+
     private val lock = Any()
     private val _asks = MutableStateFlow<Map<String, PendingAsk>>(emptyMap())
 
@@ -182,6 +184,20 @@ object UserAskCenter {
         for (a in _asks.value.values) {
             if (a.isExpired(nowMs)) resolve(a.requestId, "TIMED OUT - nothing applied") { it.resolveTimedOut() }
         }
+        pruneDelivered(nowMs)
+    }
+
+    /** 已结束且已投递的卡片没有保留价值：不分批清理，长会话里 _asks 会一直涨。 */
+    private fun pruneDelivered(nowMs: Long) {
+        val dead = _asks.value.filterValues {
+            it.state.isTerminal && it.consumed && nowMs - it.createdAtMs > DELIVERED_TTL_MS
+        }.keys
+        if (dead.isEmpty()) return
+        synchronized(lock) {
+            _asks.value = _asks.value - dead
+            inProcess -= dead
+            waiters.keys.removeAll(dead)
+        }
     }
 
     private fun startTicking() {
@@ -193,6 +209,9 @@ object UserAskCenter {
                     tick()
                     if (_asks.value.values.none { it.state == UserAskState.PENDING }) break
                 }
+                // 收尾再确认一次：begin() 可能刚好在上面的判断之后插入新卡片，
+                // 那一刻 tickJob 仍被视为 active，不会再启一个计时器。
+                if (_asks.value.values.any { it.state == UserAskState.PENDING }) startTicking()
             }
         }
     }

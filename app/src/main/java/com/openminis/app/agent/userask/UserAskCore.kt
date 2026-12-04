@@ -477,7 +477,8 @@ data class PendingAsk(
         val sub = submitted + index
         val touched = copy(submitted = sub).noteInteraction(nowMs)
         val firstOpen = questions.indices.firstOrNull { it !in sub } ?: return touched to UserAskSubmitOutcome.Complete
-        val next = if (index + 1 in questions.indices) index + 1 else firstOpen
+        // 跳过已提交的题：用户回退改第 1 题、第 2 题已答时，不能把光标又送到第 2 题。
+        val next = ((index + 1) until questions.size).firstOrNull { it !in sub } ?: firstOpen
         return touched.copy(currentIndex = next) to UserAskSubmitOutcome.Advanced(next)
     }
 
