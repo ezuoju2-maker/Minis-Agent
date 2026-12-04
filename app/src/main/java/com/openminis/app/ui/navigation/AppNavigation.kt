@@ -1166,6 +1166,7 @@ fun AppNavigation(
         composable(Routes.SYSTEM_PERMISSIONS) {
             SystemPermissionsScreen(
                 onBack = { navController.safePopBackStack() },
+                onOpenAdb = { navController.safeNavigate(Routes.ADB) },
             )
         }
 

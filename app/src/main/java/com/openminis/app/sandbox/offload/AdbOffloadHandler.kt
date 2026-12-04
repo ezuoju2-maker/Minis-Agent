@@ -106,6 +106,12 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
                 val log = kotlinx.coroutines.runBlocking { AdbManager.grantAll(pkg) }
                 ok(log.joinToString("\n") + "\n")
             }
+            "discover" -> {
+                val ports = kotlinx.coroutines.runBlocking { AdbManager.discoverPorts() }
+                okEnvelope(JSONObject()
+                    .put("pairing_port", ports.pairPort ?: JSONObject.NULL)
+                    .put("connect_port", ports.connectPort ?: JSONObject.NULL), args)
+            }
             "status" -> {
                 val snap = AdbManager.snapshot()
                 okEnvelope(JSONObject()
@@ -1073,12 +1079,14 @@ Notes:
 
 Usage:
   android-adb-cli link pair <pair-port> <code>   Pair with Wireless debugging
+  android-adb-cli link discover                  Read both ports over mDNS
   android-adb-cli link connect <port>            Connect to the debugging port
   android-adb-cli link grant-all [package]       Grant everything grantable
   android-adb-cli link status                    Channel state
 
-Get the port and code from Settings → Developer options → Wireless debugging
-→ Pair device with pairing code.
+The adb client is bundled in the app - nothing to install. Get the code from
+Settings → Developer options → Wireless debugging → Pair device with pairing code.
+The ports can also be read with `link discover` (mDNS, no typing).
 """
 
         private const val SERVICE_HELP = """service — ADB channel status.

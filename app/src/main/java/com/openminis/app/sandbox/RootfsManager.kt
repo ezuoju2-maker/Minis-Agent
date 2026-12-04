@@ -369,7 +369,23 @@ class RootfsManager private constructor(private val context: Context) {
     }
 
 
-    internal fun extractTar(input: InputStream, targetDir: File) {
+    /**
+     * Unpacks a gzipped tar shipped in assets straight into the rootfs.
+     * Used for self-contained tool payloads (the bundled adb client) so the
+     * device never has to reach a package mirror before the channel works.
+     */
+    suspend fun installBundledTools(assetName: String, targetDir: File = rootfsDir): Int =
+        withContext(Dispatchers.IO) {
+            if (!targetDir.exists()) return@withContext 0
+            var count = 0
+            context.assets.open(assetName).use { raw ->
+                GZIPInputStream(raw).use { gz -> count = extractTar(gz, targetDir) }
+            }
+            count
+        }
+
+    internal fun extractTar(input: InputStream, targetDir: File): Int {
+        var extracted = 0
         val header = ByteArray(512)
 
         while (true) {
@@ -424,6 +440,7 @@ class RootfsManager private constructor(private val context: Context) {
                     if (mode and 0b001_001_001 != 0) {
                         outFile.setExecutable(true, false)
                     }
+                    extracted++
                     val remainder = (size % 512).toInt()
                     if (remainder != 0) {
                         skipFully(input, (512 - remainder).toLong())
@@ -446,6 +463,7 @@ class RootfsManager private constructor(private val context: Context) {
                 skipFully(input, blocks)
             }
         }
+        return extracted
     }
 
     internal fun extractString(header: ByteArray, offset: Int, length: Int): String {

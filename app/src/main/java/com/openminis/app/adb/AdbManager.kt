@@ -4,28 +4,31 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.sandbox.ExecutionCoordinator
+import com.openminis.app.sandbox.RootfsManager
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * 自建 ADB 通道：不依赖 Shizuku / root / 任何第三方 App。
- *
- * 做法是把 adb 客户端装在设备内的 Linux 沙箱里，让它连本机的「无线调试」端口：
- * 沙箱与 App 共享同一个网络命名空间，所以 127.0.0.1 就是本机回环。
- * 用户只需在系统「无线调试」里点一次「使用配对码配对设备」，把端口和六位码填进来，
- * 之后 adb 用沙箱里持久化的密钥自动认证，拿到 shell（uid 2000）权限。
+ * The app's own ADB channel. The adb client shipped inside the APK runs in the
+ * on-device Linux sandbox, which shares the app's network namespace, so
+ * 127.0.0.1 is this phone. Pairing once against Wireless debugging yields a
+ * shell (uid 2000) - the same level Shizuku hands out, with nothing installed.
  */
 object AdbManager {
 
     private const val TAG = "AdbManager"
     private const val PREFS = "adb_bridge"
     private const val KEY_PORT = "connect_port"
+    private const val KEY_PAIR_PORT = "pair_port"
     private const val KEY_SERIAL = "serial"
     private const val KEY_VERSION = "adb_version"
     private const val SESSION = "adb-cli"
+    private const val BUNDLED_TOOLS = "adb-tools-aarch64.tar.gz"
+    private const val ADB_PATH = "/usr/bin/adb"
 
     const val DEFAULT_HOST = "127.0.0.1"
+    const val DEFAULT_SELF = "com.openminis.app"
 
     enum class State { NO_BINARY, NEEDS_PAIR, CONNECTED, ERROR }
 
@@ -63,8 +66,9 @@ object AdbManager {
 
     fun init(context: Context) {
         if (prefs != null) return
-        appContext = context.applicationContext
-        prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val app = context.applicationContext
+        appContext = app
+        prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         version = prefs?.getString(KEY_VERSION, "") ?: ""
         publish()
     }
@@ -72,8 +76,8 @@ object AdbManager {
     fun snapshot(): Snapshot {
         val serial = serial()
         return when {
-            version.isEmpty() && serial.isEmpty() -> Snapshot(State.NO_BINARY, detail = lastDetail)
-            connected && serial.isNotEmpty() -> Snapshot(State.CONNECTED, serial, version, lastDetail)
+            serial.isNotEmpty() && connected -> Snapshot(State.CONNECTED, serial, version, lastDetail)
+            version.isEmpty() -> Snapshot(State.NO_BINARY, serial, version, lastDetail)
             else -> Snapshot(State.NEEDS_PAIR, serial, version, lastDetail)
         }
     }
@@ -81,6 +85,8 @@ object AdbManager {
     fun serial(): String = prefs?.getString(KEY_SERIAL, "") ?: ""
 
     fun savedPort(): Int = prefs?.getInt(KEY_PORT, 0) ?: 0
+
+    fun savedPairPort(): Int = prefs?.getInt(KEY_PAIR_PORT, 0) ?: 0
 
     fun isConnected(): Boolean = connected && serial().isNotEmpty()
 
@@ -96,71 +102,145 @@ object AdbManager {
         publish()
     }
 
+    fun savePairPort(port: Int) {
+        if (port <= 0) return
+        prefs?.edit()?.putInt(KEY_PAIR_PORT, port)?.apply()
+    }
+
     fun clearSerial() {
         prefs?.edit()?.remove(KEY_SERIAL)?.apply()
         connected = false
         publish()
     }
 
-    // ---- 二进制 ----
+    // ---- client binary ----
 
+    /** Probes, and on a cold start unpacks the bundled client instead of fetching one. */
     suspend fun ensureBinary(): ProcessResult = mutex.withLock {
-        val probe = exec("command -v adb >/dev/null 2>&1 && adb version 2>/dev/null | head -n 1", 30_000)
-        if (probe.exitCode == 0 && probe.stdout.contains("Android Debug Bridge", ignoreCase = true)) {
-            rememberVersion(probe.stdout.lineSequence().firstOrNull { it.isNotBlank() } ?: probe.stdout.trim())
-            return@withLock ProcessResult(0, version)
-        }
-        ProcessResult(127, "", "adb is not installed inside the sandbox yet")
+        probe()?.let { return@withLock ProcessResult(0, it) }
+        val installed = installBundled()
+        if (!installed.succeeded) return@withLock installed
+        probe()?.let { ProcessResult(0, it) } ?: ProcessResult(127, "", "adb unpacked but will not start")
     }
 
-    /** apt 里装 adb；只走沙箱自己的包管理，不下载任何第三方 APK。 */
+    private suspend fun probe(): String? {
+        val r = exec("$ADB_PATH version 2>/dev/null | head -n 1", 30_000)
+        val line = r.stdout.lineSequence().firstOrNull { it.contains("Android Debug Bridge", true) }
+        if (r.exitCode == 0 && line != null) {
+            rememberVersion(line.trim())
+            return version
+        }
+        return null
+    }
+
+    /** The payload ships in assets: adb plus every .so it needs, so it works offline. */
+    suspend fun installBundled(): ProcessResult {
+        val context = appContext ?: return ProcessResult(1, "", "context not ready")
+        val rootfs = RootfsManager.getInstance(context)
+        return try {
+            if (!rootfs.isInstalled) rootfs.installIfNeeded()
+            rootfs.installBundledTools(BUNDLED_TOOLS)
+            exec("mkdir -p \${HOME:-/root}/.android 2>/dev/null", 15_000)
+            val r = exec("chmod 755 $ADB_PATH 2>/dev/null; $ADB_PATH version 2>/dev/null | head -n 1", 60_000)
+            if (r.stdout.contains("Android Debug Bridge", true)) {
+                rememberVersion(r.stdout.trim())
+                ProcessResult(0, version)
+            } else {
+                ProcessResult(127, r.combined, "bundled adb did not start")
+            }
+        } catch (t: Throwable) {
+            AppLogger.warning(TAG, "bundled install failed: ${t.javaClass.simpleName}: ${t.message}")
+            ProcessResult(1, "", t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** Last resort for a rootfs that predates the bundled payload: a package mirror. */
     suspend fun installBinary(): ProcessResult = mutex.withLock {
-        val steps = listOf(
-            "apt-get update -qq",
+        probe()?.let { return@withLock ProcessResult(0, it) }
+        val bundled = installBundled()
+        if (bundled.succeeded) return@withLock bundled
+        var last = ProcessResult(1, "", "no package manager available")
+        for (cmd in listOf(
             "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq adb",
             "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq android-tools-adb",
-        )
-        var last: ProcessResult = ProcessResult(1, "", "no package manager available")
-        for (cmd in steps) {
-            last = exec("$cmd >/dev/null 2>&1; command -v adb >/dev/null 2>&1 && adb version 2>/dev/null | head -n 1", 600_000)
-            if (last.exitCode == 0 && last.stdout.contains("Android Debug Bridge", ignoreCase = true)) {
+        )) {
+            last = exec("$cmd >/dev/null 2>&1; $ADB_PATH version 2>/dev/null | head -n 1", 300_000)
+            if (last.stdout.contains("Android Debug Bridge", true)) {
                 rememberVersion(last.stdout.trim())
                 return@withLock ProcessResult(0, version)
             }
         }
-        ProcessResult(127, last.stdout, "could not install adb automatically; run `apt-get install adb` in the terminal")
+        ProcessResult(127, last.combined, "adb could not be installed")
     }
 
-    // ---- 配对与连接 ----
+    // ---- pairing ----
 
     suspend fun pair(pairPort: Int, code: String, host: String = DEFAULT_HOST): ProcessResult {
         if (pairPort !in 1..65535) return ProcessResult(2, "", "invalid pairing port")
-        val clean = code.trim()
-        if (clean.length < 4) return ProcessResult(2, "", "pairing code looks too short")
-        val r = exec("adb pair $host:$pairPort $clean", 90_000)
+        val clean = code.filter(Char::isDigit)
+        if (clean.length < 6) return ProcessResult(2, "", "pairing code needs 6 digits")
+        ensureBinary()
+        savePairPort(pairPort)
+        val r = exec("$ADB_PATH pair $host:$pairPort $clean", 90_000)
         lastDetail = r.combined.take(400)
+        publish()
+        if (!r.succeeded || !r.combined.contains("Successfully paired", true)) return r
+        exec("$ADB_PATH kill-server >/dev/null 2>&1", 10_000)
+        val port = savedPort()
+        if (port > 0) connect(port) else autoConnect()
         return r
     }
 
     suspend fun connect(port: Int, host: String = DEFAULT_HOST): ProcessResult {
         if (port !in 1..65535) return ProcessResult(2, "", "invalid connect port")
-        exec("adb disconnect >/dev/null 2>&1", 10_000)
-        val r = exec("adb connect $host:$port", 45_000)
+        ensureBinary()
+        exec("$ADB_PATH disconnect >/dev/null 2>&1", 10_000)
+        val r = exec("$ADB_PATH connect $host:$port", 45_000)
         val serial = "$host:$port"
-        val probe = exec("adb -s $serial shell id", 45_000)
+        val probe = exec("$ADB_PATH -s $serial shell id", 45_000)
         connected = probe.exitCode == 0 && probe.stdout.contains("uid=")
-        publish()
         if (connected) {
             saveSerial(serial, port)
-            lastDetail = "connected as ${probe.stdout.trim()}"
-            return ProcessResult(0, lastDetail)
+            lastDetail = "shell: ${probe.stdout.trim()}"
+        } else {
+            lastDetail = (r.combined + "\n" + probe.combined).trim().take(600)
         }
-        lastDetail = (r.combined + "\n" + probe.combined).trim().take(600)
-        return ProcessResult(1, lastDetail, "")
+        publish()
+        return if (connected) ProcessResult(0, lastDetail) else ProcessResult(1, lastDetail)
+    }
+
+    private suspend fun autoConnect(): ProcessResult? {
+        val port = discoverPorts().connectPort ?: return null
+        return connect(port)
+    }
+
+    data class Ports(val pairPort: Int? = null, val connectPort: Int? = null)
+
+    /**
+     * Wireless debugging advertises both services over mDNS on the loopback
+     * interface, so the ports can be read instead of retyped.
+     */
+    suspend fun discoverPorts(): Ports {
+        val r = exec("$ADB_PATH mdns services 2>/dev/null", 20_000)
+        var pair: Int? = null
+        var connect: Int? = null
+        for (line in r.stdout.lineSequence()) {
+            if (!line.contains("_adb-tls-")) continue
+            val hostPort = line.split('\t', ' ').lastOrNull { it.contains(':') && it.last().isDigit() }
+                ?: continue
+            val port = hostPort.substringAfterLast(':').toIntOrNull() ?: continue
+            when {
+                line.contains("_adb-tls-pairing") && pair == null -> pair = port
+                line.contains("_adb-tls-connect") && connect == null -> connect = port
+            }
+        }
+        if (pair != null) savePairPort(pair)
+        if (connect != null) prefs?.edit()?.putInt(KEY_PORT, connect)?.apply()
+        return Ports(pair, connect)
     }
 
     suspend fun disconnect() {
-        exec("adb disconnect >/dev/null 2>&1", 10_000)
+        exec("$ADB_PATH disconnect >/dev/null 2>&1", 10_000)
         connected = false
         lastDetail = "disconnected"
         publish()
@@ -168,31 +248,31 @@ object AdbManager {
 
     suspend fun refresh(): Boolean {
         val serial = serial()
-        if (serial.isEmpty()) { connected = false; return false }
-        val r = exec("adb -s $serial shell id", 30_000)
+        if (serial.isEmpty()) {
+            connected = false
+            publish()
+            return false
+        }
+        val r = exec("$ADB_PATH -s $serial shell id", 30_000)
         connected = r.exitCode == 0 && r.stdout.contains("uid=")
         publish()
         return connected
     }
 
-    // ---- 执行 ----
+    // ---- command transport ----
 
-    /**
-     * 在设备上以 shell 身份跑一条命令。argv 会整体交给远端 shell，
-     * 所以带空格的参数不会被拆开。
-     */
     private suspend fun runProcessSuspend(argv: Array<String>, timeoutMs: Long = 10_000): ProcessResult {
         if (argv.isEmpty()) return ProcessResult(2, "", "empty command")
         val serial = serial()
-        if (serial.isEmpty()) return ProcessResult(126, "", "adb is not paired yet; open Settings → Permissions → ADB")
+        if (serial.isEmpty()) return ProcessResult(126, "", "adb is not paired yet; open Settings - Permissions - ADB")
         val remote = argv.joinToString(" ") { quote(it) }
-        return exec("adb -s $serial shell $remote", timeoutMs)
+        return exec("$ADB_PATH -s $serial shell $remote", timeoutMs)
     }
 
     suspend fun rawShell(command: String, timeoutMs: Long = 10_000): ProcessResult {
         val serial = serial()
         if (serial.isEmpty()) return ProcessResult(126, "", "adb is not paired yet")
-        return exec("adb -s $serial shell $command", timeoutMs)
+        return exec("$ADB_PATH -s $serial shell $command", timeoutMs)
     }
 
     private suspend fun exec(command: String, timeoutMs: Long): ProcessResult {
@@ -219,68 +299,70 @@ object AdbManager {
         if (s.isNotEmpty() && s.all { it.isLetterOrDigit() || it in "._-/:@%+=,~" }) s
         else "'" + s.replace("'", "'\\''") + "'"
 
-    // ---- 同步包装：offload handler 是同步接口 ----
-
     fun runProcess(argv: Array<String>, timeoutMs: Long = 10_000): ProcessResult =
         runBlocking { runProcessSuspend(argv, timeoutMs) }
 
-    // ---- 一键授权：把能给的权限全给到 ----
+    // ---- permission ceiling ----
 
-    /**
-     * 对目标包做「尽可能全」的授权：运行时权限逐个 grant，特殊权限走 appops，
-     * 通知监听与无障碍服务直接写回我们自己的组件名。每一步都独立成败，不中断。
-     */
+    /** Runtime permissions, appops, accessibility, notification access, debug flag. */
     suspend fun grantAll(pkg: String = DEFAULT_SELF): List<String> {
         val log = ArrayList<String>()
-        if (serial().isEmpty()) { log.add("adb is not paired"); return log }
+        if (serial().isEmpty()) return listOf("adb is not paired")
 
         val requested = declaredPermissions(pkg)
-        log.add("declared permissions: ${requested.size}")
         var granted = 0
         for (perm in requested) {
-            val r = rawShell("pm grant $pkg $perm 2>/dev/null", 15_000)
-            if (r.exitCode == 0 && r.stdout.isBlank()) granted++
+            if (rawShell("pm grant $pkg $perm 2>/dev/null", 15_000).succeeded) granted++
         }
-        log.add("pm grant ok: $granted")
+        log.add("permissions $granted/${requested.size}")
 
-        val ops = listOf(
-            "SYSTEM_ALERT_WINDOW", "WRITE_SETTINGS", "GET_USAGE_STATS", "PACKAGE_USAGE_STATS",
-            "MANAGE_EXTERNAL_STORAGE", "REQUEST_INSTALL_PACKAGES", "READ_LOGS", "PROJECT_MEDIA",
-            "ACCESS_NOTIFICATIONS", "BIND_ACCESSIBILITY_SERVICE", "TAKE_SCREENSHOTS",
-            "android:coarse_location", "android:fine_location", "CAMERA", "RECORD_AUDIO",
-            "READ_CONTACTS", "WRITE_CONTACTS", "READ_SMS", "SEND_SMS", "CALL_PHONE",
-            "READ_CALL_LOG", "WRITE_CALL_LOG", "READ_CALENDAR", "WRITE_CALENDAR",
-            "BODY_SENSORS", "ACTIVITY_RECOGNITION", "READ_PHONE_STATE", "READ_PHONE_NUMBERS",
-            "ANSWER_PHONE_CALLS", "POST_NOTIFICATION", "SCHEDULE_EXACT_ALARM",
-            "MANAGE_OWN_CALLS", "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "NEARBY_WIFI_DEVICES",
-            "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_AUDIO", "ACCESS_MEDIA_LOCATION",
-            "QUERY_ALL_PACKAGES", "WRITE_SECURE_SETTINGS", "DUMP", "PACKAGE_MANAGER",
-        )
         var opsOk = 0
-        for (op in ops) {
-            val r = rawShell("appops set $pkg $op allow 2>/dev/null", 8_000)
-            if (r.exitCode == 0) opsOk++
+        for (op in APPOPS) {
+            if (rawShell("appops set $pkg $op allow 2>/dev/null", 8_000).succeeded) opsOk++
         }
-        log.add("appops allowed: $opsOk/${ops.size}")
+        log.add("appops $opsOk/${APPOPS.size}")
 
         if (pkg == DEFAULT_SELF) {
-            val a11y = "$DEFAULT_SELF/com.openminis.app.accessibility.MinisAccessibilityService"
+            val service = "$DEFAULT_SELF/com.openminis.app.accessibility.MinisAccessibilityService"
+            val known = rawShell("settings get secure enabled_accessibility_services", 10_000)
+                .stdout.trim()
+            val enabled = known.split(':')
+                .map(String::trim)
+                .filter { it.isNotEmpty() && it != "null" }
+            val merged = (enabled + service).distinct().joinToString(":")
+            rawShell("settings put secure enabled_accessibility_services '$merged'", 10_000)
+            rawShell("settings put secure accessibility_enabled 1", 10_000)
             rawShell(
-                "settings put secure enabled_accessibility_services $a11y 2>/dev/null; " +
-                    "settings put secure accessibility_enabled 1 2>/dev/null",
-                10_000,
-            )
-            val listener = "$DEFAULT_SELF/com.openminis.app.offload.MinisNotificationListenerService"
-            rawShell(
-                "cmd notification allow_listener $listener 2>/dev/null",
+                "cmd notification allow_listener " +
+                    "$DEFAULT_SELF/com.openminis.app.offload.MinisNotificationListenerService",
                 10_000,
             )
             rawShell("pm set-app-links --package $pkg 2>/dev/null", 10_000)
             rawShell("am set-debug-app --persistent $pkg 2>/dev/null", 10_000)
-            log.add("accessibility + notification listener wired")
+            log.add("accessibility + notification access + debug flag")
         }
+        publish()
         return log
     }
+
+    private val APPOPS = listOf(
+        "SYSTEM_ALERT_WINDOW", "WRITE_SETTINGS", "GET_USAGE_STATS", "PACKAGE_USAGE_STATS",
+        "MANAGE_EXTERNAL_STORAGE", "REQUEST_INSTALL_PACKAGES", "READ_LOGS", "PROJECT_MEDIA",
+        "ACCESS_NOTIFICATIONS", "BIND_ACCESSIBILITY_SERVICE", "TAKE_SCREENSHOTS", "INSTALL_PACKAGES",
+        "DELETE_PACKAGES", "RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND", "START_FOREGROUND",
+        "WAKE_LOCK", "VIBRATE", "AUDIO_MEDIA_VOLUME", "CAMERA", "RECORD_AUDIO", "PLAY_AUDIO",
+        "MOCK_LOCATION", "COARSE_LOCATION", "FINE_LOCATION", "GPS", "READ_CONTACTS",
+        "WRITE_CONTACTS", "READ_SMS", "SEND_SMS", "RECEIVE_SMS", "CALL_PHONE", "READ_CALL_LOG",
+        "WRITE_CALL_LOG", "PROCESS_OUTGOING_CALLS", "ANSWER_PHONE_CALLS", "READ_CALENDAR",
+        "WRITE_CALENDAR", "BODY_SENSORS", "ACTIVITY_RECOGNITION", "READ_PHONE_STATE",
+        "READ_PHONE_NUMBERS", "POST_NOTIFICATION", "SCHEDULE_EXACT_ALARM", "USE_EXACT_ALARM",
+        "MANAGE_OWN_CALLS", "BLUETOOTH_CONNECT", "BLUETOOTH_SCAN", "NEARBY_WIFI_DEVICES",
+        "READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_MEDIA_AUDIO", "ACCESS_MEDIA_LOCATION",
+        "QUERY_ALL_PACKAGES", "READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE",
+        "WRITE_SECURE_SETTINGS", "DUMP", "PACKAGE_MANAGER", "GET_APP_OPS_STATS",
+        "MONITOR_HIGH_POWER_LOCATION", "BOOT_COMPLETED", "MANAGE_DEVICE_ADMINS",
+        "CHANGE_CONFIGURATION", "REBOOT",
+    )
 
     private suspend fun declaredPermissions(pkg: String): List<String> {
         val r = rawShell("dumpsys package $pkg", 30_000)
@@ -289,14 +371,14 @@ object AdbManager {
         var inBlock = false
         for (raw in r.stdout.lineSequence()) {
             val line = raw.trim()
-            if (line.startsWith("requested permissions:")) { inBlock = true; continue }
-            if (inBlock) {
-                if (line.isEmpty() || !line.contains('.')) { inBlock = false; continue }
-                out.add(line.substringBefore(':').trim())
+            if (line.startsWith("requested permissions:")) {
+                inBlock = true
+                continue
             }
+            if (!inBlock) continue
+            if (line.isEmpty() || !line.contains('.')) break
+            out.add(line.substringBefore(':').trim())
         }
-        return out.filter { it.contains('.') }.toList()
+        return out.filter { it.contains('.') }
     }
-
-    const val DEFAULT_SELF = "com.openminis.app"
 }

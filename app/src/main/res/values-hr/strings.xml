@@ -115,18 +115,15 @@
     <string name="overlay_completion_cancelled">Otkazano</string>
     <string name="overlay_completion_timeout">Isteklo vrijeme</string>
     <string name="a11y_repair_dialog_title">Pristupačnost isključena</string>
-    <string name="a11y_repair_dialog_message_shizuku">Minis je izgubio dopuštenje za pristupačnost — to se događa nakon prisilnog zaustavljanja aplikacije. Shizuku je dostupan pa se dopuštenje može odmah vratiti bez otvaranja postavki.</string>
     <string name="a11y_repair_dialog_message_manual">Minis je izgubio dopuštenje za pristupačnost — to se događa nakon prisilnog zaustavljanja aplikacije. Ponovno omogućite Minis u Postavke → Pristupačnost za nastavak.</string>
     <string name="a11y_repair_action_repair">Popravi sada</string>
     <string name="a11y_repair_action_open_settings">Otvori postavke</string>
     <string name="a11y_repair_cancel">Ne sada</string>
     <string name="a11y_repair_section_header">Zahtijeva pozornost</string>
-    <string name="a11y_repair_row_shizuku">Popravi dopuštenje za pristupačnost</string>
     <string name="a11y_repair_row_manual">Ponovno omogući pristupačnost</string>
     <string name="a11y_repair_row_sub">Dopuštenje je opozvano, vjerojatno prisilnim zaustavljanjem</string>
     <string name="a11y_repair_in_progress">Popravljanje…</string>
     <string name="a11y_repair_failed">Popravak nije uspio — pokušajte ga omogućiti u Postavkama</string>
-    <string name="a11y_repair_footer_shizuku">Android uklanja dopuštenje za pristupačnost svaki put kad se aplikacija prisilno zaustavi i ne vraća ga automatski. Shizuku ga može izravno vratiti.</string>
     <string name="a11y_repair_footer_manual">Android uklanja dopuštenje za pristupačnost svaki put kad se aplikacija prisilno zaustavi i ne vraća ga automatski. Instalirajte i autorizirajte Shizuku da ubuduće ovo popravite jednim dodirom.</string>
     <string name="bg_service_notification_title">Minis Agent aktivan</string>
     <string name="bg_service_notification_text">%1$s | %2$s | %3$s</string>
@@ -753,11 +750,8 @@
     <string name="perm_tool_a11y_cli">android-a11y-cli</string>
     <string name="perm_tool_shizuku_cli">android-shizuku-cli</string>
     <string name="perm_section_a11y">Pristupačnost</string>
-    <string name="perm_section_shizuku">Shizuku</string>
     <string name="perm_a11y_section_footer">android-a11y-cli omogućuje Agentu čitanje strukture sučelja na zaslonu, izvođenje dodira i gesta te praćenje sustavskih događaja. Oba retka ispod moraju biti postavljena: odaberite dopuštenje Agenta i omogućite uslugu Pristupačnosti u postavkama sustava.</string>
-    <string name="perm_shizuku_section_footer">android-shizuku-cli daje Agentu povlaštene Android API-je (instalacija paketa, settings put, prisilno zaustavljanje, …) putem usluge Shizuku ovlaštene bežičnim ADB-om ili rootom. Oba retka ispod moraju biti postavljena.</string>
     <string name="perm_a11y_cli_description">Omogućuje Agentu čitanje sučelja, dodire, tipkanje i praćenje događaja</string>
-    <string name="perm_shizuku_cli_description">Povlašteni Android API-ji putem usluge Shizuku</string>
     <string name="perm_a11y_open_settings">Otvori postavke pristupačnosti</string>
     <string name="perm_system_authorization">Ovlaštenje sustava</string>
     <string name="perm_agent_policy">Dopuštenje Agenta</string>
@@ -774,69 +768,9 @@
     <string name="perm_tool_contacts">Kontakti</string>
     <string name="perm_tool_photos">Fotografije</string>
 
-    <string name="shizuku_title">Shizuku</string>
-    <string name="shizuku_settings_subtitle">Povlaštena kontrola Androida putem Shizukua ili AXManagera</string>
-    <string name="shizuku_status_header">Stanje</string>
-    <string name="shizuku_status_footer">Shizuku izlaže povlaštene sustavske API-je korisničkim aplikacijama bez roota, pokretanjem male usluge preko bežičnog ADB-a ili roota. Podržana su tri kompatibilna pružatelja — Shizuku (RikkaApps), AXManager (Axeron) i Sui (Magisk/KernelSU modul za uređaje s rootom); instalirajte bilo koji. Nakon ovlaštenja, Minis može koristiti android-shizuku-cli za upravljanje paketima, dopuštenjima, postavkama, unosom i aktivnostima.</string>
-    <string name="shizuku_actions_header">Sljedeći korak</string>
-    <string name="shizuku_capabilities_header">Mogućnosti</string>
-    <string name="shizuku_capabilities_footer">Pokrenite `android-shizuku-cli --help` u ljusci za potpune upute. Dostupno bez obzira dolazi li binder od Shizukua, AXManagera ili Suija — sučelje naredbi je identično.</string>
-    <string name="shizuku_cap_package">package</string>
-    <string name="shizuku_cap_package_desc">Instalirajte, deinstalirajte, popišite i ispitajte aplikacije</string>
-    <string name="shizuku_cap_permission">permission</string>
-    <string name="shizuku_cap_permission_desc">Dodijelite ili opozovite dopuštenja izvođenja</string>
-    <string name="shizuku_cap_activity">activity</string>
-    <string name="shizuku_cap_activity_desc">Pokrenite aktivnosti i šaljite emitiranja</string>
-    <string name="shizuku_cap_display">display</string>
-    <string name="shizuku_cap_display_desc">Ispitajte i prilagodite postavke zaslona</string>
-    <string name="shizuku_cap_settings">settings</string>
-    <string name="shizuku_cap_settings_desc">Čitajte i pišite sustavske / sigurne / globalne postavke</string>
-    <string name="shizuku_cap_user">user</string>
-    <string name="shizuku_cap_user_desc">Popišite korisnike uređaja i upravljajte njima</string>
-    <string name="shizuku_cap_network">network</string>
-    <string name="shizuku_cap_network_desc">Pregledajte i mijenjajte stanje mreže</string>
-    <string name="shizuku_cap_input">input</string>
-    <string name="shizuku_cap_input_desc">Ubacite dodire, povlačenja, tipke i tekst</string>
-    <string name="shizuku_cap_notification">notification</string>
-    <string name="shizuku_cap_notification_desc">Objavljujte obavijesti i upravljajte njima</string>
-    <string name="shizuku_cap_file">file</string>
-    <string name="shizuku_cap_file_desc">Čitajte i pišite povlaštene putanje datoteka</string>
-    <string name="shizuku_cap_device">device</string>
-    <string name="shizuku_cap_device_desc">Ispitajte svojstva uređaja i stanje hardvera</string>
-    <string name="shizuku_cap_service">service</string>
-    <string name="shizuku_cap_service_desc">Pozivajte i pregledavajte usluge sustava</string>
-    <string name="shizuku_install_footer">Instalirajte bilo koji od Shizuku (RikkaApps), AXManager (Axeron) ili Sui (RikkaApps) — sva tri provode isti protokol i potpuno su zamjenjivi. Shizuku i AXManager su obične aplikacije koje se aktiviraju bežičnim ADB-om. Sui je za uređaje koji već imaju root: instalira se kao Magisk/KernelSU modul, ne treba aplikaciju i ostaje aktivan nakon ponovnog pokretanja. Na KernelSU ili APatch, Sui dodatno zahtijeva Zygisk implementaciju (Zygisk Next / ReZygisk / NeoZygisk) — bez nje se Sui neće učitati. Instalirajte jedan pa se vratite ovamo.</string>
-    <string name="shizuku_start_footer">Otvorite aplikaciju upravitelja i pokrenite uslugu putem bežičnog ADB-a (bez računala) ili roota. Kad prikaže da radi, vratite se ovamo.\n\nKoristite AXManager? Omogućite i Postavke → \"AX-Permission Intercept\" unutar AXManagera — samo taj prekidač tjera AXManager da proslijedi svoj Shizuku-kompatibilni binder Minisu.</string>
-    <string name="shizuku_grant_footer">Usluga radi. Dodirnite Ovlasti Minis za dodjelu pristupa. Sustavski dijalog aplikacije upravitelja tražit će potvrdu.</string>
-    <string name="shizuku_grant_footer_sui">Sui radi. Dodirnite Ovlasti Minis za dodjelu pristupa — Sui će sam prikazati dijalog potvrde. Nema zasebne aplikacije upravitelja koju treba otvoriti.</string>
 
-    <string name="shizuku_state_not_installed">Upravitelj nije instaliran</string>
-    <string name="shizuku_state_not_installed_subtitle">Instalirajte Shizuku, AXManager ili Sui — bilo koji radi.</string>
-    <string name="shizuku_state_not_running">Usluga ne radi</string>
-    <string name="shizuku_state_not_running_subtitle">Otvorite aplikaciju upravitelja i pritisnite Pokreni.</string>
-    <string name="shizuku_state_need_permission">Potrebno ovlaštenje</string>
-    <string name="shizuku_state_need_permission_subtitle">Usluga radi, ali Minis nije ovlašten.</string>
-    <string name="shizuku_state_ready">Spremno</string>
-    <string name="shizuku_ready_subtitle">verzija=%1$d, uid=%2$d</string>
-    <string name="shizuku_ready_subtitle_sui">Sui (root) · verzija=%1$d, uid=%2$d</string>
 
-    <string name="shizuku_badge_not_installed">Nije instalirano</string>
-    <string name="shizuku_badge_not_running">Zaustavljeno</string>
-    <string name="shizuku_badge_need_permission">Dopuštenje</string>
-    <string name="shizuku_badge_ready">Spremno</string>
 
-    <string name="shizuku_install_btn">Instaliraj Shizuku</string>
-    <string name="shizuku_install_btn_subtitle">RikkaApps · otvara stranicu GitHub izdanja</string>
-    <string name="shizuku_install_btn_axmanager">Instaliraj AXManager</string>
-    <string name="shizuku_install_btn_axmanager_subtitle">Axeron · otvara stranicu GitHub izdanja</string>
-    <string name="shizuku_install_btn_sui">Instaliraj Sui</string>
-    <string name="shizuku_install_btn_sui_subtitle">RikkaApps · za uređaje s rootom (Magisk/KernelSU) · bez aplikacije, preživljava ponovna pokretanja</string>
-    <string name="shizuku_open_btn">Otvori aplikaciju upravitelja</string>
-    <string name="shizuku_open_btn_subtitle">Pokrenite instaliranog upravitelja za pokretanje ili upravljanje uslugom</string>
-    <string name="shizuku_recheck_btn">Provjeri ponovno</string>
-    <string name="shizuku_recheck_subtitle">Ponovno ispitaj stanje nakon pokretanja usluge</string>
-    <string name="shizuku_grant_btn">Ovlasti Minis</string>
-    <string name="shizuku_grant_subtitle">Prikaži dijalog dopuštenja</string>
 
     <string name="perm_section_privileged_backend">Povlašteni pozadinski sustav</string>
     <string name="perm_privileged_cli_description">Dopusti Agentu izvođenje sustavskih naredbi na ADB razini kroz povlašteni pozadinski sustav (Shizuku ili AXManager)</string>
@@ -1675,7 +1609,6 @@
     <string name="system_permissions_a11y_restricted_footer">Android blokira prekidač pristupačnosti za aplikacije instalirane iz preuzete APK datoteke. To je sigurnosna politika sustava, a ne greška Minisa — s vašom instalacijom sve je u redu. Dopuštanje ograničenih postavki samo ponovno omogućuje prekidač; samo po sebi ne odobrava ništa, a i dalje sami odlučujete hoćete li uslugu uključiti.</string>
     <string name="system_permissions_a11y_restricted_manual">Dopusti ograničene postavke</string>
     <string name="system_permissions_a11y_restricted_manual_sub">Podaci o aplikaciji → izbornik ⋮ (gore desno) → Dopusti ograničene postavke</string>
-    <string name="system_permissions_a11y_restricted_shizuku">Dopusti ograničene postavke putem Shizukua</string>
     <string name="system_permissions_a11y_restricted_shizuku_sub">Jedan dodir — briše oznaku bez izlaska iz Minisa</string>
     <string name="system_permissions_a11y_restricted_working">Dopuštam…</string>
     <string name="system_permissions_a11y_restricted_failed">Nije uspjelo — upotrijebite ručne korake u nastavku</string>
