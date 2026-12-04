@@ -8,7 +8,6 @@ import java.io.FileWriter
 import java.io.OutputStream
 import java.io.PrintStream
 import java.io.PrintWriter
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -17,8 +16,18 @@ object AppLogger {
     private const val TAG = "AppLogger"
     private const val LOG_DIR = "logs"
     private const val MAX_AGE_DAYS = 15
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    private val timestampFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+    // SimpleDateFormat 非线程安全：多线程同时 format 会产生错乱日期甚至抛异常，
+    // 这里改用 java.time 的线程安全 formatter（minSdk 26）。
+    private val dateFmt: java.time.format.DateTimeFormatter =
+        java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
+    private val timeFmt: java.time.format.DateTimeFormatter =
+        java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss.SSS", Locale.US)
+
+    private fun dateStamp(now: java.util.Date): String =
+        dateFmt.format(now.toInstant().atZone(java.time.ZoneId.systemDefault()))
+
+    private fun timeStamp(now: java.util.Date): String =
+        timeFmt.format(now.toInstant().atZone(java.time.ZoneId.systemDefault()))
 
     private const val PREF_NAME = "logging_prefs"
     private const val KEY_ENABLED = "logging_enabled"
@@ -138,7 +147,7 @@ object AppLogger {
             }
         }
         try {
-            appendLine(dateFormat.format(Date()), "[LOGCAT] $rawLine")
+            appendLine(dateStamp(Date()), "[LOGCAT] $rawLine")
         } catch (_: Exception) {
         }
     }
@@ -193,7 +202,7 @@ object AppLogger {
         if (!enabled) return
         try {
             val now = Date()
-            appendLine(dateFormat.format(now), "[${timestampFormat.format(now)}] [$channel] $line")
+            appendLine(dateStamp(now), "[${timeStamp(now)}] [$channel] $line")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to write captured line: ${e.message}")
         }
@@ -248,7 +257,7 @@ object AppLogger {
         val t0 = if (onMain) System.nanoTime() else 0L
         val now = Date()
         try {
-            appendLine(dateFormat.format(now), "[${timestampFormat.format(now)}] [$level] [$category] $message")
+            appendLine(dateStamp(now), "[${timeStamp(now)}] [$level] [$category] $message")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to write log: ${e.message}")
         }

@@ -15,10 +15,7 @@ import com.openminis.app.config.readable.RedactedConfigValue
 import com.openminis.app.config.fields.HiddenField
 import com.openminis.app.config.fields.ReadOnlyField
 import com.openminis.app.data.repository.EnvVarRepository
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 class EnvVarsCollection(
     private val repo: EnvVarRepository,
@@ -32,9 +29,8 @@ class EnvVarsCollection(
     override val risk: ConfigRisk get() = ConfigRisk.SENSITIVE
     override val addPayloadSchema: ConfigSchema get() = ConfigSchema.Json
 
-    private val isoFormatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
-        timeZone = TimeZone.getTimeZone("UTC")
-    }
+    private val isoFormatter = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).withZone(java.time.ZoneOffset.UTC)
+
 
     override fun childIds(): List<String> = repo.entries.value.map { it.key }
 
@@ -88,7 +84,7 @@ class EnvVarsCollection(
             reader = {
                 val e = repo.entries.value.firstOrNull { it.key == key }
                 if (e == null) ConfigValue.Null
-                else ConfigValue.Str(isoFormatter.format(Date(e.createdAt)))
+                else ConfigValue.Str(isoFormatter.format(java.time.Instant.ofEpochMilli(e.createdAt)))
             },
         )
 

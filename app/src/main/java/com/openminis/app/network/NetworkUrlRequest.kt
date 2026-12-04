@@ -30,9 +30,10 @@ object NetworkUrlRequest {
     private val baseClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .followSslRedirects(false)
-            .connectTimeout(0, TimeUnit.MILLISECONDS)
-            .readTimeout(0, TimeUnit.MILLISECONDS)
-            .writeTimeout(0, TimeUnit.MILLISECONDS)
+            // 缺省也给超时：调用方忘了传时，0（无限等待）会让后台任务永久挂住。
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
             .build()
     }
 

@@ -1,8 +1,6 @@
 package com.openminis.app.auth
 
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -16,10 +14,10 @@ object CheckinWeek {
     const val UNKNOWN = "unknown"
     const val FUTURE = "future"
 
-    private val iso = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val iso = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US).withZone(java.time.ZoneOffset.UTC)
 
     @Synchronized
-    fun isoOf(timeMs: Long = System.currentTimeMillis()): String = iso.format(Date(timeMs))
+    fun isoOf(timeMs: Long = System.currentTimeMillis()): String = iso.format(java.time.Instant.ofEpochMilli(timeMs))
 
     @Synchronized
     fun build(
@@ -40,7 +38,7 @@ object CheckinWeek {
         return (0..6).map { i ->
             val c = cal.clone() as Calendar
             c.add(Calendar.DAY_OF_MONTH, i)
-            val date = iso.format(c.time)
+            val date = iso.format(java.time.Instant.ofEpochMilli(c.time))
             val state = when {
                 claimedDates.contains(date) -> CLAIMED
                 date == todayIso && canClaimToday -> CLAIMABLE
