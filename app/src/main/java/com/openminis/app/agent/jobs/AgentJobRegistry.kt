@@ -357,7 +357,8 @@ object AgentJobRegistry {
 
     private val missedSteers = java.util.concurrent.ConcurrentHashMap<String, MutableList<String>>()
 
-    private companion object { const val MISSED_STEER_KEEP = 64 }
+    private val MISSED_STEER_KEEP = 64
+
 
     fun registerSteerHook(jobId: String, hook: (String) -> Boolean) { steerHooks[jobId] = hook }
 
