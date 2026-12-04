@@ -154,6 +154,7 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
     SettingsScaffold(title = stringResource(R.string.adb_title), onBack = onBack) {
         StatusHero(
             state = snap.state,
+            paired = snap.paired,
             serial = snap.serial,
             version = snap.version,
             busy = busy,
@@ -394,6 +395,7 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
 @Composable
 private fun StatusHero(
     state: AdbManager.State,
+    paired: Boolean,
     serial: String,
     version: String,
     busy: String,
@@ -425,10 +427,11 @@ private fun StatusHero(
             Spacer(Modifier.width(9.dp))
             Text(
                 text = stringResource(
-                    when (state) {
-                        AdbManager.State.CONNECTED -> R.string.adb_state_connected
-                        AdbManager.State.NO_BINARY -> R.string.adb_state_no_binary
-                        AdbManager.State.ERROR -> R.string.adb_state_error
+                    when {
+                        state == AdbManager.State.CONNECTED -> R.string.adb_state_connected
+                        state == AdbManager.State.NO_BINARY -> R.string.adb_state_no_binary
+                        state == AdbManager.State.ERROR -> R.string.adb_state_error
+                        paired -> R.string.adb_state_paired_idle
                         else -> R.string.adb_state_needs_pair
                     },
                 ),

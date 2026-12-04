@@ -2627,4 +2627,5 @@
     <string name="adb_fixed_cleared">Fixed address cleared</string>
     <string name="adb_pairr_text_auto">Tap the action below and type the 6 digits - the ports are found automatically</string>
     <string name="adb_pair_steps">Settings → Developer options → Wireless debugging → Pair device with pairing code. Keep that dialog open; the app finds the ports itself.</string>
+    <string name="adb_state_paired_idle">Paired · reconnecting</string>
 </resources>

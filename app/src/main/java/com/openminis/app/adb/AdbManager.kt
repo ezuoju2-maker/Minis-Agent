@@ -23,6 +23,7 @@ object AdbManager {
     private const val KEY_TARGET = "fixed_target"
     private const val KEY_SERIAL = "serial"
     private const val KEY_VERSION = "adb_version"
+    private const val KEY_PAIRED = "paired_once"
     private const val SESSION = "adb-cli"
     private val BUNDLED_TOOLS = listOf("adb-tools-aarch64.tar.gz", "adb-tools-aarch64.tar")
     private const val ADB_PATH = "/usr/bin/adb"
@@ -37,6 +38,7 @@ object AdbManager {
         val serial: String = "",
         val version: String = "",
         val detail: String = "",
+        val paired: Boolean = false,
     )
 
     data class ProcessResult(
@@ -75,11 +77,20 @@ object AdbManager {
 
     fun snapshot(): Snapshot {
         val serial = serial()
+        val paired = hasPaired()
         return when {
-            serial.isNotEmpty() && connected -> Snapshot(State.CONNECTED, serial, version, lastDetail)
-            version.isEmpty() -> Snapshot(State.NO_BINARY, serial, version, lastDetail)
-            else -> Snapshot(State.NEEDS_PAIR, serial, version, lastDetail)
+            serial.isNotEmpty() && connected ->
+                Snapshot(State.CONNECTED, serial, version, lastDetail, paired)
+            version.isEmpty() -> Snapshot(State.NO_BINARY, serial, version, lastDetail, paired)
+            else -> Snapshot(State.NEEDS_PAIR, serial, version, lastDetail, paired)
         }
+    }
+
+    /** Pairing survives a restart; the live socket does not, so we reconnect on demand. */
+    fun hasPaired(): Boolean = prefs?.getBoolean(KEY_PAIRED, false) ?: false
+
+    private fun markPaired() {
+        prefs?.edit()?.putBoolean(KEY_PAIRED, true)?.apply()
     }
 
     fun serial(): String = prefs?.getString(KEY_SERIAL, "") ?: ""
@@ -322,37 +333,93 @@ object AdbManager {
             return ProcessResult(1, r.combined, "pairing rejected")
         }
         exec(adb("kill-server 2>&1"), 10_000)
-        val port = discoverPorts().connectPort ?: savedPort().takeIf { it > 0 }
-        if (port != null) connect(port)
-        return r
+        markPaired()
+        val ports = LinkedHashSet<Int>()
+        appContext?.let {
+            AdbNsdDiscovery.portOf(it, AdbNsdDiscovery.CONNECT, 4_000)
+        }?.let { ports.add(it) }
+        savedPort().takeIf { it > 0 }?.let { ports.add(it) }
+        var link = ProcessResult(1, "no connect port yet")
+        for (p in ports) {
+            link = connect(p)
+            if (link.succeeded) break
+        }
+        return ProcessResult(
+            0,
+            buildString {
+                append(r.combined.trim())
+                append("\nconnect: ")
+                append(link.combined.trim())
+            },
+        )
     }
 
-    suspend fun connect(port: Int, host: String = DEFAULT_HOST): ProcessResult {
+    /**
+     * adbd advertises the port on the Wi-Fi address and refuses loopback on many
+     * builds, so try every plausible address and only trust `adb devices`.
+     */
+    suspend fun connect(port: Int, host: String = ""): ProcessResult {
         if (port !in 1..65535) return ProcessResult(2, "", "invalid connect port")
         ensureInstalled()
         startServer()
-        exec(adb("disconnect 2>&1"), 10_000)
-        var r = exec(adb("connect $host:$port 2>&1"), 30_000)
-        var serial = "$host:$port"
-        var probe = exec(adb("-s $serial shell id 2>&1"), 30_000)
-        if (!probe.stdout.contains("uid=")) {
-            val lan = lanAddress()
-            if (lan != null) {
-                r = exec(adb("connect $lan:$port 2>&1"), 30_000)
-                serial = "$lan:$port"
-                probe = exec(adb("-s $serial shell id 2>&1"), 30_000)
+        val logs = StringBuilder()
+        val hosts = if (host.isNotEmpty()) listOf(host) else hostCandidates()
+        for (h in hosts) {
+            val serial = "$h:$port"
+            repeat(2) { attempt ->
+                val r = exec(adb("connect $serial 2>&1"), 25_000)
+                val line = r.combined.lineSequence().firstOrNull { it.isNotBlank() }
+                if (!line.isNullOrBlank()) logs.append(line.trim()).append('\n')
+                val opened = r.combined.contains("connected to", true) ||
+                    r.combined.contains("already connected", true)
+                if (opened && awaitDevice(serial)) {
+                    connected = true
+                    saveSerial(serial, port)
+                    markPaired()
+                    lastDetail = "shell: $serial"
+                    publish()
+                    return ProcessResult(0, "$serial connected")
+                }
+                if (attempt == 0) kotlinx.coroutines.delay(700)
             }
         }
-        connected = probe.stdout.contains("uid=")
-        if (connected) {
-            saveSerial(serial, port)
-            lastDetail = "shell: ${probe.stdout.trim()}"
-        } else {
-            lastDetail = (r.combined + "\n" + probe.combined).trim().take(600)
-        }
+        connected = false
+        lastDetail = logs.toString().trim().take(600)
         publish()
-        return if (connected) ProcessResult(0, lastDetail) else ProcessResult(1, lastDetail)
+        return ProcessResult(1, lastDetail, "connect failed")
     }
+
+    /** adb is authoritative: "connected" from the client only means the socket opened. */
+    private suspend fun awaitDevice(serial: String, timeoutMs: Long = 4_000): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val devices = exec(adb("devices 2>&1"), 8_000).stdout
+            val line = devices.lineSequence().firstOrNull { it.startsWith(serial) }
+            if (line != null &&
+                line.contains("\tdevice") &&
+                !line.contains("offline") &&
+                !line.contains("unauthorized")
+            ) {
+                val probe = exec(adb("-s $serial shell id 2>&1"), 8_000)
+                if (probe.stdout.contains("uid=")) return true
+            }
+            kotlinx.coroutines.delay(500)
+        }
+        return false
+    }
+
+    private fun hostCandidates(): List<String> = runCatching {
+        val out = LinkedHashSet<String>()
+        out.add(DEFAULT_HOST)
+        val pairs = java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { ni -> ni.inetAddresses.toList().map { ni.name to it } }
+            .filter { (_, addr) -> addr is java.net.Inet4Address && addr.isSiteLocalAddress }
+        // Wi-Fi first; mobile data (rmnet) never accepts the debugging port.
+        pairs.sortedBy { (name, _) -> if (name.startsWith("wlan")) 0 else 1 }
+            .forEach { (_, addr) -> addr.hostAddress?.let { out.add(it) } }
+        out.toList()
+    }.getOrDefault(listOf(DEFAULT_HOST))
 
     /** Pinned host:port, for a device whose wireless port never changes. */
     suspend fun connectFixed(target: String = fixedTarget()): ProcessResult {
@@ -378,11 +445,16 @@ object AdbManager {
      */
     suspend fun ensureReady(): Boolean {
         if (isConnected()) return true
-        if (serial().isEmpty()) return false
+        if (version.isEmpty()) return false
         if (refresh()) return true
+        if (!hasPaired() && serial().isEmpty() && fixedTarget().isEmpty()) return false
         fixedTarget().takeIf { it.isNotEmpty() }?.let { if (connectFixed(it).succeeded) return true }
-        savedPort().takeIf { it > 0 }?.let { if (connect(it).succeeded) return true }
-        discoverPorts().connectPort?.let { if (connect(it).succeeded) return true }
+        val ports = LinkedHashSet<Int>()
+        savedPort().takeIf { it > 0 }?.let { ports.add(it) }
+        discoverPorts().connectPort?.let { ports.add(it) }
+        for (p in ports) {
+            if (connect(p).succeeded) return true
+        }
         return false
     }
 
@@ -457,7 +529,7 @@ object AdbManager {
     /** Runtime permissions, appops, accessibility, notification access, debug flag. */
     suspend fun grantAll(pkg: String = DEFAULT_SELF): List<String> {
         val log = ArrayList<String>()
-        if (serial().isEmpty()) return listOf("adb is not paired")
+        if (!ensureReady()) return listOf("adb is not connected - pair once, then this runs on its own")
 
         val requested = declaredPermissions(pkg)
         var granted = 0
