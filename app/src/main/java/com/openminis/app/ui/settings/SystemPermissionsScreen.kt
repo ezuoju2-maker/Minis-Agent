@@ -61,6 +61,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit, onOpenPrivileged: () -> Unit = {
     var restricted by remember { mutableStateOf(false) }
     var notifAccess by remember { mutableStateOf(hasNotificationAccess(context)) }
     var adbReady by remember { mutableStateOf(PrivilegedShell.isConnected()) }
+    var channelState by remember { mutableStateOf(PrivilegedShell.snapshot().state) }
     var repairing by remember { mutableStateOf(false) }
     var repairFailed by remember { mutableStateOf(false) }
     var unrestricting by remember { mutableStateOf(false) }
@@ -78,6 +79,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit, onOpenPrivileged: () -> Unit = {
             restricted = !a11yOn && RestrictedSettingsManager.isRestricted(context)
             notifAccess = hasNotificationAccess(context)
             adbReady = PrivilegedShell.isConnected()
+            channelState = PrivilegedShell.snapshot().state
             delay(1000)
         }
     }
@@ -105,7 +107,18 @@ fun SystemPermissionsScreen(onBack: () -> Unit, onOpenPrivileged: () -> Unit = {
                 icon = Icons.Outlined.Shield,
                 iconColor = PURPLE,
                 title = stringResource(R.string.priv_title),
-                subtitle = if (adbReady) PrivilegedShell.serial() else stringResource(R.string.priv_state_missing),
+                subtitle = if (adbReady) {
+                    PrivilegedShell.serial()
+                } else {
+                    stringResource(
+                        when (channelState) {
+                            PrivilegedShell.State.NO_SHIZUKU -> R.string.priv_state_missing
+                            PrivilegedShell.State.NEEDS_START -> R.string.priv_state_start
+                            PrivilegedShell.State.NEEDS_GRANT -> R.string.priv_state_grant
+                            else -> R.string.priv_sub_error
+                        },
+                    )
+                },
                 onClick = onOpenPrivileged,
             )
             SettingsRow(
