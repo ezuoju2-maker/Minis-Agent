@@ -94,6 +94,7 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
                 "annotate", "compact", "inline", "b",
                 "clickable", "editable", "scrollable", "checked", "enabled",
                 "visible-only", "diff", "auto-scroll", "auto-dismiss", "auto-confirm",
+                "contains", "regex",
                 "confirm", "deny", "children", "ancestors",
             ),
         )
@@ -545,6 +546,33 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
     }
 
 
+    /** A node id is validated, then rebuilt from its fingerprint when stale. */
+    private fun resolveNode(svc: MinisAccessibilityService, id: String): AccessibilityNodeInfo? =
+        svc.nodeRegistry.get(id) ?: svc.nodeRegistry.relocate(id, svc.rootNodes())
+
+    /** Act, then look at whether the screen actually moved. */
+    private fun finishWithCheck(
+        svc: MinisAccessibilityService,
+        before: Int,
+        args: OffloadArgs,
+        data: JSONObject,
+    ): NativeOffloadResult {
+        var changed = false
+        val deadline = System.currentTimeMillis() + 800
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(120)
+            if (treeSignature(svc) != before) {
+                changed = true
+                break
+            }
+        }
+        data.put("uiChanged", changed)
+        if (!changed) {
+            data.put("hint", "no visible change within 800ms - re-run `ui screen` to see where the action landed")
+        }
+        return ok(args, data)
+    }
+
     private fun tapSub(args: OffloadArgs): NativeOffloadResult {
         return when (args.positional.getOrNull(1)) {
             null   -> NativeOffloadResult(2, TAP_HELP)
@@ -560,12 +588,13 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
         val svc = svcOrThrow()
         val nodeId = args.positional.getOrNull(2)
             ?: return NativeOffloadResult(2, "$TOOL tap node: missing <nodeId>\n")
-        val n = svc.nodeRegistry.get(nodeId)
-            ?: return err(args, "NODE_NOT_FOUND", "no live node with id=$nodeId")
+        val n = resolveNode(svc, nodeId)
+            ?: return err(args, "NODE_NOT_FOUND", "node $nodeId is stale and could not be rebuilt - run `ui screen`")
         val long = args.hasFlag("long")
+        val before = treeSignature(svc)
         if (svc.tapClickable(n, long)) {
-            return ok(
-                args,
+            return finishWithCheck(
+                svc, before, args,
                 JSONObject().put("nodeId", nodeId)
                     .put("action", if (long) "longClick" else "click")
                     .put("via", "accessibility"),
@@ -603,18 +632,76 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
         val svc = svcOrThrow()
         val text = args.positional.getOrNull(2)
             ?: return NativeOffloadResult(2, "$TOOL tap text: missing <text>\n")
-        val contains = args.hasFlag("contains")
         val index = args.getInt("index") ?: 0
-        val matches = ArrayList<AccessibilityNodeInfo>()
-        for (root in svc.rootNodes()) findByTextOrDesc(root, text, contains, 30, 0, matches)
-        val n = matches.getOrNull(index)
-            ?: return err(args, "NODE_NOT_FOUND",
-                "no node with text${if (contains) " containing " else "="}\"$text\" (matches: ${matches.size})")
+        val before = treeSignature(svc)
+        val n = findByLabel(svc, text, args.hasFlag("regex"), args.hasFlag("contains"), index)
+            ?: return err(args, "NODE_NOT_FOUND", "no node matching \"$text\" (run `ui screen` to see labels)")
         if (!svc.tapClickable(n)) {
             val r = Rect(); n.getBoundsInScreen(r)
             return tapXYRaw(svc, r.centerX(), r.centerY(), args)
         }
-        return ok(args, JSONObject().put("text", text).put("action", "click"))
+        return finishWithCheck(svc, before, args, JSONObject().put("text", text).put("action", "click"))
+    }
+
+    private fun normalise(s: String): String =
+        s.trim().lowercase().replace(" ", "").replace("\u3000", "")
+
+    /**
+     * One matcher for both the CLI and the "climb to clickable" paths: exact
+     * first, then containment, then a normalised pass that ignores case and
+     * spaces — "确定 " and "OK" both land on the same button far more often.
+     */
+    private fun findByLabel(
+        svc: MinisAccessibilityService,
+        label: String,
+        regex: Boolean,
+        contains: Boolean,
+        index: Int,
+    ): AccessibilityNodeInfo? {
+        val roots = svc.rootNodes()
+        val target = normalise(label)
+        val re = if (regex) runCatching { Regex(label, RegexOption.IGNORE_CASE) }.getOrNull() else null
+        val exact = ArrayList<AccessibilityNodeInfo>()
+        val loose = ArrayList<AccessibilityNodeInfo>()
+        for (root in roots) {
+            collectByLabel(root, 0, 30, target, re, contains, exact, loose)
+        }
+        val pool = if (exact.isNotEmpty()) exact else loose
+        return pool.getOrNull(index)
+    }
+
+    private fun collectByLabel(
+        node: AccessibilityNodeInfo?,
+        depth: Int,
+        maxDepth: Int,
+        target: String,
+        re: Regex?,
+        contains: Boolean,
+        exact: MutableList<AccessibilityNodeInfo>,
+        loose: MutableList<AccessibilityNodeInfo>,
+    ) {
+        if (node == null || depth > maxDepth) return
+        val t = node.text?.toString()
+        val d = node.contentDescription?.toString()
+        for (raw in listOfNotNull(t, d)) {
+            val norm = normalise(raw)
+            val hitExact = when {
+                re != null -> re.matches(raw)
+                contains -> norm.contains(target)
+                else -> norm == target
+            }
+            if (hitExact) {
+                exact.add(node)
+                break
+            }
+            if (!contains && re == null && norm.contains(target)) {
+                loose.add(node)
+                break
+            }
+        }
+        for (i in 0 until node.childCount) {
+            collectByLabel(node.getChild(i), depth + 1, maxDepth, target, re, contains, exact, loose)
+        }
     }
 
     private fun findByTextOrDesc(
@@ -640,8 +727,9 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
         for (root in svc.rootNodes()) findByResourceId(root, rid, 30, 0, matches)
         val n = matches.firstOrNull()
             ?: return err(args, "NODE_NOT_FOUND", "no node with resource-id=$rid")
+        val before = treeSignature(svc)
         if (svc.tapClickable(n)) {
-            return ok(args, JSONObject().put("resourceId", rid).put("action", "click"))
+            return finishWithCheck(svc, before, args, JSONObject().put("resourceId", rid).put("action", "click"))
         }
         val r = Rect(); n.getBoundsInScreen(r)
         return tapXYRaw(svc, r.centerX(), r.centerY(), args)
@@ -678,9 +766,16 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             args.hasFlag("append") -> (node.text?.toString() ?: "") + text
             else                   -> text
         }
-        return if (svc.setNodeText(node, finalText))
-            ok(args, JSONObject().put("text", finalText).put("action", "setText"))
-        else err(args, "ACTION_FAILED", "ACTION_SET_TEXT failed (node may not be editable)")
+        return if (svc.setNodeText(node, finalText)) {
+            val actual = runCatching { node.text?.toString() }.getOrNull()
+            ok(
+                args,
+                JSONObject().put("text", finalText).put("action", "setText")
+                    .put("verified", actual == null || actual == finalText),
+            )
+        } else {
+            err(args, "ACTION_FAILED", "ACTION_SET_TEXT failed (node may not be editable)")
+        }
     }
 
     private fun inputClear(args: OffloadArgs): NativeOffloadResult {
@@ -711,7 +806,7 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
     }
 
     private fun resolveTargetEditable(svc: MinisAccessibilityService, args: OffloadArgs): AccessibilityNodeInfo? {
-        args.get("node")?.let { id -> return svc.nodeRegistry.get(id) }
+        args.get("node")?.let { id -> return resolveNode(svc, id) }
         for (root in svc.rootNodes()) {
             val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             if (focused != null) return focused

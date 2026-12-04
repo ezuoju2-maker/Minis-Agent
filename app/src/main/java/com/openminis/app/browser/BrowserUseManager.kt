@@ -531,6 +531,10 @@ class BrowserUseManager(
             BrowserAction.NAVIGATE -> navigate(input.url)
             BrowserAction.SCREENSHOT -> return screenshot(fullPage = input.fullPage)
             BrowserAction.CLICK -> click(input.selector, input.coordinateX, input.coordinateY)
+            BrowserAction.CLICK_TEXT -> clickText(input.text)
+            BrowserAction.PRESS -> press(input.key)
+            BrowserAction.SELECT_OPTION -> selectOption(input.selector, input.text)
+            BrowserAction.WAIT_FOR_IDLE -> return waitForIdleAction(input.timeoutMs)
             BrowserAction.TYPE -> type(input.selector, input.text)
             BrowserAction.GET_TEXT -> return getText(input.selector)
             BrowserAction.SCROLL -> scroll(input.selector, input.direction, input.amount)
@@ -555,6 +559,11 @@ class BrowserUseManager(
                 return BrowserActionResult.error("Tab management actions must be routed through BrowserTabPool")
         }
 
+        if (result.success && BrowserAction.settleActions.contains(input.action)) {
+            val idle = waitIdle(quietMs = 450, timeoutMs = 3_500)
+            if (!idle) result = result.copy(text = result.text.trimEnd() + "\n[note] page still busy after 3.5s")
+        }
+
         if (result.success && BrowserAction.visualChangeActions.contains(input.action)) {
             result = attachDomDigest(result)
         }
@@ -573,6 +582,62 @@ class BrowserUseManager(
         }
 
         return result
+    }
+
+    /** Poll one cheap JS sample until the page is quiet, so nothing is read mid-render. */
+    private suspend fun waitIdle(quietMs: Long, timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var lastSig = ""
+        var lastChange = System.currentTimeMillis()
+        while (System.currentTimeMillis() < deadline) {
+            val raw = runCatching { evaluateJavascriptValue(BrowserUseJS.idleProbe()) }.getOrNull()
+            val json = runCatching { JSONObject(raw ?: "") }.getOrNull()
+            if (json != null) {
+                val sig = json.optString("sig")
+                val ready = json.optString("readyState")
+                val now = System.currentTimeMillis()
+                if (sig != lastSig) {
+                    lastSig = sig
+                    lastChange = now
+                }
+                if (ready == "complete" && now - lastChange >= quietMs) return true
+            }
+            delay(120)
+        }
+        return false
+    }
+
+    private suspend fun waitForIdleAction(timeoutSec: Int?): BrowserActionResult {
+        val timeout = ((timeoutSec ?: 5).coerceIn(1, 30)) * 1000L
+        val idle = waitIdle(quietMs = 500, timeoutMs = timeout)
+        return BrowserActionResult(
+            text = JSONObject()
+                .put("idle", idle)
+                .put("timeoutMs", timeout)
+                .toString(),
+        )
+    }
+
+    private suspend fun clickText(label: String?): BrowserActionResult {
+        if (label.isNullOrBlank()) return BrowserActionResult.error("click_text needs 'text' (the visible label)")
+        var res = evaluateAndReturn(BrowserUseJS.clickText(label))
+        if (!res.success) {
+            // panels and menus animate in: give them one beat before giving up
+            delay(300)
+            res = evaluateAndReturn(BrowserUseJS.clickText(label))
+        }
+        return res
+    }
+
+    private suspend fun press(key: String?): BrowserActionResult {
+        if (key.isNullOrBlank()) return BrowserActionResult.error("press needs 'key' (ENTER, ESCAPE, TAB, ARROWDOWN, ...)")
+        return evaluateAndReturn(BrowserUseJS.press(key))
+    }
+
+    private suspend fun selectOption(selector: String?, option: String?): BrowserActionResult {
+        if (selector.isNullOrBlank()) return BrowserActionResult.error("select_option needs 'selector'")
+        if (option.isNullOrBlank()) return BrowserActionResult.error("select_option needs 'text' (the option label)")
+        return evaluateAndReturn(BrowserUseJS.selectOption(selector, option))
     }
 
     /**
@@ -873,6 +938,18 @@ class BrowserUseManager(
 
 
     private suspend fun click(selector: String?, x: Int?, y: Int?): BrowserActionResult {
+        if (selector != null) {
+            var first = evaluateAndReturn(BrowserUseJS.click(selector))
+            if (!first.success) {
+                delay(300)
+                first = evaluateAndReturn(BrowserUseJS.click(selector))
+            }
+            return first
+        }
+        return clickInner(selector, x, y)
+    }
+
+    private suspend fun clickInner(selector: String?, x: Int?, y: Int?): BrowserActionResult {
         val js = when {
             selector != null -> BrowserUseJS.click(selector)
             x != null && y != null -> BrowserUseJS.clickCoordinate(x, y)
@@ -1246,11 +1323,16 @@ class BrowserUseManager(
         when {
             json.optBoolean("clicked") -> {
                 val tag = json.optString("tag", "?")
-                appendLine("Clicked <$tag>")
+                val byText = json.optString("byText", "")
+                appendLine(if (byText.isNotEmpty()) "Clicked \"$byText\" <$tag>" else "Clicked <$tag>")
                 if (json.has("x") && json.has("y")) appendLine("  Position: (${json.optInt("x")}, ${json.optInt("y")})")
                 val text = json.optString("text", "")
-                if (text.isNotEmpty()) append("  Text: ${text.take(200)}")
+                if (text.isNotEmpty()) appendLine("  Text: ${text.take(200)}")
+                if (json.optBoolean("occluded")) append("  Covered by another element - it may not have received the click; try clicking the overlay or scrolling")
             }
+            json.optBoolean("pressed") -> append("Pressed ${json.optString("pressed")} on <${json.optString("on", "?")}>")
+            json.has("selected") -> append("Selected option \"${json.optString("selected")}\" (value=${json.optString("value")})")
+            json.has("idle") -> append(if (json.optBoolean("idle")) "Page is idle" else "Page still busy after ${json.optLong("timeoutMs")}ms")
             json.optBoolean("typed") -> {
                 val sel = json.optString("selector", "?")
                 val len = json.optInt("length", 0)

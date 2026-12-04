@@ -150,8 +150,9 @@ object AgentTools {
             "Do NOT use this tool for minis:// action URLs (open_terminal, views, settings) — those are app deep links, use Markdown links in chat instead. " +
             "The browser supports both web URLs and minis:// resource URLs. Use minis:// URLs to preview session files (e.g. navigate to minis://workspace/index.html). " +
             "Sub-resources (JS, CSS, images, fonts) referenced via minis:// absolute paths or relative paths within HTML pages resolve correctly. " +
-            "Use navigate to open URLs, screenshot to see the page (returns an image), " +
-            "click/type to interact with elements, get_text/get_readable to extract content, " +
+            "Use navigate to open URLs, " +
+            "click / click_text (click by visible label) / type / press (ENTER, ESCAPE, TAB, ARROWDOWN…) / select_option to interact, " +
+            "get_text/get_readable to extract content, " +
             "scroll to navigate long pages, scroll_and_collect to scroll through infinite-scroll/virtual-rendered pages (like Twitter/X timelines) and accumulate unique content items across scroll positions in a single call, " +
             "find_elements to discover interactive elements, " +
             "get_page_info for page metadata, page_probe to dump the page's attack surface in one call (links, forms, JS endpoints and secret-like strings, HTML comments, meta, storage keys, cookie names, loaded resources, iframes), get_backbone to get a structural overview of the page DOM as a simplified tree, " +
@@ -160,6 +161,7 @@ object AgentTools {
             "Use set_viewport with viewport_width + viewport_height to override the viewport for the current session (e.g. before screenshotting a 1920×1080 HTML composition that would otherwise be cropped to the phone viewport); pass reset=true to drop the session override and fall back to the global browser setting. " +
             "Use get_cookies to retrieve cookies for the current page URL / current site root domain only (including HttpOnly cookies). get_cookies supports optional 'keywords' (filter by cookie name) and 'fuzzy' (true=contains match, false=exact match, default true). It returns only a summary and an offload env file path — raw cookie values are NOT included in the tool response. To reuse cookies in shell commands: `. /var/minis/offloads/env_cookies_xxx.sh && command`. You may define alias variables when needed. " +
             "Use set_cookies to write cookies into the current page's cookie store via the native cookie store (so even HttpOnly cookies, which JS cannot set, land). Pass a 'cookies' array of objects, each with name + value (required) and optional domain (defaults to the current page host), path (defaults to '/'), secure, http_only, and expires (Unix timestamp in seconds; omit for a session cookie). " +
+            "Click, type, press and select_option already wait for the page to settle (readyState complete + no DOM/resource churn) and then return a [DOM] digest of the result, so you normally do not need a screenshot to see what changed; screenshot is opt-in for visual layout. Selectors are matched inside same-origin iframes and open shadow roots, elements are scrolled into view before clicking, and a click that lands under an overlay reports occluded=true. " +
             "Use wait_for_dom_stable to wait until the page DOM stops changing (useful after navigation or interactions that trigger async data loading — polls every 0.5s, resolves when mutation rate gradient is stable for 3+ intervals, default timeout 10s). " +
             "Use tab_id to target a specific tab (defaults to the most recently used tab).",
         parameters = mapOf(
@@ -167,11 +169,12 @@ object AgentTools {
             "action" to AgentToolParam("string", "The browser action to perform",
                 enumValues = BrowserAction.allValues),
             "url" to AgentToolParam("string", "URL to navigate to (for navigate action) or resource to download (for fetch action)"),
-            "selector" to AgentToolParam("string", "CSS selector for targeting elements (click, type, get_text, scroll, hover, find_elements). For scroll: specify a scrollable container to scroll (e.g. 'div.timeline'); if omitted, auto-detects the best scrollable element."),
-            "text" to AgentToolParam("string", "Text to type (for type action)"),
+            "selector" to AgentToolParam("string", "CSS selector for targeting elements (click, type, get_text, scroll, hover, find_elements, select_option) — matched in the page, its same-origin iframes and open shadow roots. For click_text you may omit it and just pass text. For scroll: specify a scrollable container to scroll (e.g. 'div.timeline'); if omitted, auto-detects the best scrollable element."),
+            "text" to AgentToolParam("string", "Text to type (type), the visible label to click (click_text), or the option label (select_option)"),
             "coordinate_x" to AgentToolParam("integer", "X coordinate for click (alternative to selector)"),
             "coordinate_y" to AgentToolParam("integer", "Y coordinate for click (alternative to selector)"),
             "direction" to AgentToolParam("string", "Scroll direction", enumValues = listOf("up", "down")),
+            "key" to AgentToolParam("string", "Key for the press action: ENTER, ESCAPE, TAB, SPACE, BACKSPACE, ARROWDOWN, ARROWUP, ARROWLEFT, ARROWRIGHT"),
             "amount" to AgentToolParam("integer", "Scroll amount in pixels (default: 500)"),
             "script" to AgentToolParam("string", "JavaScript code to execute (for execute_js action). The script runs inside an async function wrapper — `await` and top-level `return` are both supported (e.g. `var r = await fetch(url); return await r.json()`)."),
             "user_agent" to AgentToolParam("string", "User agent profile to switch to", enumValues = listOf("desktop_chrome", "mobile_chrome")),
@@ -189,7 +192,7 @@ object AgentTools {
             "full_page" to AgentToolParam("boolean", "For screenshot: capture the entire scrollable page by temporarily stretching the browser viewport to document.documentElement.scrollHeight. Default false captures the visible viewport only. Capped at 32768px tall; when capped, the result text includes 'Truncated: true' and the original height, so you can scroll and capture the remainder separately."),
         ),
         required = listOf("tool_title", "action"),
-        propertyOrdering = listOf("tool_title", "action", "tab_id", "url", "selector", "text", "coordinate_x", "coordinate_y", "direction", "amount", "scroll_count", "item_selector", "script", "user_agent", "max_depth", "keywords", "fuzzy", "cookies", "timeout", "viewport_width", "viewport_height", "reset", "full_page"),
+        propertyOrdering = listOf("tool_title", "action", "tab_id", "url", "selector", "text", "coordinate_x", "coordinate_y", "direction", "amount", "key", "scroll_count", "item_selector", "script", "user_agent", "max_depth", "keywords", "fuzzy", "cookies", "timeout", "viewport_width", "viewport_height", "reset", "full_page"),
     )
 
     private fun memoryWriteDefinition(): AgentToolDefinition = AgentToolDefinition(

@@ -27,6 +27,7 @@ data class BrowserActionInput(
     val timeoutMs: Int? = null,
     val fullPage: Boolean = false,
     val cookies: List<Map<String, Any?>>? = null,
+    val key: String? = null,
 ) {
     companion object {
         fun parse(json: String): BrowserActionInput? {
@@ -62,6 +63,7 @@ data class BrowserActionInput(
                     timeoutMs = if (obj.has("timeout")) obj.optInt("timeout") else null,
                     fullPage = obj.optBoolean("full_page", false),
                     cookies = parseCookies(obj),
+                    key = obj.optString("key").ifEmpty { null },
                 )
             } catch (_: Exception) {
                 null

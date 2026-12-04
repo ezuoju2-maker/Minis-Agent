@@ -2,8 +2,74 @@ package com.openminis.app.browser
 
 object BrowserUseJS {
 
+    /**
+     * Every element lookup goes through here: same-origin iframes are walked
+     * recursively and shadow roots are pierced, so components rendered by a
+     * design system are reachable instead of "Element not found".
+     */
+    const val DEEP_JS = """
+    function __minisRoots() {
+        var out = [document];
+        function walk(doc) {
+            var ifr = doc.querySelectorAll('iframe');
+            for (var i = 0; i < ifr.length; i++) {
+                try {
+                    var d = ifr[i].contentDocument;
+                    if (d && d.body) { out.push(d); walk(d); }
+                } catch (e) {}
+            }
+        }
+        walk(document);
+        return out;
+    }
+    function __minisQuery(sel) {
+        var docs = __minisRoots();
+        for (var i = 0; i < docs.length; i++) {
+            try { var el = docs[i].querySelector(sel); if (el) return el; } catch (e) {}
+            var all = docs[i].querySelectorAll('*');
+            for (var j = 0; j < all.length; j++) {
+                var sr = all[j].shadowRoot;
+                if (!sr) continue;
+                try { var e2 = sr.querySelector(sel); if (e2) return e2; } catch (e) {}
+            }
+        }
+        return null;
+    }
+    function __minisAll(sel, limit) {
+        var docs = __minisRoots(), out = [], max = limit || 80;
+        for (var i = 0; i < docs.length && out.length < max; i++) {
+            try {
+                var list = docs[i].querySelectorAll(sel);
+                for (var k = 0; k < list.length && out.length < max; k++) out.push(list[k]);
+            } catch (e) {}
+        }
+        return out;
+    }
+    function __minisText(el) {
+        return ((el.innerText || el.textContent || el.getAttribute('aria-label') || el.value || '') + '')
+            .replace(/\s+/g, ' ').trim();
+    }
+    function __minisReveal(el) {
+        try { el.scrollIntoView({block: 'center', inline: 'center'}); } catch (e) { try { el.scrollIntoView(); } catch (e2) {} }
+        var r = el.getBoundingClientRect();
+        return {x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height};
+    }
+    function __minisOccluded(el) {
+        try {
+            var r = el.getBoundingClientRect();
+            var x = Math.min(Math.max(r.left + r.width / 2, 0), window.innerWidth - 1);
+            var y = Math.min(Math.max(r.top + r.height / 2, 0), window.innerHeight - 1);
+            var top = document.elementFromPoint(x, y);
+            if (!top) return false;
+            return top !== el && !el.contains(top) && !top.contains(el);
+        } catch (e) { return false; }
+    }
+    function __initPrelude() { return true; }
+    """
+
     fun guardedRead(iife: String, requiresBody: Boolean = true): String = """
 (function() {
+$DEEP_JS
 ${if (requiresBody) BODY_CHECK_JS else ""}
     try {
         return $iife;
@@ -54,9 +120,11 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
 
     fun click(selector: String): String = guardedRead("""
         (function() {
-            var el = document.querySelector('${jsQuote(selector)}');
-            if (!el) return JSON.stringify({error: 'Element not found: ${jsQuote(selector)}'});
+            var el = __minisQuery('${jsQuote(selector)}');
+            if (!el) return JSON.stringify({error: 'Element not found: ${jsQuote(selector)}', retryable: true});
             if (el.disabled) return JSON.stringify({error: 'Element is disabled', tag: el.tagName});
+            var pos = __minisReveal(el);
+            var occluded = __minisOccluded(el);
             var bOpts = {bubbles: true, cancelable: true, view: window};
             var nbOpts = {bubbles: false, cancelable: true, view: window};
             el.dispatchEvent(new MouseEvent('mouseover', bOpts));
@@ -67,7 +135,7 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
             el.click();
             el.dispatchEvent(new MouseEvent('mouseleave', nbOpts));
             el.dispatchEvent(new MouseEvent('mouseout', bOpts));
-            return JSON.stringify({clicked: true, tag: el.tagName, text: (el.innerText || '').substring(0, 100)});
+            return JSON.stringify({clicked: true, tag: el.tagName, text: __minisText(el).substring(0, 100), occluded: occluded, x: Math.round(pos.x), y: Math.round(pos.y)});
         })()
     """.trimIndent(), requiresBody = false)
 
@@ -93,8 +161,9 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
 
     fun type(selector: String, text: String): String = guardedRead("""
         (function() {
-            var el = document.querySelector('${jsQuote(selector)}');
-            if (!el) return JSON.stringify({error: 'Element not found: ${jsQuote(selector)}'});
+            var el = __minisQuery('${jsQuote(selector)}');
+            if (!el) return JSON.stringify({error: 'Element not found: ${jsQuote(selector)}', retryable: true});
+            __minisReveal(el);
             el.focus();
             if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
                 var nativeSetter = Object.getOwnPropertyDescriptor(
@@ -142,7 +211,7 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
             val sel = jsQuote(selector)
             return guardedRead("""
                 (function() {
-                    var el = document.querySelector('$sel');
+                    var el = __minisQuery('$sel');
                     if (!el) return JSON.stringify({error: 'Element not found: $sel'});
                     var innerTextVal = el.innerText || '';
                     var textContentVal = el.textContent || '';
@@ -170,7 +239,7 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
             var el = null;
             var matchedSelector = null;
             for (var i = 0; i < candidateSelectors.length; i++) {
-                var found = document.querySelector(candidateSelectors[i]);
+                var found = __minisQuery(candidateSelectors[i]);
                 if (found && window.getComputedStyle(found).display !== 'none' && (found.innerText || '').length > 0) {
                     el = found; matchedSelector = candidateSelectors[i]; break;
                 }
@@ -194,7 +263,7 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
                 var target = null;
                 var scrolledElement = 'window';
                 if (targetSelector) {
-                    target = document.querySelector(targetSelector);
+                    target = __minisQuery(targetSelector);
                     if (!target) return JSON.stringify({error: 'Element not found: ' + targetSelector});
                 } else {
                     var beforeY = window.scrollY;
@@ -238,7 +307,7 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
 
     fun hover(selector: String): String = guardedRead("""
         (function() {
-            var el = document.querySelector('${jsQuote(selector)}');
+            var el = __minisQuery('${jsQuote(selector)}');
             if (!el) return JSON.stringify({error: 'Element not found: ${jsQuote(selector)}'});
             el.dispatchEvent(new MouseEvent('mouseenter', {bubbles: true}));
             el.dispatchEvent(new MouseEvent('mouseover', {bubbles: true}));
@@ -250,7 +319,7 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
     // -- Find Elements --
     fun findElements(selector: String): String = guardedRead("""
         (function() {
-            var els = document.querySelectorAll('${jsQuote(selector)}');
+            var els = __minisAll('${jsQuote(selector)}');
             var results = [];
             var limit = Math.min(els.length, 20);
             var scrollX = window.scrollX || window.pageXOffset || 0;
@@ -275,7 +344,7 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
         (function() {
             function abs(h) { try { return new URL(h, location.href).href; } catch (e) { return h; } }
             var links = [], forms = [], scripts = [], endpoints = {}, comments = [], emails = {};
-            var as = document.querySelectorAll('a[href]');
+            var as = __minisAll('a[href]');
             for (var i = 0; i < as.length && links.length < 300; i++) {
                 links.push({href: as[i].href, text: (as[i].textContent || '').trim().slice(0, 60)});
             }
@@ -289,12 +358,12 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
                 forms.push({action: abs(f.getAttribute('action') || location.href),
                             method: (f.method || 'get').toUpperCase(), fields: fields});
             }
-            var ss = document.querySelectorAll('script[src]');
+            var ss = __minisAll('script[src]');
             for (var i = 0; i < ss.length && scripts.length < 60; i++) {
                 scripts.push(abs(ss[i].getAttribute('src')));
             }
             var text = '';
-            var inl = document.querySelectorAll('script:not([src])');
+            var inl = __minisAll('script:not([src])');
             for (var i = 0; i < inl.length; i++) { text += (inl[i].textContent || '') + '\n'; }
             var rules = [
                 ['path', /["'](\/(?:api|v\d|rest|graphql|admin|internal|service|user|order|upload|auth|login)[A-Za-z0-9_\-\/\.]*)["']/g],
@@ -322,7 +391,7 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
                 });
             } catch (e) {}
             var meta = {};
-            var ms = document.querySelectorAll('meta[name],meta[property]');
+            var ms = __minisAll('meta[name],meta[property]');
             for (var i = 0; i < ms.length && i < 40; i++) {
                 var k = ms[i].getAttribute('name') || ms[i].getAttribute('property');
                 if (k) { meta[k] = (ms[i].getAttribute('content') || '').slice(0, 200); }
@@ -338,7 +407,7 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
                 });
             } catch (e) {}
             var iframes = [];
-            var ifs = document.querySelectorAll('iframe[src]');
+            var ifs = __minisAll('iframe[src]');
             for (var i = 0; i < ifs.length && iframes.length < 30; i++) { iframes.push(abs(ifs[i].getAttribute('src'))); }
             return JSON.stringify({
                 url: location.href, title: document.title, links: links, forms: forms,
@@ -539,6 +608,115 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
 
 
     // -- Fetch (async IIFE) --
+    /**
+     * Click by visible label - what a person does. Matches button/link/role
+     * elements on normalised text, falling back to the smallest clickable
+     * container that carries the label.
+     */
+    fun clickText(label: String): String = guardedRead("""
+        (function() {
+            var target = '${jsQuote(label)}'.replace(/\s+/g, '').toLowerCase();
+            var cands = __minisAll('button,a,[role=button],input[type=submit],input[type=button],label,summary,li,span,div', 4000);
+            var best = null, bestScore = 1e9;
+            for (var i = 0; i < cands.length; i++) {
+                var el = cands[i];
+                var t = __minisText(el).replace(/\s+/g, '').toLowerCase();
+                if (!t || t.indexOf(target) < 0) continue;
+                if (el.offsetWidth < 4 || el.offsetHeight < 4) continue;
+                var score = t.length - target.length;
+                if (el.tagName === 'BUTTON' || el.tagName === 'A') score -= 6;
+                if (score < bestScore) { bestScore = score; best = el; }
+            }
+            if (!best) return JSON.stringify({error: 'No element labelled "' + '${jsQuote(label)}' + '"', retryable: true});
+            var pos = __minisReveal(best);
+            var occluded = __minisOccluded(best);
+            best.dispatchEvent(new MouseEvent('mouseover', {bubbles: true, cancelable: true, view: window}));
+            best.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true, view: window}));
+            best.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, cancelable: true, view: window}));
+            best.click();
+            return JSON.stringify({clicked: true, byText: '${jsQuote(label)}', tag: best.tagName, text: __minisText(best).substring(0, 100), occluded: occluded, x: Math.round(pos.x), y: Math.round(pos.y)});
+        })()
+    """.trimIndent(), requiresBody = false)
+
+    /** Real key events: Enter submits forms, Escape closes dialogs, arrows move lists. */
+    fun press(key: String): String = guardedRead("""
+        (function() {
+            var KEYS = {
+                'ENTER': {key: 'Enter', code: 'Enter', keyCode: 13},
+                'TAB': {key: 'Tab', code: 'Tab', keyCode: 9},
+                'ESCAPE': {key: 'Escape', code: 'Escape', keyCode: 27},
+                'ESC': {key: 'Escape', code: 'Escape', keyCode: 27},
+                'SPACE': {key: ' ', code: 'Space', keyCode: 32},
+                'BACKSPACE': {key: 'Backspace', code: 'Backspace', keyCode: 8},
+                'ARROWDOWN': {key: 'ArrowDown', code: 'ArrowDown', keyCode: 40},
+                'ARROWUP': {key: 'ArrowUp', code: 'ArrowUp', keyCode: 38},
+                'ARROWLEFT': {key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37},
+                'ARROWRIGHT': {key: 'ArrowRight', code: 'ArrowRight', keyCode: 39}
+            };
+            var name = '${jsQuote(key)}'.toUpperCase().replace(/[\s_-]/g, '');
+            var def = KEYS[name];
+            if (!def) return JSON.stringify({error: 'Unsupported key: ' + '${jsQuote(key)}', supported: Object.keys(KEYS)});
+            var el = document.activeElement || document.body;
+            function send(type) {
+                var ev = new KeyboardEvent(type, {key: def.key, code: def.code, keyCode: def.keyCode, which: def.keyCode, bubbles: true, cancelable: true});
+                el.dispatchEvent(ev);
+            }
+            send('keydown'); send('keypress'); send('keyup');
+            if (name === 'ENTER' && el.form && !el.form.__minisSubmitted) {
+                try { el.form.__minisSubmitted = true; el.form.requestSubmit ? el.form.requestSubmit() : el.form.submit(); } catch (e) {}
+            }
+            return JSON.stringify({pressed: name, on: el.tagName});
+        })()
+    """.trimIndent(), requiresBody = false)
+
+    /** <select> never reacts to a click: set the value and fire change. */
+    fun selectOption(selector: String, option: String): String = guardedRead("""
+        (function() {
+            var el = __minisQuery('${jsQuote(selector)}');
+            if (!el) return JSON.stringify({error: 'Element not found: ${jsQuote(selector)}', retryable: true});
+            if (el.tagName !== 'SELECT') return JSON.stringify({error: 'Not a <select>: ' + el.tagName});
+            var want = '${jsQuote(option)}'.replace(/\s+/g, '').toLowerCase();
+            var chosen = null;
+            for (var i = 0; i < el.options.length; i++) {
+                var o = el.options[i];
+                var t = ((o.text || '') + '').replace(/\s+/g, '').toLowerCase();
+                var v = ((o.value || '') + '').replace(/\s+/g, '').toLowerCase();
+                if (t === want || v === want) { chosen = o; break; }
+                if (!chosen && (t.indexOf(want) >= 0 || v.indexOf(want) >= 0)) chosen = o;
+            }
+            if (!chosen) return JSON.stringify({error: 'No option "' + '${jsQuote(option)}' + '"', options: el.options.length});
+            el.value = chosen.value;
+            el.selectedIndex = chosen.index;
+            el.dispatchEvent(new Event('input', {bubbles: true}));
+            el.dispatchEvent(new Event('change', {bubbles: true}));
+            return JSON.stringify({selected: chosen.text, value: chosen.value, index: chosen.index});
+        })()
+    """.trimIndent(), requiresBody = false)
+
+    /**
+     * One synchronous sample of "is the page still busy": readiness, element
+     * count, resource count and a text fingerprint. The caller polls it, so no
+     * Promise ever has to cross the JS bridge.
+     */
+    fun idleProbe(): String = guardedRead("""
+        (function() {
+            var b = document.body;
+            var els = b ? b.querySelectorAll('*') : [];
+            var t = 0;
+            for (var i = 0; i < els.length && i < 400; i += 5) {
+                t += (els[i].textContent || '').length;
+            }
+            var res = (performance.getEntriesByType ? performance.getEntriesByType('resource').length : 0);
+            return JSON.stringify({
+                readyState: document.readyState,
+                nodes: els.length,
+                resources: res,
+                sig: els.length + ':' + t + ':' + res,
+                url: String(location.href).substring(0, 200)
+            });
+        })()
+    """.trimIndent(), requiresBody = false)
+
     fun fetch(url: String): String {
         val escaped = url.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
         return """

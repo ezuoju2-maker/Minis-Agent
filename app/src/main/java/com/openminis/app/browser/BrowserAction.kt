@@ -4,6 +4,10 @@ enum class BrowserAction(val value: String) {
     NAVIGATE("navigate"),
     SCREENSHOT("screenshot"),
     CLICK("click"),
+    CLICK_TEXT("click_text"),
+    PRESS("press"),
+    SELECT_OPTION("select_option"),
+    WAIT_FOR_IDLE("wait_for_idle"),
     TYPE("type"),
     GET_TEXT("get_text"),
     SCROLL("scroll"),
@@ -32,7 +36,12 @@ enum class BrowserAction(val value: String) {
         fun fromString(s: String): BrowserAction? = map[s]
 
         val visualChangeActions: Set<BrowserAction> = setOf(
-            NAVIGATE, CLICK, SCROLL, HOVER, TYPE
+            NAVIGATE, CLICK, CLICK_TEXT, SCROLL, HOVER, TYPE, PRESS, SELECT_OPTION
+        )
+
+        /** Actions after which we wait for the page to go quiet before reading it. */
+        val settleActions: Set<BrowserAction> = setOf(
+            NAVIGATE, CLICK, CLICK_TEXT, TYPE, PRESS, SELECT_OPTION, SCROLL
         )
 
         val opensNewPageActions: Set<BrowserAction> = setOf(

@@ -106,10 +106,20 @@ class MinisAccessibilityService : AccessibilityService() {
         eventListeners.remove(listener)
     }
 
+    /**
+     * Active window first, IME window last (it only carries the keyboard).
+     * Without this a floating panel or the keyboard tree can shadow the app.
+     */
     fun rootNodes(): List<AccessibilityNodeInfo> {
         val out = ArrayList<AccessibilityNodeInfo>()
         try {
-            for (w in windows ?: emptyList()) {
+            val all = windows ?: emptyList()
+            all.sortedWith(
+                compareByDescending<android.view.accessibility.AccessibilityWindowInfo> { it.isActive }
+                    .thenByDescending { it.isFocused }
+                    .thenBy { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD },
+            ).forEach { w ->
+                if (w.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) return@forEach
                 w.root?.let { out.add(it) }
             }
         } catch (_: Throwable) {}
