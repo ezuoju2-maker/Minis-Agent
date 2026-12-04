@@ -119,6 +119,9 @@ class ChatViewModel(
     }
 
     companion object {
+        /** 单条工具结果进入上下文/聊天前的字符门槛：以内原样保留，超过才落盘换引用。 */
+        private const val MAX_INLINE_CHARS = 40_000
+
         private val SHELL_FREE_TOOLS = setOf(
             com.openminis.app.agent.jobs.HelperRunner.TOOL_NAME,
             com.openminis.app.agent.userask.UserAskPromptText.TOOL_NAME,
@@ -7757,13 +7760,9 @@ class ChatViewModel(
                         } else {
                             outputWithLoopWarning
                         }
-                        val llmLimits = if (name == "shell_execute") {
-                            240 to 40_000
-                        } else {
-                            300 to 28_000
-                        }
+                        // 统一门槛：4 万字符以内原样进上下文，超过才落盘换引用（行数放宽，让字符数说话）
                         val trimmedForModel = com.openminis.app.tools.ToolResultTrim.trim(
-                            outputForLlmBase, maxLines = llmLimits.first, maxChars = llmLimits.second,
+                            outputForLlmBase, maxLines = 4000, maxChars = MAX_INLINE_CHARS,
                         )
                         val spillPath = if (trimmedForModel.wasTrimmed && outputForLlmBase.length <= 8_000_000) {
                             ContextOffload.offloadContent(
@@ -7782,12 +7781,13 @@ class ChatViewModel(
                         if (blockIdx >= 0) {
                             val elapsed = System.currentTimeMillis() - allToolBlocks[blockIdx].startTimeMs
                             val existingContent = allToolBlocks[blockIdx].content
-                            val resultContent = if (name == "shell_execute") {
-                                com.openminis.app.tools.ToolResultTrim.trim(
-                                    result.output, maxLines = 80, maxChars = 16_000,
-                                ).text
-                            } else {
-                                result.output
+                            // 聊天里也按同一门槛：4 万字以内直接显示，超过给预览 + 落盘路径
+                            val resultContent = com.openminis.app.tools.ToolResultTrim.trim(
+                                result.output, maxLines = 4000, maxChars = MAX_INLINE_CHARS,
+                            ).let { t ->
+                                if (!t.wasTrimmed) t.text
+                                else t.text + "\n\n[内容超过 40000 字，已存为文件" +
+                                    (if (spillPath.isNotBlank()) "：" + spillPath else "") + "]"
                             }
                             val finalContent = if (existingContent.length > resultContent.length) existingContent else resultContent
                             val finalStatus = when {
@@ -8081,6 +8081,7 @@ class ChatViewModel(
     }
 
     private val writeCheckpoint = com.openminis.app.sandbox.checkpoint.SessionCheckpoint()
+
 
     private val approvalCoordinator = com.openminis.app.agent.approval.ApprovalCoordinator()
 
