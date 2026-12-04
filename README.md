@@ -34,7 +34,7 @@
 | 无头浏览器 | 沙箱内跑 Lightpanda（CDP）：导航、取正文、点击、输入、执行 JS、截图 |
 | 长期记忆 | 中文 bigram + 英文整词，BM25 与稀疏向量余弦融合，RRF 合并多路结果；每次提问按当前问题召回 |
 | 控制手机 | 无障碍树可操作节点快照（带稳定 nodeId）、找可点击祖先再点、点后 1.2s 内验证界面是否变化、目标在屏外自动滑动查找、截图加编号标注（SoM）供视觉模型看 |
-| 特权通道 | adb 客户端内置于安装包，首次使用自动解包，无需联网下载；连本机「无线调试」拿到 shell 权限：不装 Shizuku、不要 root，配对一次长期有效。配对默认只填六位码（端口由系统 DNS-SD 自动发现），取不到时才需填弹窗里的 IP:端口，再不行可固定 IP:端口长期直连；配对码也可直接在通知栏输入；`link grant-all` 一次写通运行时权限、60+ appops、无障碍与通知使用权 |
+| 特权通道 | 首选 Shizuku：装好 Shizuku 并授权一次，所有特权命令零配对直通，不用端口、不用配对码、不用重连；未装时回退到内置 adb —— adb 客户端内置于安装包，首次使用自动解包，无需联网下载；连本机「无线调试」拿到 shell 权限：不装 Shizuku、不要 root，配对一次长期有效。配对默认只填六位码（端口由系统 DNS-SD 自动发现），取不到时才需填弹窗里的 IP:端口，再不行可固定 IP:端口长期直连；配对码也可直接在通知栏输入；`link grant-all` 一次写通运行时权限、60+ appops、无障碍与通知使用权 |
 | 接 MCP | 统一网关 `mcp_call`，也可直接点名 `mcp__server__tool`；启动预热并限量 |
 | 拆子任务 | 子代理默认 60 轮（8–200），临近上限自动提醒收尾 |
 | 可回滚 | 写文件前留旧内容，按文件或整轮回滚 |
@@ -100,7 +100,7 @@ One APK, no external service, package `com.openminis.app`.
 | Headless browser | Lightpanda over CDP inside the sandbox: navigate, read text, click, type, run JS, screenshot |
 | Remember facts | CJK bigrams plus Latin words, BM25 fused with sparse-vector cosine, lists merged with RRF — every prompt recalls against the current question |
 | Control the phone | Actionable-only accessibility snapshots with stable node ids, clickable-ancestor resolution, a 1.2 s post-action check that the screen actually moved, scroll-until-found, and numbered screenshot marks (SoM) for vision models |
-| Privileged channel | The adb client is bundled in the APK and unpacks itself on first use, so nothing is downloaded; it connects to this phone's Wireless debugging for shell access: no Shizuku, no root, one pairing that persists. Pairing needs only the six-digit code (ports come from the platform DNS-SD resolver), falls back to the dialog's IP:port, then to a pinned host:port; the code can also be typed straight from the notification shade; `link grant-all` writes runtime permissions, 60+ appops, accessibility and notification access in one shot |
+| Privileged channel | Shizuku first: once Shizuku runs and this app is authorised, every privileged command goes through it with no port, no pairing code and nothing to reconnect; without it the app falls back to the bundled adb client — the adb client is bundled in the APK and unpacks itself on first use, so nothing is downloaded; it connects to this phone's Wireless debugging for shell access: no Shizuku, no root, one pairing that persists. Pairing needs only the six-digit code (ports come from the platform DNS-SD resolver), falls back to the dialog's IP:port, then to a pinned host:port; the code can also be typed straight from the notification shade; `link grant-all` writes runtime permissions, 60+ appops, accessibility and notification access in one shot |
 | Speak MCP | One gateway `mcp_call`, or call `mcp__server__tool` directly; prewarmed on start with caps |
 | Split work | Sub-agents run 60 turns by default (8–200), warned near the cap to wrap up |
 | Roll back | Prior content kept before every write; roll back one file or a whole run |

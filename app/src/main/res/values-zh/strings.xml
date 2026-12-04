@@ -2574,4 +2574,16 @@
     <string name="adb_pairr_text_auto">点下面的按钮输入 6 位配对码，端口会自动找</string>
     <string name="adb_pair_steps">设置 → 开发者选项 → 无线调试 → 使用配对码配对设备。弹窗留着别关，端口由 App 自动找。</string>
     <string name="adb_state_paired_idle">已配对 · 自动重连中</string>
+    <string name="adb_shizuku_header">Shizuku 通道（免配对）</string>
+    <string name="adb_shizuku_footer">Shizuku 在运行且本应用已授权时，所有特权命令都走它：不用端口、不用配对码、不用重连。内置 ADB 客户端仍作为兜底。</string>
+    <string name="adb_shizuku_ready">已授权 · 免配对可用</string>
+    <string name="adb_shizuku_ready_sub">Shell 权限已通过 Shizuku 打通。</string>
+    <string name="adb_shizuku_wait_grant">Shizuku 已启动 · 点此授权</string>
+    <string name="adb_shizuku_not_running">已安装 Shizuku，服务未启动</string>
+    <string name="adb_shizuku_missing">未安装 Shizuku</string>
+    <string name="adb_shizuku_missing_sub">装了 Shizuku 就能一键免配对；下面的 ADB 配对照样可用。</string>
+    <string name="adb_shizuku_tap_sub">点击启动 Shizuku 或申请授权。</string>
+    <string name="adb_shizuku_grant_sub">整套授权经 Shizuku 一次 shell 调用完成。</string>
+    <string name="adb_shizuku_start_hint">先打开 Shizuku 启动服务，然后回到这里。</string>
+    <string name="adb_shizuku_ask_sent">在 Shizuku 弹窗里点允许即可。</string>
 </resources>

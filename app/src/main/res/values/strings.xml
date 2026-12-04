@@ -2628,4 +2628,16 @@
     <string name="adb_pairr_text_auto">Tap the action below and type the 6 digits - the ports are found automatically</string>
     <string name="adb_pair_steps">Settings → Developer options → Wireless debugging → Pair device with pairing code. Keep that dialog open; the app finds the ports itself.</string>
     <string name="adb_state_paired_idle">Paired · reconnecting</string>
+    <string name="adb_shizuku_header">Shizuku channel (no pairing)</string>
+    <string name="adb_shizuku_footer">With Shizuku running and this app authorised, every privileged command runs through it: no port, no pairing code, nothing to reconnect. The built-in ADB client stays as the fallback.</string>
+    <string name="adb_shizuku_ready">Authorised · ready, no pairing</string>
+    <string name="adb_shizuku_ready_sub">Shell access is live through Shizuku.</string>
+    <string name="adb_shizuku_wait_grant">Shizuku running · tap to authorise</string>
+    <string name="adb_shizuku_not_running">Shizuku installed but not started</string>
+    <string name="adb_shizuku_missing">Shizuku not installed</string>
+    <string name="adb_shizuku_missing_sub">Install Shizuku for a one-tap channel; the ADB pairing below still works.</string>
+    <string name="adb_shizuku_tap_sub">Tap to start Shizuku or grant access.</string>
+    <string name="adb_shizuku_grant_sub">Runs the whole grant pass through Shizuku, one shell call.</string>
+    <string name="adb_shizuku_start_hint">Open Shizuku and start its service, then come back.</string>
+    <string name="adb_shizuku_ask_sent">Approve the Shizuku dialog to finish.</string>
 </resources>

@@ -33,8 +33,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 220
-        versionName = "2.0-core-2026-12-05-fgsfix"
+        versionCode = 221
+        versionName = "2.0-core-2026-12-05-shizuku"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -280,6 +280,10 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-process:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
+
+    // Shizuku: the zero-pairing shell channel; the bundled adb client stays as fallback.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     implementation("androidx.navigation:navigation-compose:2.8.5")
 

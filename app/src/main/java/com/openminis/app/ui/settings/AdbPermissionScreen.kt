@@ -60,6 +60,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.openminis.app.R
 import com.openminis.app.adb.AdbManager
 import com.openminis.app.adb.AdbPairNotifier
+import com.openminis.app.adb.ShizukuShell
 import kotlinx.coroutines.launch
 
 @Composable
@@ -77,6 +78,9 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
     var preparing by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf("") }
     var lines by remember { mutableStateOf(listOf<String>()) }
+    var shizukuInstalled by remember { mutableStateOf(ShizukuShell.installed(context)) }
+    var shizukuRunning by remember { mutableStateOf(ShizukuShell.running()) }
+    var shizukuGranted by remember { mutableStateOf(ShizukuShell.authorized()) }
 
     val notifyPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -116,9 +120,20 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
     // keep a listener warm here and remember the port the moment it appears.
     LaunchedEffect(Unit) {
         while (true) {
-            val port = com.openminis.app.adb.AdbNsdDiscovery
-                .portOf(context, com.openminis.app.adb.AdbNsdDiscovery.PAIRING, 3_000)
-            if (port != null) AdbManager.savePairPort(port)
+            // Shizuku can come and go while this screen is open; the hero follows it.
+            val running = ShizukuShell.running()
+            val granted = ShizukuShell.authorized()
+            if (running != shizukuRunning || granted != shizukuGranted) {
+                shizukuRunning = running
+                shizukuGranted = granted
+                AdbManager.publishNow()
+            }
+            if (!shizukuInstalled) shizukuInstalled = ShizukuShell.installed(context)
+            if (granted) {
+                val port = com.openminis.app.adb.AdbNsdDiscovery
+                    .portOf(context, com.openminis.app.adb.AdbNsdDiscovery.PAIRING, 3_000)
+                if (port != null) AdbManager.savePairPort(port)
+            }
             kotlinx.coroutines.delay(1_200)
         }
     }
@@ -152,6 +167,33 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
     }
 
     SettingsScaffold(title = stringResource(R.string.adb_title), onBack = onBack) {
+        ShizukuSection(
+            installed = shizukuInstalled,
+            running = shizukuRunning,
+            granted = shizukuGranted,
+            onRequest = {
+                if (!ShizukuShell.running()) {
+                    note = context.getString(R.string.adb_shizuku_start_hint)
+                    val launch = context.packageManager
+                        .getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                    if (launch != null) {
+                        runCatching { context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }
+                } else {
+                    ShizukuShell.request()
+                    note = context.getString(R.string.adb_shizuku_ask_sent)
+                }
+            },
+            onGrant = {
+                if (busy.isNotEmpty()) return@ShizukuSection
+                busy = "grant"
+                scope.launch {
+                    lines = AdbManager.grantAll()
+                    busy = ""
+                }
+            },
+        )
+
         StatusHero(
             state = snap.state,
             paired = snap.paired,
@@ -389,6 +431,47 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
         }
 
         Spacer(Modifier.height(28.dp))
+    }
+}
+
+@Composable
+private fun ShizukuSection(
+    installed: Boolean,
+    running: Boolean,
+    granted: Boolean,
+    onRequest: () -> Unit,
+    onGrant: () -> Unit,
+) {
+    val active = installed && running && granted
+    SettingsSection(
+        header = stringResource(R.string.adb_shizuku_header),
+        footer = stringResource(R.string.adb_shizuku_footer),
+    ) {
+        SettingsRow(
+            title = when {
+                !installed -> stringResource(R.string.adb_shizuku_missing)
+                active -> stringResource(R.string.adb_shizuku_ready)
+                running -> stringResource(R.string.adb_shizuku_wait_grant)
+                else -> stringResource(R.string.adb_shizuku_not_running)
+            },
+            subtitle = when {
+                active -> stringResource(R.string.adb_shizuku_ready_sub)
+                installed -> stringResource(R.string.adb_shizuku_tap_sub)
+                else -> stringResource(R.string.adb_shizuku_missing_sub)
+            },
+            icon = Icons.Outlined.Link,
+            onClick = onRequest,
+            showDivider = false,
+        )
+        if (active) {
+            SettingsRow(
+                title = stringResource(R.string.adb_grant_all),
+                subtitle = stringResource(R.string.adb_shizuku_grant_sub),
+                icon = Icons.Outlined.Bolt,
+                onClick = onGrant,
+                showDivider = false,
+            )
+        }
     }
 }
 

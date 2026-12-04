@@ -73,10 +73,26 @@ object AdbManager {
         appContext = app
         prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         version = prefs?.getString(KEY_VERSION, "") ?: ""
+        runCatching { ShizukuShell.observe { publish() } }
         publish()
     }
 
+    /** Shizuku grants the same uid-2000 shell as adb, with nothing to pair. */
+    fun shizukuActive(): Boolean = ShizukuShell.available()
+
+    fun publishNow() = publish()
+
     fun snapshot(): Snapshot {
+        if (ShizukuShell.available()) {
+            val v = ShizukuShell.version()
+            return Snapshot(
+                State.CONNECTED,
+                "shizuku · uid 2000",
+                if (v > 0) "Shizuku $v" else "Shizuku",
+                "Shizuku channel, no pairing needed",
+                true,
+            )
+        }
         val serial = serial()
         val paired = hasPaired()
         return when {
@@ -102,7 +118,8 @@ object AdbManager {
 
     fun fixedTarget(): String = prefs?.getString(KEY_TARGET, "") ?: ""
 
-    fun isConnected(): Boolean = connected && serial().isNotEmpty()
+    fun isConnected(): Boolean =
+        ShizukuShell.available() || (connected && serial().isNotEmpty())
 
     fun isInstalled(): Boolean = version.isNotEmpty()
 
@@ -443,6 +460,7 @@ object AdbManager {
      * connection does not, so reconnect before declaring failure.
      */
     suspend fun ensureReady(): Boolean {
+        if (ShizukuShell.available()) return true
         if (isConnected()) return true
         if (version.isEmpty()) return false
         if (refresh()) return true
@@ -474,6 +492,7 @@ object AdbManager {
 
     private suspend fun runProcessSuspend(argv: Array<String>, timeoutMs: Long = 10_000): ProcessResult {
         if (argv.isEmpty()) return ProcessResult(2, "", "empty command")
+        ShizukuShell.exec(argv.joinToString(" ") { quote(it) }, timeoutMs)?.let { return it }
         val serial = serial()
         if (serial.isEmpty()) return ProcessResult(126, "", "adb is not paired yet; open Settings - Permissions - ADB")
         val remote = argv.joinToString(" ") { quote(it) }
@@ -481,6 +500,7 @@ object AdbManager {
     }
 
     suspend fun rawShell(command: String, timeoutMs: Long = 10_000): ProcessResult {
+        ShizukuShell.exec(command, timeoutMs)?.let { return it }
         val serial = serial()
         if (serial.isEmpty()) return ProcessResult(126, "", "adb is not paired yet")
         return exec(adb("-s $serial shell $command"), timeoutMs)
@@ -527,14 +547,32 @@ object AdbManager {
 
     /** Runtime permissions, appops, accessibility, notification access, debug flag. */
     suspend fun grantAll(pkg: String = DEFAULT_SELF): List<String> {
-        if (!ensureReady()) return listOf("adb is not connected - pair once, then this runs on its own")
-        val out = runScript(grantScript(pkg))
+        val script = grantScript(pkg)
+        ShizukuShell.execScript(script)?.let { out ->
+            if (out.stdout.contains("PERM ")) {
+                publish()
+                return summarize(out)
+            }
+        }
+        if (!ensureReady()) {
+            return listOf(
+                "no privileged channel yet - start Shizuku (no pairing at all), " +
+                    "or pair the built-in ADB once",
+            )
+        }
+        val out = runScript(script)
+        publish()
+        return summarize(out)
+    }
+
+    private fun summarize(out: ProcessResult): List<String> {
         val lines = out.stdout.lineSequence()
             .map(String::trim)
             .filter { it.isNotEmpty() }
             .toList()
-        val readable = lines.filter { it.startsWith("PERM") || it.startsWith("APPOPS") || it.startsWith("EXTRA") }
-        publish()
+        val readable = lines.filter {
+            it.startsWith("PERM") || it.startsWith("APPOPS") || it.startsWith("EXTRA")
+        }
         if (readable.isEmpty()) {
             val raw = out.combined.trim().take(300)
             return listOf(if (raw.isEmpty()) "no output from the device shell" else raw)
