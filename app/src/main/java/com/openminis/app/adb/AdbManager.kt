@@ -56,6 +56,7 @@ object AdbManager {
     @Volatile private var version: String = ""
     @Volatile private var lastDetail: String = ""
     @Volatile private var connected: Boolean = false
+    @Volatile private var lastProbe: String = ""
 
     private val mutex = Mutex()
 
@@ -384,26 +385,24 @@ object AdbManager {
             }
         }
         connected = false
-        lastDetail = logs.toString().trim().take(600)
+        val tail = if (lastProbe.isNotEmpty()) "\n$lastProbe" else ""
+        lastDetail = (logs.toString().trim() + tail).trim().take(600)
         publish()
         return ProcessResult(1, lastDetail, "connect failed")
     }
 
-    /** adb is authoritative: "connected" from the client only means the socket opened. */
-    private suspend fun awaitDevice(serial: String, timeoutMs: Long = 4_000): Boolean {
+    /**
+     * "connected to" from the client only means the socket opened; the device
+     * can still be offline for a moment while TLS settles. Only a shell that
+     * answers proves the channel is usable.
+     */
+    private suspend fun awaitDevice(serial: String, timeoutMs: Long = 6_000): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val devices = exec(adb("devices 2>&1"), 8_000).stdout
-            val line = devices.lineSequence().firstOrNull { it.startsWith(serial) }
-            if (line != null &&
-                line.contains("\tdevice") &&
-                !line.contains("offline") &&
-                !line.contains("unauthorized")
-            ) {
-                val probe = exec(adb("-s $serial shell id 2>&1"), 8_000)
-                if (probe.stdout.contains("uid=")) return true
-            }
-            kotlinx.coroutines.delay(500)
+            val probe = exec(adb("-s $serial shell id 2>&1"), 8_000)
+            if (probe.stdout.contains("uid=")) return true
+            lastProbe = probe.combined.trim().take(200)
+            kotlinx.coroutines.delay(600)
         }
         return false
     }
