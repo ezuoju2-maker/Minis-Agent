@@ -28,6 +28,22 @@ object SessionGuard {
     private const val BASE_GAP_MS = 1_500L
     private const val MAX_GAP_MS = 6_000L
     private const val DAILY_CAP = 600
+
+    /** 每个平台单独的节奏：对话越重、额度越紧，间隔越大、日上限越低。 */
+    private data class Profile(val gapMs: Long, val dailyCap: Int)
+
+    private fun profileOf(host: String): Profile = when (host) {
+        "qoder" -> Profile(1_500L, 600)
+        "workbuddy" -> Profile(1_200L, 800)
+        "minimax" -> Profile(800L, 1_500)
+        "kimi" -> Profile(1_500L, 600)
+        "deepseek" -> Profile(1_500L, 600)
+        "doubao" -> Profile(2_000L, 500)
+        "glm" -> Profile(1_800L, 500)
+        "qwen" -> Profile(1_800L, 500)
+        "mimo" -> Profile(2_000L, 400)
+        else -> Profile(BASE_GAP_MS, DAILY_CAP)
+    }
     private const val MAX_COOLDOWN_MS = 15 * 60_000L
     private const val BREAKER_FAILS = 5
     private const val BREAKER_MS = 5 * 60_000L
@@ -57,12 +73,13 @@ object SessionGuard {
 
     /** 当前该账号应等待的间隔：基础值 + 自适应放大 + 随机抖动。 */
     private fun nextGap(host: String): Long {
-        val g = gapMs[host] ?: BASE_GAP_MS
+        val g = gapMs[host] ?: profileOf(host).gapMs
         val jitter = (g * 0.15).toLong()
         return (g + Random.nextLong(-jitter, jitter + 1)).coerceIn(600L, MAX_GAP_MS)
     }
 
     private fun precheck(host: String) {
+        val cap = profileOf(host).dailyCap
         needsVerify[host]?.let { until ->
             val left = until - System.currentTimeMillis()
             if (left > 0) {
@@ -82,8 +99,8 @@ object SessionGuard {
             cooldownUntil.remove(host)
         }
         rollDay(host)
-        if ((dailyCount[host] ?: 0) >= DAILY_CAP) {
-            throw LLMError.ProviderError("该账号今日请求已达 $DAILY_CAP 次上限，明日自动恢复。")
+        if ((dailyCount[host] ?: 0) >= cap) {
+            throw LLMError.ProviderError("该账号今日请求已达 $cap 次上限，明日自动恢复。")
         }
     }
 
@@ -123,7 +140,8 @@ object SessionGuard {
             val wait = minOf(MAX_COOLDOWN_MS, 30_000L * (1L shl minOf(step - 1, 4)))
             cooldownUntil[host] = System.currentTimeMillis() + wait
             // 被限速说明节奏仍偏快：放大后续基础间隔
-            gapMs[host] = minOf(MAX_GAP_MS, ((gapMs[host] ?: BASE_GAP_MS) * 1.5).toLong())
+            val base = profileOf(host).gapMs
+            gapMs[host] = minOf(MAX_GAP_MS, ((gapMs[host] ?: base) * 1.5).toLong())
             AppLogger.warning(TAG, "[$host] 429 -> pause ${wait / 1000}s, gap=${gapMs[host]}ms")
             return
         }
@@ -141,8 +159,9 @@ object SessionGuard {
             cooldownStep[host] = 0
             failStreak[host] = 0
             // 连续成功后逐步恢复速度，但不低于基础间隔
-            val g = gapMs[host] ?: BASE_GAP_MS
-            if (g > BASE_GAP_MS) gapMs[host] = maxOf(BASE_GAP_MS, (g * 0.8).toLong())
+            val base = profileOf(host).gapMs
+            val g = gapMs[host] ?: base
+            if (g > base) gapMs[host] = maxOf(base, (g * 0.8).toLong())
             return
         }
         val fails = (failStreak[host] ?: 0) + 1
@@ -168,7 +187,8 @@ object SessionGuard {
         needsVerify[host]?.let { if (it > now) return "需验证 ${(it - now) / 1000}s" }
         cooldownUntil[host]?.let { if (it > now) return "已暂停 ${(it - now) / 1000}s" }
         rollDay(host)
-        val g = (gapMs[host] ?: BASE_GAP_MS) / 1000.0
-        return "正常 ${dailyCount[host] ?: 0}/$DAILY_CAP · ${String.format(Locale.US, "%.1f", g)}s"
+        val p = profileOf(host)
+        val g = (gapMs[host] ?: p.gapMs) / 1000.0
+        return "正常 ${dailyCount[host] ?: 0}/${p.dailyCap} · ${String.format(Locale.US, "%.1f", g)}s"
     }
 }
