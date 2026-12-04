@@ -369,40 +369,7 @@ class RootfsManager private constructor(private val context: Context) {
     }
 
 
-    /**
-     * Unpacks a gzipped tar shipped in assets straight into the rootfs.
-     * Used for self-contained tool payloads (the bundled adb client) so the
-     * device never has to reach a package mirror before the channel works.
-     */
-    suspend fun installBundledTools(assetName: String, targetDir: File = rootfsDir): Int =
-        withContext(Dispatchers.IO) {
-            if (!targetDir.exists()) return@withContext 0
-            var count = 0
-            context.assets.open(assetName).use { raw ->
-                val buffered = java.io.BufferedInputStream(raw)
-                buffered.mark(2)
-                val b0 = buffered.read()
-                val b1 = buffered.read()
-                buffered.reset()
-                val isGzip = b0 == 0x1f && b1 == 0x8b
-                if (isGzip) {
-                    GZIPInputStream(buffered).use { gz -> count = extractTar(gz, targetDir) }
-                } else {
-                    count = extractTar(buffered, targetDir)
-                }
-            }
-            count
-        }
-
-    fun hasAsset(name: String): Boolean = try {
-        context.assets.open(name).close()
-        true
-    } catch (_: Throwable) {
-        false
-    }
-
-    internal fun extractTar(input: InputStream, targetDir: File): Int {
-        var extracted = 0
+    internal fun extractTar(input: InputStream, targetDir: File) {
         val header = ByteArray(512)
 
         while (true) {
@@ -457,7 +424,6 @@ class RootfsManager private constructor(private val context: Context) {
                     if (mode and 0b001_001_001 != 0) {
                         outFile.setExecutable(true, false)
                     }
-                    extracted++
                     val remainder = (size % 512).toInt()
                     if (remainder != 0) {
                         skipFully(input, (512 - remainder).toLong())
@@ -480,7 +446,6 @@ class RootfsManager private constructor(private val context: Context) {
                 skipFully(input, blocks)
             }
         }
-        return extracted
     }
 
     internal fun extractString(header: ByteArray, offset: Int, length: Int): String {

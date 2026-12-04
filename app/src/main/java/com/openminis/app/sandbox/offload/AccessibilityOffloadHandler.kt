@@ -13,7 +13,6 @@ import com.openminis.app.accessibility.MinisAccessibilityService
 import com.openminis.app.accessibility.NodeRegistry
 import com.openminis.app.accessibility.RestrictedSettingsManager
 import com.openminis.app.accessibility.ScreenTreeDiff
-import com.openminis.app.accessibility.SomOverlay
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.sandbox.NativeOffloadHandler
 import com.openminis.app.sandbox.NativeOffloadRequest
@@ -37,7 +36,7 @@ Usage:
   android-a11y-cli <group> <subcommand> [flags]
 
 Groups:
-  ui        dump | find | info | node | screenshot | som | actionable
+  ui        dump | find | info | node | screenshot
   tap       node | xy | text | id
   input     text | clear | key
   scroll    node | xy | to-text
@@ -49,17 +48,13 @@ Groups:
   extract   text | list | form
   service   status | ping
 
-Tap resolves the clickable ancestor, performs the action, then watches the tree
-for up to 1.2s and reports "changed": whether the screen actually moved. If the
-target is off-screen, `tap text` scrolls to find it (--max-scrolls, default 6).
-
 Output: JSON envelope { ok, data | error: { code, message } }.
 Use --compact to emit on a single line; --quiet to strip the envelope.
 
 First-run: enable "DeepSeek" under Settings → Accessibility, then `service ping`.
 """
         private const val SERVICE_HELP = "service status | ping\n"
-        private const val UI_HELP = """ui dump [--diff] | find | info | node | screenshot | som | actionable
+        private const val UI_HELP = """ui dump [--diff] | find | info | node | screenshot
 
   ui dump --diff              Same tree as a full dump, but returns only the delta
                               against the previous dump in this process (added
@@ -130,11 +125,11 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
                             "downloaded APK). Allow it via App info → ⋮ → Allow restricted " +
                             "settings, then enable DeepSeek under Settings → Accessibility. " +
                             "Settings → Permissions → System Permissions has a one-tap fix " +
-                            "when the ADB channel is connected."
+                            "when Shizuku is available."
                     } else {
                         "Accessibility permission was revoked (this happens after a force-stop). " +
                             "Re-enable DeepSeek under Settings → Accessibility, or use Settings → " +
-                            "Permissions → Integrations to repair it over ADB."
+                            "Permissions → Integrations to repair it with Shizuku."
                     },
                     exit = 77,
                 )
@@ -216,8 +211,6 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             "info"       -> uiInfo(args)
             "node"       -> uiNode(args)
             "screenshot" -> uiScreenshot(args, sessionId)
-            "som"        -> uiSom(args, sessionId)
-            "actionable" -> uiActionable(args)
             else         -> NativeOffloadResult(2, "$TOOL ui: unknown action\n$UI_HELP")
         }
     }
@@ -414,172 +407,10 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
         return ok(args, data)
     }
 
-    /**
-     * 只列可操作节点：模型拿到的每一步都更短，更不容易在长列表里挑错元素。
-     * 与 `ui dump` 相比去掉了所有纯容器和装饰文本。
-     */
-    private fun uiActionable(args: OffloadArgs): NativeOffloadResult {
-        val svc = svcOrThrow()
-        val limit = (args.getInt("limit") ?: 120).coerceIn(1, 300)
-        val arr = JSONArray()
-        for (root in svc.rootNodes()) collectActionable(svc.nodeRegistry, root, arr, limit, 0)
-        return ok(args, JSONObject().put("count", arr.length()).put("nodes", arr))
-    }
-
-    private fun collectActionable(
-        registry: NodeRegistry,
-        n: AccessibilityNodeInfo?,
-        out: JSONArray,
-        limit: Int,
-        depth: Int,
-    ) {
-        if (n == null || depth > 40 || out.length() >= limit) return
-        val visible = runCatching { n.isVisibleToUser }.getOrDefault(false)
-        val hasLabel = !n.text.isNullOrBlank() || !n.contentDescription.isNullOrBlank()
-        val actionable = n.isClickable || n.isEditable || n.isScrollable || n.isCheckable || n.isLongClickable || hasLabel
-        if (visible && actionable) {
-            val rect = Rect()
-            runCatching { n.getBoundsInScreen(rect) }
-            if (rect.width() > 0 && rect.height() > 0) {
-                val label = (n.text?.toString() ?: "").ifBlank { n.contentDescription?.toString() ?: "" }
-                val kind = when {
-                    n.isEditable -> "input"
-                    n.isClickable -> "button"
-                    n.isScrollable -> "scroll"
-                    n.isCheckable -> "check"
-                    else -> "text"
-                }
-                val o = JSONObject()
-                    .put("nodeId", registry.put(n))
-                    .put("kind", kind)
-                    .put("label", label.take(80))
-                    .put("cls", (n.className?.toString() ?: "").substringAfterLast('.'))
-                    .put("bounds", rect.left.toString() + "," + rect.top + "," + rect.right + "," + rect.bottom)
-                    .put("tap", rect.centerX().toString() + "," + rect.centerY())
-                if (!n.isEnabled) o.put("enabled", false)
-                if (n.isChecked) o.put("checked", true)
-                if (n.isScrollable) o.put("scrollable", true)
-                if (n.isEditable) o.put("editable", true)
-                out.put(o)
-            }
-        }
-        for (i in 0 until n.childCount) {
-            collectActionable(registry, runCatching { n.getChild(i) }.getOrNull(), out, limit, depth + 1)
-        }
-    }
-
-    /**
-     * 截图 + 编号标注（Set-of-Mark）。视觉模型看图点号，文字模型看同一批 nodeId，
-     * 两条通道指向同一批元素；Canvas / Flutter / 游戏这类无障碍树为空的界面靠它兜底。
-     */
-    private fun uiSom(args: OffloadArgs, sessionId: String?): NativeOffloadResult {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return err(args, "NOT_SUPPORTED", "ui som requires Android 11 (API 30); use `ui screenshot --inline` and read it visually.")
-        }
-        val svc = svcOrThrow()
-        val displayId = args.getInt("display") ?: Display.DEFAULT_DISPLAY
-        val shot = svc.captureScreenshot(displayId)
-        val raw = shot.bitmap
-            ?: return err(args, shot.errorCode ?: "TAKE_SCREENSHOT_FAILED", shot.errorMessage ?: "takeScreenshot failed")
-
-        val limit = (args.getInt("limit") ?: 60).coerceIn(1, 120)
-        val items = ArrayList<SomOverlay.Item>()
-        for (root in svc.rootNodes()) collectSom(svc.nodeRegistry, root, items, limit, 0)
-
-        val annotated = SomOverlay.render(raw, items, ringTargets = args.hasFlag("rings"))
-        if (annotated !== raw) raw.recycle()
-
-        val scale = (args.getDouble("scale") ?: 0.6).toFloat().coerceIn(0.2f, 1f)
-        val out: Bitmap = if (scale >= 0.99f) annotated else {
-            val w = (annotated.width * scale).toInt().coerceAtLeast(1)
-            val h = (annotated.height * scale).toInt().coerceAtLeast(1)
-            val s = Bitmap.createScaledBitmap(annotated, w, h, true)
-            if (s !== annotated) annotated.recycle()
-            s
-        }
-        val baos = java.io.ByteArrayOutputStream()
-        out.compress(Bitmap.CompressFormat.PNG, 100, baos)
-        val outW = out.width
-        val outH = out.height
-        out.recycle()
-        val pngBytes = baos.toByteArray()
-
-        val data = JSONObject()
-            .put("count", items.size)
-            .put("width", outW)
-            .put("height", outH)
-            .put("sizeBytes", pngBytes.size)
-            .put("hint", "Tap by number with `tap node <nodeId>`; numbers are drawn at each target's top-left.")
-        val list = JSONArray()
-        for (it in items) {
-            list.put(JSONObject()
-                .put("n", it.index)
-                .put("nodeId", it.nodeId)
-                .put("kind", it.kind)
-                .put("label", it.label)
-                .put("tap", it.bounds.centerX().toString() + "," + it.bounds.centerY()))
-        }
-        data.put("items", list)
-
-        if (args.hasFlag("inline", "b")) {
-            data.put("encoding", "png+base64")
-            data.put("base64", android.util.Base64.encodeToString(pngBytes, android.util.Base64.NO_WRAP))
-            return ok(args, data)
-        }
-
-        val attachmentsHostDir: java.io.File? = sessionId
-            ?.let { PRootKernel.resolveSessionHostPath(it, VAR_MINIS_ATTACHMENTS, context) }
-            ?: PRootKernel.resolveHostPath(VAR_MINIS_ATTACHMENTS)
-        if (attachmentsHostDir == null) {
-            return err(args, "NO_ATTACHMENTS_MOUNT", "cannot resolve $VAR_MINIS_ATTACHMENTS; pass --inline for base64")
-        }
-        val dir = java.io.File(attachmentsHostDir, A11Y_SHOT_SUBDIR)
-        if (!dir.exists()) dir.mkdirs()
-        val filename = "a11y_som_${System.currentTimeMillis()}.png"
-        val file = java.io.File(dir, filename)
-        return try {
-            java.io.FileOutputStream(file).use { it.write(pngBytes) }
-            data.put("path", "$VAR_MINIS_ATTACHMENTS/$A11Y_SHOT_SUBDIR/$filename")
-            data.put("minis_url", "minis://attachments/$A11Y_SHOT_SUBDIR/$filename")
-            data.put("host_path", file.absolutePath)
-            ok(args, data)
-        } catch (t: Throwable) {
-            err(args, "WRITE_FAILED", "failed to write PNG: ${t.javaClass.simpleName}: ${t.message ?: ""}")
-        }
-    }
-
-    private fun collectSom(
-        registry: NodeRegistry,
-        n: AccessibilityNodeInfo?,
-        out: MutableList<SomOverlay.Item>,
-        limit: Int,
-        depth: Int,
-    ) {
-        if (n == null || depth > 40 || out.size >= limit) return
-        val visible = runCatching { n.isVisibleToUser }.getOrDefault(false)
-        val actionable = n.isClickable || n.isEditable || n.isCheckable || n.isLongClickable
-        if (visible && actionable) {
-            val rect = Rect()
-            runCatching { n.getBoundsInScreen(rect) }
-            if (rect.width() >= 6 && rect.height() >= 6) {
-                val label = (n.text?.toString() ?: "").ifBlank { n.contentDescription?.toString() ?: "" }.take(40)
-                val kind = when {
-                    n.isEditable -> "input"
-                    n.isCheckable -> "check"
-                    else -> "button"
-                }
-                out.add(SomOverlay.Item(out.size + 1, label, Rect(rect), registry.put(n), kind))
-            }
-        }
-        for (i in 0 until n.childCount) {
-            collectSom(registry, runCatching { n.getChild(i) }.getOrNull(), out, limit, depth + 1)
-        }
-    }
-
     private fun uiScreenshot(args: OffloadArgs, sessionId: String?): NativeOffloadResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return err(args, "NOT_SUPPORTED",
-                "ui screenshot requires Android 11 (API 30); use `android-adb-cli exec screencap` instead.")
+                "ui screenshot requires Android 11 (API 30); use `android-shizuku-cli exec screencap` instead.")
         }
         val svc = svcOrThrow()
         val scale = (args.getDouble("scale") ?: 0.5).toFloat().coerceIn(0.05f, 1.0f)
@@ -667,21 +498,15 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             ?: return NativeOffloadResult(2, "$TOOL tap node: missing <nodeId>\n")
         val n = svc.nodeRegistry.get(nodeId)
             ?: return err(args, "NODE_NOT_FOUND", "no live node with id=$nodeId")
-        if (args.hasFlag("long")) {
-            val acted = runCatching { n.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK) }.getOrDefault(false)
-            return if (acted) ok(args, JSONObject().put("nodeId", nodeId).put("action", "long_click"))
-            else err(args, "ACTION_FAILED", "performAction(LONG_CLICK) returned false")
+        val action = if (args.hasFlag("long")) AccessibilityNodeInfo.ACTION_LONG_CLICK
+                     else AccessibilityNodeInfo.ACTION_CLICK
+        if (!n.isClickable && !args.hasFlag("long")) {
+            val r = Rect(); n.getBoundsInScreen(r)
+            return tapXYRaw(svc, r.centerX(), r.centerY(), args)
         }
-        val outcome = activateNode(svc, n, verify = !args.hasFlag("no-verify"))
-        val data = JSONObject()
-            .put("nodeId", nodeId)
-            .put("action", "click")
-            .put("via", outcome.via)
-            .put("clickedNodeId", outcome.nodeId ?: nodeId)
-            .put("changed", outcome.changed)
-            .put("verified", outcome.changed)
-        return if (outcome.clicked) ok(args, data)
-        else err(args, "ACTION_FAILED", outcome.detail.ifEmpty { "click did not land" })
+        return if (n.performAction(action))
+            ok(args, JSONObject().put("nodeId", nodeId).put("action", "click"))
+        else err(args, "ACTION_FAILED", "performAction($action) returned false")
     }
 
     private fun tapXY(args: OffloadArgs): NativeOffloadResult {
@@ -714,139 +539,17 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             ?: return NativeOffloadResult(2, "$TOOL tap text: missing <text>\n")
         val contains = args.hasFlag("contains")
         val index = args.getInt("index") ?: 0
-        var matches = findTextNodes(svc, text, contains)
-        var scrolled = 0
-        if (matches.isEmpty()) {
-            val maxScrolls = args.getInt("max-scrolls") ?: 6
-            val found = scrollUntilFound(svc, text, contains, maxScrolls) { scrolled++ }
-            if (found.isNotEmpty()) matches = found
-        }
+        val matches = ArrayList<AccessibilityNodeInfo>()
+        for (root in svc.rootNodes()) findByTextOrDesc(root, text, contains, 30, 0, matches)
         val n = matches.getOrNull(index)
             ?: return err(args, "NODE_NOT_FOUND",
-                "no node with text${if (contains) " containing " else "="}\"$text\" (matches: ${matches.size}${if (scrolled > 0) ", scrolled $scrolled" else ""})")
-        val outcome = activateNode(svc, n, verify = !args.hasFlag("no-verify"))
-        val data = JSONObject()
-            .put("text", text)
-            .put("action", "click")
-            .put("via", outcome.via)
-            .put("targetNodeId", outcome.nodeId ?: "")
-            .put("changed", outcome.changed)
-            .put("scrolled", scrolled)
-        return if (outcome.clicked) ok(args, data)
-        else err(args, "ACTION_FAILED", outcome.detail.ifEmpty { "click did not land on \"$text\"" })
-    }
-
-    // ---- reliability layer: locate -> act -> verify ----
-
-    private data class Activation(
-        val clicked: Boolean,
-        val via: String,
-        val nodeId: String?,
-        val changed: Boolean,
-        val detail: String = "",
-    )
-
-    /** 从命中节点向上找最近的可点击祖先：文字节点通常不可点，真正的手势区在父级。 */
-    private fun clickableAncestor(start: AccessibilityNodeInfo, maxUp: Int = 5): AccessibilityNodeInfo? {
-        var cur: AccessibilityNodeInfo? = start
-        var hops = 0
-        while (cur != null && hops <= maxUp) {
-            if (cur.isClickable && cur.isEnabled) return cur
-            cur = runCatching { cur?.parent }.getOrNull()
-            hops++
+                "no node with text${if (contains) " containing " else "="}\"$text\" (matches: ${matches.size})")
+        if (n.isClickable) n.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        else {
+            val r = Rect(); n.getBoundsInScreen(r)
+            tapXYRaw(svc, r.centerX(), r.centerY(), args)
         }
-        return null
-    }
-
-    private fun activateNode(svc: MinisAccessibilityService, node: AccessibilityNodeInfo, verify: Boolean): Activation {
-        val target = if (node.isClickable && node.isEnabled) node else clickableAncestor(node)
-        val before = if (verify) deepSignature(svc) else 0
-        if (target != null) {
-            val acted = runCatching { target.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
-            if (acted) {
-                val changed = if (!verify) true else waitForChange(svc, before)
-                return Activation(true, "action", svc.nodeRegistry.put(target), changed)
-            }
-        }
-        val geo = target ?: node
-        val r = Rect()
-        runCatching { geo.getBoundsInScreen(r) }
-        if (r.width() <= 0 || r.height() <= 0) {
-            return Activation(false, "none", null, false, "target has empty bounds and no clickable ancestor")
-        }
-        val tapped = tapPoint(svc, r.centerX(), r.centerY())
-        if (!tapped) return Activation(false, "gesture", null, false, "dispatchGesture was cancelled")
-        val changed = if (!verify) true else waitForChange(svc, before)
-        return Activation(true, if (target != null) "gesture-on-ancestor" else "gesture-on-node", svc.nodeRegistry.put(geo), changed)
-    }
-
-    private fun tapPoint(svc: MinisAccessibilityService, x: Int, y: Int, durationMs: Long = 45L): Boolean {
-        val path = Path().apply { moveTo(x.toFloat(), y.toFloat()) }
-        return svc.dispatchSimpleGesture(path, 0L, durationMs)
-    }
-
-    private fun findTextNodes(svc: MinisAccessibilityService, text: String, contains: Boolean): List<AccessibilityNodeInfo> {
-        val matches = ArrayList<AccessibilityNodeInfo>()
-        for (root in svc.rootNodes()) findByTextOrDesc(root, text, contains, 40, 0, matches)
-        return matches
-    }
-
-    /**
-     * 目标在屏幕外时先滑再找。滑到列表底部还没出现就停手，交给模型换策略，
-     * 不无限滑动把会话卡死。
-     */
-    private fun scrollUntilFound(
-        svc: MinisAccessibilityService,
-        text: String,
-        contains: Boolean,
-        maxScrolls: Int,
-        onScroll: () -> Unit,
-    ): List<AccessibilityNodeInfo> {
-        val dm = context.resources.displayMetrics
-        val x = dm.widthPixels / 2
-        val fromY = (dm.heightPixels * 0.72f).toInt()
-        val toY = (dm.heightPixels * 0.30f).toInt()
-        var lastSig = deepSignature(svc)
-        repeat(maxScrolls.coerceIn(0, 12)) {
-            val path = Path().apply { moveTo(x.toFloat(), fromY.toFloat()); lineTo(x.toFloat(), toY.toFloat()) }
-            if (!svc.dispatchSimpleGesture(path, 0L, 260L)) return emptyList()
-            onScroll()
-            Thread.sleep(280)
-            val found = findTextNodes(svc, text, contains)
-            if (found.isNotEmpty()) return found
-            val sig = deepSignature(svc)
-            if (sig == lastSig) return emptyList()
-            lastSig = sig
-        }
-        return emptyList()
-    }
-
-    /** 递归把所有可见文本算进签名：比只看 root 的文本可靠得多，能识别「点完页面确实变了」。 */
-    private fun deepSignature(svc: MinisAccessibilityService): Int {
-        var budget = 800
-        fun mix(n: AccessibilityNodeInfo?, depth: Int, seed: Int): Int {
-            if (n == null || depth > 40 || budget <= 0) return seed
-            budget--
-            var h = seed * 31 + (n.text?.toString()?.hashCode() ?: 0)
-            h = h * 31 + (n.contentDescription?.toString()?.hashCode() ?: 0)
-            h = h * 31 + (n.viewIdResourceName?.hashCode() ?: 0)
-            h = h * 31 + (n.className?.toString()?.hashCode() ?: 0)
-            if (n.isChecked) h += 7
-            for (i in 0 until n.childCount) h = mix(runCatching { n.getChild(i) }.getOrNull(), depth + 1, h)
-            return h
-        }
-        var h = 17
-        for (root in svc.rootNodes()) h = mix(root, 0, h)
-        return h
-    }
-
-    private fun waitForChange(svc: MinisAccessibilityService, before: Int, timeoutMs: Long = 1200L): Boolean {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            Thread.sleep(120)
-            if (deepSignature(svc) != before) return true
-        }
-        return false
+        return ok(args, JSONObject().put("text", text).put("action", "click"))
     }
 
     private fun findByTextOrDesc(
@@ -908,18 +611,9 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             args.hasFlag("append") -> (node.text?.toString() ?: "") + text
             else                   -> text
         }
-        val acted = svc.setNodeText(node, finalText)
-        if (!acted) return err(args, "ACTION_FAILED", "ACTION_SET_TEXT failed (node may not be editable)")
-        // 读回确认：部分输入框（自定义编辑器、WebView 内文本框）会接受 ACTION_SET_TEXT 但内容没进去
-        Thread.sleep(120)
-        val readBack = runCatching { node.text?.toString() }.getOrNull() ?: ""
-        val verified = readBack == finalText || (readBack.isNotEmpty() && readBack.contains(finalText.take(24)))
-        return ok(args, JSONObject()
-            .put("text", finalText)
-            .put("action", "setText")
-            .put("changed", verified)
-            .put("readback", readBack.take(80))
-            .put("verified", verified))
+        return if (svc.setNodeText(node, finalText))
+            ok(args, JSONObject().put("text", finalText).put("action", "setText"))
+        else err(args, "ACTION_FAILED", "ACTION_SET_TEXT failed (node may not be editable)")
     }
 
     private fun inputClear(args: OffloadArgs): NativeOffloadResult {
@@ -941,7 +635,7 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             "RECENTS" -> { svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_RECENTS); ok(args, JSONObject().put("key", "RECENTS")) }
             "NOTIFICATIONS" -> { svc.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS); ok(args, JSONObject().put("key", "NOTIFICATIONS")) }
             else -> err(args, "INVALID_ARGS",
-                "key '$keyName' not supported via accessibility (try BACK/HOME/RECENTS/NOTIFICATIONS; for ENTER/DPAD use android-adb-cli `input keyevent`)")
+                "key '$keyName' not supported via accessibility (try BACK/HOME/RECENTS/NOTIFICATIONS; for ENTER/DPAD use shizuku-cli `input keyevent`)")
         }
     }
 

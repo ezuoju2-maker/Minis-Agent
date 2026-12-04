@@ -2,56 +2,45 @@ package com.openminis.app.sandbox.offload
 
 import android.content.Context
 import com.openminis.app.logging.AppLogger
-import com.openminis.app.privilege.PrivilegedShell
+import com.openminis.app.offload.ShizukuManager
 import com.openminis.app.sandbox.NativeOffloadHandler
 import com.openminis.app.sandbox.NativeOffloadRequest
 import com.openminis.app.sandbox.NativeOffloadResult
 import org.json.JSONArray
 import org.json.JSONObject
 
-class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
+class ShizukuOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     override fun handle(request: NativeOffloadRequest): NativeOffloadResult {
         val argv = request.argv.drop(1)
         if (argv.isEmpty() || argv[0] == "--help" || argv[0] == "-h" || argv[0] == "help") {
             return ok(HELP)
         }
-        if (argv[0] == "--version") return ok("android-adb-cli 3.0 (shizuku)")
+        if (argv[0] == "--version") return ok("android-shizuku-cli 1.0 (T322)")
 
         val group = argv[0]
         val rest = argv.drop(1)
         val args = OffloadArgs(rest)
 
         if (group == "service") return handleService(rest, args)
-        if (group == "link") return handleLink(rest, args)
 
-        if (!OffloadGate.allow("adb_cli", "android-adb-cli", request)) {
+        if (!OffloadGate.allow("shizuku_cli", "android-shizuku-cli", request)) {
             return errEnvelope(
                 "PERMISSION_DENIED",
-                "Agent is not allowed to use android-adb-cli. Open Settings → Permissions → Integrations to change.",
+                "Agent is not allowed to use android-shizuku-cli. Open Settings → Permissions → Integrations to change.",
                 args,
             )
         }
 
-        if (!PrivilegedShell.isConnected()) {
-            val snap = PrivilegedShell.snapshot()
-            return when (snap.state) {
-                PrivilegedShell.State.NO_SHIZUKU -> errEnvelope(
-                    "SHIZUKU_MISSING",
-                    "Shizuku is not installed. Install it once, start its service, then authorise this app in Settings → Permissions → Privileged.",
-                    args,
-                )
-                PrivilegedShell.State.NEEDS_START -> errEnvelope(
-                    "SHIZUKU_NOT_RUNNING",
-                    "Shizuku is installed but its service is not running. Start Shizuku, then retry.",
-                    args,
-                )
-                else -> errEnvelope(
-                    "SHIZUKU_NOT_AUTHORIZED",
-                    "Shizuku is running but this app is not authorised. Open Settings → Permissions → Privileged and allow it once.",
-                    args,
-                )
-            }
+        ShizukuManager.refresh()
+        when (val st = ShizukuManager.snapshot.value.state) {
+            ShizukuManager.State.NOT_INSTALLED ->
+                return errEnvelope("SERVICE_NOT_RUNNING", "Shizuku is not installed. Open Settings → Permissions → Shizuku.", args)
+            ShizukuManager.State.NOT_RUNNING ->
+                return errEnvelope("SERVICE_NOT_RUNNING", "Shizuku service is not running. Start it via adb or root, then retry.", args)
+            ShizukuManager.State.NEED_PERMISSION ->
+                return errEnvelope("PERMISSION_DENIED", "DeepSeek is not authorized for Shizuku. Grant permission in Settings → Permissions → Shizuku.", args)
+            ShizukuManager.State.READY -> {  }
         }
 
         return try {
@@ -70,9 +59,9 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
                 "exec" -> handleExec(rest, args)
                 else -> NativeOffloadResult(
                     2,
-                    "android-adb-cli: unknown subcommand '$group'.\n" +
-                        "  - Try `android-adb-cli exec $group ${rest.joinToString(" ")}`".trimEnd() + " to run as a raw shell command.\n" +
-                        "  - Run `android-adb-cli` with no args to see available subcommands.\n",
+                    "android-shizuku-cli: unknown subcommand '$group'.\n" +
+                        "  - Try `android-shizuku-cli exec $group ${rest.joinToString(" ")}`".trimEnd() + " to run as a raw shell command.\n" +
+                        "  - Run `android-shizuku-cli` with no args to see available subcommands.\n",
                 )
             }
         } catch (t: Throwable) {
@@ -81,60 +70,26 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         }
     }
 
-    /** link — the channel plus one-shot permission work, all through Shizuku. */
-    private fun handleLink(rest: List<String>, args: OffloadArgs): NativeOffloadResult {
-        val sub = rest.firstOrNull() ?: "status"
-        return when (sub) {
-            "grant-all" -> {
-                val pkg = rest.getOrNull(1) ?: context.packageName
-                val log = kotlinx.coroutines.runBlocking { PrivilegedShell.grantAll(pkg) }
-                ok(log.joinToString("\n") + "\n")
-            }
-            "shell" -> {
-                val command = rest.drop(1).joinToString(" ")
-                if (command.isBlank()) {
-                    return NativeOffloadResult(2, "link shell: missing <command>\n$LINK_HELP")
-                }
-                val r = kotlinx.coroutines.runBlocking { PrivilegedShell.rawShell(command, 30_000) }
-                if (r.succeeded) ok(r.combined + "\n") else NativeOffloadResult(1, "FAIL ${r.combined}\n")
-            }
-            "status" -> {
-                val snap = PrivilegedShell.snapshot()
-                okEnvelope(
-                    JSONObject()
-                        .put("state", snap.state.name)
-                        .put("uid", if (snap.state == PrivilegedShell.State.CONNECTED) 2000 else -1)
-                        .put("shizuku_version", snap.version)
-                        .put("detail", snap.detail),
-                    args,
-                )
-            }
-            "help", "--help", "-h" -> ok(LINK_HELP)
-            else -> NativeOffloadResult(2, "link: unknown subcommand '$sub'\n$LINK_HELP")
-        }
-    }
-
     private fun handleService(rest: List<String>, args: OffloadArgs): NativeOffloadResult {
         val sub = rest.firstOrNull() ?: "status"
-        val snap = PrivilegedShell.snapshot()
+        val snap = ShizukuManager.snapshot.value
         return when (sub) {
             "status" -> {
                 val data = JSONObject()
                     .put("state", snap.state.name)
-                    .put("running", PrivilegedShell.running())
-                    .put("authorized", PrivilegedShell.authorized())
-                    .put("installed", PrivilegedShell.installed())
+                    .put("running", snap.state == ShizukuManager.State.READY ||
+                        snap.state == ShizukuManager.State.NEED_PERMISSION)
+                    .put("authorized", snap.state == ShizukuManager.State.READY)
                     .put("version", snap.version)
-                    .put("uid", if (snap.state == PrivilegedShell.State.CONNECTED) 2000 else -1)
-                    .put("startup_type", "shizuku")
-                    .put("detail", snap.detail)
+                    .put("uid", snap.uid)
+                    .put("startup_type", when (snap.uid) { 0 -> "root"; 2000 -> "adb"; else -> "unknown" })
                 okEnvelope(data, args)
             }
             "ping" -> {
-                if (snap.state == PrivilegedShell.State.CONNECTED) {
-                    ok("OK shizuku shell is live (version=${snap.version}, uid=2000)\n")
+                if (snap.state == ShizukuManager.State.READY) {
+                    ok("OK Shizuku service is running (uid=${snap.uid}, version=${snap.version})\n")
                 } else {
-                    NativeOffloadResult(1, "FAIL privileged channel is not live (state=${snap.state})\n")
+                    NativeOffloadResult(1, "FAIL Shizuku service is not READY (state=${snap.state})\n")
                 }
             }
             "help", "--help", "-h" -> ok(SERVICE_HELP)
@@ -165,7 +120,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("disabled")) cmd.add("-d")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         args.get("filter")?.let { cmd.add(it) }
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+        val r = ShizukuManager.runProcess(cmd.toTypedArray())
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val pkgs = r.stdout.lineSequence()
             .map { it.removePrefix("package:") }
@@ -186,7 +141,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun packageInfo(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "package info <packageName>", args)
         val cmd = mutableListOf("dumpsys", "package", pkg)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
+        val r = ShizukuManager.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
         if (r.exitCode != 0) return errEnvelope("PACKAGE_NOT_FOUND", r.combined, args)
         val d = parseDumpsysPackage(r.stdout, pkg)
         return okEnvelope(d, args)
@@ -200,7 +155,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("grant-permissions")) cmd.add("-g")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(apk)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 60_000)
+        val r = ShizukuManager.runProcess(cmd.toTypedArray(), timeoutMs = 60_000)
         return if (r.exitCode == 0 && r.stdout.contains("Success")) {
             okEnvelope(JSONObject().put("installed", apk), args)
         } else {
@@ -214,7 +169,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("keep-data", "k")) cmd.add("-k")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(pkg)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 30_000)
+        val r = ShizukuManager.runProcess(cmd.toTypedArray(), timeoutMs = 30_000)
         return if (r.exitCode == 0 && r.stdout.contains("Success")) {
             okEnvelope(JSONObject().put("uninstalled", pkg), args)
         } else {
@@ -230,7 +185,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("pm", verb)
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(pkg)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+        val r = ShizukuManager.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) {
             okEnvelope(JSONObject().put("package", pkg).put("state", if (enable) "enabled" else "disabled"), args)
         } else {
@@ -248,14 +203,14 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
                 add(pkg)
             }
         }
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 15_000)
+        val r = ShizukuManager.runProcess(cmd.toTypedArray(), timeoutMs = 15_000)
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("cleared", pkg), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun packagePath(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "package path <packageName>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("pm", "path", pkg))
+        val r = ShizukuManager.runProcess(arrayOf("pm", "path", pkg))
         if (r.exitCode != 0) return errEnvelope("PACKAGE_NOT_FOUND", r.combined, args)
         val paths = r.stdout.lineSequence()
             .map { it.removePrefix("package:") }
@@ -280,7 +235,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun permissionList(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "permission list <packageName>", args)
         val cmd = mutableListOf("dumpsys", "package", pkg)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
+        val r = ShizukuManager.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
         if (r.exitCode != 0) return errEnvelope("PACKAGE_NOT_FOUND", r.combined, args)
         val perms = parseDumpsysPermissions(r.stdout)
         val onlyGranted = args.hasFlag("granted")
@@ -312,7 +267,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("pm", if (grant) "grant" else "revoke")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(pkg); cmd.add(perm)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+        val r = ShizukuManager.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) {
             okEnvelope(JSONObject().put("package", pkg).put("permission", perm).put("granted", grant), args)
         } else {
@@ -323,7 +278,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun permissionAppops(pos: List<String>, args: OffloadArgs): NativeOffloadResult {
         if (pos.size < 3) return errEnvelope("INVALID_ARGS", "permission appops <pkg> <op> <mode>", args)
         val (pkg, op, mode) = Triple(pos[0], pos[1], pos[2])
-        val r = PrivilegedShell.runProcess(arrayOf("appops", "set", pkg, op, mode))
+        val r = ShizukuManager.runProcess(arrayOf("appops", "set", pkg, op, mode))
         return if (r.exitCode == 0) {
             okEnvelope(JSONObject().put("package", pkg).put("op", op).put("mode", mode), args)
         } else {
@@ -360,7 +315,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         for ((k, v) in extras(args, "extra-bool")) {
             cmd.addAll(listOf("--ez", k, v))
         }
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 15_000)
+        val r = ShizukuManager.runProcess(cmd.toTypedArray(), timeoutMs = 15_000)
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("status", "started").put("output", r.stdout), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -370,14 +325,14 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("am", "force-stop")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(pkg)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+        val r = ShizukuManager.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("stopped", pkg), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun activityKill(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "activity kill <pkg>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("am", "kill", pkg))
+        val r = ShizukuManager.runProcess(arrayOf("am", "kill", pkg))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("killed", pkg), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -390,13 +345,13 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         for ((k, v) in extras(args, "extra-string")) cmd.addAll(listOf("--es", k, v))
         for ((k, v) in extras(args, "extra-int")) cmd.addAll(listOf("--ei", k, v))
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+        val r = ShizukuManager.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("broadcast", action).put("output", r.stdout), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun activityTop(args: OffloadArgs): NativeOffloadResult {
-        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "activity", "activities"), timeoutMs = 6_000)
+        val r = ShizukuManager.runProcess(arrayOf("dumpsys", "activity", "activities"), timeoutMs = 6_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val regex = Regex("""topResumedActivity=ActivityRecord\{[^ ]+ \d+ ([^/]+)/([^ ]+)""")
         val m = regex.find(r.stdout)
@@ -420,7 +375,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun displayList(args: OffloadArgs): NativeOffloadResult {
-        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "display"), timeoutMs = 6_000)
+        val r = ShizukuManager.runProcess(arrayOf("dumpsys", "display"), timeoutMs = 6_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val displays = JSONArray()
         val blockRegex = Regex("""DisplayDeviceInfo\{"[^"]*"[^}]*\}""")
@@ -445,13 +400,13 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         var ok = true
         val results = JSONObject()
         args.getInt("density")?.let {
-            val r = PrivilegedShell.runProcess(arrayOf("wm", "density", it.toString()))
+            val r = ShizukuManager.runProcess(arrayOf("wm", "density", it.toString()))
             results.put("density", r.exitCode == 0)
             ok = ok && r.exitCode == 0
         }
         val w = args.getInt("width"); val h = args.getInt("height")
         if (w != null && h != null) {
-            val r = PrivilegedShell.runProcess(arrayOf("wm", "size", "${w}x${h}"))
+            val r = ShizukuManager.runProcess(arrayOf("wm", "size", "${w}x${h}"))
             results.put("size", r.exitCode == 0)
             ok = ok && r.exitCode == 0
         }
@@ -460,8 +415,8 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun displayReset(args: OffloadArgs): NativeOffloadResult {
-        val r1 = PrivilegedShell.runProcess(arrayOf("wm", "size", "reset"))
-        val r2 = PrivilegedShell.runProcess(arrayOf("wm", "density", "reset"))
+        val r1 = ShizukuManager.runProcess(arrayOf("wm", "size", "reset"))
+        val r2 = ShizukuManager.runProcess(arrayOf("wm", "density", "reset"))
         return if (r1.exitCode == 0 && r2.exitCode == 0) okEnvelope(JSONObject().put("reset", true), args)
         else errEnvelope("OPERATION_FAILED", "size:${r1.combined} density:${r2.combined}", args)
     }
@@ -483,13 +438,13 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun settingsGet(ns: String?, key: String?, args: OffloadArgs): NativeOffloadResult {
         if (!validNs(ns) || key.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "settings get <global|secure|system> <key>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("settings", "get", ns!!, key))
+        val r = ShizukuManager.runProcess(arrayOf("settings", "get", ns!!, key))
         if (r.exitCode == 0) return okEnvelope(JSONObject().put("key", key).put("value", r.stdout.trim()), args)
         val hint = r.combined.ifBlank {
             when (r.exitCode) {
                 1 -> "settings $ns key='$key' does not exist or is not readable (exitCode=1). " +
-                    "Try `android-adb-cli settings list $ns` to see available keys."
-                124 -> "settings get $ns $key timed out (exitCode=124); raise --timeout-ms or check the adb channel with `service ping`."
+                    "Try `android-shizuku-cli settings list $ns` to see available keys."
+                124 -> "settings get $ns $key timed out (exitCode=124); raise --timeout-ms or check Shizuku service health."
                 143 -> "settings get $ns $key was killed mid-flight (SIGTERM/exitCode=143); " +
                     "the privileged process was destroyed before it could finish."
                 else -> "settings get $ns $key failed (exitCode=${r.exitCode})"
@@ -502,7 +457,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (!validNs(ns) || key.isNullOrBlank() || value == null) {
             return errEnvelope("INVALID_ARGS", "settings set <ns> <key> <value>", args)
         }
-        val r = PrivilegedShell.runProcess(arrayOf("settings", "put", ns!!, key, value))
+        val r = ShizukuManager.runProcess(arrayOf("settings", "put", ns!!, key, value))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("key", key).put("value", value), args)
         else errEnvelope(
             "OPERATION_FAILED",
@@ -513,14 +468,14 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun settingsDelete(ns: String?, key: String?, args: OffloadArgs): NativeOffloadResult {
         if (!validNs(ns) || key.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "settings delete <ns> <key>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("settings", "delete", ns!!, key))
+        val r = ShizukuManager.runProcess(arrayOf("settings", "delete", ns!!, key))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("deleted", key), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r, "settings delete $ns $key"), args)
     }
 
     private fun settingsList(ns: String?, args: OffloadArgs): NativeOffloadResult {
         if (!validNs(ns)) return errEnvelope("INVALID_ARGS", "settings list <global|secure|system>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("settings", "list", ns!!), timeoutMs = 8_000)
+        val r = ShizukuManager.runProcess(arrayOf("settings", "list", ns!!), timeoutMs = 8_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r, "settings list $ns"), args)
         val filter = args.get("filter")
         val obj = JSONObject()
@@ -549,7 +504,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun userList(args: OffloadArgs): NativeOffloadResult {
-        val r = PrivilegedShell.runProcess(arrayOf("pm", "list", "users"))
+        val r = ShizukuManager.runProcess(arrayOf("pm", "list", "users"))
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val users = JSONArray()
         val regex = Regex("""UserInfo\{(\d+):([^:}]*):([\da-fA-Fx]+)\}\s*(running)?""")
@@ -569,28 +524,28 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("managed-profile")) cmd.add("--profileOf")
         if (args.hasFlag("guest")) cmd.add("--guest")
         cmd.add(name)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+        val r = ShizukuManager.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("created", r.stdout.trim()), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun userRemove(id: String?, args: OffloadArgs): NativeOffloadResult {
         if (id.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "user remove <userId>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("pm", "remove-user", id))
+        val r = ShizukuManager.runProcess(arrayOf("pm", "remove-user", id))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("removed", id), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun userSwitch(id: String?, args: OffloadArgs): NativeOffloadResult {
         if (id.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "user switch <userId>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("am", "switch-user", id))
+        val r = ShizukuManager.runProcess(arrayOf("am", "switch-user", id))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("switched", id), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun userStartStop(id: String?, args: OffloadArgs, start: Boolean): NativeOffloadResult {
         if (id.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "user ${if (start) "start" else "stop"} <userId>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("am", if (start) "start-user" else "stop-user", id))
+        val r = ShizukuManager.runProcess(arrayOf("am", if (start) "start-user" else "stop-user", id))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put(if (start) "started" else "stopped", id), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -612,16 +567,16 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val all = args.hasFlag("all")
         if (args.hasFlag("background") || all) {
             val mode = if (restrict) "ignore" else "allow"
-            val r = PrivilegedShell.runProcess(arrayOf("appops", "set", pkg, "RUN_ANY_IN_BACKGROUND", mode))
+            val r = ShizukuManager.runProcess(arrayOf("appops", "set", pkg, "RUN_ANY_IN_BACKGROUND", mode))
             results.put("background", r.exitCode == 0)
         }
         if (args.hasFlag("wifi") || all) {
-            val r = PrivilegedShell.runProcess(arrayOf("cmd", "netpolicy",
+            val r = ShizukuManager.runProcess(arrayOf("cmd", "netpolicy",
                 if (restrict) "add" else "remove", "restrict-background-whitelist", pkgUid(pkg)))
             results.put("wifi", r.exitCode == 0)
         }
         if (args.hasFlag("data") || all) {
-            val r = PrivilegedShell.runProcess(arrayOf("cmd", "netpolicy",
+            val r = ShizukuManager.runProcess(arrayOf("cmd", "netpolicy",
                 if (restrict) "add" else "remove", "restrict-background-blacklist", pkgUid(pkg)))
             results.put("data", r.exitCode == 0)
         }
@@ -630,7 +585,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun networkStats(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "network stats <pkg>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "netstats", "detail"), timeoutMs = 10_000)
+        val r = ShizukuManager.runProcess(arrayOf("dumpsys", "netstats", "detail"), timeoutMs = 10_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val uid = pkgUid(pkg).toIntOrNull() ?: -1
         val (rx, tx) = parseNetstats(r.stdout, uid)
@@ -639,7 +594,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun pkgUid(pkg: String): String {
-        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "package", pkg), timeoutMs = 6_000)
+        val r = ShizukuManager.runProcess(arrayOf("dumpsys", "package", pkg), timeoutMs = 6_000)
         val m = Regex("""userId=(\d+)""").find(r.stdout)
         return m?.groupValues?.get(1) ?: "0"
     }
@@ -658,7 +613,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun inputTap(x: String?, y: String?, args: OffloadArgs): NativeOffloadResult {
         if (x.isNullOrBlank() || y.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "input tap <x> <y>", args)
-        val r = PrivilegedShell.runProcess(arrayOf("input", "tap", x, y))
+        val r = ShizukuManager.runProcess(arrayOf("input", "tap", x, y))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("tap", "$x,$y"), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -667,7 +622,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (coords.size < 4) return errEnvelope("INVALID_ARGS", "input swipe <x1> <y1> <x2> <y2>", args)
         val cmd = mutableListOf("input", "swipe", coords[0], coords[1], coords[2], coords[3])
         args.get("duration")?.let { cmd.add(it) }
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+        val r = ShizukuManager.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("swipe", coords.take(4)), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -677,7 +632,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("input", "keyevent")
         if (args.hasFlag("long-press")) cmd.add("--longpress")
         cmd.add(key)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+        val r = ShizukuManager.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("key", key), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -685,7 +640,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun inputText(text: String, args: OffloadArgs): NativeOffloadResult {
         if (text.isBlank()) return errEnvelope("INVALID_ARGS", "input text <text>", args)
         val safe = text.replace(' ', '%').replace("'", "")
-        val r = PrivilegedShell.runProcess(arrayOf("input", "text", safe))
+        val r = ShizukuManager.runProcess(arrayOf("input", "text", safe))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("text", text), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -702,7 +657,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun notificationList(args: OffloadArgs): NativeOffloadResult {
-        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "notification", "--noredact"), timeoutMs = 8_000)
+        val r = ShizukuManager.runProcess(arrayOf("dumpsys", "notification", "--noredact"), timeoutMs = 8_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val arr = JSONArray()
         val pkgFilter = args.get("package")
@@ -720,7 +675,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun notificationDismiss(args: OffloadArgs): NativeOffloadResult {
         if (args.hasFlag("all")) {
-            val r = PrivilegedShell.runProcess(arrayOf("cmd", "notification", "cancel_all"))
+            val r = ShizukuManager.runProcess(arrayOf("cmd", "notification", "cancel_all"))
             return if (r.exitCode == 0) okEnvelope(JSONObject().put("cancelled", "all"), args)
             else errEnvelope("OPERATION_FAILED", failMessage(r), args)
         }
@@ -728,12 +683,12 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val id = args.get("id")
         return when {
             pkg != null -> {
-                val r = PrivilegedShell.runProcess(arrayOf("cmd", "notification", "cancel", pkg))
+                val r = ShizukuManager.runProcess(arrayOf("cmd", "notification", "cancel", pkg))
                 if (r.exitCode == 0) okEnvelope(JSONObject().put("cancelled", pkg), args)
                 else errEnvelope("OPERATION_FAILED", failMessage(r), args)
             }
             id != null -> {
-                val r = PrivilegedShell.runProcess(arrayOf("cmd", "notification", "cancel", id))
+                val r = ShizukuManager.runProcess(arrayOf("cmd", "notification", "cancel", id))
                 if (r.exitCode == 0) okEnvelope(JSONObject().put("cancelled_id", id), args)
                 else errEnvelope("OPERATION_FAILED", failMessage(r), args)
             }
@@ -746,7 +701,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         return when (sub) {
             "list" -> {
                 val pkg = rest.getOrNull(1) ?: return errEnvelope("INVALID_ARGS", "notification channel list <pkg>", args)
-                val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "notification"), timeoutMs = 8_000)
+                val r = ShizukuManager.runProcess(arrayOf("dumpsys", "notification"), timeoutMs = 8_000)
                 if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
                 val arr = JSONArray()
                 val regex = Regex("""NotificationChannel\{.*?id=([^,]+).*?name=([^,]+).*?importance=(\d+)""")
@@ -771,7 +726,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
                         cmd.addAll(listOf("set_channel_importance", pkg, ch, imp))
                     }
                 }
-                val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+                val r = ShizukuManager.runProcess(cmd.toTypedArray())
                 if (r.exitCode == 0) okEnvelope(JSONObject().put("channel", ch).put("package", pkg), args)
                 else errEnvelope("OPERATION_FAILED", failMessage(r), args)
             }
@@ -797,7 +752,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("long", "l")) cmd.add("-la") else cmd.add("-1")
         if (args.hasFlag("recursive", "r")) cmd.add("-R")
         cmd.add(path)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 8_000)
+        val r = ShizukuManager.runProcess(cmd.toTypedArray(), timeoutMs = 8_000)
         return if (r.exitCode == 0) ok(r.stdout + "\n")
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -806,7 +761,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (src.isNullOrBlank() || dst.isNullOrBlank()) {
             return errEnvelope("INVALID_ARGS", "file ${if (pull) "pull" else "push"} <src> <dst>", args)
         }
-        val r = PrivilegedShell.runProcess(arrayOf("cp", "-r", src, dst), timeoutMs = 30_000)
+        val r = ShizukuManager.runProcess(arrayOf("cp", "-r", src, dst), timeoutMs = 30_000)
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("src", src).put("dst", dst), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -816,7 +771,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("rm")
         if (args.hasFlag("recursive", "r")) cmd.add("-rf") else cmd.add("-f")
         cmd.add(path)
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
+        val r = ShizukuManager.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("removed", path), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -844,7 +799,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun deviceBattery(args: OffloadArgs): NativeOffloadResult {
-        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "battery"), timeoutMs = 5_000)
+        val r = ShizukuManager.runProcess(arrayOf("dumpsys", "battery"), timeoutMs = 5_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val obj = JSONObject()
         for (line in r.stdout.lineSequence()) {
@@ -861,7 +816,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun deviceUsage(args: OffloadArgs): NativeOffloadResult {
         val pkg = args.get("package")
         val cmd = mutableListOf("dumpsys", "usagestats")
-        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
+        val r = ShizukuManager.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val filtered = if (pkg != null) {
             r.stdout.lineSequence().filter { it.contains(pkg) }.joinToString("\n")
@@ -877,7 +832,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (rest.isEmpty() || rest.firstOrNull() in listOf("help", "--help", "-h")) return ok(EXEC_HELP)
         val cmd = rest.joinToString(" ")
         val timeout = args.getInt("timeout-ms")?.toLong() ?: 30_000L
-        val r = PrivilegedShell.runProcess(arrayOf("sh", "-c", cmd), timeoutMs = timeout)
+        val r = ShizukuManager.runProcess(arrayOf("sh", "-c", cmd), timeoutMs = timeout)
         val data = JSONObject()
             .put("command", cmd)
             .put("exitCode", r.exitCode)
@@ -967,13 +922,13 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         return NativeOffloadResult(0, body + "\n")
     }
 
-    private fun failMessage(r: PrivilegedShell.ProcessResult, context: String): String =
+    private fun failMessage(r: ShizukuManager.ProcessResult, context: String): String =
         r.combined.ifBlank { "$context failed (exitCode=${r.exitCode})" }
 
-    private fun failMessage(r: PrivilegedShell.ProcessResult): String =
+    private fun failMessage(r: ShizukuManager.ProcessResult): String =
         r.combined.ifBlank {
             when (r.exitCode) {
-                124 -> "command timed out (exitCode=124); raise --timeout-ms or check the adb channel with `service ping`."
+                124 -> "command timed out (exitCode=124); raise --timeout-ms or check Shizuku service health."
                 143 -> "command was killed (SIGTERM/exitCode=143); privileged process destroyed mid-flight."
                 else -> "command failed (exitCode=${r.exitCode})"
             }
@@ -990,16 +945,16 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     companion object {
-        private const val TAG = "AdbOffload"
+        private const val TAG = "ShizukuOffload"
 
-        private const val HELP = """android-adb-cli — privileged Android system control over Shizuku.
+        private const val HELP = """android-shizuku-cli — privileged Android system control via Shizuku.
 
 Usage:
-  android-adb-cli <group> <subcommand> [flags]
-  android-adb-cli exec <any shell command>      ← fallback passthrough
+  android-shizuku-cli <group> <subcommand> [flags]
+  android-shizuku-cli exec <any shell command>      ← fallback passthrough
 
 Fallback:
-  exec         Run an arbitrary shell command with shell (uid 2000) privilege.
+  exec         Run an arbitrary shell command with Shizuku privilege.
                Use this when no curated subcommand fits — `exec` accepts
                any `adb shell`-style invocation (pm, am, cmd, dumpsys,
                settings, wm, ime, appops, input, …) and returns
@@ -1019,8 +974,7 @@ Groups:
   notification list / dismiss / channel
   file         ls / pull / push / rm
   device       info / battery / usage
-  service      status / ping / connect / disconnect
-  link         pair <port> <code> | grant-all [pkg] | status
+  service      status / ping
 
 Common flags:
   --format json|text|csv     output format (default text)
@@ -1029,24 +983,24 @@ Common flags:
   --user <id>                target user ID
   --help                     group / subcommand help
 
-Run `android-adb-cli <group> --help` for group-specific flags.
+Run `android-shizuku-cli <group> --help` for group-specific flags.
 """
 
         private const val EXEC_HELP = """exec — raw shell passthrough (T341).
 
 Usage:
-  android-adb-cli exec <shell command...>     [--timeout-ms N]
+  android-shizuku-cli exec <shell command...>     [--timeout-ms N]
 
-Runs the joined argv through Shizuku's shell service, i.e. as uid 2000 with the
-same ceiling as `adb shell`. Returns {ok, data:{command, exitCode, stdout,
+Runs the joined argv via `sh -c` under the Shizuku service uid (same
+privilege as `adb shell`). Returns {ok, data:{command, exitCode, stdout,
 stderr, combined}}. On non-zero exit the stdout/stderr are still
 included in `data` so callers can diagnose without re-running.
 
 Examples:
-  android-adb-cli exec pm list packages -f
-  android-adb-cli exec dumpsys battery
-  android-adb-cli exec "settings get global airplane_mode_on"
-  android-adb-cli exec "logcat -d -t 200 | grep MyTag"
+  android-shizuku-cli exec pm list packages -f
+  android-shizuku-cli exec dumpsys battery
+  android-shizuku-cli exec "settings get global airplane_mode_on"
+  android-shizuku-cli exec "logcat -d -t 200 | grep MyTag"
 
 Notes:
   - Caller owns quoting/escaping. Metacharacters (; | > backticks) work.
@@ -1054,127 +1008,116 @@ Notes:
   - Prefer curated subcommands when they exist — they emit structured JSON.
 """
 
-        private const val LINK_HELP = """link — the privileged channel and one-shot permission work.
+        private const val SERVICE_HELP = """service — Shizuku runtime status.
 
 Usage:
-  android-adb-cli link grant-all [package]   Grant everything grantable, one shell call
-  android-adb-cli link shell <command>       Run one shell command as uid 2000
-  android-adb-cli link status                Channel state
-
-The channel is Shizuku: install it once, start its service, authorise this app
-in Settings → Permissions → Privileged. Nothing else to pair or reconnect.
-"""
-
-        private const val SERVICE_HELP = """service — privileged channel status.
-
-Usage:
-  android-adb-cli service status   installed / running / authorised / uid
-  android-adb-cli service ping     Quick liveness check
+  android-shizuku-cli service status        State + version + uid
+  android-shizuku-cli service ping          Quick connection check
 """
 
         private const val PACKAGE_HELP = """package — installed-app management.
 
 Usage:
-  android-adb-cli package list [--system|-3|--disabled] [--filter X]
-  android-adb-cli package info <pkg>
-  android-adb-cli package install <apkPath> [--grant-permissions] [--downgrade]
-  android-adb-cli package uninstall <pkg> [--keep-data]
-  android-adb-cli package enable <pkg>
-  android-adb-cli package disable <pkg>
-  android-adb-cli package clear <pkg> [--cache-only]
-  android-adb-cli package path <pkg>
+  android-shizuku-cli package list [--system|-3|--disabled] [--filter X]
+  android-shizuku-cli package info <pkg>
+  android-shizuku-cli package install <apkPath> [--grant-permissions] [--downgrade]
+  android-shizuku-cli package uninstall <pkg> [--keep-data]
+  android-shizuku-cli package enable <pkg>
+  android-shizuku-cli package disable <pkg>
+  android-shizuku-cli package clear <pkg> [--cache-only]
+  android-shizuku-cli package path <pkg>
 """
 
         private const val PERMISSION_HELP = """permission — runtime + AppOps permissions.
 
 Usage:
-  android-adb-cli permission list <pkg> [--granted|--denied|--dangerous]
-  android-adb-cli permission grant <pkg> <permission>
-  android-adb-cli permission revoke <pkg> <permission>
-  android-adb-cli permission appops <pkg> <op> <allow|deny|ignore|default>
+  android-shizuku-cli permission list <pkg> [--granted|--denied|--dangerous]
+  android-shizuku-cli permission grant <pkg> <permission>
+  android-shizuku-cli permission revoke <pkg> <permission>
+  android-shizuku-cli permission appops <pkg> <op> <allow|deny|ignore|default>
 """
 
         private const val ACTIVITY_HELP = """activity — Activity / process management.
 
 Usage:
-  android-adb-cli activity start [-p pkg] [-c component] [-a action] [-d uri]
+  android-shizuku-cli activity start [-p pkg] [-c component] [-a action] [-d uri]
                                [--extra-string k=v;k=v] [--extra-int k=v]
-  android-adb-cli activity force-stop <pkg>
-  android-adb-cli activity kill <pkg>
-  android-adb-cli activity broadcast <action> [--package pkg]
-  android-adb-cli activity top
+  android-shizuku-cli activity force-stop <pkg>
+  android-shizuku-cli activity kill <pkg>
+  android-shizuku-cli activity broadcast <action> [--package pkg]
+  android-shizuku-cli activity top
 """
 
         private const val DISPLAY_HELP = """display — display & resolution.
 
 Usage:
-  android-adb-cli display list
-  android-adb-cli display set [--width N] [--height N] [--density DPI]
-  android-adb-cli display reset
+  android-shizuku-cli display list
+  android-shizuku-cli display set [--width N] [--height N] [--density DPI]
+  android-shizuku-cli display reset
 """
 
         private const val SETTINGS_HELP = """settings — system Settings DB.
 
 Usage:
-  android-adb-cli settings get <global|secure|system> <key>
-  android-adb-cli settings set <ns> <key> <value>
-  android-adb-cli settings delete <ns> <key>
-  android-adb-cli settings list <ns> [--filter X]
+  android-shizuku-cli settings get <global|secure|system> <key>
+  android-shizuku-cli settings set <ns> <key> <value>
+  android-shizuku-cli settings delete <ns> <key>
+  android-shizuku-cli settings list <ns> [--filter X]
 """
 
         private const val USER_HELP = """user — multi-user management.
 
 Usage:
-  android-adb-cli user list
-  android-adb-cli user create <name> [--managed-profile|--guest]
-  android-adb-cli user remove <userId>
-  android-adb-cli user switch <userId>
-  android-adb-cli user start <userId>
-  android-adb-cli user stop <userId>
+  android-shizuku-cli user list
+  android-shizuku-cli user create <name> [--managed-profile|--guest]
+  android-shizuku-cli user remove <userId>
+  android-shizuku-cli user switch <userId>
+  android-shizuku-cli user start <userId>
+  android-shizuku-cli user stop <userId>
 """
 
         private const val NETWORK_HELP = """network — net policy & stats.
 
 Usage:
-  android-adb-cli network restrict <pkg> [--background|--wifi|--data|--all]
-  android-adb-cli network allow <pkg> [--background|--wifi|--data|--all]
-  android-adb-cli network stats <pkg>
+  android-shizuku-cli network restrict <pkg> [--background|--wifi|--data|--all]
+  android-shizuku-cli network allow <pkg> [--background|--wifi|--data|--all]
+  android-shizuku-cli network stats <pkg>
 """
 
         private const val INPUT_HELP = """input — input simulation.
 
 Usage:
-  android-adb-cli input tap <x> <y>
-  android-adb-cli input swipe <x1> <y1> <x2> <y2> [--duration MS]
-  android-adb-cli input key <KEYCODE> [--long-press]
-  android-adb-cli input text <text>
+  android-shizuku-cli input tap <x> <y>
+  android-shizuku-cli input swipe <x1> <y1> <x2> <y2> [--duration MS]
+  android-shizuku-cli input key <KEYCODE> [--long-press]
+  android-shizuku-cli input text <text>
 """
 
         private const val NOTIFICATION_HELP = """notification — system notifications.
 
 Usage:
-  android-adb-cli notification list [--package pkg]
-  android-adb-cli notification dismiss [--all|--package pkg|--id N]
-  android-adb-cli notification channel list <pkg>
-  android-adb-cli notification channel set <pkg> <channelId>
+  android-shizuku-cli notification list [--package pkg]
+  android-shizuku-cli notification dismiss [--all|--package pkg|--id N]
+  android-shizuku-cli notification channel list <pkg>
+  android-shizuku-cli notification channel set <pkg> <channelId>
                                          [--block|--unblock|--importance N]
 """
 
         private const val FILE_HELP = """file — privileged file access.
 
 Usage:
-  android-adb-cli file ls <path> [-l] [-r]
-  android-adb-cli file pull <remote> <local>
-  android-adb-cli file push <local> <remote>
-  android-adb-cli file rm <path> [-r]
+  android-shizuku-cli file ls <path> [-l] [-r]
+  android-shizuku-cli file pull <remote> <local>
+  android-shizuku-cli file push <local> <remote>
+  android-shizuku-cli file rm <path> [-r]
 """
 
         private const val DEVICE_HELP = """device — device state.
 
 Usage:
-  android-adb-cli device info
-  android-adb-cli device battery
-  android-adb-cli device usage [--package pkg] [--top N]
+  android-shizuku-cli device info
+  android-shizuku-cli device battery
+  android-shizuku-cli device usage [--package pkg] [--top N]
 """
     }
 }

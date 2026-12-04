@@ -117,7 +117,7 @@ class DebugOffloadHandler(@Suppress("UNUSED_PARAMETER") context: Context) : Nati
                 RpcCall("debug.shellExecute", JSONObject().put("command", command))
             }
 
-            "adb" -> RpcCall("debug.adb.exec", buildExecForwarder(rest, args))
+            "shizuku" -> RpcCall("debug.shizuku.exec", buildExecForwarder(rest, args))
             "model-use", "modelUse" -> RpcCall("debug.modelUse.exec", buildExecForwarder(rest, args))
 
             "call" -> {
@@ -257,7 +257,7 @@ SUBCOMMANDS:
   exec <command...>                  Run a shell command via debug.shellExecute
 
 Android-only (DEBUG_ONLY_METHODS in DebugMethodRegistry):
-  adb <argv...>                     Invoke android-adb-cli (debug.adb.exec)
+  shizuku <argv...>                  Invoke android-shizuku-cli (debug.shizuku.exec)
   model-use <argv...>                Invoke minis-model-use (debug.modelUse.exec)
 
 Escape hatch (for any method not listed above):

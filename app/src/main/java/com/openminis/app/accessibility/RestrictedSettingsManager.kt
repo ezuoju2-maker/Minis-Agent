@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.pm.PackageInstaller
 import android.os.Build
 import com.openminis.app.logging.AppLogger
-import com.openminis.app.privilege.PrivilegedShell
+import com.openminis.app.offload.ShizukuManager
 
 object RestrictedSettingsManager {
 
@@ -35,12 +35,12 @@ object RestrictedSettingsManager {
         packageSource == PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE ||
             packageSource == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
 
-    suspend fun clearWithAdb(context: Context): Boolean {
-        if (!PrivilegedShell.isConnected()) {
-            AppLogger.info(TAG, "clear skipped: adb channel not connected")
+    suspend fun clearWithShizuku(context: Context): Boolean {
+        if (!ShizukuManager.isReady()) {
+            AppLogger.info(TAG, "clear skipped: Shizuku not ready")
             return false
         }
-        val set = PrivilegedShell.runProcess(
+        val set = ShizukuManager.runProcess(
             arrayOf(
                 "appops", "set", context.packageName,
                 "ACCESS_RESTRICTED_SETTINGS", "allow",
@@ -50,12 +50,12 @@ object RestrictedSettingsManager {
             AppLogger.warning(TAG, "appops set failed: exit=${set.exitCode} ${set.combined}")
             return false
         }
-        val get = PrivilegedShell.runProcess(
+        val get = ShizukuManager.runProcess(
             arrayOf("appops", "get", context.packageName, "ACCESS_RESTRICTED_SETTINGS"),
         )
         val ok = get.exitCode == 0 && get.combined.contains("allow")
         if (ok) cleared = true
-        AppLogger.info(TAG, "cleared restricted settings via adb; ok=$ok (${get.combined.trim()})")
+        AppLogger.info(TAG, "cleared restricted settings via Shizuku; ok=$ok (${get.combined.trim()})")
         return ok
     }
 }

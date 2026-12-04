@@ -864,121 +864,19 @@ class BrowserUseManager(
 
 
     private suspend fun click(selector: String?, x: Int?, y: Int?): BrowserActionResult {
-        val before = pageFingerprintOrNull()
-        val outcome = when {
-            selector != null -> clickBySelector(selector)
-            x != null && y != null -> clickByCoordinate(x, y)
+        val js = when {
+            selector != null -> BrowserUseJS.click(selector)
+            x != null && y != null -> BrowserUseJS.clickCoordinate(x, y)
             else -> return BrowserActionResult.error("click requires 'selector' or 'coordinate_x'/'coordinate_y'")
         }
-        if (!outcome.success) return outcome
-        val changed = awaitPageChange(before)
-        val note = if (changed) " · page changed" else " · no visible change (the target may be covered or the handler ignored it)"
-        return outcome.copy(text = outcome.text + note)
-    }
-
-    /**
-     * 优先用真实触摸事件点元素中心：WebView 收到的是系统输入，页面侧 isTrusted = true，
-     * 登录按钮、只监听 pointerdown 的组件、风控页才会响应。JS 合成 click 只作为兜底。
-     */
-    private suspend fun clickBySelector(selector: String): BrowserActionResult {
-        val probe = runCatching {
-            evaluateJavascriptValue(BrowserUseJS.elementPoint(selector), 5_000)?.let { JSONObject(it) }
-        }.getOrNull()
-        if (probe != null && probe.optBoolean("found")) {
-            if (!probe.optBoolean("visible")) {
-                return BrowserActionResult.error("Element \"$selector\" is not visible (display:none, hidden or zero size)")
-            }
-            if (tapElementCenter(probe)) {
-                val label = probe.optString("text", "").take(40)
-                val tag = probe.optString("tag", "?")
-                val covered = if (probe.optBoolean("covered")) " (center was covered; tapped anyway)" else ""
-                return BrowserActionResult(
-                    text = "Clicked <$tag>" + (if (label.isNotEmpty()) " \"$label\"" else " $selector") +
-                        " with a real touch event$covered",
-                )
-            }
-        }
-        return evaluateAndReturn(BrowserUseJS.click(selector))
-    }
-
-    private suspend fun clickByCoordinate(x: Int, y: Int): BrowserActionResult {
-        val tapped = withContext(Dispatchers.Main) { dispatchTap(x.toFloat(), y.toFloat()) }
-        return if (tapped) BrowserActionResult(text = "Tapped ($x, $y) with a real touch event")
-        else evaluateAndReturn(BrowserUseJS.clickCoordinate(x, y))
-    }
-
-    private suspend fun tapElementCenter(probe: JSONObject): Boolean {
-        val vw = probe.optDouble("vw", 0.0).toFloat()
-        val vh = probe.optDouble("vh", 0.0).toFloat()
-        val cx = probe.optDouble("x", -1.0).toFloat()
-        val cy = probe.optDouble("y", -1.0).toFloat()
-        if (vw <= 0f || vh <= 0f || cx < 0f || cy < 0f) return false
-        return withContext(Dispatchers.Main) {
-            val viewW = webView.width.toFloat()
-            val viewH = webView.height.toFloat()
-            if (viewW <= 0f || viewH <= 0f) return@withContext false
-            dispatchTap(cx * (viewW / vw), cy * (viewH / vh))
-        }
-    }
-
-    private fun dispatchTap(x: Float, y: Float): Boolean {
-        val w = webView.width
-        val h = webView.height
-        if (x < 0f || y < 0f || x > w || y > h) return false
-        val downTime = android.os.SystemClock.uptimeMillis()
-        val down = android.view.MotionEvent.obtain(
-            downTime, downTime, android.view.MotionEvent.ACTION_DOWN, x, y, 0,
-        ).apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }
-        val downHandled = runCatching { webView.dispatchTouchEvent(down) }.getOrDefault(false)
-        down.recycle()
-        val up = android.view.MotionEvent.obtain(
-            downTime, android.os.SystemClock.uptimeMillis() + 38L, android.view.MotionEvent.ACTION_UP, x, y, 0,
-        ).apply { source = android.view.InputDevice.SOURCE_TOUCHSCREEN }
-        val upHandled = runCatching { webView.dispatchTouchEvent(up) }.getOrDefault(false)
-        up.recycle()
-        return downHandled || upHandled
-    }
-
-    private suspend fun pageFingerprintOrNull(): JSONObject? {
-        val decoded = runCatching { evaluateJavascriptValue(BrowserUseJS.pageFingerprint(), 4_000) }.getOrNull()
-            ?: return null
-        return runCatching { JSONObject(decoded) }.getOrNull()
-    }
-
-    private fun fingerprintKey(json: JSONObject): String =
-        json.optString("url") + "|" + json.optInt("h") + "|" + json.optInt("len") + "|" + json.optInt("sh")
-
-    private suspend fun awaitPageChange(before: JSONObject?, timeoutMs: Long = 1_500L): Boolean {
-        if (before == null) return true
-        val key = fingerprintKey(before)
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            kotlinx.coroutines.delay(150)
-            val now = pageFingerprintOrNull() ?: continue
-            if (fingerprintKey(now) != key) return true
-        }
-        return false
+        return evaluateAndReturn(js)
     }
 
 
     private suspend fun type(selector: String?, text: String?): BrowserActionResult {
         if (selector == null) return BrowserActionResult.error("type requires 'selector'")
         if (text == null) return BrowserActionResult.error("type requires 'text'")
-        val decoded = runCatching { evaluateJavascriptValue(BrowserUseJS.type(selector, text), 8_000) }.getOrNull()
-            ?: return BrowserActionResult.error("typing into \"$selector\" produced no result; check the selector and retry")
-        val json = runCatching { JSONObject(decoded) }.getOrNull()
-            ?: return BrowserActionResult.error("typing into \"$selector\" returned an unexpected value")
-        json.optString("error").takeIf { it.isNotEmpty() }?.let { return BrowserActionResult.error(it) }
-        // 读回值确认真的写进去了：受控组件经常在下一帧用旧 state 把 DOM 覆盖回去
-        val actual = json.optString("value", "")
-        val expectedHead = text.take(80)
-        val verified = actual.isNotEmpty() &&
-            (actual == expectedHead || actual.startsWith(expectedHead.take(20)) || expectedHead.startsWith(actual.take(20)))
-        val note = if (verified) " · readback verified" else " · readback mismatch (the page may have rejected or reformatted the input)"
-        return BrowserActionResult(
-            text = "Typed ${text.length} chars into ${json.optString("tag", "?")} ($selector)$note" +
-                if (actual.isNotEmpty()) "\n  field now holds: ${actual.take(80)}" else "",
-        )
+        return evaluateAndReturn(BrowserUseJS.type(selector, text))
     }
 
 
@@ -989,9 +887,6 @@ class BrowserUseManager(
 
 
     private suspend fun getReadable(): BrowserActionResult {
-        // Markdown 版抽取保留标题层级、链接、列表与表格；纯文本只作 JS 失败时的兜底
-        val markdown = evaluateJSAndParse(BrowserUseJS.getMarkdown())
-        if (markdown.success || markdown.base64Image != null) return markdown
         return evaluateJSAndParse(BrowserUseJS.getReadable())
     }
 
@@ -1370,13 +1265,6 @@ class BrowserUseManager(
                 appendLine("Hovered <$tag>")
                 val text = json.optString("text", "")
                 if (text.isNotEmpty()) append("  Text: ${text.take(200)}")
-            }
-            json.has("markdown") -> {
-                val title = json.optString("title", "")
-                if (title.isNotEmpty()) appendLine("Title: $title")
-                appendLine("URL: ${json.optString("url")}")
-                appendLine("Markdown (${json.optInt("length", 0)} chars, source: ${json.optString("source")}):")
-                append(json.optString("markdown"))
             }
             json.has("text") && json.has("length") -> {
                 val title = json.optString("title", "")

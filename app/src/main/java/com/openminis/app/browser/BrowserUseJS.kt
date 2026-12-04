@@ -95,27 +95,27 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
         (function() {
             var el = document.querySelector('${jsQuote(selector)}');
             if (!el) return JSON.stringify({error: 'Element not found: ${jsQuote(selector)}'});
-            try { el.scrollIntoView({block: 'center', inline: 'center'}); } catch(e) { el.scrollIntoView(); }
-            try { el.focus(); } catch(e) {}
-            var t = '${jsQuote(text)}';
-            var isField = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
-            var isCE = el.isContentEditable;
-            if (isField) {
-                var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-                var setter = Object.getOwnPropertyDescriptor(proto, 'value');
-                if (setter && setter.set) setter.set.call(el, t); else el.value = t;
-            } else if (isCE) {
-                var sel = window.getSelection();
-                var range = document.createRange();
-                range.selectNodeContents(el);
-                sel.removeAllRanges();
-                sel.addRange(range);
-                document.execCommand('insertText', false, t);
+            el.focus();
+            if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') {
+                var nativeSetter = Object.getOwnPropertyDescriptor(
+                    el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value'
+                );
+                if (nativeSetter && nativeSetter.set) {
+                    nativeSetter.set.call(el, '${jsQuote(text)}');
+                } else {
+                    el.value = '${jsQuote(text)}';
+                }
             } else {
-                el.textContent = t;
+                el.innerText = '${jsQuote(text)}';
             }
-            // 一个 input 事件就够：先整体写值再逐字符补发 input，会让 React/Vue 受控组件把同一段文字再追加一遍
-            el.dispatchEvent(new InputEvent('input', {bubbles: true, cancelable: true, inputType: 'insertText', data: t}));
+            var chars = '${jsQuote(text)}';
+            for (var i = 0; i < chars.length; i++) {
+                var c = chars[i];
+                el.dispatchEvent(new KeyboardEvent('keydown', {key: c, bubbles: true}));
+                el.dispatchEvent(new KeyboardEvent('keypress', {key: c, bubbles: true}));
+                el.dispatchEvent(new InputEvent('input', {data: c, inputType: 'insertText', bubbles: true}));
+                el.dispatchEvent(new KeyboardEvent('keyup', {key: c, bubbles: true}));
+            }
             el.dispatchEvent(new Event('change', {bubbles: true}));
             try {
                 if (window.angular) {
@@ -128,144 +128,13 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
                 if (el.__vue__) el.__vue__.${'$'}forceUpdate();
                 if (el._vei || el.__vueParentComponent) el.dispatchEvent(new Event('input', {bubbles: true}));
             } catch(e) {}
-            var now = isField ? el.value : (isCE ? el.innerText : el.textContent);
-            return JSON.stringify({typed: true, tag: el.tagName, value: String(now || '').substring(0, 80), length: t.length});
+            if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable) {
+                el.dispatchEvent(new FocusEvent('blur', {bubbles: true, relatedTarget: null}));
+                el.dispatchEvent(new FocusEvent('focusout', {bubbles: true, relatedTarget: null}));
+            }
+            return JSON.stringify({typed: true, selector: '${jsQuote(selector)}', length: chars.length});
         })()
     """.trimIndent(), requiresBody = false)
-
-
-    /**
-     * 定位一个元素并给出「能不能点」的判断：滚到视口中间、算中心点、
-     * 用 elementFromPoint 看有没有被弹层盖住。返回的 vw/vh 用来把 CSS 坐标换算成视图坐标。
-     */
-    fun elementPoint(selector: String): String = guardedRead("""
-        (function() {
-            var el = document.querySelector('${jsQuote(selector)}');
-            if (!el) return JSON.stringify({found: false});
-            try { el.scrollIntoView({block: 'center', inline: 'center'}); } catch(e) { try { el.scrollIntoView(); } catch(e2) {} }
-            var r = el.getBoundingClientRect();
-            var cx = r.left + r.width / 2;
-            var cy = r.top + r.height / 2;
-            var top = null;
-            try { top = document.elementFromPoint(cx, cy); } catch(e) {}
-            var covered = !(top === el || (top && el.contains(top)) || (top && top.contains(el)));
-            var st = window.getComputedStyle(el);
-            var visible = st.display !== 'none' && st.visibility !== 'hidden' &&
-                parseFloat(st.opacity || '1') > 0.05 && r.width > 1 && r.height > 1;
-            return JSON.stringify({
-                found: true, x: cx, y: cy, w: r.width, h: r.height,
-                vw: window.innerWidth, vh: window.innerHeight,
-                visible: visible, covered: covered, enabled: !el.disabled,
-                tag: el.tagName, text: ((el.innerText || el.textContent || '') + '').trim().substring(0, 60)
-            });
-        })()
-    """.trimIndent(), requiresBody = false)
-
-
-    /** 轻量页面指纹：点完拿它比对，判断这次点击到底有没有让页面变。 */
-    fun pageFingerprint(): String = guardedRead("""
-        (function() {
-            var t = (document.body && document.body.innerText) || '';
-            var h = 0;
-            var step = Math.max(1, Math.floor(t.length / 2000));
-            for (var i = 0; i < t.length; i += step) { h = (h * 31 + t.charCodeAt(i)) | 0; }
-            return JSON.stringify({
-                url: location.href, title: document.title, h: h, len: t.length,
-                sh: (document.body && document.body.scrollHeight) || 0
-            });
-        })()
-    """.trimIndent(), requiresBody = false)
-
-
-    /** Markdown 正文抽取：标题层级、链接、列表、代码块、表格都保留，比纯文本更适合喂模型。 */
-    fun getMarkdown(): String = guardedRead("""
-        (function() {
-            var candidates = ['article', '[role="main"]', 'main', '.post-content', '.article-body',
-                              '.entry-content', '#content', '.content', '.markdown-body'];
-            var root = null;
-            var picked = 'document.body';
-            for (var i = 0; i < candidates.length; i++) {
-                var el = document.querySelector(candidates[i]);
-                if (el && (el.innerText || '').trim().length > 200) { root = el; picked = candidates[i]; break; }
-            }
-            if (!root) root = document.body;
-            var out = [];
-            var budget = 900;
-            function txt(el) { return ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim(); }
-            function push(line) { if (line && out.length < budget) out.push(line); }
-            function cells(tr) {
-                var cs = tr.children || [];
-                var parts = [];
-                for (var i = 0; i < cs.length; i++) { parts.push(txt(cs[i]).replace(/\|/g, '/')); }
-                return '| ' + parts.join(' | ') + ' |';
-            }
-            function walk(node, depth) {
-                if (!node || out.length >= budget || depth > 24) return;
-                var tag = node.tagName;
-                if (!tag) return;
-                if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'SVG' || tag === 'TEMPLATE') return;
-                if (tag === 'NAV' || tag === 'FOOTER' || tag === 'ASIDE') return;
-                var st = null;
-                try { st = window.getComputedStyle(node); } catch(e) {}
-                if (st && (st.display === 'none' || st.visibility === 'hidden')) return;
-                if (/^H[1-6]$/.test(tag)) {
-                    var ht = txt(node);
-                    if (ht) { push('\n' + '######'.substring(0, Number(tag.substring(1))) + ' ' + ht + '\n'); return; }
-                }
-                if (tag === 'P') { var pt = txt(node); if (pt) { push(pt + '\n'); return; } }
-                if (tag === 'LI') {
-                    var lt = txt(node);
-                    if (lt) { push('- ' + lt); return; }
-                }
-                if (tag === 'PRE') {
-                    var code = (node.innerText || '').substring(0, 3000);
-                    if (code.trim()) { push('\n```\n' + code.replace(/\n+$/, '') + '\n```\n'); return; }
-                }
-                if (tag === 'BLOCKQUOTE') { var qt = txt(node); if (qt) { push('> ' + qt + '\n'); return; } }
-                if (tag === 'IMG') {
-                    var alt = node.getAttribute('alt') || '';
-                    var src = (node.currentSrc || node.src || '').substring(0, 160);
-                    if (src) push('![' + alt + '](' + src + ')');
-                    return;
-                }
-                if (tag === 'FIGURE') { push(''); }
-                if (tag === 'TABLE') {
-                    var rows = node.querySelectorAll('tr');
-                    var lines = [];
-                    for (var i = 0; i < rows.length && i < 40; i++) lines.push(cells(rows[i]));
-                    if (lines.length > 0) {
-                        push(lines[0]);
-                        var sep = [];
-                        var headCells = rows[0].children || [];
-                        for (var k = 0; k < headCells.length; k++) sep.push('---');
-                        push('| ' + sep.join(' | ') + ' |');
-                        for (var j = 1; j < lines.length; j++) push(lines[j]);
-                        push('');
-                    }
-                    return;
-                }
-                if (tag === 'A') {
-                    var at = txt(node);
-                    var href = node.href || '';
-                    if (at && href && href.indexOf('javascript:') !== 0) {
-                        if (at.length > 1) { push('[' + at + '](' + href.substring(0, 200) + ')'); return; }
-                    }
-                }
-                if (tag === 'BUTTON') {
-                    var bt = txt(node);
-                    if (bt) { push('[按钮] ' + bt); return; }
-                }
-                var kids = node.children || [];
-                for (var c = 0; c < kids.length; c++) walk(kids[c], depth + 1);
-            }
-            walk(root, 0);
-            var md = out.join('\n').replace(/\n{3,}/g, '\n\n').trim().substring(0, 18000);
-            return JSON.stringify({
-                title: document.title, url: location.href, source: picked,
-                markdown: md, length: md.length
-            });
-        })()
-    """.trimIndent())
 
 
     fun getText(selector: String?): String {
@@ -501,138 +370,170 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
     fun getBackbone(maxDepth: Int): String = guardedRead("""
         (function() {
             var MAX_DEPTH = $maxDepth;
-            var MIN = 8, MAX_SCAN = 6000, MAX_NODES = 700;
-            var SKIP = ['SCRIPT','STYLE','NOSCRIPT','META','LINK','TEMPLATE','BR','HR'];
-            function visible(el) {
-                var st; try { st = window.getComputedStyle(el); } catch(e) { return true; }
-                if (st.display === 'none' || st.visibility === 'hidden') return false;
-                var op = parseFloat(st.opacity || '1');
-                return !(op <= 0.05);
+            var MERGE_THRESHOLD = 10;
+            var MIN_SIZE = 8;
+            function isVisible(el) {
+                if (!el.getBoundingClientRect) return false;
+                var st = window.getComputedStyle(el);
+                if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false;
+                var r = el.getBoundingClientRect();
+                return r.width >= MIN_SIZE && r.height >= MIN_SIZE;
             }
-            function collect(root, ox, oy, depth, out) {
-                if (!root || depth > 5 || out.length >= MAX_SCAN) return;
-                var all;
-                try { all = root.querySelectorAll('*'); } catch(e) { return; }
-                for (var i = 0; i < all.length && out.length < MAX_SCAN; i++) {
-                    var el = all[i];
-                    if (SKIP.indexOf(el.tagName) >= 0) continue;
-                    var r; try { r = el.getBoundingClientRect(); } catch(e) { continue; }
-                    var x = r.left + ox, y = r.top + oy, w = r.width, h = r.height;
-                    if (w >= MIN && h >= MIN && visible(el)) {
-                        out.push({el: el, x: x, y: y, w: w, h: h, frame: (depth > 0)});
-                    }
-                    var sr = null; try { sr = el.shadowRoot; } catch(e) {}
-                    if (sr) collect(sr, ox, oy, depth + 1, out);
-                    if (el.tagName === 'IFRAME') {
-                        var doc = null; try { doc = el.contentDocument; } catch(e) {}
-                        if (doc && doc.body) collect(doc, x, y, depth + 1, out);
-                    }
+            var SEMANTIC_TAGS = new Set(['IMG','SVG','VIDEO','CANVAS','INPUT','TEXTAREA','BUTTON','A','SELECT','IFRAME']);
+            var SKIP_TAGS = new Set(['SCRIPT','STYLE','NOSCRIPT','BR','HR','META','LINK','TEMPLATE']);
+            function isLeaf(el) {
+                if (SKIP_TAGS.has(el.tagName)) return false;
+                if (SEMANTIC_TAGS.has(el.tagName)) return true;
+                var children = el.children;
+                for (var i = 0; i < children.length; i++) {
+                    if (!SKIP_TAGS.has(children[i].tagName) && isVisible(children[i])) return false;
                 }
+                return true;
             }
-            var raw = [];
-            if (document.body) collect(document.body, 0, 0, 0, raw);
-
+            function rectsClose(a, b) {
+                return Math.abs(a.left - b.left) <= MERGE_THRESHOLD && Math.abs(a.top - b.top) <= MERGE_THRESHOLD &&
+                       Math.abs(a.right - b.right) <= MERGE_THRESHOLD && Math.abs(a.bottom - b.bottom) <= MERGE_THRESHOLD;
+            }
             function shortSelector(el) {
                 if (el.id) return '#' + el.id;
-                var path = [], cur = el;
-                while (cur && cur.parentElement && cur.tagName !== 'BODY' && cur.tagName !== 'HTML') {
+                var path = [];
+                var cur = el;
+                while (cur && cur !== document.body && cur !== document.documentElement) {
                     if (cur.id) { path.unshift('#' + cur.id); break; }
                     var seg = cur.tagName.toLowerCase();
                     var parent = cur.parentElement;
                     if (parent) {
-                        var sib = parent.children, same = 0, idx = 0;
-                        for (var i = 0; i < sib.length; i++) {
-                            if (sib[i].tagName === cur.tagName) { same++; if (sib[i] === cur) idx = same; }
+                        var siblings = parent.children;
+                        var sameTag = 0, idx = 0;
+                        for (var i = 0; i < siblings.length; i++) {
+                            if (siblings[i].tagName === cur.tagName) { sameTag++; if (siblings[i] === cur) idx = sameTag; }
                         }
-                        if (same > 1) seg += ':nth-of-type(' + idx + ')';
+                        if (sameTag > 1) seg += ':nth-of-type(' + idx + ')';
                     }
                     path.unshift(seg);
                     cur = parent;
                 }
-                if (path.length > 3) path = path.slice(-3);
+                if (path.length > 3 && path[0].charAt(0) === '#') path = [path[0]].concat(path.slice(-2));
+                else if (path.length > 2) path = path.slice(-2);
                 return path.join(' > ');
             }
-
-            var list = [], seen = new Set();
-            for (var i = 0; i < raw.length && list.length < MAX_NODES; i++) {
-                var it = raw[i], el = it.el;
-                if (seen.has(el)) continue;
-                var text = ((el.innerText || el.textContent || '') + '').replace(/\s+/g, ' ').trim().substring(0, 200);
-                var tag = el.tagName;
-                var semantic = ['IMG','SVG','VIDEO','CANVAS','INPUT','TEXTAREA','BUTTON','A','SELECT','IFRAME','LI'].indexOf(tag) >= 0;
-                var role = null, aria = null, alt = null;
-                try {
-                    role = el.getAttribute('role');
-                    aria = el.getAttribute('aria-label') || el.getAttribute('placeholder') || el.getAttribute('title');
-                    alt = el.getAttribute('alt');
-                } catch(e) {}
-                if (!semantic && !role && !text && !aria && !alt) continue;
-                if (!semantic && !role && text.length < 2) continue;
-                seen.add(el);
-                list.push({el: el, x: it.x, y: it.y, w: it.w, h: it.h, area: it.w * it.h,
-                           text: text, tag: tag, role: role, aria: aria, alt: alt, frame: it.frame});
+            function getText(el) { return ((el.innerText || el.textContent || '').trim()).substring(0, 120); }
+            function hasMeaningfulContent(el, rect) {
+                if (rect.width < 12 || rect.height < 12) return false;
+                if (getText(el).length > 1) return true;
+                if (['INPUT','TEXTAREA','SELECT','BUTTON'].indexOf(el.tagName) >= 0) return true;
+                if (el.tagName === 'IMG' && rect.width >= 24 && rect.height >= 24) return true;
+                if (['VIDEO','CANVAS','IFRAME'].indexOf(el.tagName) >= 0) return true;
+                if (el.tagName === 'A' && el.href && el.href.indexOf('javascript:') !== 0) return true;
+                return false;
             }
-
-            list.sort(function(a, b) { return b.area - a.area; });
-            var nodes = list.map(function(o) { return {o: o, children: []}; });
-            function holds(a, b) {
-                var cx = b.x + b.w / 2, cy = b.y + b.h / 2;
-                return a.x - 1 <= cx && cx <= a.x + a.w + 1 && a.y - 1 <= cy && cy <= a.y + a.h + 1;
+            var allEls = document.body.querySelectorAll('*');
+            var leaves = [];
+            for (var i = 0; i < allEls.length; i++) {
+                var el = allEls[i];
+                if (isVisible(el) && isLeaf(el)) {
+                    var r = el.getBoundingClientRect();
+                    if (hasMeaningfulContent(el, r)) leaves.push(el);
+                }
             }
+            var seen = new Set();
+            var representatives = [];
+            var mergedCount = 0;
+            for (var i = 0; i < leaves.length; i++) {
+                var rep = leaves[i];
+                var cur = rep.parentElement;
+                while (cur && cur !== document.body && cur !== document.documentElement) {
+                    if (!isVisible(cur)) break;
+                    if (rectsClose(rep.getBoundingClientRect(), cur.getBoundingClientRect())) { rep = cur; mergedCount++; }
+                    else break;
+                    cur = cur.parentElement;
+                }
+                if (!seen.has(rep)) { seen.add(rep); representatives.push(rep); }
+            }
+            var ancestorMap = new Map();
+            for (var i = 0; i < representatives.length; i++) {
+                var cur = representatives[i].parentElement;
+                var depth = 0;
+                while (cur && cur !== document.body && cur !== document.documentElement && depth < 6) {
+                    if (!ancestorMap.has(cur)) ancestorMap.set(cur, 0);
+                    ancestorMap.set(cur, ancestorMap.get(cur) + 1);
+                    cur = cur.parentElement; depth++;
+                }
+            }
+            var groupNodes = [];
+            ancestorMap.forEach(function(count, el) {
+                if (count >= 2 && !seen.has(el) && isVisible(el)) { seen.add(el); groupNodes.push(el); }
+            });
+            var allReps = representatives.concat(groupNodes);
+            var nodes = allReps.map(function(el) {
+                var r = el.getBoundingClientRect();
+                var info = {el: el, tag: el.tagName, rect: {x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height)}, area: r.width * r.height, children: [], isGroup: groupNodes.indexOf(el) >= 0};
+                if (el.id) info.id = el.id;
+                var cn = el.className && typeof el.className === 'string' ? el.className.trim().split(/\s+/).slice(0, 2).join(' ') : '';
+                if (cn) info.className = cn;
+                info.selector = shortSelector(el);
+                if (!info.isGroup) { var txt = getText(el); if (txt) info.text = txt; }
+                if (el.tagName === 'IMG') { info.src = (el.src || '').substring(0, 120); info.imgSize = el.naturalWidth + 'x' + el.naturalHeight; }
+                if (el.tagName === 'A' && el.href && el.href.indexOf('javascript:') !== 0) {
+                    try { var u = new URL(el.href); info.href = u.pathname + (u.search ? u.search.substring(0, 40) : ''); } catch(e) { info.href = el.href.substring(0, 80); }
+                }
+                // [T-android-browser-password-redact] A password field's value is
+                // redacted at capture, so the plaintext never enters the node tree
+                // (and never reaches the model). Whether it is filled is still
+                // reported: the agent needs that to drive a login form. iOS parity
+                // (BrowserUseJavaScript.swift).
+                if (['INPUT','TEXTAREA','SELECT'].indexOf(el.tagName) >= 0) { info.inputType = el.type || null; if (el.value) info.value = (el.type === 'password') ? '[redacted]' : el.value.substring(0, 60); if (el.placeholder) info.placeholder = el.placeholder.substring(0, 60); }
+                var role = el.getAttribute('role'); if (role) info.role = role;
+                return info;
+            });
+            nodes.sort(function(a, b) { return b.area - a.area; });
+            function domContains(a, b) { return a.el.contains(b.el); }
             var roots = [];
             for (var i = 0; i < nodes.length; i++) {
-                var best = null, bestArea = Infinity;
+                var node = nodes[i]; var bestParent = null; var bestArea = Infinity;
                 for (var j = 0; j < i; j++) {
-                    if (nodes[j].o.area > nodes[i].o.area && nodes[j].o.area < bestArea && holds(nodes[j].o, nodes[i].o)) {
-                        best = nodes[j]; bestArea = nodes[j].o.area;
-                    }
+                    if (nodes[j].el !== node.el && domContains(nodes[j], node) && nodes[j].area < bestArea) { bestParent = nodes[j]; bestArea = nodes[j].area; }
                 }
-                if (best) best.children.push(nodes[i]); else roots.push(nodes[i]);
+                if (bestParent) bestParent.children.push(node); else roots.push(node);
             }
-            function trim(node, depth) {
-                if (depth >= MAX_DEPTH) { node.children = []; return; }
-                for (var i = 0; i < node.children.length; i++) trim(node.children[i], depth + 1);
+            function prune(node) {
+                for (var i = 0; i < node.children.length; i++) prune(node.children[i]);
+                if (node.isGroup && node.children.length === 1 && !node.text) {
+                    var child = node.children[0];
+                    node.children = child.children;
+                    if (child.text && !node.text) node.text = child.text;
+                    if (child.href && !node.href) node.href = child.href;
+                    if (child.src) { node.src = child.src; node.imgSize = child.imgSize; }
+                    if (!node.id && child.id) node.id = child.id;
+                    node.tag = child.tag; node.selector = child.selector; node.isGroup = false;
+                }
+                node.children = node.children.filter(function(c) { return !(c.isGroup && c.children.length === 0 && !c.text); });
             }
-            for (var i = 0; i < roots.length; i++) trim(roots[i], 1);
-
+            for (var i = 0; i < roots.length; i++) prune(roots[i]);
+            roots = roots.filter(function(r) { return !(r.isGroup && r.children.length === 0 && !r.text); });
+            function trimDepth(node, depth) { if (depth >= MAX_DEPTH) { node.children = []; return; } for (var i = 0; i < node.children.length; i++) trimDepth(node.children[i], depth + 1); }
+            for (var i = 0; i < roots.length; i++) trimDepth(roots[i], 1);
+            var totalNodes = 0, maxD = 0;
             var sX = window.scrollX || window.pageXOffset || 0;
             var sY = window.scrollY || window.pageYOffset || 0;
-            var total = 0, maxD = 0, frames = 0;
             function ser(node, depth) {
-                total++; if (depth > maxD) maxD = depth;
-                var o = node.o;
-                var out = {tag: o.tag};
-                if (o.el.id) out.id = o.el.id;
-                var cls = o.el.className && typeof o.el.className === 'string' ? o.el.className.trim().split(/\s+/).slice(0, 2).join(' ') : '';
-                if (cls) out.cls = cls;
-                if (o.role) out.role = o.role;
-                if (o.aria) out.aria = o.aria;
-                if (o.alt) out.alt = o.alt;
-                if (o.text) out.text = o.text;
-                if (o.frame) out.frame = true;
-                if (!o.frame) { try { out.sel = shortSelector(o.el); } catch(e) {} }
-                var href = null; try { href = o.el.href || null; } catch(e) {}
-                if (href && String(href).indexOf('javascript:') !== 0) out.href = String(href).substring(0, 200);
-                if (o.tag === 'IMG') {
-                    try { out.img = (o.el.naturalWidth || 0) + 'x' + (o.el.naturalHeight || 0) + ' ' + String(o.el.currentSrc || o.el.src || '').substring(0, 120); } catch(e) {}
-                }
-                if (o.tag === 'INPUT' || o.tag === 'TEXTAREA' || o.tag === 'SELECT') {
-                    var typ = null, val = null, ph = null;
-                    try {
-                        typ = o.el.type || null;
-                        val = o.el.value ? (o.el.type === 'password' ? '[redacted]' : String(o.el.value).substring(0, 60)) : null;
-                        ph = o.el.placeholder || null;
-                    } catch(e) {}
-                    out.input = (typ || 'text') + (val ? ' val=' + val : '') + (ph ? ' ph=' + ph : '');
-                }
-                out.rect = Math.round(o.x) + ',' + Math.round(o.y) + ' ' + Math.round(o.w) + 'x' + Math.round(o.h);
-                out.pageXY = Math.round(o.x + sX) + ',' + Math.round(o.y + sY);
-                if (node.children.length > 0) out.children = node.children.map(function(c) { return ser(c, depth + 1); });
-                return out;
+                totalNodes++; if (depth > maxD) maxD = depth;
+                var o = {tag: node.tag};
+                if (node.id) o.id = node.id;
+                if (node.className) o.cls = node.className;
+                o.sel = node.selector;
+                if (node.role) o.role = node.role;
+                if (node.text) o.text = node.text;
+                if (node.href) o.href = node.href;
+                if (node.src) o.img = node.imgSize + ' ' + node.src;
+                if (node.inputType !== undefined) o.input = node.inputType + (node.value ? ' val=' + node.value : '') + (node.placeholder ? ' ph=' + node.placeholder : '');
+                o.rect = node.rect.x + ',' + node.rect.y + ' ' + node.rect.w + 'x' + node.rect.h;
+                o.pageXY = (node.rect.x + sX) + ',' + (node.rect.y + sY);
+                if (node.children.length > 0) o.children = node.children.map(function(c) { return ser(c, depth + 1); });
+                return o;
             }
             var tree = roots.map(function(r) { return ser(r, 1); });
-            for (var i = 0; i < raw.length; i++) if (raw[i].frame) frames++;
-            return JSON.stringify({backbone: tree, nodeCount: total, depth: maxD, frames: frames});
+            return JSON.stringify({backbone: tree, nodeCount: totalNodes, depth: maxD, merged: mergedCount});
         })()
     """.trimIndent())
 

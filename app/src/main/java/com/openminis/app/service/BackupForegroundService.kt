@@ -37,9 +37,6 @@ class BackupForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             AppLogger.info(TAG, "[BackupFGS] stop requested from notification")
-            // The start may have come from startForegroundService(): enter the
-            // foreground first or the system kills the process for skipping it.
-            goForeground(BackupRunController.statusText.value)
             BackupRunController.stop()
             return START_NOT_STICKY
         }
@@ -75,10 +72,9 @@ class BackupForegroundService : Service() {
             } else {
                 startForeground(PROGRESS_ID, n)
             }
-        }.onFailure { first ->
-            AppLogger.error(TAG, "[BackupFGS] typed startForeground refused: ${first.message}")
-            runCatching { startForeground(PROGRESS_ID, n) }
-                .onFailure { AppLogger.error(TAG, "[BackupFGS] startForeground refused: ${it.message}") }
+        }.onFailure {
+            AppLogger.error(TAG, "[BackupFGS] startForeground refused: ${it.message}")
+            stopSelf()
         }
     }
 

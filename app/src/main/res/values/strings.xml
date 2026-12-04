@@ -126,15 +126,18 @@
     <string name="overlay_completion_cancelled">Cancelled</string>
     <string name="overlay_completion_timeout">Timed out</string>
     <string name="a11y_repair_dialog_title">Accessibility turned off</string>
+    <string name="a11y_repair_dialog_message_shizuku">Minis lost its accessibility permission — this happens after the app is force-stopped. Shizuku is available, so it can be restored right now without opening Settings.</string>
     <string name="a11y_repair_dialog_message_manual">Minis lost its accessibility permission — this happens after the app is force-stopped. Re-enable Minis under Settings → Accessibility to continue.</string>
     <string name="a11y_repair_action_repair">Repair now</string>
     <string name="a11y_repair_action_open_settings">Open Settings</string>
     <string name="a11y_repair_cancel">Not now</string>
     <string name="a11y_repair_section_header">Needs attention</string>
+    <string name="a11y_repair_row_shizuku">Repair accessibility permission</string>
     <string name="a11y_repair_row_manual">Re-enable accessibility</string>
     <string name="a11y_repair_row_sub">The permission was revoked, likely by a force-stop</string>
     <string name="a11y_repair_in_progress">Repairing…</string>
     <string name="a11y_repair_failed">Repair failed — try enabling it in Settings</string>
+    <string name="a11y_repair_footer_shizuku">Android removes the accessibility grant whenever an app is force-stopped, and does not restore it automatically. Shizuku can write it back directly.</string>
     <string name="a11y_repair_footer_manual">Android removes the accessibility grant whenever an app is force-stopped, and does not restore it automatically. Install and authorize Shizuku to repair this in one tap in future.</string>
     <string name="bg_service_notification_title">Minis Agent Active</string>
     <string name="bg_service_notification_text">%1$s | %2$s | %3$s</string>
@@ -774,8 +777,11 @@
     <string name="perm_tool_a11y_cli">android-a11y-cli</string>
     <string name="perm_tool_shizuku_cli">android-shizuku-cli</string>
     <string name="perm_section_a11y">Accessibility</string>
+    <string name="perm_section_shizuku">Shizuku</string>
     <string name="perm_a11y_section_footer">android-a11y-cli lets the Agent read on-screen UI structure, perform taps and gestures, and watch system events. Both rows below must be set: pick an Agent permission and enable the Accessibility service in system Settings.</string>
+    <string name="perm_shizuku_section_footer">android-shizuku-cli grants the Agent privileged Android APIs (package install, settings put, force-stop, …) via the Shizuku service authorized over wireless ADB or root. Both rows below must be set.</string>
     <string name="perm_a11y_cli_description">Lets the Agent read screen UI, tap, type, and watch events</string>
+    <string name="perm_shizuku_cli_description">Privileged Android APIs via the Shizuku service</string>
     <string name="perm_a11y_open_settings">Open Accessibility Settings</string>
     <string name="perm_system_authorization">System authorization</string>
     <string name="perm_agent_policy">Agent permission</string>
@@ -792,12 +798,72 @@
     <string name="perm_tool_contacts">Contacts</string>
     <string name="perm_tool_photos">Photos</string>
 
+    <string name="shizuku_title">Shizuku</string>
+    <string name="shizuku_settings_subtitle">Privileged Android control via Shizuku or AXManager</string>
+    <string name="shizuku_status_header">Status</string>
+    <string name="shizuku_status_footer">Shizuku exposes privileged system APIs to user apps without root, by running a small service started via wireless ADB or root. Three compatible providers are supported — Shizuku (RikkaApps), AXManager (Axeron), and Sui (a Magisk/KernelSU module for rooted devices); install any one. Once authorized, Minis can use the android-shizuku-cli CLI for package, permission, settings, input, and activity management.</string>
+    <string name="shizuku_actions_header">Next Step</string>
+    <string name="shizuku_capabilities_header">Capabilities</string>
+    <string name="shizuku_capabilities_footer">Run `android-shizuku-cli --help` in a shell for full usage. Available whether the binder comes from Shizuku, AXManager, or Sui — the command surface is identical.</string>
+    <string name="shizuku_cap_package">package</string>
+    <string name="shizuku_cap_package_desc">Install, uninstall, list, and query apps</string>
+    <string name="shizuku_cap_permission">permission</string>
+    <string name="shizuku_cap_permission_desc">Grant or revoke runtime permissions</string>
+    <string name="shizuku_cap_activity">activity</string>
+    <string name="shizuku_cap_activity_desc">Start activities and send broadcasts</string>
+    <string name="shizuku_cap_display">display</string>
+    <string name="shizuku_cap_display_desc">Query and adjust display settings</string>
+    <string name="shizuku_cap_settings">settings</string>
+    <string name="shizuku_cap_settings_desc">Read and write system / secure / global settings</string>
+    <string name="shizuku_cap_user">user</string>
+    <string name="shizuku_cap_user_desc">List and manage device users</string>
+    <string name="shizuku_cap_network">network</string>
+    <string name="shizuku_cap_network_desc">Inspect and toggle network state</string>
+    <string name="shizuku_cap_input">input</string>
+    <string name="shizuku_cap_input_desc">Inject taps, swipes, keys, and text</string>
+    <string name="shizuku_cap_notification">notification</string>
+    <string name="shizuku_cap_notification_desc">Post and manage notifications</string>
+    <string name="shizuku_cap_file">file</string>
+    <string name="shizuku_cap_file_desc">Read and write privileged file paths</string>
+    <string name="shizuku_cap_device">device</string>
+    <string name="shizuku_cap_device_desc">Query device properties and hardware state</string>
+    <string name="shizuku_cap_service">service</string>
+    <string name="shizuku_cap_service_desc">Call and inspect system services</string>
+    <string name="shizuku_install_footer">Install any one of Shizuku (RikkaApps), AXManager (Axeron), or Sui (RikkaApps) — all three implement the same protocol and are fully interchangeable. Shizuku and AXManager are regular apps activated via wireless ADB. Sui is for already-rooted devices: it installs as a Magisk/KernelSU module, needs no app, and stays active across reboots. On KernelSU or APatch, Sui also requires a Zygisk implementation (Zygisk Next / ReZygisk / NeoZygisk) — without it Sui will not load. Install one, then return here.</string>
+    <string name="shizuku_start_footer">Open the manager app and start the service via wireless ADB (no PC) or root. After it shows running, return here.\n\nUsing AXManager? Also enable Settings → "AX-Permission Intercept" inside AXManager — only that switch makes AXManager push its Shizuku-compatible binder to Minis.</string>
+    <string name="shizuku_grant_footer">The service is running. Tap Authorize Minis to grant access. A system dialog from the manager app will ask you to confirm.</string>
+    <string name="shizuku_grant_footer_sui">Sui is running. Tap Authorize Minis to grant access — Sui will show the confirmation dialog itself. There is no separate manager app to open.</string>
 
+    <string name="shizuku_state_not_installed">Manager Not Installed</string>
+    <string name="shizuku_state_not_installed_subtitle">Install Shizuku, AXManager, or Sui — any one works.</string>
+    <string name="shizuku_state_not_running">Service Not Running</string>
+    <string name="shizuku_state_not_running_subtitle">Open the manager app and press Start.</string>
+    <string name="shizuku_state_need_permission">Authorization Required</string>
+    <string name="shizuku_state_need_permission_subtitle">The service is running but Minis is not authorized.</string>
+    <string name="shizuku_state_ready">Ready</string>
+    <string name="shizuku_ready_subtitle">version=%1$d, uid=%2$d</string>
+    <string name="shizuku_ready_subtitle_sui">Sui (root) · version=%1$d, uid=%2$d</string>
 
+    <string name="shizuku_badge_not_installed">Not Installed</string>
+    <string name="shizuku_badge_not_running">Stopped</string>
+    <string name="shizuku_badge_need_permission">Permission</string>
+    <string name="shizuku_badge_ready">Ready</string>
 
+    <string name="shizuku_install_btn">Install Shizuku</string>
+    <string name="shizuku_install_btn_subtitle">RikkaApps · opens the GitHub releases page</string>
+    <string name="shizuku_install_btn_axmanager">Install AXManager</string>
+    <string name="shizuku_install_btn_axmanager_subtitle">Axeron · opens the GitHub releases page</string>
+    <string name="shizuku_install_btn_sui">Install Sui</string>
+    <string name="shizuku_install_btn_sui_subtitle">RikkaApps · for rooted devices (Magisk/KernelSU) · no app, survives reboots</string>
+    <string name="shizuku_open_btn">Open Manager App</string>
+    <string name="shizuku_open_btn_subtitle">Launch the installed manager to start or manage the service</string>
+    <string name="shizuku_recheck_btn">Recheck</string>
+    <string name="shizuku_recheck_subtitle">Re-poll state after starting the service</string>
+    <string name="shizuku_grant_btn">Authorize Minis</string>
+    <string name="shizuku_grant_subtitle">Show the permission dialog</string>
 
-    <string name="perm_section_privileged_backend">ADB Channel</string>
-    <string name="perm_privileged_cli_description">Let the Agent run shell-level system commands through its own ADB channel</string>
+    <string name="perm_section_privileged_backend">Privileged Backend</string>
+    <string name="perm_privileged_cli_description">Let the Agent run ADB-level system commands through a privileged backend (Shizuku or AXManager)</string>
 
     <string name="skill_title">Skills</string>
     <string name="skill_add">Add Skill</string>
@@ -1756,6 +1822,7 @@
     <string name="system_permissions_a11y_restricted_footer">Android blocks the accessibility toggle for apps installed from a downloaded APK file. This is an OS security policy, not a Minis bug — nothing is wrong with your install. Allowing restricted settings only re-enables the toggle; it grants nothing on its own, and you still choose whether to turn the service on.</string>
     <string name="system_permissions_a11y_restricted_manual">Allow restricted settings</string>
     <string name="system_permissions_a11y_restricted_manual_sub">App info → ⋮ menu (top right) → Allow restricted settings</string>
+    <string name="system_permissions_a11y_restricted_shizuku">Allow restricted settings via Shizuku</string>
     <string name="system_permissions_a11y_restricted_shizuku_sub">One tap — clears the flag without leaving Minis</string>
     <string name="system_permissions_a11y_restricted_working">Allowing…</string>
     <string name="system_permissions_a11y_restricted_failed">Failed — use the manual steps below</string>
@@ -2546,65 +2613,4 @@
     <string name="add_provider_account_verify_title">Complete sign-in</string>
     <string name="add_provider_account_verify_body">Enter this code on the page that just opened in your browser, then confirm to authorize.</string>
     <string name="add_provider_account_timeout">Timed out waiting for authorization (5 minutes). Open sign-in again and confirm in the browser; if it keeps failing, switch Region and retry.</string>
-
-    <!-- ADB channel (replaces Shizuku) -->
-    <string name="perm_tool_adb_cli">android-adb-cli</string>
-    <string name="perm_adb_section_footer">android-adb-cli talks to this phone\'s own Wireless debugging through an adb client bundled in the APK and unpacked into the app\'s Linux sandbox. Nothing is downloaded, no root, no third-party app: pair once, and the sandbox keeps the key. Ports can be discovered over mDNS and the code typed from the notification shade.</string>
-    <string name="a11y_repair_row_adb">Repair accessibility permission</string>
-    <string name="a11y_repair_footer_adb">Android drops the accessibility grant whenever an app is force-stopped and never restores it. With the ADB channel connected, Minis can write the grant back itself.</string>
-    <string name="a11y_repair_dialog_message_adb">Minis lost its accessibility permission — this happens after the app is force-stopped. The ADB channel is connected, so it can be restored right now without opening Settings.</string>
-    <string name="system_permissions_a11y_restricted_adb">Clear restricted setting via ADB</string>
-    <string name="system_permissions_a11y_restricted_adb_sub">Android 13+ blocks accessibility for sideloaded apps until \"Allow restricted settings\" is enabled. The ADB channel can lift it directly.</string>
-
-
-    <string name="system_permissions_notif_row">Notification access</string>
-    <string name="system_permissions_notif_on">On · can read and reply to notifications</string>
-    <string name="system_permissions_notif_off">Off · agent cannot see notifications or answer from the shade</string>
-
-    <string name="perm_section_capabilities">Capabilities</string>
-    <string name="perm_pill_a11y">Accessibility</string>
-    <string name="perm_pill_adb">ADB</string>
-    <string name="perm_pill_notif">Notifications</string>
-    <string name="perm_status_on">Ready</string>
-    <string name="perm_status_off">Off</string>
-
-
-    <string name="a11y_advanced_protection_hint">Android 16+ Advanced Protection mode blocks accessibility binding for sideloaded apps. If this toggle refuses to stay on, turn that mode off in Settings → Security.</string>
-
-    <string name="priv_title">Privileged access</string>
-    <string name="priv_state_ready">Shizuku authorised</string>
-    <string name="priv_state_grant">Shizuku running · allow once</string>
-    <string name="priv_state_start">Shizuku installed · not started</string>
-    <string name="priv_state_missing">Shizuku not installed</string>
-    <string name="priv_state_error">Channel error</string>
-    <string name="priv_sub_ready">Commands run as uid 2000. No port, no pairing code, nothing to reconnect.</string>
-    <string name="priv_sub_grant">One dialog, then every privileged command works.</string>
-    <string name="priv_sub_start">Open Shizuku and start its service, then come back.</string>
-    <string name="priv_sub_missing">Install Shizuku to get a shell-level channel.</string>
-    <string name="priv_sub_error">Check Shizuku and try again.</string>
-    <string name="priv_grant_all">Grant everything</string>
-    <string name="priv_granting">Granting…</string>
-    <string name="priv_recheck">Recheck</string>
-    <string name="priv_allow">Allow in Shizuku</string>
-    <string name="priv_open">Open Shizuku</string>
-    <string name="priv_start">Start Shizuku</string>
-    <string name="priv_how">How to set up</string>
-    <string name="priv_hide_steps">Hide steps</string>
-    <string name="priv_steps_header">Three steps</string>
-    <string name="priv_step_1">Install Shizuku from its official site or an app store.</string>
-    <string name="priv_step_2">Open it and start the service (Wireless debugging pairing, or adb / root once).</string>
-    <string name="priv_step_3">Come back here and tap Allow; the channel turns green on its own.</string>
-    <string name="priv_result_header">Last run</string>
-    <string name="priv_perm_header">What the app can reach</string>
-    <string name="priv_perm_footer">Tap a row to open its system page. “Grant everything” turns most of these on at once.</string>
-    <string name="priv_perm_notify">Notifications</string>
-    <string name="priv_perm_a11y">Accessibility service</string>
-    <string name="priv_perm_listener">Notification access</string>
-    <string name="priv_perm_overlay">Display over other apps</string>
-    <string name="priv_perm_usage">Usage access</string>
-    <string name="priv_perm_write_settings">Modify system settings</string>
-    <string name="priv_perm_all_files">All files access</string>
-    <string name="priv_perm_battery">Battery optimisation off</string>
-    <string name="priv_on">ON</string>
-    <string name="priv_off">OFF</string>
 </resources>

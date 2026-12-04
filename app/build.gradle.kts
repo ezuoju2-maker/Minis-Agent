@@ -33,8 +33,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 222
-        versionName = "2.0-core-2026-12-05-shizuku2"
+        versionCode = 204
+        versionName = "2.0-core-2026-12-05-audit5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -281,11 +281,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.exifinterface:exifinterface:1.3.7")
 
-    // Shizuku: the zero-pairing shell channel; the bundled adb client stays as fallback.
-    // 12.1.0 still exposes Shizuku.newProcess publicly; the service protocol is compatible.
-    implementation("dev.rikka.shizuku:api:12.1.0")
-    implementation("dev.rikka.shizuku:provider:12.1.0")
-
     implementation("androidx.navigation:navigation-compose:2.8.5")
 
     implementation("androidx.room:room-runtime:2.6.1")
@@ -320,6 +315,8 @@ dependencies {
 
     implementation("ch.acra:acra-core:5.12.0")
 
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

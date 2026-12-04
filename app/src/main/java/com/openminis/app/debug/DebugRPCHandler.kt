@@ -170,11 +170,11 @@ class DebugRPCHandler(private val context: Context) {
             "chat.compact.markers.list" -> ChatMutationMethods.compactMarkersList(context, params)
             "chat.compact.revert" -> ChatMutationMethods.compactRevert(context, params)
 
-            "debug.adb.exec" -> {
+            "debug.shizuku.exec" -> {
                 if (!BuildConfig.DEV_TOOLS) {
                     throw RPCException(-32601, "Method not found: $method. Call 'rpc.discover' to list available methods.")
                 }
-                handleAdbExec(params)
+                handleShizukuExec(params)
             }
             "debug.chatShare.openPicker" -> {
                 if (!BuildConfig.DEV_TOOLS) {
@@ -1071,7 +1071,7 @@ class DebugRPCHandler(private val context: Context) {
         return JSONObject().put("tools", arr).put("count", arr.length())
     }
 
-    private fun handleAdbExec(params: JSONObject): JSONObject {
+    private fun handleShizukuExec(params: JSONObject): JSONObject {
         val argvTail: List<String> = when {
             params.has("args") -> {
                 val arr = params.optJSONArray("args")
@@ -1083,11 +1083,11 @@ class DebugRPCHandler(private val context: Context) {
             }
             else -> throw RPCException(-32602, "Missing 'args' (array) or 'command' (string)")
         }
-        AppLogger.info("DebugRPC", "debug.adb.exec argv=${argvTail.joinToString(" ")}")
-        val handler = com.openminis.app.sandbox.offload.AdbOffloadHandler(context)
+        AppLogger.info("DebugRPC", "debug.shizuku.exec argv=${argvTail.joinToString(" ")}")
+        val handler = com.openminis.app.sandbox.offload.ShizukuOffloadHandler(context)
         val request = com.openminis.app.sandbox.NativeOffloadRequest(
             pid = -1,
-            argv = listOf("android-adb-cli") + argvTail,
+            argv = listOf("android-shizuku-cli") + argvTail,
             env = emptyMap(),
             cwd = "/",
             sessionId = null,

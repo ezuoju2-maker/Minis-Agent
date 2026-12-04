@@ -30,11 +30,9 @@
 |---|---|
 | 改代码 | 一次编辑拆成 hunk 逐段预览，勾掉哪段哪段不写入；摘要回写到消息记录 |
 | 跑命令 | 按 `&&`、`\|\|`、`;`、`\|` 拆段，逐段取合适超时；危险命令先弹审批卡 |
-| 操作浏览器 | 真实触摸事件点元素（非 JS 合成 click），点前做可见/遮挡校验，点后比对页面指纹确认真的变了；DOM 采集穿透 Shadow DOM 与同源 iframe，正文按 Markdown 抽取 |
+| 操作浏览器 | 基于无障碍树定位元素，只把变化节点算进 diff；坐标与选择器两条路 |
 | 无头浏览器 | 沙箱内跑 Lightpanda（CDP）：导航、取正文、点击、输入、执行 JS、截图 |
 | 长期记忆 | 中文 bigram + 英文整词，BM25 与稀疏向量余弦融合，RRF 合并多路结果；每次提问按当前问题召回 |
-| 控制手机 | 无障碍树可操作节点快照（带稳定 nodeId）、找可点击祖先再点、点后 1.2s 内验证界面是否变化、目标在屏外自动滑动查找、截图加编号标注（SoM）供视觉模型看 |
-| 特权通道 | 只走 Shizuku 官方 SDK：装好 Shizuku、启动服务、在「特权通道」页允许一次，之后所有特权命令以 uid 2000 直通，没有端口、没有配对码、不用重连；自建 adb 客户端与配对流程已整体删除，不打包 adb、不要 root。`link grant-all` 一次写通运行时权限、60+ appops、无障碍与通知使用权；权限页按“通道 → 一键授予 → 实际能拿到什么”三块排版，逐项显示开关状态并可一键跳系统页 |
 | 接 MCP | 统一网关 `mcp_call`，也可直接点名 `mcp__server__tool`；启动预热并限量 |
 | 拆子任务 | 子代理默认 60 轮（8–200），临近上限自动提醒收尾 |
 | 可回滚 | 写文件前留旧内容，按文件或整轮回滚 |
@@ -47,7 +45,6 @@
 
 ```
 ui/chat       会话编排 · 消息块 · 流式渲染 · 工具卡片 · 上下文裁剪
-privilege/    Shizuku 通道 · 一键授权
 agent/        循环控制 · 循环检测 · 子代理预算 · 审批 · 目标 · 恢复
 tools/        工具实现 · 结果裁剪 · 结果缓存 · MCP 网关 · hunk 拆分
 sandbox/      PRoot 会话 · 超时策略 · 检查点 · 大结果落盘
@@ -96,11 +93,9 @@ One APK, no external service, package `com.openminis.app`.
 |---|---|
 | Edit code | Each edit is split into hunks and previewed per section; unchecked hunks never land, and the summary is written back to the message record |
 | Run commands | Segments split on `&&`, `\|\|`, `;`, `\|` with per-segment timeouts; risky commands raise an approval card first |
-| Drive a browser | Elements are clicked with real touch events (not synthetic JS clicks), checked for visibility and occlusion first, and the page fingerprint is compared afterwards to prove the click landed; DOM collection pierces shadow roots and same-origin iframes, and text extraction returns Markdown |
+| Drive a browser | Elements located through the accessibility tree, only changed nodes enter the diff; coordinates and selectors both work |
 | Headless browser | Lightpanda over CDP inside the sandbox: navigate, read text, click, type, run JS, screenshot |
 | Remember facts | CJK bigrams plus Latin words, BM25 fused with sparse-vector cosine, lists merged with RRF — every prompt recalls against the current question |
-| Control the phone | Actionable-only accessibility snapshots with stable node ids, clickable-ancestor resolution, a 1.2 s post-action check that the screen actually moved, scroll-until-found, and numbered screenshot marks (SoM) for vision models |
-| Privileged channel | Shizuku only, through its official SDK: install Shizuku, start its service, allow this app once on the Privileged page, and every privileged command runs as uid 2000 with no port, no pairing code and nothing to reconnect. The self-built adb client and its pairing flow are gone: no adb binary is shipped, no root is needed. `link grant-all` writes runtime permissions, 60+ appops, accessibility and notification access in one shot; the page is laid out as channel → one-tap grant → what the app can actually reach, each row showing its live state and jumping to the system page |
 | Speak MCP | One gateway `mcp_call`, or call `mcp__server__tool` directly; prewarmed on start with caps |
 | Split work | Sub-agents run 60 turns by default (8–200), warned near the cap to wrap up |
 | Roll back | Prior content kept before every write; roll back one file or a whole run |
@@ -113,7 +108,6 @@ One APK, no external service, package `com.openminis.app`.
 
 ```
 ui/chat       session orchestration · message blocks · streaming · tool cards · context trim
-adb/          own adb channel · pairing · connect · one-shot grant
 agent/        loop control · loop detection · sub-agent budget · approval · goals · recovery
 tools/        tool implementations · result trim · result cache · MCP gateway · hunk split
 sandbox/      PRoot session · timeout policy · checkpoints · large-result offload
