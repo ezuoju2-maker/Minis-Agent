@@ -107,7 +107,7 @@ object AdbNsdDiscovery {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
         wifi?.createMulticastLock("minis-adb-nsd")?.apply {
             setReferenceCounted(false)
-            acquire(6_000)
+            acquire()
         }
     }.getOrNull()
 }

@@ -96,12 +96,6 @@ object AdbPairNotifier {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val body = if (pairPort > 0) {
-            context.getString(R.string.adb_pairr_text, pairPort.toString())
-        } else {
-            context.getString(R.string.adb_pairr_text_auto)
-        }
-
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(
