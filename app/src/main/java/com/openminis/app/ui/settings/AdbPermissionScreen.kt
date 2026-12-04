@@ -21,12 +21,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.NotificationsActive
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -50,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.openminis.app.R
@@ -63,9 +64,11 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val snap by AdbManager.state.collectAsState()
 
-    var pairPort by remember { mutableStateOf("") }
-    var connectPort by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
+    var portTarget by remember { mutableStateOf("") }
+    var fixedTarget by remember { mutableStateOf(AdbManager.fixedTarget()) }
+    var showPort by remember { mutableStateOf(false) }
+    var showFixed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf("") }
     var preparing by remember { mutableStateOf(true) }
     var note by remember { mutableStateOf("") }
@@ -75,8 +78,14 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            AdbPairNotifier.requestInput(context, AdbManager.savedPairPort())
-            note = context.getString(R.string.adb_pair_notify_sent)
+            scope.launch {
+                val port = AdbManager.savedPairPort().takeIf { it > 0 }
+                    ?: com.openminis.app.adb.AdbNsdDiscovery
+                        .portOf(context, com.openminis.app.adb.AdbNsdDiscovery.PAIRING, 4_000)
+                    ?: 0
+                AdbPairNotifier.requestInput(context, port)
+                note = context.getString(R.string.adb_pair_notify_sent)
+            }
         } else {
             note = context.getString(R.string.adb_pair_notify_denied)
         }
@@ -86,27 +95,43 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
         AdbManager.ensureBinary()
         preparing = false
         AdbManager.ensureReady()
-        val ports = AdbManager.discoverPorts()
-        ports.pairPort?.let { pairPort = it.toString() }
-        (ports.connectPort ?: AdbManager.savedPort().takeIf { it > 0 })?.let {
-            connectPort = it.toString()
+    }
+
+    // adbd only advertises the pairing service while that dialog is open, so we
+    // keep a listener warm here and remember the port the moment it appears.
+    LaunchedEffect(Unit) {
+        while (true) {
+            val port = com.openminis.app.adb.AdbNsdDiscovery
+                .portOf(context, com.openminis.app.adb.AdbNsdDiscovery.PAIRING, 3_000)
+            if (port != null) AdbManager.savePairPort(port)
+            kotlinx.coroutines.delay(1_200)
         }
     }
 
-    fun discover() {
+    fun pairNow() {
+        if (busy.isNotEmpty()) return
+        val digits = code.filter(Char::isDigit)
+        if (digits.length < 6) {
+            note = context.getString(R.string.adb_code_needs_six)
+            return
+        }
+        busy = "pair"
+        note = ""
         scope.launch {
-            val ports = AdbManager.discoverPorts()
-            ports.pairPort?.let { pairPort = it.toString() }
-            ports.connectPort?.let { connectPort = it.toString() }
-            note = if (ports.pairPort != null || ports.connectPort != null) {
-                context.getString(
-                    R.string.adb_discovered,
-                    ports.pairPort?.toString() ?: "—",
-                    ports.connectPort?.toString() ?: "—",
-                )
+            val manual = portTarget.trim()
+            val result = if (manual.isEmpty()) {
+                AdbManager.pairWithCode(digits)
             } else {
-                context.getString(R.string.adb_discover_none)
+                val host = manual.substringBeforeLast(':', AdbManager.DEFAULT_HOST)
+                val port = manual.substringAfterLast(':').toIntOrNull()
+                if (port == null) {
+                    AdbManager.ProcessResult(2, context.getString(R.string.adb_need_input))
+                } else {
+                    AdbManager.pair(port, digits, host)
+                }
             }
+            note = result.combined.ifBlank { "exit ${result.exitCode}" }
+            busy = ""
         }
     }
 
@@ -139,119 +164,152 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
                 subtitle = stringResource(R.string.adb_open_dev_options_sub),
                 icon = Icons.Outlined.Link,
                 onClick = { openDevOptions(context) },
-            )
-            SettingsRow(
-                title = stringResource(R.string.adb_discover),
-                subtitle = stringResource(R.string.adb_discover_sub),
-                icon = Icons.Outlined.Search,
-                onClick = { discover() },
                 showDivider = false,
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                CompactField(
-                    value = pairPort,
-                    onValueChange = { pairPort = it.filter(Char::isDigit).take(5) },
-                    label = stringResource(R.string.adb_pair_port),
-                    modifier = Modifier.weight(1f),
-                )
-                CompactField(
-                    value = connectPort,
-                    onValueChange = { connectPort = it.filter(Char::isDigit).take(5) },
-                    label = stringResource(R.string.adb_connect_port),
-                    modifier = Modifier.weight(1f),
+            Column(modifier = Modifier.padding(horizontal = 14.dp).padding(top = 4.dp)) {
+                OutlinedTextField(
+                    value = code,
+                    onValueChange = { code = it.filter(Char::isDigit).take(6) },
+                    label = { Text(stringResource(R.string.adb_pair_code)) },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 6.sp,
+                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp)
-                    .padding(bottom = 12.dp),
+                    .padding(top = 10.dp, bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                CompactField(
-                    value = code,
-                    onValueChange = { code = it.filter(Char::isDigit).take(6) },
-                    label = stringResource(R.string.adb_pair_code),
-                    modifier = Modifier.weight(1f),
-                )
                 Button(
-                    onClick = {
-                        if (busy.isNotEmpty()) return@Button
-                        busy = "pair"
-                        note = ""
-                        scope.launch {
-                            val p = pairPort.toIntOrNull()
-                            val c = connectPort.toIntOrNull()
-                            val result = if (p == null || code.length < 6) {
-                                AdbManager.ProcessResult(2, context.getString(R.string.adb_need_input))
-                            } else {
-                                val paired = AdbManager.pair(p, code)
-                                if (!paired.succeeded) paired
-                                else if (c != null) AdbManager.connect(c) else paired
-                            }
-                            note = result.combined.ifBlank { "exit ${result.exitCode}" }
-                            busy = ""
-                        }
-                    },
+                    onClick = { pairNow() },
                     modifier = Modifier
                         .weight(1f)
-                        .height(56.dp),
+                        .height(50.dp),
                 ) {
                     Text(
                         if (busy == "pair") stringResource(R.string.adb_working)
                         else stringResource(R.string.adb_pair_go),
                     )
                 }
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-                    .padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
                 FilledTonalButton(
                     onClick = {
-                        AdbManager.savePairPort(pairPort.toIntOrNull() ?: 0)
                         if (Build.VERSION.SDK_INT >= 33 && !AdbPairNotifier.canPost(context)) {
                             notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                         } else {
-                            AdbPairNotifier.requestInput(context, pairPort.toIntOrNull() ?: 0)
-                            note = context.getString(R.string.adb_pair_notify_sent)
+                            scope.launch {
+                                val port = AdbManager.savedPairPort().takeIf { it > 0 }
+                                    ?: com.openminis.app.adb.AdbNsdDiscovery
+                                        .portOf(context, com.openminis.app.adb.AdbNsdDiscovery.PAIRING, 4_000)
+                                    ?: 0
+                                AdbPairNotifier.requestInput(context, port)
+                                note = context.getString(R.string.adb_pair_notify_sent)
+                            }
                         }
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.height(50.dp),
                 ) {
                     Icon(
                         Icons.Outlined.NotificationsActive,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.adb_pair_notify),
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.adb_pair_notify))
                 }
-                FilledTonalButton(
-                    onClick = {
-                        val p = connectPort.toIntOrNull()
-                        if (p == null) {
-                            note = context.getString(R.string.adb_need_input)
-                            return@FilledTonalButton
-                        }
-                        busy = "connect"
-                        scope.launch {
-                            note = AdbManager.connect(p).combined
-                            busy = ""
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
+            }
+            Text(
+                text = stringResource(R.string.adb_code_only_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 8.dp),
+            )
+            SettingsRow(
+                title = stringResource(R.string.adb_port_fallback),
+                subtitle = if (showPort) null else stringResource(R.string.adb_port_fallback_sub),
+                showChevron = !showPort,
+                onClick = { showPort = !showPort },
+                showDivider = showPort,
+            )
+            if (showPort) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.adb_connect_only))
+                    OutlinedTextField(
+                        value = portTarget,
+                        onValueChange = { portTarget = it.filter { c -> c.isDigit() || c == '.' || c == ':' }.take(24) },
+                        label = { Text(stringResource(R.string.adb_target_label)) },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilledTonalButton(onClick = { pairNow() }, modifier = Modifier.height(52.dp)) {
+                        Text(stringResource(R.string.adb_pair_go))
+                    }
+                }
+            }
+            SettingsRow(
+                title = stringResource(R.string.adb_fixed_title),
+                subtitle = if (showFixed) null else stringResource(R.string.adb_fixed_sub),
+                showChevron = !showFixed,
+                onClick = { showFixed = !showFixed },
+                showDivider = false,
+            )
+            if (showFixed) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = fixedTarget,
+                        onValueChange = { fixedTarget = it.filter { c -> c.isDigit() || c == '.' || c == ':' }.take(48) },
+                        label = { Text(stringResource(R.string.adb_target_label)) },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilledTonalButton(
+                        onClick = {
+                            if (busy.isNotEmpty()) return@FilledTonalButton
+                            busy = "fixed"
+                            scope.launch {
+                                val r = if (fixedTarget.isBlank()) {
+                                    AdbManager.saveFixedTarget("")
+                                    AdbManager.disconnect()
+                                    AdbManager.ProcessResult(0, context.getString(R.string.adb_fixed_cleared))
+                                } else {
+                                    AdbManager.connectFixed(fixedTarget)
+                                }
+                                note = r.combined.ifBlank { "exit ${r.exitCode}" }
+                                busy = ""
+                            }
+                        },
+                        modifier = Modifier.height(52.dp),
+                    ) {
+                        Text(
+                            if (busy == "fixed") stringResource(R.string.adb_working)
+                            else stringResource(R.string.adb_fixed_save),
+                        )
+                    }
                 }
             }
             if (note.isNotEmpty()) {
@@ -397,24 +455,6 @@ private fun StatusHero(
 }
 
 @Composable
-private fun CompactField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-        shape = RoundedCornerShape(12.dp),
-        modifier = modifier,
-    )
-}
-
-@Composable
 private fun ConsoleBlock(text: String) {
     Column(
         modifier = Modifier
@@ -423,12 +463,12 @@ private fun ConsoleBlock(text: String) {
             .padding(bottom = 12.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .heightIn(max = 150.dp)
+            .heightIn(max = 190.dp)
             .verticalScroll(rememberScrollState())
             .padding(10.dp),
     ) {
         Text(
-            text = text.take(1200),
+            text = text.take(1800),
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
             fontFamily = FontFamily.Monospace,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

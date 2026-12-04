@@ -56,23 +56,17 @@ object AdbPairNotifier {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+        val body = if (pairPort > 0) {
+            context.getString(R.string.adb_pairr_text, pairPort.toString())
+        } else {
+            context.getString(R.string.adb_pairr_text_auto)
+        }
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(context.getString(R.string.adb_pairr_title))
-            .setContentText(
-                context.getString(
-                    R.string.adb_pairr_text,
-                    if (pairPort > 0) pairPort.toString() else "—",
-                ),
-            )
-            .setStyle(
-                NotificationCompat.BigTextStyle().bigText(
-                    context.getString(
-                        R.string.adb_pairr_text,
-                        if (pairPort > 0) pairPort.toString() else "—",
-                    ),
-                ),
-            )
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -102,6 +96,12 @@ object AdbPairNotifier {
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val body = if (pairPort > 0) {
+            context.getString(R.string.adb_pairr_text, pairPort.toString())
+        } else {
+            context.getString(R.string.adb_pairr_text_auto)
+        }
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(
@@ -160,21 +160,20 @@ class AdbPairReceiver : BroadcastReceiver() {
             return
         }
 
-        val pairPort = AdbManager.savedPairPort()
-        if (pairPort <= 0) {
-            AdbPairNotifier.showResult(app, false, app.getString(R.string.adb_pairr_no_port))
-            return
-        }
-        if (!AdbManager.isInstalled()) {
-            AdbPairNotifier.showResult(app, false, app.getString(R.string.adb_pairr_not_ready))
-            return
-        }
-
         val pending = goAsync()
         Thread {
             val ok = try {
                 runBlocking {
-                    val pair = AdbManager.pair(pairPort, digits)
+                    AdbManager.ensureBinary()
+                    if (!AdbManager.isInstalled()) {
+                        AdbPairNotifier.showResult(
+                            app,
+                            false,
+                            app.getString(R.string.adb_pairr_not_ready),
+                        )
+                        return@runBlocking false
+                    }
+                    val pair = AdbManager.pairWithCode(digits)
                     if (!pair.succeeded) {
                         AdbPairNotifier.showResult(app, false, pair.combined.ifBlank { "pair failed" })
                         false

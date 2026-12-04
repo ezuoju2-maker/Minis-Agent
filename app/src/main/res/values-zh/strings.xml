@@ -2562,4 +2562,14 @@
 
     <string name="adb_pairr_not_ready">先打开一次 Minis，让内置 adb 解包完成，再重新配对</string>
     <string name="adb_pair_notify_denied">通知权限被关掉了——允许通知，或直接在本页输入配对码</string>
+    <string name="adb_code_only_hint">只填配对码就行，两个端口会自动找。</string>
+    <string name="adb_code_needs_six">请先输入 6 位配对码</string>
+    <string name="adb_port_fallback">找不到端口？</string>
+    <string name="adb_port_fallback_sub">粘贴配对弹窗里显示的地址</string>
+    <string name="adb_target_label">IP:端口</string>
+    <string name="adb_fixed_title">固定连接</string>
+    <string name="adb_fixed_sub">长期记住一个不变的 IP:端口</string>
+    <string name="adb_fixed_save">连接</string>
+    <string name="adb_fixed_cleared">已清除固定地址</string>
+    <string name="adb_pairr_text_auto">点下面的按钮输入 6 位配对码，端口会自动找</string>
 </resources>

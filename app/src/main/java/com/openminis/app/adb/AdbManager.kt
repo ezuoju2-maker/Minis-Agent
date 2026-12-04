@@ -10,10 +10,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * The app's own ADB channel. The adb client shipped inside the APK runs in the
- * on-device Linux sandbox, which shares the app's network namespace, so
- * 127.0.0.1 is this phone. Pairing once against Wireless debugging yields a
- * shell (uid 2000) - the same level Shizuku hands out, with nothing installed.
+ * The app's own ADB channel: the adb client ships in the APK, runs inside the
+ * on-device sandbox and talks to this phone's Wireless debugging over loopback.
+ * One code is all the user has to type - ports come from DNS-SD.
  */
 object AdbManager {
 
@@ -21,6 +20,7 @@ object AdbManager {
     private const val PREFS = "adb_bridge"
     private const val KEY_PORT = "connect_port"
     private const val KEY_PAIR_PORT = "pair_port"
+    private const val KEY_TARGET = "fixed_target"
     private const val KEY_SERIAL = "serial"
     private const val KEY_VERSION = "adb_version"
     private const val SESSION = "adb-cli"
@@ -88,6 +88,8 @@ object AdbManager {
 
     fun savedPairPort(): Int = prefs?.getInt(KEY_PAIR_PORT, 0) ?: 0
 
+    fun fixedTarget(): String = prefs?.getString(KEY_TARGET, "") ?: ""
+
     fun isConnected(): Boolean = connected && serial().isNotEmpty()
 
     fun isInstalled(): Boolean = version.isNotEmpty()
@@ -107,16 +109,54 @@ object AdbManager {
         prefs?.edit()?.putInt(KEY_PAIR_PORT, port)?.apply()
     }
 
+    fun saveFixedTarget(target: String) {
+        val clean = target.trim()
+        prefs?.edit()?.putString(KEY_TARGET, clean)?.apply()
+        if (clean.isNotEmpty()) {
+            val port = clean.substringAfterLast(':').toIntOrNull() ?: 0
+            if (port in 1..65535) prefs?.edit()?.putInt(KEY_PORT, port)?.apply()
+        }
+        publish()
+    }
+
     fun clearSerial() {
         prefs?.edit()?.remove(KEY_SERIAL)?.apply()
         connected = false
         publish()
     }
 
+    /** adb is a native binary: it needs a writable TMPDIR and HOME, not the app's cache path. */
+    private fun adb(args: String): String = "TMPDIR=/tmp HOME=$adbHome $ADB_PATH $args"
+
+    @Volatile private var envReady = false
+    @Volatile private var adbHome = "/root"
+
+    /**
+     * The app's own cache dir does not exist inside PRoot, so adb must be told
+     * where to write: TMPDIR for its server log, HOME for the key pair. Fall
+     * back to /tmp when the image's /root is not writable.
+     */
+    private suspend fun prepareEnv() {
+        if (envReady) return
+        val r = exec(
+            "mkdir -p /tmp 2>/dev/null; " +
+                "if mkdir -p /root/.android 2>/dev/null && [ -w /root/.android ]; then echo home=/root; " +
+                "else mkdir -p /tmp/.adbhome 2>/dev/null && echo home=/tmp/.adbhome; fi",
+            15_000,
+        )
+        val picked = r.stdout.lineSequence()
+            .firstOrNull { it.startsWith("home=") }
+            ?.removePrefix("home=")
+        if (!picked.isNullOrBlank()) {
+            adbHome = picked
+            envReady = true
+        }
+    }
+
     // ---- client binary ----
 
-    /** Probes, and on a cold start unpacks the bundled client instead of fetching one. */
     suspend fun ensureBinary(): ProcessResult = mutex.withLock {
+        prepareEnv()
         probe()?.let { return@withLock ProcessResult(0, it) }
         val installed = installBundled()
         if (!installed.succeeded) return@withLock installed
@@ -124,7 +164,7 @@ object AdbManager {
     }
 
     private suspend fun probe(): String? {
-        val r = exec("$ADB_PATH version 2>/dev/null | head -n 1", 30_000)
+        val r = exec(adb("version 2>&1 | head -n 1"), 30_000)
         val line = r.stdout.lineSequence().firstOrNull { it.contains("Android Debug Bridge", true) }
         if (r.exitCode == 0 && line != null) {
             rememberVersion(line.trim())
@@ -133,7 +173,7 @@ object AdbManager {
         return null
     }
 
-    /** The payload ships in assets: adb plus every .so it needs, so it works offline. */
+    /** Payload ships in assets - adb plus every .so it links against, so it works offline. */
     suspend fun installBundled(): ProcessResult {
         val context = appContext ?: return ProcessResult(1, "", "context not ready")
         val rootfs = RootfsManager.getInstance(context)
@@ -143,8 +183,9 @@ object AdbManager {
                 ?: return ProcessResult(127, "", "bundled adb payload is missing from the APK")
             val files = rootfs.installBundledTools(payload)
             if (files <= 0) return ProcessResult(127, "", "bundled adb payload extracted nothing")
-            exec("mkdir -p \${HOME:-/root}/.android 2>/dev/null", 15_000)
-            val r = exec("chmod 755 $ADB_PATH 2>/dev/null; $ADB_PATH version 2>/dev/null | head -n 1", 60_000)
+            envReady = false
+            prepareEnv()
+            val r = exec(adb("version 2>&1 | head -n 1"), 60_000)
             if (r.stdout.contains("Android Debug Bridge", true)) {
                 rememberVersion(r.stdout.trim())
                 ProcessResult(0, version)
@@ -157,7 +198,6 @@ object AdbManager {
         }
     }
 
-    /** Last resort for a rootfs that predates the bundled payload: a package mirror. */
     suspend fun installBinary(): ProcessResult = mutex.withLock {
         probe()?.let { return@withLock ProcessResult(0, it) }
         val bundled = installBundled()
@@ -167,7 +207,10 @@ object AdbManager {
             "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq adb",
             "DEBIAN_FRONTEND=noninteractive apt-get install -y -qq android-tools-adb",
         )) {
-            last = exec("$cmd >/dev/null 2>&1; $ADB_PATH version 2>/dev/null | head -n 1", 300_000)
+            last = exec(
+                "$cmd >/dev/null 2>&1; TMPDIR=/tmp HOME=/root $ADB_PATH version 2>&1 | head -n 1",
+                300_000,
+            )
             if (last.stdout.contains("Android Debug Bridge", true)) {
                 rememberVersion(last.stdout.trim())
                 return@withLock ProcessResult(0, version)
@@ -176,32 +219,125 @@ object AdbManager {
         ProcessResult(127, last.combined, "adb could not be installed")
     }
 
+    /**
+     * A previous crash can leave a half-dead server or a stale socket holding
+     * 5037 - "ADB server didn't ACK" is exactly that symptom, so clear and retry.
+     */
+    private suspend fun startServer() {
+        prepareEnv()
+        val first = exec(adb("start-server 2>&1"), 40_000)
+        val text = first.combined
+        val healthy = text.contains("* daemon started", true) ||
+            text.contains("daemon not running", true) ||
+            text.contains("already running", true) ||
+            text.contains("daemon started successfully", true)
+        if (healthy) return
+        exec("rm -f /tmp/adb.*.log /tmp/adb.*.pid /root/.android/adbkey.lock 2>/dev/null", 10_000)
+        exec(adb("kill-server 2>&1"), 15_000)
+        exec(adb("start-server 2>&1"), 40_000)
+    }
+
+    // ---- discovery ----
+
+    data class Ports(val pairPort: Int? = null, val connectPort: Int? = null)
+
+    /**
+     * adbd advertises both services over DNS-SD. Ask the platform resolver
+     * first; the daemon query inside PRoot is the fallback.
+     */
+    suspend fun discoverPorts(): Ports {
+        val context = appContext
+        var pair: Int? = null
+        var connect: Int? = null
+        if (context != null) {
+            pair = AdbNsdDiscovery.portOf(context, AdbNsdDiscovery.PAIRING, 4_000)
+            connect = AdbNsdDiscovery.portOf(context, AdbNsdDiscovery.CONNECT, 4_000)
+        }
+        if (pair == null || connect == null) {
+            startServer()
+            val r = exec(adb("mdns services 2>&1"), 15_000)
+            for (line in r.stdout.lineSequence()) {
+                if (!line.contains("_adb-tls-")) continue
+                val hostPort = line.split('\t', ' ')
+                    .lastOrNull { it.contains(':') && it.last().isDigit() }
+                    ?: continue
+                val port = hostPort.substringAfterLast(':').toIntOrNull() ?: continue
+                when {
+                    line.contains("_adb-tls-pairing") && pair == null -> pair = port
+                    line.contains("_adb-tls-connect") && connect == null -> connect = port
+                }
+            }
+        }
+        if (pair != null) savePairPort(pair)
+        if (connect != null) prefs?.edit()?.putInt(KEY_PORT, connect)?.apply()
+        return Ports(pair, connect)
+    }
+
     // ---- pairing ----
+
+    /** Whole flow from one input: find the pairing port, pair, then connect. */
+    suspend fun pairWithCode(code: String): ProcessResult {
+        val digits = code.filter(Char::isDigit)
+        if (digits.length < 6) return ProcessResult(2, "", "pairing code needs 6 digits")
+        ensureBinary()
+        val port = appContext
+            ?.let { AdbNsdDiscovery.portOf(it, AdbNsdDiscovery.PAIRING, 4_000) }
+            ?: savedPairPort().takeIf { it > 0 }
+            ?: discoverPorts().pairPort
+        if (port == null) {
+            return ProcessResult(
+                3,
+                "",
+                "pairing service not found - open \"Pair device with pairing code\" and retry",
+            )
+        }
+        return pair(port, digits)
+    }
 
     suspend fun pair(pairPort: Int, code: String, host: String = DEFAULT_HOST): ProcessResult {
         if (pairPort !in 1..65535) return ProcessResult(2, "", "invalid pairing port")
         val clean = code.filter(Char::isDigit)
         if (clean.length < 6) return ProcessResult(2, "", "pairing code needs 6 digits")
         ensureBinary()
+        startServer()
         savePairPort(pairPort)
-        val r = exec("$ADB_PATH pair $host:$pairPort $clean", 90_000)
+
+        var r = exec(adb("pair $host:$pairPort $clean 2>&1"), 60_000)
+        if (!r.combined.contains("Successfully paired", true)) {
+            val lan = lanAddress()
+            if (lan != null) {
+                val alt = exec(adb("pair $lan:$pairPort $clean 2>&1"), 60_000)
+                if (alt.combined.contains("Successfully paired", true)) r = alt
+            }
+        }
         lastDetail = r.combined.take(400)
         publish()
-        if (!r.succeeded || !r.combined.contains("Successfully paired", true)) return r
-        exec("$ADB_PATH kill-server >/dev/null 2>&1", 10_000)
-        val port = savedPort().takeIf { it > 0 } ?: discoverPorts().connectPort ?: 0
-        if (port > 0) connect(port)
+        if (!r.succeeded || !r.combined.contains("Successfully paired", true)) {
+            return ProcessResult(1, r.combined, "pairing rejected")
+        }
+        exec(adb("kill-server 2>&1"), 10_000)
+        val port = discoverPorts().connectPort ?: savedPort().takeIf { it > 0 }
+        if (port != null) connect(port)
         return r
     }
 
     suspend fun connect(port: Int, host: String = DEFAULT_HOST): ProcessResult {
         if (port !in 1..65535) return ProcessResult(2, "", "invalid connect port")
         ensureBinary()
-        exec("$ADB_PATH disconnect >/dev/null 2>&1", 10_000)
-        val r = exec("$ADB_PATH connect $host:$port", 45_000)
-        val serial = "$host:$port"
-        val probe = exec("$ADB_PATH -s $serial shell id", 45_000)
-        connected = probe.exitCode == 0 && probe.stdout.contains("uid=")
+        startServer()
+        exec(adb("disconnect 2>&1"), 10_000)
+        var r = exec(adb("connect $host:$port 2>&1"), 30_000)
+        var serial = "$host:$port"
+        var probe = exec(adb("-s $serial shell id 2>&1"), 30_000)
+        if (!probe.stdout.contains("uid=")) {
+            val lan = lanAddress()
+            if (lan != null) {
+                r = exec(adb("connect $lan:$port 2>&1"), 30_000)
+                serial = "$lan:$port"
+                probe = exec(adb("-s $serial shell id 2>&1"), 30_000)
+            }
+        }
+        connected = probe.stdout.contains("uid=")
         if (connected) {
             saveSerial(serial, port)
             lastDetail = "shell: ${probe.stdout.trim()}"
@@ -212,50 +348,36 @@ object AdbManager {
         return if (connected) ProcessResult(0, lastDetail) else ProcessResult(1, lastDetail)
     }
 
-    data class Ports(val pairPort: Int? = null, val connectPort: Int? = null)
-
-    /**
-     * Wireless debugging advertises both services over mDNS on the loopback
-     * interface, so the ports can be read instead of retyped.
-     */
-    suspend fun discoverPorts(): Ports {
-        val r = exec("$ADB_PATH mdns services 2>/dev/null", 20_000)
-        var pair: Int? = null
-        var connect: Int? = null
-        for (line in r.stdout.lineSequence()) {
-            if (!line.contains("_adb-tls-")) continue
-            val hostPort = line.split('\t', ' ').lastOrNull { it.contains(':') && it.last().isDigit() }
-                ?: continue
-            val port = hostPort.substringAfterLast(':').toIntOrNull() ?: continue
-            when {
-                line.contains("_adb-tls-pairing") && pair == null -> pair = port
-                line.contains("_adb-tls-connect") && connect == null -> connect = port
-            }
-        }
-        if (pair != null) savePairPort(pair)
-        if (connect != null) prefs?.edit()?.putInt(KEY_PORT, connect)?.apply()
-        return Ports(pair, connect)
+    /** Pinned host:port, for a device whose wireless port never changes. */
+    suspend fun connectFixed(target: String = fixedTarget()): ProcessResult {
+        val hostPort = target.trim()
+        val host = hostPort.substringBeforeLast(':', "")
+        val port = hostPort.substringAfterLast(':').toIntOrNull()
+        if (host.isEmpty() || port == null) return ProcessResult(2, "", "expected host:port")
+        val r = connect(port, host)
+        if (r.succeeded) saveFixedTarget(hostPort)
+        return r
     }
 
     suspend fun disconnect() {
-        exec("$ADB_PATH disconnect >/dev/null 2>&1", 10_000)
+        exec(adb("disconnect 2>&1"), 10_000)
         connected = false
         lastDetail = "disconnected"
         publish()
     }
 
     /**
-     * Cheap self-heal for a process restart: the serial and key survive, only
-     * the live connection does not, so reconnect before declaring failure.
+     * Cheap self-heal after a process restart: the key survives, only the live
+     * connection does not, so reconnect before declaring failure.
      */
     suspend fun ensureReady(): Boolean {
         if (isConnected()) return true
         if (serial().isEmpty()) return false
         if (refresh()) return true
-        val port = savedPort()
-        if (port > 0) return connect(port).succeeded
-        val discovered = discoverPorts().connectPort ?: return false
-        return connect(discovered).succeeded
+        fixedTarget().takeIf { it.isNotEmpty() }?.let { if (connectFixed(it).succeeded) return true }
+        savedPort().takeIf { it > 0 }?.let { if (connect(it).succeeded) return true }
+        discoverPorts().connectPort?.let { if (connect(it).succeeded) return true }
+        return false
     }
 
     suspend fun refresh(): Boolean {
@@ -265,8 +387,8 @@ object AdbManager {
             publish()
             return false
         }
-        val r = exec("$ADB_PATH -s $serial shell id", 30_000)
-        connected = r.exitCode == 0 && r.stdout.contains("uid=")
+        val r = exec(adb("-s $serial shell id 2>&1"), 20_000)
+        connected = r.stdout.contains("uid=")
         publish()
         return connected
     }
@@ -278,13 +400,13 @@ object AdbManager {
         val serial = serial()
         if (serial.isEmpty()) return ProcessResult(126, "", "adb is not paired yet; open Settings - Permissions - ADB")
         val remote = argv.joinToString(" ") { quote(it) }
-        return exec("$ADB_PATH -s $serial shell $remote", timeoutMs)
+        return exec(adb("-s $serial shell $remote"), timeoutMs)
     }
 
     suspend fun rawShell(command: String, timeoutMs: Long = 10_000): ProcessResult {
         val serial = serial()
         if (serial.isEmpty()) return ProcessResult(126, "", "adb is not paired yet")
-        return exec("$ADB_PATH -s $serial shell $command", timeoutMs)
+        return exec(adb("-s $serial shell $command"), timeoutMs)
     }
 
     private suspend fun exec(command: String, timeoutMs: Long): ProcessResult {
@@ -314,6 +436,16 @@ object AdbManager {
     fun runProcess(argv: Array<String>, timeoutMs: Long = 10_000): ProcessResult =
         runBlocking { runProcessSuspend(argv, timeoutMs) }
 
+    private fun lanAddress(): String? = runCatching {
+        java.net.NetworkInterface.getNetworkInterfaces().toList()
+            .asSequence()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.toList().asSequence() }
+            .filterIsInstance<java.net.Inet4Address>()
+            .firstOrNull { it.isSiteLocalAddress }
+            ?.hostAddress
+    }.getOrNull()
+
     // ---- permission ceiling ----
 
     /** Runtime permissions, appops, accessibility, notification access, debug flag. */
@@ -336,8 +468,7 @@ object AdbManager {
 
         if (pkg == DEFAULT_SELF) {
             val service = "$DEFAULT_SELF/com.openminis.app.accessibility.MinisAccessibilityService"
-            val known = rawShell("settings get secure enabled_accessibility_services", 10_000)
-                .stdout.trim()
+            val known = rawShell("settings get secure enabled_accessibility_services", 10_000).stdout.trim()
             val enabled = known.split(':')
                 .map(String::trim)
                 .filter { it.isNotEmpty() && it != "null" }

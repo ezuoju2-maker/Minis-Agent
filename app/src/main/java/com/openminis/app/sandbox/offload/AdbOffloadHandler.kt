@@ -90,19 +90,47 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val sub = rest.firstOrNull() ?: "status"
         return when (sub) {
             "pair" -> {
-                val port = rest.getOrNull(1)?.toIntOrNull()
-                    ?: return NativeOffloadResult(2, "link pair: missing <pair-port>\n$LINK_HELP")
-                val code = rest.getOrNull(2) ?: args.get("code")
-                ?: return NativeOffloadResult(2, "link pair: missing <code>\n$LINK_HELP")
-                val r = kotlinx.coroutines.runBlocking { AdbManager.pair(port, code) }
+                // <code> alone, or <pair-port> <code> when discovery is unavailable.
+                val code: String
+                val port: Int?
+                if (rest.size >= 3) {
+                    port = rest[1].toIntOrNull()
+                    code = rest[2]
+                } else {
+                    port = null
+                    code = rest.getOrNull(1) ?: args.get("code")
+                        ?: return NativeOffloadResult(2, "link pair: missing <code>\n$LINK_HELP")
+                }
+                val r = kotlinx.coroutines.runBlocking {
+                    if (port != null) AdbManager.pair(port, code) else AdbManager.pairWithCode(code)
+                }
                 if (r.succeeded) ok("paired: ${r.combined}\n")
                 else NativeOffloadResult(1, "FAIL ${r.combined}\n")
             }
             "connect" -> {
-                val port = rest.getOrNull(1)?.toIntOrNull() ?: AdbManager.savedPort()
-                if (port <= 0) return NativeOffloadResult(2, "link connect: missing <port>\n$LINK_HELP")
-                val r = kotlinx.coroutines.runBlocking { AdbManager.connect(port) }
+                val typed = rest.getOrNull(1)
+                val r = kotlinx.coroutines.runBlocking {
+                    when {
+                        typed == null -> {
+                            val port = AdbManager.savedPort()
+                            if (port <= 0) AdbManager.ProcessResult(2, "", "link connect: missing <port>")
+                            else AdbManager.connect(port)
+                        }
+                        typed.contains(':') -> AdbManager.connectFixed(typed)
+                        else -> {
+                            val port = typed.toIntOrNull()
+                            if (port == null) AdbManager.ProcessResult(2, "", "link connect: bad <port>")
+                            else AdbManager.connect(port)
+                        }
+                    }
+                }
                 if (r.succeeded) ok("connected: ${r.combined}\n") else NativeOffloadResult(1, "FAIL ${r.combined}\n")
+            }
+            "fixed" -> {
+                val target = rest.getOrNull(1) ?: AdbManager.fixedTarget()
+                if (target.isBlank()) return NativeOffloadResult(2, "link fixed: missing <host:port>\n$LINK_HELP")
+                val r = kotlinx.coroutines.runBlocking { AdbManager.connectFixed(target) }
+                if (r.succeeded) ok("fixed: ${r.combined}\n") else NativeOffloadResult(1, "FAIL ${r.combined}\n")
             }
             "grant-all" -> {
                 val pkg = rest.getOrNull(1) ?: AdbManager.DEFAULT_SELF
@@ -1081,9 +1109,11 @@ Notes:
         private const val LINK_HELP = """link — pairing and one-shot permission grant.
 
 Usage:
-  android-adb-cli link pair <pair-port> <code>   Pair with Wireless debugging
+  android-adb-cli link pair <code>               Pair; ports are found over mDNS
+  android-adb-cli link pair <pair-port> <code>   Pair when discovery cannot see it
+  android-adb-cli link fixed <host:port>         Pin a fixed host and connect
   android-adb-cli link discover                  Read both ports over mDNS
-  android-adb-cli link connect <port>            Connect to the debugging port
+  android-adb-cli link connect [port|host:port]  Connect to the debugging port
   android-adb-cli link grant-all [package]       Grant everything grantable
   android-adb-cli link status                    Channel state
 
