@@ -491,6 +491,7 @@ object MiniMaxCodeApi : BuiltInPlatformApi {
     }
 
     private fun request(req: SignedReq, method: String, body: String?): Pair<Int, String> {
+        com.openminis.app.network.SessionGuard.acquireBlocking("minimax")
         val builder = Request.Builder().url(req.url)
         req.headers.forEach { (k, v) -> builder.header(k, v) }
         if (method == "POST") {
@@ -498,7 +499,11 @@ object MiniMaxCodeApi : BuiltInPlatformApi {
         } else {
             builder.get()
         }
-        client.newCall(builder.build()).execute().use { return it.code to it.body?.string().orEmpty() }
+        client.newCall(builder.build()).execute().use {
+            val text = it.body?.string().orEmpty()
+            com.openminis.app.network.SessionGuard.observe("minimax", it.code, text)
+            return it.code to text
+        }
     }
 
     private fun parsePanel(root: JSONObject): BuiltInCheckin {

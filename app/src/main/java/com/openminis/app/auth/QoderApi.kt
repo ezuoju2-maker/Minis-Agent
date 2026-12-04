@@ -967,9 +967,11 @@ object QoderApi : BuiltInPlatformApi {
         val rb = Request.Builder().url(url)
         headers.forEach { (k, v) -> rb.header(k, v) }
         rb.post(encoded.toRequestBody("application/json".toMediaType()))
+        com.openminis.app.network.SessionGuard.acquire("qoder")
         client.newCall(rb.build()).execute().use { resp ->
             if (resp.code != 200) {
                 val err = resp.body?.string().orEmpty()
+                com.openminis.app.network.SessionGuard.observe("qoder", resp.code, err)
                 val code = runCatching { JSONObject(err).optString("code", "") }.getOrNull().orEmpty()
                 throw QoderChatException("聊天请求失败 HTTP ${resp.code}: ${err.take(300)}", code.ifBlank { null })
             }

@@ -49,9 +49,10 @@ fun LoginAccessScreen(
                     if (platform.id == "workbuddy") "workbuddy-builtin" else "builtin-${platform.id}"
                 val loggedIn = instances.firstOrNull { it.id == instanceId }
                     ?.let { providerRepository.hasAnyCredential(it) } == true
+                val guard = com.openminis.app.network.SessionGuard.status(platform.id)
                 SettingsRow(
                     title = platform.name,
-                    subtitle = platform.subtitle,
+                    subtitle = if (loggedIn) "${platform.subtitle} · $guard" else platform.subtitle,
                     logoRes = platform.logoRes,
                     showDivider = true,
                     trailing = { StatusPill(loggedIn) },
@@ -72,7 +73,7 @@ fun LoginAccessScreen(
         }
 
         Text(
-            text = "登录走各平台官方页面，异地登录可能触发二次验证。",
+            text = "同一账号串行、间隔 1.5 秒、429 自动退避、每日上限 600 次，触发验证即暂停。",
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),

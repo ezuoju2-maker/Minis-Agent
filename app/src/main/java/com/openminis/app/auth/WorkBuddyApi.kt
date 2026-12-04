@@ -157,10 +157,12 @@ object WorkBuddyApi {
     private data class RawResponse(val code: Int, val text: String)
 
     private fun execute(url: String, method: String, body: JSONObject?, headers: Map<String, String>): RawResponse {
+        com.openminis.app.network.SessionGuard.acquireBlocking("workbuddy")
         val resp = client.newCall(request(url, method, body, headers)).execute()
         val code = resp.code
         val text = resp.body?.string().orEmpty()
         resp.close()
+        com.openminis.app.network.SessionGuard.observe("workbuddy", code, text)
         return RawResponse(code, text)
     }
 
