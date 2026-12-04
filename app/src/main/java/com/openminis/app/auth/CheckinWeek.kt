@@ -38,7 +38,7 @@ object CheckinWeek {
         return (0..6).map { i ->
             val c = cal.clone() as Calendar
             c.add(Calendar.DAY_OF_MONTH, i)
-            val date = iso.format(java.time.Instant.ofEpochMilli(c.time))
+            val date = iso.format(java.time.Instant.ofEpochMilli(c.timeInMillis))
             val state = when {
                 claimedDates.contains(date) -> CLAIMED
                 date == todayIso && canClaimToday -> CLAIMABLE
