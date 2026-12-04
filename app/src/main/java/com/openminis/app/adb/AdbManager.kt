@@ -527,42 +527,80 @@ object AdbManager {
 
     /** Runtime permissions, appops, accessibility, notification access, debug flag. */
     suspend fun grantAll(pkg: String = DEFAULT_SELF): List<String> {
-        val log = ArrayList<String>()
         if (!ensureReady()) return listOf("adb is not connected - pair once, then this runs on its own")
-
-        val requested = declaredPermissions(pkg)
-        var granted = 0
-        for (perm in requested) {
-            if (rawShell("pm grant $pkg $perm 2>/dev/null", 15_000).succeeded) granted++
-        }
-        log.add("permissions $granted/${requested.size}")
-
-        var opsOk = 0
-        for (op in APPOPS) {
-            if (rawShell("appops set $pkg $op allow 2>/dev/null", 8_000).succeeded) opsOk++
-        }
-        log.add("appops $opsOk/${APPOPS.size}")
-
-        if (pkg == DEFAULT_SELF) {
-            val service = "$DEFAULT_SELF/com.openminis.app.accessibility.MinisAccessibilityService"
-            val known = rawShell("settings get secure enabled_accessibility_services", 10_000).stdout.trim()
-            val enabled = known.split(':')
-                .map(String::trim)
-                .filter { it.isNotEmpty() && it != "null" }
-            val merged = (enabled + service).distinct().joinToString(":")
-            rawShell("settings put secure enabled_accessibility_services '$merged'", 10_000)
-            rawShell("settings put secure accessibility_enabled 1", 10_000)
-            rawShell(
-                "cmd notification allow_listener " +
-                    "$DEFAULT_SELF/com.openminis.app.offload.MinisNotificationListenerService",
-                10_000,
-            )
-            rawShell("pm set-app-links --package $pkg 2>/dev/null", 10_000)
-            rawShell("am set-debug-app --persistent $pkg 2>/dev/null", 10_000)
-            log.add("accessibility + notification access + debug flag")
-        }
+        val out = runScript(grantScript(pkg))
+        val lines = out.stdout.lineSequence()
+            .map(String::trim)
+            .filter { it.isNotEmpty() }
+            .toList()
+        val readable = lines.filter { it.startsWith("PERM") || it.startsWith("APPOPS") || it.startsWith("EXTRA") }
         publish()
-        return log
+        if (readable.isEmpty()) {
+            val raw = out.combined.trim().take(300)
+            return listOf(if (raw.isEmpty()) "no output from the device shell" else raw)
+        }
+        val errors = lines.filter { it.contains("_ERR") }
+        return readable.map { line ->
+            when {
+                line.startsWith("PERM") -> "permissions " + line.removePrefix("PERM").trim()
+                line.startsWith("APPOPS") -> "appops " + line.removePrefix("APPOPS").trim()
+                else -> "accessibility + notification access + debug flag"
+            }
+        } + errors
+    }
+
+    /**
+     * One device-side script instead of ~70 adb round trips: each extra client
+     * run is a process spawn and a queueing point, and shell spam gets throttled.
+     */
+    private fun grantScript(pkg: String): String {
+        val ops = APPOPS.joinToString(" ")
+        val a11y = "$pkg/com.openminis.app.accessibility.MinisAccessibilityService"
+        val listener = "$pkg/com.openminis.app.offload.MinisNotificationListenerService"
+        return buildString {
+            appendLine("P=$pkg")
+            appendLine("ok=0; n=0; err=\"\"")
+            appendLine("for p in \$(dumpsys package \$P 2>/dev/null | awk '/requested permissions:/{f=1;next} f&&NF==0{exit} f&&/^[ ]*[a-zA-Z][a-zA-Z0-9_.]*:?\$/{print \$1}'); do")
+            appendLine("  p=\${p%:}; n=\$((n+1))")
+            appendLine("  pm grant \$P \$p >/dev/null 2>&1 && ok=\$((ok+1)) || { [ -z \"\$err\" ] && err=\"\$(pm grant \$P \$p 2>&1 | head -n 1)\"; }")
+            appendLine("done")
+            appendLine("echo \"PERM \$ok/\$n\"")
+            appendLine("[ -n \"\$err\" ] && echo \"PERM_ERR \$err\"")
+            appendLine("ok=0; n=0; err=\"\"")
+            appendLine("for op in $ops; do")
+            appendLine("  n=\$((n+1))")
+            appendLine("  appops set \$P \$op allow >/dev/null 2>&1 && ok=\$((ok+1)) || { [ -z \"\$err\" ] && err=\"\$(appops set \$P \$op allow 2>&1 | head -n 1)\"; }")
+            appendLine("done")
+            appendLine("echo \"APPOPS \$ok/\$n\"")
+            appendLine("[ -n \"\$err\" ] && echo \"APPOPS_ERR \$err\"")
+            appendLine("S=$a11y")
+            appendLine("cur=\$(settings get secure enabled_accessibility_services 2>/dev/null)")
+            appendLine("[ \"\$cur\" = \"null\" ] && cur=\"\"")
+            appendLine("case \":\$cur:\" in")
+            appendLine("  *\":\$S:\"*) ;;")
+            appendLine("  *) if [ -n \"\$cur\" ]; then cur=\"\$cur:\$S\"; else cur=\"\$S\"; fi ;;")
+            appendLine("esac")
+            appendLine("settings put secure enabled_accessibility_services \"\$cur\" >/dev/null 2>&1")
+            appendLine("settings put secure accessibility_enabled 1 >/dev/null 2>&1")
+            appendLine("cmd notification allow_listener $listener >/dev/null 2>&1")
+            appendLine("am set-debug-app --persistent \$P >/dev/null 2>&1")
+            appendLine("echo \"EXTRA done\"")
+        }
+    }
+
+    private suspend fun runScript(script: String): ProcessResult {
+        val serial = serial()
+        if (serial.isEmpty()) return ProcessResult(126, "", "adb is not paired yet")
+        val b64 = android.util.Base64.encodeToString(
+            script.toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP,
+        )
+        val piped = exec(adb("""-s $serial shell "echo $b64 | base64 -d | sh" 2>&1"""), 180_000)
+        if (piped.stdout.contains("PERM ")) return piped
+        // base64 is missing on a few old images: stage the script and feed it to sh.
+        exec("cat > /tmp/minis_grant.sh <<'MINIS_GRANT_EOF'\n$script\nMINIS_GRANT_EOF", 20_000)
+        val staged = exec(adb("-s $serial shell sh < /tmp/minis_grant.sh 2>&1"), 180_000)
+        return if (staged.stdout.contains("PERM ")) staged else piped
     }
 
     private val APPOPS = listOf(
