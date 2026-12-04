@@ -39,7 +39,24 @@ object PathAccessPolicy {
         if (path.startsWith("~")) path = "/root" + path.removePrefix("~")
         while (path.contains("//")) path = path.replace("//", "/")
         if (!path.startsWith("/")) path = "/$path"
-        return path
+        return resolveDotSegments(path)
+    }
+
+    /**
+     * 纯词法消解 `.` 与 `..`：`/var/minis/workspace/../../etc/passwd` 必须归一成 `/etc/passwd`，
+     * 否则按前缀判定的区域会把系统路径误认成 workspace。
+     */
+    private fun resolveDotSegments(path: String): String {
+        if (!path.contains("/.")) return path
+        val out = ArrayList<String>()
+        for (seg in path.split('/')) {
+            when (seg) {
+                "", "." -> Unit
+                ".." -> if (out.isNotEmpty()) out.removeAt(out.size - 1)
+                else -> out.add(seg)
+            }
+        }
+        return "/" + out.joinToString("/")
     }
 
     fun classify(guestPath: String): Zone {

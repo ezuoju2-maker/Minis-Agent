@@ -357,6 +357,8 @@ object AgentJobRegistry {
 
     private val missedSteers = java.util.concurrent.ConcurrentHashMap<String, MutableList<String>>()
 
+    private companion object { const val MISSED_STEER_KEEP = 64 }
+
     fun registerSteerHook(jobId: String, hook: (String) -> Boolean) { steerHooks[jobId] = hook }
 
     private val missedSteerDrains = java.util.concurrent.ConcurrentHashMap<String, () -> List<String>>()
@@ -375,6 +377,12 @@ object AgentJobRegistry {
     fun recordMissedSteers(jobId: String, messages: List<String>) {
         if (messages.isEmpty()) return
         missedSteers.getOrPut(jobId) { mutableListOf() }.addAll(messages)
+        // 已结束且不在注册表里的 job 不再需要保留 steer 文案，避免长会话里无限累积。
+        if (missedSteers.size > MISSED_STEER_KEEP) {
+            val alive = _jobs.value.keys
+            missedSteers.keys.filter { it !in alive }.take(missedSteers.size - MISSED_STEER_KEEP)
+                .forEach { missedSteers.remove(it) }
+        }
     }
 
     fun missedSteersFor(jobId: String): List<String> = missedSteers[jobId].orEmpty().toList()
