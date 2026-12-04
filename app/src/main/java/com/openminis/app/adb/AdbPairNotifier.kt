@@ -158,7 +158,6 @@ class AdbPairReceiver : BroadcastReceiver() {
         Thread {
             val ok = try {
                 runBlocking {
-                    AdbManager.ensureBinary()
                     if (!AdbManager.isInstalled()) {
                         AdbPairNotifier.showResult(
                             app,

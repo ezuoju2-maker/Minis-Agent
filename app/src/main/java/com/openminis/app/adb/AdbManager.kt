@@ -163,6 +163,12 @@ object AdbManager {
         probe()?.let { ProcessResult(0, it) } ?: ProcessResult(127, "", "adb unpacked but will not start")
     }
 
+    /** Fast path: an already unpacked client only needs the env, not another extract. */
+    private suspend fun ensureInstalled() {
+        prepareEnv()
+        if (!isInstalled()) ensureBinary()
+    }
+
     private suspend fun probe(): String? {
         val r = exec(adb("version 2>&1 | head -n 1"), 30_000)
         val line = r.stdout.lineSequence().firstOrNull { it.contains("Android Debug Bridge", true) }
@@ -279,7 +285,7 @@ object AdbManager {
     suspend fun pairWithCode(code: String): ProcessResult {
         val digits = code.filter(Char::isDigit)
         if (digits.length < 6) return ProcessResult(2, "", "pairing code needs 6 digits")
-        ensureBinary()
+        ensureInstalled()
         val port = appContext
             ?.let { AdbNsdDiscovery.portOf(it, AdbNsdDiscovery.PAIRING, 4_000) }
             ?: savedPairPort().takeIf { it > 0 }
@@ -298,7 +304,7 @@ object AdbManager {
         if (pairPort !in 1..65535) return ProcessResult(2, "", "invalid pairing port")
         val clean = code.filter(Char::isDigit)
         if (clean.length < 6) return ProcessResult(2, "", "pairing code needs 6 digits")
-        ensureBinary()
+        ensureInstalled()
         startServer()
         savePairPort(pairPort)
 
@@ -323,7 +329,7 @@ object AdbManager {
 
     suspend fun connect(port: Int, host: String = DEFAULT_HOST): ProcessResult {
         if (port !in 1..65535) return ProcessResult(2, "", "invalid connect port")
-        ensureBinary()
+        ensureInstalled()
         startServer()
         exec(adb("disconnect 2>&1"), 10_000)
         var r = exec(adb("connect $host:$port 2>&1"), 30_000)
