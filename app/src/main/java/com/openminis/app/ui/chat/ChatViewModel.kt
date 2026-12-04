@@ -9575,7 +9575,7 @@ class ChatViewModel(
             )
             val lock = Any()
             var lines = 0L
-            com.openminis.app.observability.TraceLog.setSink { e ->
+            com.openminis.app.observability.TraceLog.shared.setSink { e: com.openminis.app.observability.TraceEvent ->
                 synchronized(lock) {
                     runCatching {
                         if (!dir.exists()) dir.mkdirs()
