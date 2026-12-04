@@ -98,7 +98,7 @@ class ModelsRefreshWindowTest {
         )
         assertTrue(
             "the per-instance SWR TTL is a different knob; it must exist and not shadow the refresh window",
-            Regex("MODEL_CACHE_TTL_MS = \\d+ \\* 60 \\* 60 \\* 1000L").containsMatchIn(repoSrc) &&
+            Regex("MODEL_CACHE_TTL_MS = \\d+ \\* 60 \\* 1000L").containsMatchIn(repoSrc) &&
                 repoSrc.substringAfter("MODEL_CACHE_TTL_MS =").substringBefore("L") !=
                 repoSrc.substringAfter("MODELS_REFRESH_WINDOW_MS =").substringBefore("L"),
         )

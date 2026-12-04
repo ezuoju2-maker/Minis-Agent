@@ -1,7 +1,6 @@
 package com.openminis.app.network
 
 import com.openminis.app.ProductionSources
-import java.io.IOException
 import okhttp3.Credentials
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -11,7 +10,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 
@@ -54,17 +52,19 @@ class NetworkCoverageTest {
     }
 
     @Test
-    fun anHttpErrorThrowsFromTheBodyOnBothPaths() {
-        server.enqueue(MockResponse().setResponseCode(404))
+    fun anHttpErrorBodyIsReadableOnBothPaths() {
+        // A 4xx body is data: device-code flows answer 400 with the JSON that says
+        // "authorization_pending", and dropping it turns a wait into "unknown_error".
+        server.enqueue(MockResponse().setResponseCode(400).setBody("{\"error\":\"authorization_pending\"}"))
         NetworkUrlRequest.open(NetworkHttp.DEFAULT_TAG, server.url("/x").toString()).use { r ->
-            assertEquals(404, r.code)
-            try { r.body(); fail("direct 404 must throw like getInputStream") } catch (_: IOException) {}
+            assertEquals(400, r.code)
+            assertEquals("{\"error\":\"authorization_pending\"}", r.text())
         }
         routeDefaultThroughEntry(server.port)
-        server.enqueue(MockResponse().setResponseCode(404))
+        server.enqueue(MockResponse().setResponseCode(400).setBody("{\"error\":\"authorization_pending\"}"))
         NetworkUrlRequest.open(NetworkHttp.DEFAULT_TAG, "http://example.invalid/x").use { r ->
-            assertEquals(404, r.code)
-            try { r.body(); fail("routed 404 must throw like getInputStream") } catch (_: IOException) {}
+            assertEquals(400, r.code)
+            assertEquals("{\"error\":\"authorization_pending\"}", r.text())
         }
     }
 

@@ -126,8 +126,11 @@ class BrowserJSErrorDetailTest {
     }
 
     @Test fun `write actions get the try-catch but no body requirement`() {
+        // A write action must not be stopped by the "no <body> yet" guard: the
+        // page can still scroll or click while a document is half-built.
         val scroll = one(BrowserUseJS.scroll(ScrollDirection.DOWN, 300, null))
-        assertTrue(scroll, scroll.startsWith("{\"error\":\"Script threw: TypeError: "))
+        assertFalse("body guard leaked into a write action: $scroll", scroll.contains("no <body>") || scroll.contains("has no <body>"))
+        // Their own failures come back as JSON instead of escaping the JS bridge.
         assertEquals("{\"error\":\"Element not found: #b\"}", one(BrowserUseJS.click("#b")))
     }
 
