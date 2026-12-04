@@ -24,7 +24,7 @@ object AdbManager {
     private const val KEY_SERIAL = "serial"
     private const val KEY_VERSION = "adb_version"
     private const val SESSION = "adb-cli"
-    private const val BUNDLED_TOOLS = "adb-tools-aarch64.tar.gz"
+    private val BUNDLED_TOOLS = listOf("adb-tools-aarch64.tar.gz", "adb-tools-aarch64.tar")
     private const val ADB_PATH = "/usr/bin/adb"
 
     const val DEFAULT_HOST = "127.0.0.1"
@@ -139,7 +139,10 @@ object AdbManager {
         val rootfs = RootfsManager.getInstance(context)
         return try {
             if (!rootfs.isInstalled) rootfs.installIfNeeded()
-            rootfs.installBundledTools(BUNDLED_TOOLS)
+            val payload = BUNDLED_TOOLS.firstOrNull { rootfs.hasAsset(it) }
+                ?: return ProcessResult(127, "", "bundled adb payload is missing from the APK")
+            val files = rootfs.installBundledTools(payload)
+            if (files <= 0) return ProcessResult(127, "", "bundled adb payload extracted nothing")
             exec("mkdir -p \${HOME:-/root}/.android 2>/dev/null", 15_000)
             val r = exec("chmod 755 $ADB_PATH 2>/dev/null; $ADB_PATH version 2>/dev/null | head -n 1", 60_000)
             if (r.stdout.contains("Android Debug Bridge", true)) {

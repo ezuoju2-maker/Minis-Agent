@@ -379,10 +379,27 @@ class RootfsManager private constructor(private val context: Context) {
             if (!targetDir.exists()) return@withContext 0
             var count = 0
             context.assets.open(assetName).use { raw ->
-                GZIPInputStream(raw).use { gz -> count = extractTar(gz, targetDir) }
+                val buffered = java.io.BufferedInputStream(raw)
+                buffered.mark(2)
+                val b0 = buffered.read()
+                val b1 = buffered.read()
+                buffered.reset()
+                val isGzip = b0 == 0x1f && b1 == 0x8b
+                if (isGzip) {
+                    GZIPInputStream(buffered).use { gz -> count = extractTar(gz, targetDir) }
+                } else {
+                    count = extractTar(buffered, targetDir)
+                }
             }
             count
         }
+
+    fun hasAsset(name: String): Boolean = try {
+        context.assets.open(name).close()
+        true
+    } catch (_: Throwable) {
+        false
+    }
 
     internal fun extractTar(input: InputStream, targetDir: File): Int {
         var extracted = 0
