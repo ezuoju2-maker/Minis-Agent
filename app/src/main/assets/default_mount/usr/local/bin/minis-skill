@@ -1,0 +1,9 @@
+#!/bin/sh
+# minis-skill — 本地技能索引与安装
+set -u
+PY=/usr/local/lib/minis/skills.py
+if ! command -v python3 >/dev/null 2>&1; then
+    apt-get update -qq >/dev/null 2>&1
+    apt-get install -y -qq --no-install-recommends python3 >/dev/null 2>&1
+fi
+exec python3 "$PY" "$@"

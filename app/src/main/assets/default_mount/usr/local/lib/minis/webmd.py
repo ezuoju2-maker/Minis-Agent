@@ -234,6 +234,9 @@ def convert(url):
         md.append(ln)
     body = "\n".join(md)
     body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    if len(body) < 400 and re.search(r"id=[\"']root[\"']|window\.__|__NEXT_DATA__|data-reactroot", text, re.I):
+        print("warn: 正文很短且页面像前端渲染（SPA），静态抓取拿不到内容；"
+              "可改用该站的 API/文档源，或在 App 内用 WebView 打开后再保存。", file=sys.stderr)
     return final, (p.title.strip() or title_hint), body
 
 
@@ -266,6 +269,24 @@ def save(url, outdir, name=None, show=False):
     return path
 
 
+def extract(url):
+    final, title, body = convert(url)
+    headings = [ln.lstrip("# ").strip() for ln in body.splitlines() if re.match(r"^#{1,6} \S", ln)]
+    links = re.findall(r"\[([^\]]{1,80})\]\((https?://[^)\s]+)\)", body)
+    codes = len(re.findall(r"^```", body, re.M)) // 2
+    paras = len([ln for ln in body.splitlines() if ln.strip() and not ln.startswith(("#", "-", ">", "```", "!"))])
+    return {
+        "url": final,
+        "title": title,
+        "chars": len(body),
+        "headings": headings[:60],
+        "links": [{"text": t, "url": u} for t, u in links[:80]],
+        "code_blocks": codes,
+        "paragraphs": paras,
+        "summary": body[:600],
+    }
+
+
 def main(argv):
     if len(argv) < 3:
         print("usage: minis-web to-md <url> [-o 目录] [--name 名字] [--print] | batch <清单文件> [-o 目录] | text <url>")
@@ -283,6 +304,29 @@ def main(argv):
             show = True; i += 1
         else:
             urls.append(a); i += 1
+    if cmd == "extract":
+        import json as _json
+        out = []
+        for u in urls:
+            try:
+                item = extract(u)
+                if name:
+                    item["json"] = True
+                out.append(item)
+            except Exception as e:
+                print(f"fail {u}: {e}", file=sys.stderr)
+        if show:
+            print(_json.dumps(out, ensure_ascii=False, indent=1))
+            return 0 if out else 1
+        if save_dir := os.environ.get("MINIS_WEB_EXTRACT_DIR"):
+            os.makedirs(save_dir, exist_ok=True)
+            p = os.path.join(save_dir, slugify(out[0]["title"] if out else "page", urls[0] if urls else "") + ".json")
+            with open(p, "w", encoding="utf-8") as fh:
+                _json.dump(out, fh, ensure_ascii=False, indent=1)
+            print(p)
+            return 0
+        print(_json.dumps(out, ensure_ascii=False, indent=1))
+        return 0 if out else 1
     if cmd == "text":
         for u in urls:
             final, title, body = convert(u)

@@ -3174,6 +3174,7 @@ class ChatViewModel(
     private val recentlyFailedEntryIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
     init {
+        installEventSink()
         loadSession()
         warmSkillRadar()
         viewModelScope.launch {
@@ -9565,6 +9566,55 @@ class ChatViewModel(
         }
     }
 
+    /** 工具事件落盘：/root/.minis/events.jsonl（超过 2MB 轮转一份），断线后可按事件复盘。 */
+    private fun installEventSink() {
+        runCatching {
+            val dir = java.io.File(
+                com.openminis.app.sandbox.RootfsManager.getInstance(context).rootfsDir,
+                "root/.minis",
+            )
+            val lock = Any()
+            var lines = 0L
+            com.openminis.app.observability.TraceLog.setSink { e ->
+                synchronized(lock) {
+                    runCatching {
+                        if (!dir.exists()) dir.mkdirs()
+                        val f = java.io.File(dir, "events.jsonl")
+                        if (f.length() > 2_000_000L) {
+                            val old = java.io.File(dir, "events.jsonl.1")
+                            if (old.exists()) old.delete()
+                            f.renameTo(old)
+                        }
+                        val line = buildString {
+                            append("{\"seq\":").append(e.seq)
+                            append(",\"kind\":\"").append(jsonEsc(e.kind))
+                            append("\",\"name\":\"").append(jsonEsc(e.name))
+                            append("\",\"ms\":").append(e.durationMs)
+                            append(",\"ok\":").append(e.ok)
+                            append(",\"note\":\"").append(jsonEsc(e.summary))
+                            append("\"}\n")
+                        }
+                        f.appendText(line)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun jsonEsc(text: String): String = text
+        .replace("\\", "\\\\").replace("\"", "\\\"")
+        .replace("\n", " ").replace("\r", " ").replace("\t", " ")
+
+    /** 破坏性 shell 命令先自动打一档影子检查点（未初始化则静默跳过）。 */
+    private fun autoSnapshotPrefix(command: String): String {
+        if (command.contains("minis-ckpt")) return command
+        val writeish = Regex(
+            "(^|[;&|]\\s*)(rm|rmdir|mv|cp|sed\\s+-i|tee|truncate|dd|chmod|chown|ln|mkdir|touch|unzip|tar)\\b|>>?\\s*[^&|]",
+        ).containsMatchIn(command)
+        if (!writeish) return command
+        return "if command -v minis-ckpt >/dev/null 2>&1; then minis-ckpt save \"auto: shell\" >/dev/null 2>&1 || true; fi; " + command
+    }
+
     private suspend fun executeShellCommand(
         argsJson: String,
         toolId: String,
@@ -9663,6 +9713,7 @@ class ChatViewModel(
             android.util.Log.w("ShellExecDiag",
                 "executeShell dispatch=$dispatchSessionId rawSessionId=$sessionId realSessionId=$realSessionId isDraft=$isDraft cmd=${command.take(120).replace('\n', ' ')}")
 
+            command = autoSnapshotPrefix(command)
             BashismDetector.ensureLoaded(context)
             val bashism = BashismDetector.detect(command)
             var bashReminder: String? = null
@@ -10296,6 +10347,13 @@ Available tools:
 - 检查点（`minis-ckpt`）：动结构之前先 `minis-ckpt init`（影子库在 `~/.minis/shadow.git`，不往工作区塞 `.git`），每完成一处自洽的改动就 `minis-ckpt save "改了什么"`；搞砸了 `minis-ckpt undo`（默认回上一档，也可 `undo <sha>`），`diff` 看差异、`list` 看历史。未跟踪的新文件不会被删，安全。
 - 验收（`minis-goal`）：把「算完成」写成能跑的命令——`minis-goal set <任务> "<目标>"` 建目标，逐条 `minis-goal check <任务> "<命令>"` 写验收，收尾 `minis-goal run <任务>` 全绿才算完成；红了就按输出继续修，不要口头宣称完成。`status` 看清单、`list` 看全部目标。
 - 留底（`minis-backup`）：改系统配置、rootfs 里的 `/etc`、或不在 git 里的文件之前，先 `minis-backup take <文件...>`；翻车 `minis-backup restore <id>`（也可只还原其中某个文件），`list` 看历史、`prune 10` 只留最近十份。
+- 检索顺序（`minis-find`）：`minis-find <词> [目录] [--files]` 自动走「内容 grep → 符号图 → 文件名」，哪一级命中就停，比自己拼 grep/find 稳；只要文件名用 `--files`。
+- 改完自检（`minis-check`）：在项目根跑 `minis-check`，按 package.json / pyproject / go.mod / Cargo.toml / gradle / Makefile 自动挑 test 或 lint，失败给尾部 40 行；红了先修，别继续往上堆。
+- 冷读复验（`minis-review`）：收尾前 `minis-review --save` 生成评审包（diff / 验收结果 / 检查点 / 最近事件），把它交给一个**不带历史**的子代理（delegate_task）只挑错：目标是否达成、有没有超范围改动、有没有吞掉的失败。结论回来再收工。
+- 技能索引（`minis-skill`）：`index / list / search <词> / show <名> / install <目录> / prune`。按需 `show` 读单个技能，不要把所有 SKILL.md 一次性读进来。
+- 事件回放：工具事件已落 `/root/.minis/events.jsonl`（`tail -20` 看自己刚做了什么、哪些失败了）。断线续跑先看事件，不要凭记忆复述。
+- MCP 用量：已装 MCP 工具很多时，先用 `minis-mcp-cli list` 挑出真正要用的再取定义，别把所有工具描述都读进来。
+- 回滚边界：文件可回滚（`checkpoint_restore` 或 `minis-ckpt undo`），对话文本不可回滚；需要重来时让用户开新会话，或你写一段摘要接着做。
 - 联网闸门（`minis-net`）：跑陌生脚本、装来路不明的仓库、执行别人给的安装命令前，用 `minis-net run -- <命令>` 让它只在白名单里联网；缺域名先 `minis-net allow 域名`（支持 `*.x.com` 与 IP），`status` / `log` 看拦截记录，`off` 恢复全放行。默认放行，需要收紧时主动开。
 - 网页入库（`minis-web`）：`minis-web to-md <url> [-o 目录] [--name 名字]` 抓正文转 Markdown，默认存 `/var/minis/web/`，文件头带来源与抓取时间；`batch <清单>` 批量、`text <url>` 直接看正文。引用资料先落盘再读，别把整页 HTML 塞进上下文。
 - 配方（`minis-recipe`）：同一套多步流程做过三次以上，就写进 `~/.minis/recipes/<名字>.recipe`——`arg: 名=默认值` 声明参数、`step: 标题|命令` 写步骤、`check:` 写验收，命令里用 `{{参数}}` 占位；以后 `minis-recipe run <名字> 参数=值` 直接跑完，不必重新规划。`list` / `show <名字>` 查看。

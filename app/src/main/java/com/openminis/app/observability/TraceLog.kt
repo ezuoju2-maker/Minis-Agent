@@ -19,6 +19,12 @@ class TraceLog(
     private val events = ArrayList<TraceEvent>()
     private var nextSeq = 1L
 
+    /** 落盘钩子：每条事件同步交给调用方（写 JSONL），异常不得影响主流程。 */
+    @Volatile
+    private var sink: ((TraceEvent) -> Unit)? = null
+
+    fun setSink(f: ((TraceEvent) -> Unit)?) { sink = f }
+
     val size: Int get() = synchronized(lock) { events.size }
     val lastSeq: Long get() = synchronized(lock) { nextSeq - 1 }
 
@@ -41,6 +47,7 @@ class TraceLog(
         )
         events.add(e)
         while (events.size > maxEvents) events.removeAt(0)
+        runCatching { sink?.invoke(e) }
         e
     }
 
