@@ -154,7 +154,7 @@ fun PrivilegeScreen(onBack: () -> Unit) {
 @Composable
 private fun ChannelCard(
     state: PrivilegedShell.State,
-    version: Int,
+    version: String,
     detail: String,
     busy: Boolean,
     onRequest: () -> Unit,
@@ -198,7 +198,7 @@ private fun ChannelCard(
             )
             Spacer(Modifier.weight(1f))
             Text(
-                text = if (version > 0) "Shizuku $version" else "Shizuku —",
+                text = if (version.isNotBlank()) "Shizuku $version" else "Shizuku —",
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

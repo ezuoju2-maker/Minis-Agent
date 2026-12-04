@@ -31,7 +31,7 @@ object PrivilegedShell {
     data class Snapshot(
         val state: State,
         val detail: String = "",
-        val version: Int = 0,
+        val version: String = "",
     )
 
     data class ProcessResult(
@@ -85,7 +85,10 @@ object PrivilegedShell {
         !Shizuku.isPreV11() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
     }.getOrDefault(false)
 
-    fun version(): Int = runCatching { Shizuku.getVersion() }.getOrDefault(0)
+    /** Package version rather than a service API: no client/server version coupling. */
+    fun versionName(): String = runCatching {
+        appContext?.packageManager?.getPackageInfo(SHIZUKU_PKG, 0)?.versionName.orEmpty()
+    }.getOrDefault("")
 
     fun isConnected(): Boolean = isUidShell()
 
@@ -94,10 +97,10 @@ object PrivilegedShell {
     fun serial(): String = if (isUidShell()) "shizuku · uid $UID_SHELL" else ""
 
     fun snapshot(): Snapshot = when {
-        isUidShell() -> Snapshot(State.CONNECTED, lastDetail, version())
-        running() -> Snapshot(State.NEEDS_GRANT, lastDetail, version())
-        installed() -> Snapshot(State.NEEDS_START, lastDetail, 0)
-        else -> Snapshot(State.NO_SHIZUKU, lastDetail, 0)
+        isUidShell() -> Snapshot(State.CONNECTED, lastDetail, versionName())
+        running() -> Snapshot(State.NEEDS_GRANT, lastDetail, versionName())
+        installed() -> Snapshot(State.NEEDS_START, lastDetail, versionName())
+        else -> Snapshot(State.NO_SHIZUKU, lastDetail, "")
     }
 
     fun publish() {

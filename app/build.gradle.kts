@@ -282,8 +282,9 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
 
     // Shizuku: the zero-pairing shell channel; the bundled adb client stays as fallback.
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
+    // 12.1.0 still exposes Shizuku.newProcess publicly; the service protocol is compatible.
+    implementation("dev.rikka.shizuku:api:12.1.0")
+    implementation("dev.rikka.shizuku:provider:12.1.0")
 
     implementation("androidx.navigation:navigation-compose:2.8.5")
 
