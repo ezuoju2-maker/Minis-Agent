@@ -86,7 +86,6 @@ object Routes {
     const val CHAT = "chat/{sessionId}"
     const val SETTINGS = "settings"
     const val PROVIDER_LIST = "providers"
-    const val LOGIN_ACCESS = "login_access"
     const val ADD_PROVIDER = "add_provider"
     const val PROVIDER_DETAIL = "provider/{instanceId}"
     const val SHADOW_VOICE_DETAIL = "voice_service/{instanceId}"
@@ -425,7 +424,6 @@ fun AppNavigation(
             SettingsScreen(
                 onBack = { navController.safePopBackStack() },
                 onProvidersClick = { navController.safeNavigate(Routes.PROVIDER_LIST) },
-                onLoginAccessClick = { navController.safeNavigate(Routes.LOGIN_ACCESS) },
                 onModelGroupsClick = { navController.safeNavigate(Routes.MODEL_GROUPS) },
                 onRootfsClick = { navController.safeNavigate(Routes.STORAGE) },
                 onBackupClick = { navController.safeNavigate(Routes.BACKUP) },
@@ -446,19 +444,6 @@ fun AppNavigation(
                 onLogsClick = { navController.safeNavigate(Routes.LOGS) },
                 onMountedFoldersClick = { navController.safeNavigate(Routes.MOUNTED_FOLDERS) },
                 onSharedFoldersClick = { navController.safeNavigate(Routes.SHARED_FOLDERS) },
-            )
-        }
-
-        composable(Routes.LOGIN_ACCESS) {
-            com.openminis.app.ui.settings.LoginAccessScreen(
-                providerRepository = providerRepository,
-                onBack = { navController.safePopBackStack() },
-                onOpenPlatform = { id ->
-                    navController.safeNavigate(Routes.builtInPlatform(id))
-                },
-                onOpenKimi = {
-                    navController.safeNavigate(Routes.addProviderType("kimiCode"))
-                },
             )
         }
 

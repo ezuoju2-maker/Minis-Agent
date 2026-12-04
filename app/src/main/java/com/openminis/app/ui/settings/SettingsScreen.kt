@@ -45,7 +45,6 @@ import androidx.compose.material.icons.outlined.FrontHand
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Handyman
@@ -89,7 +88,6 @@ import com.openminis.app.i18n.uppercaseForDisplay
 fun SettingsScreen(
     onBack: () -> Unit,
     onProvidersClick: () -> Unit,
-    onLoginAccessClick: () -> Unit = {},
     onModelGroupsClick: () -> Unit,
     onRootfsClick: () -> Unit = {},
     onBackupClick: () -> Unit = {},
@@ -142,13 +140,6 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_manage_providers),
                     subtitle = stringResource(R.string.settings_manage_providers_subtitle),
                     onClick = onProvidersClick,
-                )
-                SettingsItem(
-                    icon = Icons.Outlined.Person,
-                    iconColor = Color(0xFF34A853),
-                    title = "登录接入",
-                    subtitle = "用平台账号登录，免 API Key",
-                    onClick = onLoginAccessClick,
                 )
                 SettingsItem(
                     icon = Icons.Outlined.Settings,

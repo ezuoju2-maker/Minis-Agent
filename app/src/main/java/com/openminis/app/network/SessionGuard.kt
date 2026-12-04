@@ -37,11 +37,6 @@ object SessionGuard {
         "workbuddy" -> Profile(1_200L, 800)
         "minimax" -> Profile(800L, 1_500)
         "kimi" -> Profile(1_500L, 600)
-        "deepseek" -> Profile(1_500L, 600)
-        "doubao" -> Profile(2_000L, 500)
-        "glm" -> Profile(1_800L, 500)
-        "qwen" -> Profile(1_800L, 500)
-        "mimo" -> Profile(2_000L, 400)
         else -> Profile(BASE_GAP_MS, DAILY_CAP)
     }
     private const val MAX_COOLDOWN_MS = 15 * 60_000L
