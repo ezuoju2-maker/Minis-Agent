@@ -2613,4 +2613,7 @@
     <string name="adb_preparing">preparing…</string>
 
     <string name="a11y_advanced_protection_hint">Android 16+ Advanced Protection mode blocks accessibility binding for sideloaded apps. If this toggle refuses to stay on, turn that mode off in Settings → Security.</string>
+
+    <string name="adb_pairr_not_ready">Open Minis once so the bundled adb client unpacks, then pair again</string>
+    <string name="adb_pair_notify_denied">Notification permission is off — allow it, or type the code on this page</string>
 </resources>

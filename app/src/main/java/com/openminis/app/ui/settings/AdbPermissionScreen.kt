@@ -73,7 +73,14 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
 
     val notifyPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
-    ) { }
+    ) { granted ->
+        if (granted) {
+            AdbPairNotifier.requestInput(context, AdbManager.savedPairPort())
+            note = context.getString(R.string.adb_pair_notify_sent)
+        } else {
+            note = context.getString(R.string.adb_pair_notify_denied)
+        }
+    }
 
     LaunchedEffect(Unit) {
         AdbManager.ensureBinary()
@@ -211,12 +218,13 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
             ) {
                 FilledTonalButton(
                     onClick = {
+                        AdbManager.savePairPort(pairPort.toIntOrNull() ?: 0)
                         if (Build.VERSION.SDK_INT >= 33 && !AdbPairNotifier.canPost(context)) {
                             notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            AdbPairNotifier.requestInput(context, pairPort.toIntOrNull() ?: 0)
+                            note = context.getString(R.string.adb_pair_notify_sent)
                         }
-                        AdbManager.savePairPort(pairPort.toIntOrNull() ?: 0)
-                        AdbPairNotifier.requestInput(context, pairPort.toIntOrNull() ?: 0)
-                        note = context.getString(R.string.adb_pair_notify_sent)
                     },
                     modifier = Modifier.weight(1f),
                 ) {

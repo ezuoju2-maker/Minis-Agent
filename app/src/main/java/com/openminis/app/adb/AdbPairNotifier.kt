@@ -165,6 +165,10 @@ class AdbPairReceiver : BroadcastReceiver() {
             AdbPairNotifier.showResult(app, false, app.getString(R.string.adb_pairr_no_port))
             return
         }
+        if (!AdbManager.isInstalled()) {
+            AdbPairNotifier.showResult(app, false, app.getString(R.string.adb_pairr_not_ready))
+            return
+        }
 
         val pending = goAsync()
         Thread {

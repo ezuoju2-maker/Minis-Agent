@@ -2559,4 +2559,7 @@
     <string name="adb_preparing">准备中…</string>
 
     <string name="a11y_advanced_protection_hint">Android 16 起的「高级保护模式」会拒绝侧载应用绑定无障碍服务。如果开关打不开或自动关闭，请到 系统设置 → 安全 里关掉该模式。</string>
+
+    <string name="adb_pairr_not_ready">先打开一次 Minis，让内置 adb 解包完成，再重新配对</string>
+    <string name="adb_pair_notify_denied">通知权限被关掉了——允许通知，或直接在本页输入配对码</string>
 </resources>
