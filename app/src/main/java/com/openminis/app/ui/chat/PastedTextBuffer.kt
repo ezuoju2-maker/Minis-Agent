@@ -135,7 +135,8 @@ object PastedMedia {
             originalFileName.startsWith(PASTED_FILENAME_PREFIX)
 }
 
-const val PASTE_AS_FILE_THRESHOLD = 15_000
+// 主聊天里的长文本：4 万字以内按正文发送，超过才转成 .txt 附件
+const val PASTE_AS_FILE_THRESHOLD = 40_000
 
 fun isLongPastedText(inserted: String): Boolean {
     val asciiLetters = inserted.count { it in 'A'..'Z' || it in 'a'..'z' }
