@@ -47,15 +47,13 @@ class NetworkConfigFieldsTest {
     @Test
     fun `the paths match iOS`() {
         val paths = NetworkConfigFields.build(envVars).map { it.path }.toSet()
+        // Tailscale was dropped from the settings surface in v179; the paths below are
+        // everything Settings › Network still exposes.
         assertEquals(
             setOf(
                 "network.routingEnabled", "network.defaultRoute",
                 "network.routes.shell", "network.routes.browser", "network.routes.mcp", "network.routes.backup",
                 "network.status",
-                "network.tailscale.enabled", "network.tailscale.hostname", "network.tailscale.acceptRoutes",
-                "network.tailscale.exitNodeDNS", "network.tailscale.exitNodeFailClosed",
-                "network.tailscale.exitNode", "network.tailscale.loggedIn", "network.tailscale.authKey",
-                "network.tailscale.signOutAndClear", "network.tailscale.status",
             ),
             paths,
         )
@@ -171,10 +169,6 @@ class NetworkConfigFieldsTest {
         assertTrue(ConfigValue.SECRET_KEYS.containsAll(listOf("password", "authKey", "apiKey")))
         val masked = ConfigValue.Obj(mapOf("host" to ConfigValue.Str("h"), "password" to ConfigValue.Str("s3cret"))).redactingSecrets()
         assertFalse(masked.toString().contains("s3cret"))
-        for (path in listOf("network.tailscale.authKey")) {
-            val f = NetworkConfigFields.build(envVars).single { it.path == path }
-            rejected("permission_denied") { f.read() }
-        }
     }
 
     @Test

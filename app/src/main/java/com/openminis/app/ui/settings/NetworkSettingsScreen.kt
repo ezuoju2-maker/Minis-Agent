@@ -102,7 +102,7 @@ fun NetworkSettingsScreen(
                         icon = Icons.Outlined.Restore,
                         iconColor = Color(0xFFFF9500),
                         trailing = {
-                            MinisTextButton(onClick = { NetworkHub.resume() }) { Text("恢复") }
+                            MinisTextButton(onClick = { NetworkHub.resume() }) { Text(stringResource(R.string.network_restore)) }
                         },
                         showDivider = false,
                     )

@@ -37,23 +37,49 @@ class CloudflareAccounts(context: Context) {
         }.sortedBy { it.slot }
     }
 
-    fun activeSlot(): Int = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        .getInt(KEY_ACTIVE, 1)
+    fun activeSlot(): Int = prefs().getInt(KEY_ACTIVE, 1)
 
-    fun add(name: String, token: String, accountId: String) {
+    fun add(
+        name: String,
+        token: String,
+        accountId: String,
+        refreshToken: String = "",
+        expiresAt: Long = 0L,
+    ) {
         val used = list().map { it.slot }.toSet()
         var slot = 1
         while (slot in used) slot += 1
         val note = "Cloudflare · " + name.ifEmpty { "账号 $slot" }
         put(slotToken(slot), token, note)
         if (accountId.isNotEmpty()) put(idKey(slot), accountId, note)
+        secrets(slot, refreshToken, expiresAt)
         if (slot == 1) markActive(1)
     }
+
+    /** Refresh token and expiry live beside the accounts, never in the visible env vars. */
+    fun secrets(slot: Int): Pair<String, Long> = prefs()
+        .getString("rt_$slot", "").orEmpty() to prefs().getLong("exp_$slot", 0L)
+
+    fun secrets(slot: Int, refreshToken: String, expiresAt: Long) {
+        prefs().edit().putString("rt_$slot", refreshToken).putLong("exp_$slot", expiresAt).apply()
+    }
+
+    fun updateActiveToken(token: String, expiresAt: Long) {
+        val slot = activeSlot()
+        if (slot <= 0) return
+        val account = list().firstOrNull { it.slot == slot } ?: return
+        // slot 1 already is CLOUDFLARE_API_TOKEN, the name the agent shell reads
+        put(slotToken(slot), token, "Cloudflare · " + account.name)
+        prefs().edit().putLong("exp_$slot", expiresAt).apply()
+    }
+
+    private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun remove(slot: Int) {
         repo.entries.value.filter { e ->
             e.key.equals(slotToken(slot), ignoreCase = true) || e.key.equals(idKey(slot), ignoreCase = true)
         }.forEach { repo.delete(it.id) }
+        prefs().edit().remove("rt_$slot").remove("exp_$slot").apply()
         if (activeSlot() == slot) {
             val next = list().firstOrNull()?.slot
             if (next != null) markActive(next) else markActive(0)
@@ -77,8 +103,7 @@ class CloudflareAccounts(context: Context) {
     }
 
     private fun markActive(slot: Int) {
-        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putInt(KEY_ACTIVE, slot).apply()
+        prefs().edit().putInt(KEY_ACTIVE, slot).apply()
     }
 
     private fun slotToken(slot: Int) = if (slot == 1) "CLOUDFLARE_API_TOKEN" else "CLOUDFLARE_API_TOKEN_$slot"

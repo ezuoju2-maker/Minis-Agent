@@ -52,8 +52,9 @@ class AppLocaleTest {
     @Test
     fun followSystemIsRepresentedByAnEmptyString() {
         AppLocale.apply(context, "")
-        assertTrue(AppLocale.hasExplicitChoice(context))
-        assertEquals("", AppLocale.resolve(context))
+        assertTrue("an explicit choice of follow-system is still a choice", AppLocale.hasExplicitChoice(context))
+        assertEquals("", prefs().getString(KEY_LANGUAGE, null))
+        assertEquals("resolve falls back to what the system asks for", AppLocale.systemPick(context), AppLocale.resolve(context))
     }
 
     @Test

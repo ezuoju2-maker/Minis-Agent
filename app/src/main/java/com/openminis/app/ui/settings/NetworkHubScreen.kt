@@ -74,7 +74,7 @@ fun NetworkHubScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("网络", fontWeight = FontWeight.SemiBold) },
+                title = { Text(stringResource(R.string.nav_network), fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")

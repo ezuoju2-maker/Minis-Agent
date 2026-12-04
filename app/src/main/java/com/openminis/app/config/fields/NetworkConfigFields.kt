@@ -5,7 +5,7 @@ import com.openminis.app.config.ConfigField
 import com.openminis.app.config.ConfigRisk
 import com.openminis.app.config.ConfigSchema
 import com.openminis.app.config.ConfigValue
-import com.openminis.app.config.collections.resolveEnvReference
+
 import com.openminis.app.config.readable.ConfigReadable
 import com.openminis.app.config.readable.ConfigReadableRenderer
 import com.openminis.app.config.readable.ConfigValueFormatter
@@ -15,9 +15,9 @@ import com.openminis.app.network.NetworkHub
 import com.openminis.app.network.NetworkRoute
 import com.openminis.app.network.NetworkScope
 import com.openminis.app.network.ProxyServer
-import com.openminis.app.network.TailscaleNode
-import com.openminis.app.network.TailscalePeer
-import com.openminis.app.network.TailscaleStatus
+
+
+
 
 internal object NetworkConfigFields {
 
@@ -140,79 +140,3 @@ internal object NetworkConfigRoute {
     }
 }
 
-internal object NetworkConfigTailscale {
-    fun status(): TailscaleStatus {
-        if (!NetworkHub.settings.value.nodeWanted || !TailscaleNode.nodeTouched) return TailscaleStatus()
-        return runCatching { TailscaleStatus.parse(TailscaleNode.status()) }.getOrDefault(TailscaleStatus())
-    }
-
-    fun statusValue(wanted: Boolean, st: TailscaleStatus): ConfigValue {
-        val state = when {
-            !wanted -> "off"
-            st.isLoggedIn -> "connected"
-            st.needsLogin -> "needsLogin"
-            st.running -> "connecting"
-            else -> "starting"
-        }
-        val out = linkedMapOf<String, ConfigValue>(
-            "state" to ConfigValue.Str(state),
-            "tailnet" to ConfigValue.Str(st.tailnet),
-            "ips" to ConfigValue.Arr(st.ips.map { ConfigValue.Str(it) }),
-            "dnsName" to ConfigValue.Str(st.dnsName),
-            "devices" to ConfigValue.Arr(
-                st.peers.map { p ->
-                    ConfigValue.Obj(
-                        linkedMapOf(
-                            "name" to ConfigValue.Str(p.displayName),
-                            "dnsName" to ConfigValue.Str(p.dnsName),
-                            "ips" to ConfigValue.Arr(p.ips.map { ConfigValue.Str(it) }),
-                            "os" to ConfigValue.Str(p.os),
-                            "online" to ConfigValue.Bool(p.online),
-                            "exitNodeOption" to ConfigValue.Bool(p.exitNodeOption),
-                            "exitNode" to ConfigValue.Bool(p.exitNode),
-                        ),
-                    )
-                },
-            ),
-        )
-        if (st.needsLogin) st.authURL?.let { out["loginURL"] = ConfigValue.Str(it) }
-        st.error?.takeIf { it.isNotEmpty() }?.let { out["error"] = ConfigValue.Str(it) }
-        return ConfigValue.Obj(out)
-    }
-
-    fun normalizeExitNode(v: ConfigValue, st: TailscaleStatus): ConfigValue {
-        val s = (v as? ConfigValue.Str)?.value?.trim() ?: throw ConfigError.TypeMismatch("string")
-        if (s.isEmpty() || s.equals("none", ignoreCase = true)) return ConfigValue.Str("")
-        val match = st.peers.filter { it.exitNodeOption }.firstOrNull { p ->
-            s in p.ips || p.displayName.equals(s, true) || p.hostName.equals(s, true) ||
-                (p.dnsName.isNotEmpty() && p.dnsName.equals(s, true))
-        }
-        return ConfigValue.Str(match?.let(::ipv4) ?: s)
-    }
-
-    fun validateExitNode(v: ConfigValue, st: TailscaleStatus) {
-        val ip = (v as? ConfigValue.Str)?.value ?: throw ConfigError.TypeMismatch("string")
-        if (ip.isEmpty()) return
-        if (!st.isLoggedIn) {
-            throw ConfigError.InvalidValue(
-                "Tailscale is not connected; an exit node can be chosen once it is (see network.tailscale.status)",
-            )
-        }
-        val options = st.peers.filter { it.exitNodeOption }
-        if (options.any { ipv4(it) == ip }) return
-        throw ConfigError.InvalidValue(
-            if (options.isEmpty()) "no device in this tailnet offers itself as an exit node"
-            else "'$ip' is not an exit node; choose one of: " +
-                options.joinToString(", ") { "${it.displayName} (${ipv4(it) ?: "?"})" } + ", or none",
-        )
-    }
-
-    fun exitNodePhrase(v: ConfigValue): ReadableArg {
-        val ip = (v as? ConfigValue.Str)?.value ?: return ConfigReadableRenderer.genericPhrase(v)
-        if (ip.isEmpty()) return ReadableArg.Key("None")
-        val peer = NetworkHub.tailscale.value.peers.firstOrNull { ip in it.ips }
-        return ReadableArg.Text(peer?.let { "${it.displayName} ($ip)" } ?: ip)
-    }
-
-    private fun ipv4(p: TailscalePeer): String? = p.ips.firstOrNull { !it.contains(':') }
-}

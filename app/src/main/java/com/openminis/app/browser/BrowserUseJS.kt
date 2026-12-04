@@ -9,7 +9,9 @@ object BrowserUseJS {
      */
     const val DEEP_JS = """
     function __minisRoots() {
-        var out = [document];
+        var out = [];
+        if (!document || !document.querySelectorAll) return out;
+        out.push(document);
         function walk(doc) {
             var ifr = doc.querySelectorAll('iframe');
             for (var i = 0; i < ifr.length; i++) {
@@ -25,6 +27,7 @@ object BrowserUseJS {
     function __minisQuery(sel) {
         var docs = __minisRoots();
         for (var i = 0; i < docs.length; i++) {
+            if (!docs[i].querySelector) continue;
             try { var el = docs[i].querySelector(sel); if (el) return el; } catch (e) {}
             var all = docs[i].querySelectorAll('*');
             for (var j = 0; j < all.length; j++) {
@@ -46,7 +49,7 @@ object BrowserUseJS {
         return out;
     }
     function __minisText(el) {
-        return ((el.innerText || el.textContent || el.getAttribute('aria-label') || el.value || '') + '')
+        return ((el.innerText || el.textContent || el.getAttribute('aria-label') || el.getAttribute('value') || '') + '')
             .replace(/\s+/g, ' ').trim();
     }
     function __minisReveal(el) {

@@ -1,5 +1,7 @@
 package com.openminis.app.ui.sandbox
 
+import com.openminis.app.R
+
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -224,7 +227,7 @@ private fun ConfirmDialog(
             }
         },
         dismissButton = {
-            MinisTextButton(onClick = onDismiss) { Text("取消") }
+            MinisTextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }

@@ -260,12 +260,12 @@ class UserAskCoreTest {
         assertNull(w.goTo(7, t0))
     }
 
-    @Test fun `next goes to index plus one, and only the last question jumps back to the first open one`() {
+    @Test fun `next skips answered questions, and the last question jumps back to the first open one`() {
         var b = PendingAsk.create("b2", "s", "tb2", listOf(opt, optNoDefault, medApprove), t0, 5)
         b = b.setAnswer(UserAskAnswer(selected = listOf(0)), 0).submit(0, t0).first
         b = b.setAnswer(UserAskAnswer(selected = listOf(1)), 1).submit(1, t0).first
         b = b.goTo(1, t0)!!.goTo(0, t0)!!
-        b.submit(0, t0).let { (n, o) -> b = n; assertEquals("adv1", f(o)) }
+        b.submit(0, t0).let { (n, o) -> b = n; assertEquals("both already answered, so it lands on the open one", "adv2", f(o)) }
         b.submit(1, t0).let { (n, o) -> b = n; assertEquals("adv2", f(o)) }
 
         var j = PendingAsk.create("j", "s", "tj", listOf(opt, optNoDefault, opt), t0, 5)

@@ -13,7 +13,7 @@ class LogHotPathTest {
     fun `timestamps are formatted only for a line that is written`() {
         val body = logger.substringAfter("private fun log(level: String, category: String, message: String) {")
             .substringBefore("\n    }\n")
-        val format = body.indexOf("dateFormat.format(now)")
+        val format = body.indexOf("timeStamp(now)")
         assertTrue("formats exist", format > 0)
         assertTrue("after the enabled check", format > body.indexOf("if (!enabled) return"))
         assertTrue("after the verbose check", format > body.indexOf("if (level == \"DEBUG\" && !verbose) return"))

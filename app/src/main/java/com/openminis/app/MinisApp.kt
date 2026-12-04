@@ -185,6 +185,10 @@ class MinisApp : Application(), ImageLoaderFactory {
         }
 
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { com.openminis.app.cloudflare.CloudflareTokenKeeper.refreshExpiring(this@MinisApp) }
+        }
+
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             runCatching {
                 com.openminis.app.scheduled.ScheduledTaskManager(this@MinisApp).rescheduleAll()
             }.onFailure {

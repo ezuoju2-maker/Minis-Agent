@@ -16,6 +16,8 @@ object CloudflareDeviceFlow {
 
     const val CLIENT_ID = "54d11594-84e4-41aa-b438-e81b8fa78ee7"
 
+    private const val USER_AGENT = "Minis-Agent/2.0 (Android)"
+
     val MAX_SCOPE = listOf(
         "account:read", "user:read",
         "workers:write", "workers:read",
@@ -40,7 +42,14 @@ object CloudflareDeviceFlow {
         val openUrl: String get() = verificationUriComplete.ifEmpty { verificationUri }
     }
 
-    data class Token(val accessToken: String, val refreshToken: String, val expiresInSeconds: Long)
+    data class Token(
+        val accessToken: String,
+        val refreshToken: String,
+        val expiresInSeconds: Long,
+        val scope: String = "",
+    ) {
+        val expiresAt: Long get() = if (expiresInSeconds > 0) System.currentTimeMillis() + expiresInSeconds * 1000L else 0L
+    }
 
     data class Account(val id: String, val name: String)
 
@@ -48,6 +57,8 @@ object CloudflareDeviceFlow {
         data class Done(val token: Token) : PollResult()
         object Pending : PollResult()
         object SlowDown : PollResult()
+        /** Body was not the JSON we expect (edge page, proxy rewrite) — retry rather than fail. */
+        object Unreadable : PollResult()
         data class Failed(val message: String) : PollResult()
     }
 
@@ -75,11 +86,12 @@ object CloudflareDeviceFlow {
                         accessToken = token,
                         refreshToken = json.optString("refresh_token", ""),
                         expiresInSeconds = json.optLong("expires_in", 0L),
+                        scope = json.optString("scope", ""),
                     )
                 )
             }
         }
-        val error = json.optString("error", "").lowercase().ifEmpty { "unknown_error" }
+        val error = json.optString("error", "").lowercase().ifEmpty { "" }
         val description = json.optString("error_description", "").ifEmpty { error }
         return when (error) {
             "authorization_pending" -> PollResult.Pending
@@ -87,8 +99,11 @@ object CloudflareDeviceFlow {
             "access_denied" -> PollResult.Failed("已在 Cloudflare 上拒绝授权")
             "expired_token" -> PollResult.Failed("验证码已过期，重新发起")
             "invalid_scope" -> PollResult.Failed("scope 不被该客户端允许")
-            "invalid_client" -> PollResult.Failed("客户端标识无效")
-            else -> PollResult.Failed(description)
+            "invalid_client", "unauthorized_client" -> PollResult.Failed("客户端标识无效")
+            "invalid_grant" -> PollResult.Failed("device_code 已被使用或失效，重新发起")
+            "invalid_request" -> PollResult.Failed("请求被拒绝：${description.ifEmpty { "参数不合法" }}")
+            "" -> PollResult.Unreadable
+            else -> PollResult.Failed(description.ifEmpty { error })
         }
     }
 
@@ -97,6 +112,7 @@ object CloudflareDeviceFlow {
         val headers = mutableMapOf(
             "Accept" to "application/json",
             "Content-Type" to "application/x-www-form-urlencoded",
+            "User-Agent" to USER_AGENT,
         )
         if (bearer != null) headers["Authorization"] = "Bearer $bearer"
         val response = com.openminis.app.network.NetworkUrlRequest.open(
@@ -123,6 +139,7 @@ object CloudflareDeviceFlow {
             headers = mapOf(
                 "Accept" to "application/json",
                 "Authorization" to "Bearer $bearer",
+                "User-Agent" to USER_AGENT,
             ),
             connectTimeoutMs = 20000,
             readTimeoutMs = 20000,
@@ -173,15 +190,23 @@ object CloudflareDeviceFlow {
                 interval = (interval + 2L).coerceAtMost(30L)
                 continue
             }
-            failures = 0
             val (status, json) = attempt.getOrThrow()
             val result = classify(json, status in 200..299)
+            if (result is PollResult.Unreadable) {
+                failures += 1
+                Log.w(TAG, "unreadable token reply #$failures (HTTP $status)")
+                if (failures >= 6) throw Exception("Cloudflare 返回了无法解析的响应（HTTP $status），检查代理是否改写了请求")
+                interval = (interval + 1L).coerceAtMost(15L)
+                continue
+            }
+            failures = 0
             onPoll(result)
             when (result) {
                 is PollResult.Done -> return@withContext result
                 PollResult.Pending -> Unit
                 PollResult.SlowDown -> interval += 5L
                 is PollResult.Failed -> throw Exception(result.message)
+                PollResult.Unreadable -> Unit
             }
         }
         throw Exception("验证码已过期，重新发起")
@@ -196,6 +221,38 @@ object CloudflareDeviceFlow {
             val id = o.optString("id", "")
             if (id.isEmpty()) null else Account(id, o.optString("name", id))
         }
+    }
+
+    /** Exchange a refresh token for a new access token (rotating refresh tokens are returned too). */
+    suspend fun refresh(refreshToken: String): Token? = withContext(Dispatchers.IO) {
+        if (refreshToken.isBlank()) return@withContext null
+        val (status, json) = post(
+            TOKEN_URL,
+            mapOf(
+                "client_id" to CLIENT_ID,
+                "refresh_token" to refreshToken,
+                "grant_type" to "refresh_token",
+            ),
+        )
+        if (status !in 200..299) {
+            Log.w(TAG, "refresh failed HTTP $status ${json.optString("error")}")
+            return@withContext null
+        }
+        val token = json.optString("access_token", "")
+        if (token.isEmpty()) return@withContext null
+        Token(
+            accessToken = token,
+            refreshToken = json.optString("refresh_token", "").ifEmpty { refreshToken },
+            expiresInSeconds = json.optLong("expires_in", 0L),
+            scope = json.optString("scope", ""),
+        )
+    }
+
+    /** Account label for the token owner; used when the token can see no account list. */
+    suspend fun email(token: String): String = withContext(Dispatchers.IO) {
+        val (status, json) = get("$API_BASE/user", token)
+        if (status !in 200..299) return@withContext ""
+        json.optJSONObject("result")?.optString("email", "").orEmpty()
     }
 
     suspend fun verify(token: String): Account? = withContext(Dispatchers.IO) {

@@ -1,5 +1,7 @@
 package com.openminis.app.ui.sandbox
 
+import com.openminis.app.R
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -69,6 +71,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -142,7 +145,7 @@ fun FileBrowserScreen(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("这里什么都没有", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.filebrowser_empty_folder), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             else -> LazyColumn(
@@ -173,16 +176,16 @@ fun FileBrowserScreen(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             shape = RoundedCornerShape(20.dp),
-            title = { Text("删除 ${item.name}？", fontSize = 16.sp) },
-            text = { Text("删除后无法恢复。", fontSize = 13.sp) },
+            title = { Text(stringResource(R.string.filebrowser_delete_title, item.name), fontSize = 16.sp) },
+            text = { Text(stringResource(R.string.filebrowser_delete_message), fontSize = 13.sp) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteItem(item)
                     deleteTarget = null
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
+                TextButton(onClick = { deleteTarget = null }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -191,14 +194,16 @@ fun FileBrowserScreen(
         com.openminis.app.webapp.AddToHomeSheet(source = src, onDismiss = { webAppSheetSource = null })
     }
 
-    (state.errorMessage ?: state.refusedMountPointName?.let { "$it 是挂载点，不能删除" })?.let { msg ->
+    val mountRefused = state.refusedMountPointName
+        ?.let { stringResource(R.string.filebrowser_delete_mount_point_refused, it) }
+    (state.errorMessage ?: mountRefused)?.let { msg ->
         AlertDialog(
             onDismissRequest = { viewModel.dismissError() },
             shape = RoundedCornerShape(20.dp),
-            title = { Text("操作失败", fontSize = 16.sp) },
+            title = { Text(stringResource(R.string.filebrowser_error_title), fontSize = 16.sp) },
             text = { Text(msg, fontSize = 13.sp) },
             confirmButton = {
-                TextButton(onClick = { viewModel.dismissError() }) { Text("好") }
+                TextButton(onClick = { viewModel.dismissError() }) { Text(stringResource(R.string.ok)) }
             },
         )
     }
@@ -380,7 +385,7 @@ private fun FileMenu(
     val context = LocalContext.current
     MinisMenu(expanded = expanded, onDismissRequest = onDismiss) {
         DropdownMenuItem(
-            text = { Text("复制路径") },
+            text = { Text(stringResource(R.string.filebrowser_copy_abs_path)) },
             leadingIcon = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
             onClick = {
                 onDismiss()
@@ -392,7 +397,7 @@ private fun FileMenu(
         )
         if (!item.isDirectory) {
             DropdownMenuItem(
-                text = { Text("分享") },
+                text = { Text(stringResource(R.string.webapp_action_share)) },
                 leadingIcon = { Icon(Icons.Filled.Share, contentDescription = null) },
                 onClick = {
                     onDismiss()
@@ -403,7 +408,7 @@ private fun FileMenu(
         val ext = item.file.extension.lowercase()
         if (!item.isDirectory && (ext == "html" || ext == "htm")) {
             DropdownMenuItem(
-                text = { Text("添加到主页") },
+                text = { Text(stringResource(R.string.webapp_add_to_home)) },
                 leadingIcon = { Icon(Icons.Filled.AppShortcut, contentDescription = null) },
                 onClick = {
                     onDismiss()
@@ -426,7 +431,7 @@ private fun FileMenu(
         if (!item.isDirectory) {
             HorizontalDivider()
             DropdownMenuItem(
-                text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
                 leadingIcon = {
                     Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                 },
@@ -490,7 +495,7 @@ private fun SortMenu(
                 },
             )
             DropdownMenuItem(
-                text = { Text("文件夹优先") },
+                text = { Text(stringResource(R.string.filebrowser_sort_folders_first)) },
                 leadingIcon = {
                     if (foldersFirst) Icon(Icons.Filled.Check, contentDescription = null)
                     else Spacer(Modifier.size(24.dp))

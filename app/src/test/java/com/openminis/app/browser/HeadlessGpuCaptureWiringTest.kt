@@ -13,7 +13,11 @@ class HeadlessGpuCaptureWiringTest {
     @Test
     fun `agent screenshots use the GPU host, the live preview and full-page stay on the software draw`() {
         assertTrue("viewport screenshot", manager.contains("captureWebViewBitmap(gpu = !didStretch)"))
-        assertTrue("auto snapshot after an action", manager.contains("captureWebViewBitmap(gpu = true) ?: return result"))
+        assertTrue(
+            "no action takes a bitmap any more: the result carries the DOM digest",
+            manager.contains("result = attachDomDigest(result)") &&
+                !manager.contains("captureWebViewBitmap(gpu = true) ?: return result"),
+        )
         assertTrue(manager.contains("suspend fun captureLiveSnapshot(): Bitmap? = captureWebViewBitmap()"))
         assertTrue(
             "a GPU miss falls through to the software draw",

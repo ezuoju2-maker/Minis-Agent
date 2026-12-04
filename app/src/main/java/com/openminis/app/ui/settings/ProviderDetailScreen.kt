@@ -1,5 +1,7 @@
 package com.openminis.app.ui.settings
 
+import com.openminis.app.R
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -48,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
@@ -412,7 +415,7 @@ fun ProviderDetailScreen(
                                             )
                                             DropdownMenuItem(
                                                 text = {
-                                                    Text("删除", color = MaterialTheme.colorScheme.error)
+                                                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                                                 },
                                                 leadingIcon = {
                                                     Icon(
@@ -485,10 +488,10 @@ fun ProviderDetailScreen(
                     storedKey = next
                     editingKey = false
                     providerRepository.triggerAsyncModelReconcile(instance.id, forceRefresh = true)
-                }) { Text("保存") }
+                }) { Text(stringResource(R.string.save)) }
             },
             dismissButton = {
-                TextButton(onClick = { editingKey = false }) { Text("取消") }
+                TextButton(onClick = { editingKey = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -873,7 +876,7 @@ private fun IdleTimeoutRow(instanceId: String) {
                 )
             }
             DropdownMenuItem(
-                text = { Text("自定义…") },
+                text = { Text(stringResource(R.string.response_idle_timeout_custom)) },
                 onClick = {
                     menuOpen = false
                     customOpen = true
@@ -888,14 +891,14 @@ private fun IdleTimeoutRow(instanceId: String) {
         val valid = parsed != null && parsed in setting.MIN_SECONDS..setting.MAX_SECONDS
         AlertDialog(
             onDismissRequest = { customOpen = false },
-            title = { Text("响应空闲超时") },
+            title = { Text(stringResource(R.string.provider_detail_response_idle_timeout)) },
             text = {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { v -> text = v.filter { it.isDigit() }.take(4) },
                     singleLine = true,
                     isError = !valid,
-                    label = { Text("秒") },
+                    label = { Text(stringResource(R.string.common_seconds)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             },
@@ -906,10 +909,10 @@ private fun IdleTimeoutRow(instanceId: String) {
                         customOpen = false
                         parsed?.let { apply(it) }
                     },
-                ) { Text("保存") }
+                ) { Text(stringResource(R.string.save)) }
             },
             dismissButton = {
-                TextButton(onClick = { customOpen = false }) { Text("取消") }
+                TextButton(onClick = { customOpen = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

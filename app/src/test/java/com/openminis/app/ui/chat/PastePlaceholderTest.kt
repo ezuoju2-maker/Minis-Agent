@@ -101,7 +101,7 @@ class PastePlaceholderTest {
         assertEquals("[Pasted#1]", first.text)
         val second = foldLongPasteIfNeeded(
             first,
-            tfv(first.text + longEnglish),
+            tfv(first.text + longCjk),
             s::stash,
         )
         assertEquals("[Pasted#1][Pasted#2]", second.text)

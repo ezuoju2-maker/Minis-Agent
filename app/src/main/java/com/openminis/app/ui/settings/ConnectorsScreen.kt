@@ -35,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -97,6 +99,16 @@ fun ConnectorsScreen(onBack: () -> Unit) {
     var cfJob by remember { mutableStateOf<Job?>(null) }
     var ghExpires by remember { mutableStateOf(0L) }
     var cfExpires by remember { mutableStateOf(0L) }
+
+    // Silent renewal: an access token that expired an hour after connecting would
+    // look like a broken account, so renew before the user can ever hit that.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            runCatching { com.openminis.app.cloudflare.CloudflareTokenKeeper.refreshExpiring(context) }
+        }
+        cfList = cfStore.list()
+        cfActive = cfStore.activeSlot()
+    }
 
     fun openBrowser(url: String) {
         runCatching {
@@ -190,16 +202,37 @@ fun ConnectorsScreen(onBack: () -> Unit) {
                 if (cfJob?.isActive != true) {
                     cfJob = launch {
                         try {
-                            val done = CloudflareDeviceFlow.await(auth)
-                            val accounts = CloudflareDeviceFlow.accounts(done.token.accessToken)
-                            val name = accounts.firstOrNull()?.name ?: "Cloudflare"
-                            val accountId = accounts.firstOrNull()?.id ?: ""
+                            var hinted = false
+                            val done = CloudflareDeviceFlow.await(auth) { poll ->
+                                if (!hinted && poll is CloudflareDeviceFlow.PollResult.Pending &&
+                                    cfFlow.code.isNotBlank()
+                                ) {
+                                    hinted = true
+                                    scope.launch { cfFlow = cfFlow.copy(hint = "等待浏览器里点确认…") }
+                                }
+                            }
+                            val token = done.token
+                            val accounts = CloudflareDeviceFlow.accounts(token.accessToken)
+                            val first = accounts.firstOrNull()
+                            val name = first?.name
+                                ?: CloudflareDeviceFlow.email(token.accessToken).ifEmpty { "Cloudflare" }
+                            val accountId = first?.id ?: ""
                             withContext(Dispatchers.IO) {
-                                cfStore.add(name, done.token.accessToken, accountId)
+                                cfStore.add(
+                                    name = name,
+                                    token = token.accessToken,
+                                    accountId = accountId,
+                                    refreshToken = token.refreshToken,
+                                    expiresAt = token.expiresAt,
+                                )
                             }
                             cfList = cfStore.list()
                             cfActive = cfStore.activeSlot()
-                            cfFlow = FlowState()
+                            cfFlow = if (accountId.isEmpty()) {
+                                FlowState(hint = "已授权，但没读到任何账户（该账号可能还没开通 Workers）")
+                            } else {
+                                FlowState()
+                            }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
@@ -541,7 +574,7 @@ private fun AddAccountBlock(
         ) {
             Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
             Spacer(Modifier.width(6.dp))
-            Text("复制链接", fontSize = 13.sp)
+            Text(stringResource(R.string.common_copy_link), fontSize = 13.sp)
         }
     }
     if (flow.code.isNotBlank()) {

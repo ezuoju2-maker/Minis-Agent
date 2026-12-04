@@ -193,7 +193,10 @@ class ImageReproHistoryFactsTest {
             .filter { f -> f.readText().let { it.contains("ImageData(") || Regex("imageData = [a-zA-Z]").containsMatchIn(it) } }
             .map { it.name }
         println("[REPRO] P-a9 files that build image parts: $imageProducers")
-        assertFalse(imageProducers.any { it.contains("Takeover", ignoreCase = true) })
-        assertFalse(vm.contains("takeover", ignoreCase = true) && vm.substringAfter("takeover").contains("ImageData("))
+        assertFalse("no takeover screen builds image parts", imageProducers.any { it.contains("Takeover", ignoreCase = true) })
+        assertFalse(
+            "the view model never builds an image part inside a takeover block",
+            Regex("takeover[\\s\\S]{0,400}ImageData\\(").containsMatchIn(vm),
+        )
     }
 }

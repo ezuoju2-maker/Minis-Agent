@@ -756,14 +756,14 @@ fun MirrorCategoryDetailScreen(
         AlertDialog(
             onDismissRequest = { showCustomDialog = false },
             shape = RoundedCornerShape(20.dp),
-            title = { Text("自定义地址", fontSize = 16.sp) },
+            title = { Text(stringResource(R.string.mirror_custom_address), fontSize = 16.sp) },
             text = {
                 Column {
                     OutlinedTextField(
                         value = draft,
                         onValueChange = { draft = it },
                         singleLine = true,
-                        label = { Text("根地址", fontSize = 12.sp) },
+                        label = { Text(stringResource(R.string.mirror_root_address), fontSize = 12.sp) },
                         placeholder = { Text("https://", fontSize = 12.sp, fontFamily = FontFamily.Monospace) },
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         modifier = Modifier.fillMaxWidth(),
@@ -782,10 +782,10 @@ fun MirrorCategoryDetailScreen(
                         if (vm.setCustomUrl(context, category, draft)) showCustomDialog = false
                     },
                     enabled = draft.startsWith("http"),
-                ) { Text("保存并启用") }
+                ) { Text(stringResource(R.string.mirror_save_and_enable)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCustomDialog = false }) { Text("取消") }
+                TextButton(onClick = { showCustomDialog = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }

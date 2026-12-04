@@ -1,7 +1,6 @@
 package com.openminis.app.network
 
 import java.io.Closeable
-import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -71,10 +70,10 @@ object NetworkUrlRequest {
         return Response(
             code,
             resp.body?.contentLength() ?: -1L,
-            input = {
-                if (code >= 400) throw IOException("HTTP $code")
-                resp.body?.byteStream() ?: java.io.ByteArrayInputStream(ByteArray(0))
-            },
+            // A 4xx body is data, not a failure: device-code flows answer 400 with
+            // {"error":"authorization_pending"} and the caller must read it. Only the
+            // absence of a body is an I/O problem.
+            input = { resp.body?.byteStream() ?: java.io.ByteArrayInputStream(ByteArray(0)) },
             onClose = { resp.close() },
             headers = resp.headers.names().associateWith { name -> resp.header(name).orEmpty() },
         )
@@ -103,7 +102,8 @@ object NetworkUrlRequest {
             .toMap()
         return Response(
             code, conn.contentLengthLong,
-            input = { conn.inputStream }, onClose = { conn.disconnect() },
+            input = { (if (code >= 400) conn.errorStream else null) ?: conn.inputStream },
+            onClose = { conn.disconnect() },
             headers = headerMap,
         )
     }

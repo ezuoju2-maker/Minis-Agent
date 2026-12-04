@@ -2613,4 +2613,14 @@
     <string name="add_provider_account_verify_title">Complete sign-in</string>
     <string name="add_provider_account_verify_body">Enter this code on the page that just opened in your browser, then confirm to authorize.</string>
     <string name="add_provider_account_timeout">Timed out waiting for authorization (5 minutes). Open sign-in again and confirm in the browser; if it keeps failing, switch Region and retry.</string>
+    <string name="common_copy_link">Copy link</string>
+    <string name="mirror_custom_address">Custom address</string>
+    <string name="mirror_root_address">Root address</string>
+    <string name="mirror_save_and_enable">Save and enable</string>
+    <string name="builtin_account_browser_code">Browser code</string>
+    <string name="builtin_account_tap_to_copy">Tap to copy</string>
+    <string name="container_dns_follow_system">Back to the system default</string>
+    <string name="nav_network">Network</string>
+    <string name="network_restore">Restore</string>
+    <string name="common_seconds">seconds</string>
 </resources>

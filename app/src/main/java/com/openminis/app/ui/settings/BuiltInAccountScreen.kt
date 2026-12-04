@@ -1,5 +1,7 @@
 package com.openminis.app.ui.settings
 
+import com.openminis.app.R
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -35,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -425,7 +428,7 @@ fun BuiltInAccountScreen(
                         .padding(vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("浏览器验证码", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.builtin_account_browser_code), fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         code,
                         fontSize = 22.sp,
@@ -433,7 +436,7 @@ fun BuiltInAccountScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(top = 2.dp),
                     )
-                    Text("轻点复制", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.builtin_account_tap_to_copy), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -955,7 +958,7 @@ private fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null)
             modifier = Modifier.weight(1f),
         )
         if (onClick != null) {
-            Text("复制", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.common_copy), fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
         }
     }
 }

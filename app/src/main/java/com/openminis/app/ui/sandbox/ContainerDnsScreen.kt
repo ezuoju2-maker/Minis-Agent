@@ -1,5 +1,7 @@
 package com.openminis.app.ui.sandbox
 
+import com.openminis.app.R
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -109,7 +112,7 @@ fun ContainerDnsScreen(onBack: () -> Unit) {
             horizontalArrangement = Arrangement.End,
         ) {
             TextButton(onClick = { resetToSystem() }, enabled = isCustom) {
-                Text("恢复跟随系统", fontSize = 13.sp)
+                Text(stringResource(R.string.container_dns_follow_system), fontSize = 13.sp)
             }
         }
 

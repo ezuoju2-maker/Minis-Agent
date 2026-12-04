@@ -72,7 +72,9 @@ class ScheduledActiveSessionTest {
         assertEquals(listOf("ChatScreen.kt"), callers)
         val composer = screen.substringAfter("val showStop = sessionBusy && !hasContent").substringBefore("} else {\n                            // Streaming with content")
         assertTrue(composer.contains("viewModel.stopByUser()") && composer.contains("viewModel.stopSummary()"))
-        assertTrue("the notification's Stop", service.contains("SessionActivityTracker.stopAllByUser()\n            stopSelf()"))
+        val stopBranch = service.substringAfter("if (intent?.action == ACTION_STOP)").substringBefore("val sessionCount")
+        assertTrue("the notification's Stop", stopBranch.contains("SessionActivityTracker.stopAllByUser()"))
+        assertTrue("and it leaves the foreground before stopping", stopBranch.contains("leaveForeground("))
         assertTrue(tracker.substringAfter("fun stopAllByUser()").contains("disableAllCreatedBy(sid, \"user stopped from the notification\")"))
     }
 
