@@ -1,0 +1,324 @@
+#!/usr/bin/env python3
+"""minis-web — 网页转 Markdown，落盘可引用（Firecrawl 的本地平替，零依赖）"""
+import gzip
+import html as htmllib
+import os
+import re
+import sys
+import time
+import urllib.request
+import zlib
+from html.parser import HTMLParser
+
+UA = ("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) "
+      "Chrome/124.0 Mobile Safari/537.36")
+OUT_DEFAULT = "/var/minis/web"
+SKIP = {"script", "style", "noscript", "svg", "canvas", "form", "iframe", "template",
+        "nav", "header", "footer", "aside"}
+BLOCK = {"p", "div", "section", "article", "main", "header", "footer", "tr", "ul", "ol",
+         "table", "blockquote", "figure", "figcaption", "dd", "dt"}
+
+
+def fetch(url, timeout=25):
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA,
+        "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+        "Accept-Encoding": "gzip, deflate",
+    })
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+        enc = (r.headers.get("Content-Encoding") or "").lower()
+        ctype = r.headers.get("Content-Type") or ""
+        final = r.geturl()
+    if "gzip" in enc:
+        raw = gzip.decompress(raw)
+    elif "deflate" in enc:
+        try:
+            raw = zlib.decompress(raw)
+        except zlib.error:
+            raw = zlib.decompress(raw, -zlib.MAX_WBITS)
+    charset = "utf-8"
+    m = re.search(r"charset=([\w\-]+)", ctype, re.I)
+    if m:
+        charset = m.group(1)
+    else:
+        m = re.search(rb'<meta[^>]+charset=["\']?([\w\-]+)', raw[:4096], re.I)
+        if m:
+            charset = m.group(1).decode("ascii", "ignore")
+    try:
+        text = raw.decode(charset, "replace")
+    except LookupError:
+        text = raw.decode("utf-8", "replace")
+    return final, text, ctype
+
+
+class MD(HTMLParser):
+    def __init__(self, base):
+        super().__init__(convert_charrefs=True)
+        self.base = base
+        self.out = []
+        self.skip = 0
+        self.pre = 0
+        self.href = None
+        self.link_text = []
+        self.title = ""
+        self.in_title = False
+        self.desc = ""
+        self.article_depth = 0
+        self.main_depth = 0
+        self.collect_article = 0
+        self.lines = []
+        self.buf = []
+        self.list_depth = 0
+
+    # -- helpers
+    def _flush(self):
+        s = "".join(self.buf)
+        s = re.sub(r"[ \t\u00a0]+", " ", s).strip()
+        self.buf = []
+        if s:
+            self.lines.append(s)
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "title":
+            self.in_title = True
+        if tag in SKIP:
+            self.skip += 1
+            return
+        if tag == "meta" and (a.get("name") or "").lower() in ("description", "og:description"):
+            self.desc = self.desc or (a.get("content") or "").strip()
+        if tag == "article":
+            self.article_depth += 1
+        if tag == "main":
+            self.main_depth += 1
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6"):
+            self._flush()
+            self.lines.append("#" * int(tag[1]) + " ")
+            self.buf.append("")
+        elif tag == "p" or tag in BLOCK:
+            self._flush()
+        elif tag == "br":
+            self._flush()
+        elif tag in ("ul", "ol"):
+            self._flush()
+            self.list_depth += 1
+
+        if tag == "li":
+            self._flush()
+            self.buf.append("  " * max(0, self.list_depth - 1) + "- ")
+        elif tag == "blockquote":
+            self._flush()
+            self.buf.append("> ")
+        elif tag in ("strong", "b"):
+            self.buf.append("**")
+        elif tag in ("em", "i"):
+            self.buf.append("*")
+        elif tag == "code" and not self.pre:
+            self.buf.append("`")
+        elif tag == "pre":
+            self._flush()
+            self.pre += 1
+            self.lines.append("```")
+        elif tag == "a":
+            self.href = a.get("href")
+            self.link_text = []
+        elif tag == "img":
+            src = a.get("src") or ""
+            alt = (a.get("alt") or "").strip()
+            if src:
+                self.buf.append(f"![{alt}]({self._abs(src)})")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+
+    def handle_endtag(self, tag):
+        if tag == "title":
+            self.in_title = False
+        if tag in SKIP:
+            self.skip = max(0, self.skip - 1)
+            return
+        if tag == "article":
+            self.article_depth = max(0, self.article_depth - 1)
+        if tag == "main":
+            self.main_depth = max(0, self.main_depth - 1)
+        if tag in ("h1", "h2", "h3", "h4", "h5", "h6", "p", "li", "blockquote") or tag in BLOCK:
+            self._flush()
+        if tag in ("ul", "ol"):
+            self.list_depth = max(0, self.list_depth - 1)
+            self._flush()
+        if tag in ("strong", "b"):
+            self.buf.append("**")
+        elif tag in ("em", "i"):
+            self.buf.append("*")
+        elif tag == "code" and not self.pre:
+            self.buf.append("`")
+        elif tag == "pre":
+            self._flush()
+            self.lines.append("```")
+            self.pre = max(0, self.pre - 1)
+        elif tag == "a" and self.href is not None:
+            text = "".join(self.link_text).strip() or self.href
+            href = self._abs(self.href)
+            self.buf.append(f"[{text}]({href})")
+            self.href = None
+            self.link_text = []
+
+    def handle_data(self, data):
+        if self.skip:
+            return
+        if self.in_title:
+            self.title += data
+            return
+        if self.pre:
+            for line in data.rstrip("\n").split("\n"):
+                self.lines.append("    " + line.strip())
+            return
+        if self.href is not None:
+            self.link_text.append(data)
+            return
+        self.buf.append(data)
+
+    def _abs(self, url):
+        if not url:
+            return ""
+        if url.startswith(("http://", "https://", "mailto:", "#")):
+            return url
+        if url.startswith("//"):
+            return "https:" + url
+        base = self.base
+        if url.startswith("/"):
+            m = re.match(r"(https?://[^/]+)", base)
+            return (m.group(1) if m else base) + url
+        return base.rsplit("/", 1)[0] + "/" + url
+
+
+def main_region(text):
+    """挑正文容器：article > main > 全文。"""
+    for tag in ("article", "main"):
+        m = re.search(r"<%s\b[^>]*>(.*?)</%s>" % (tag, tag), text, re.S | re.I)
+        if m and len(m.group(1)) > 400:
+            return m.group(1)
+    return text
+
+
+def convert(url):
+    final, text, _ctype = fetch(url)
+    if "<" not in text[:200]:
+        return final, "", text
+    t = re.search(r"<title[^>]*>(.*?)</title>", text, re.S | re.I)
+    title_hint = htmllib.unescape(t.group(1)).strip() if t else ""
+    p = MD(final)
+    p.feed(main_region(text))
+    p._flush()
+    # 拼接：把标题行与正文合并
+    lines, cur = [], ""
+    for ln in p.lines:
+        if re.match(r"^#{1,6} $", ln):
+            cur = ln
+            continue
+        if cur:
+            ln = cur + ln
+            cur = ""
+        lines.append(ln)
+    md = []
+    blank = 0
+    for ln in lines:
+        if not ln.strip():
+            blank += 1
+            continue
+        if blank and md:
+            md.append("")
+        blank = 0
+        md.append(ln)
+    body = "\n".join(md)
+    body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    return final, (p.title.strip() or title_hint), body
+
+
+def slugify(title, url):
+    s = re.sub(r"[^\w\u4e00-\u9fff\-]+", "-", title or "").strip("-")
+    if not s:
+        s = re.sub(r"[^\w\-]+", "-", url.split("//")[-1]).strip("-")
+    return (s[:60] or "page").lower()
+
+
+def save(url, outdir, name=None, show=False):
+    final, title, body = convert(url)
+    if not body.strip():
+        print(f"empty content: {url}", file=sys.stderr)
+        return None
+    os.makedirs(outdir, exist_ok=True)
+    base = name or slugify(title, final)
+    path = os.path.join(outdir, base + ".md")
+    n = 1
+    while os.path.exists(path):
+        n += 1
+        path = os.path.join(outdir, f"{base}-{n}.md")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(f"# {title or base}\n\n")
+        fh.write(f"> 来源: {final}\n> 抓取: {time.strftime('%Y-%m-%d %H:%M')}\n\n")
+        fh.write(body + "\n")
+    print(f"{path}  {len(body)} chars  {title[:40]}")
+    if show:
+        print(body[:2000])
+    return path
+
+
+def main(argv):
+    if len(argv) < 3:
+        print("usage: minis-web to-md <url> [-o 目录] [--name 名字] [--print] | batch <清单文件> [-o 目录] | text <url>")
+        return 1
+    cmd, rest = argv[1], argv[2:]
+    outdir, name, show, urls = OUT_DEFAULT, None, False, []
+    i = 0
+    while i < len(rest):
+        a = rest[i]
+        if a in ("-o", "--out") and i + 1 < len(rest):
+            outdir = rest[i + 1]; i += 2
+        elif a == "--name" and i + 1 < len(rest):
+            name = rest[i + 1]; i += 2
+        elif a == "--print":
+            show = True; i += 1
+        else:
+            urls.append(a); i += 1
+    if cmd == "text":
+        for u in urls:
+            final, title, body = convert(u)
+            print(body)
+        return 0
+    if cmd == "batch":
+        if not urls:
+            print("usage: minis-web batch <清单文件>", file=sys.stderr)
+            return 2
+        with open(urls[0], encoding="utf-8") as fh:
+            targets = [ln.strip() for ln in fh if ln.strip() and not ln.startswith("#")]
+        ok = 0
+        for u in targets:
+            try:
+                if save(u, outdir):
+                    ok += 1
+            except Exception as e:
+                print(f"fail {u}: {e}", file=sys.stderr)
+        print(f"done {ok}/{len(targets)} -> {outdir}")
+        return 0
+    if cmd in ("to-md", "md", "scrape"):
+        if not urls:
+            print("usage: minis-web to-md <url>", file=sys.stderr)
+            return 2
+        rc = 0
+        for u in urls:
+            try:
+                if not save(u, outdir, name, show):
+                    rc = 1
+            except Exception as e:
+                print(f"fail {u}: {e}", file=sys.stderr)
+                rc = 1
+        return rc
+    print(f"unknown command: {cmd}")
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

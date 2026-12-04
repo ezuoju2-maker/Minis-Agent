@@ -1,0 +1,101 @@
+#!/bin/sh
+# minis-net — 网络开关 + 目标白名单（本地过滤代理，无需 root）
+set -u
+PY="${MINIS_NET_PY:-/usr/local/lib/minis/netguard.py}"
+PORT="${MINIS_NET_PORT:-8899}"
+BASE="$HOME/.minis"
+ensure_py() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    apt-get update -qq >/dev/null 2>&1
+    apt-get install -y -qq --no-install-recommends python3 >/dev/null 2>&1
+  fi
+}
+ensure_py
+cmd="${1:-status}"
+[ $# -gt 0 ] && shift
+
+up() {
+  if [ -f "$BASE/net.pid" ] && kill -0 "$(cat "$BASE/net.pid")" 2>/dev/null; then
+    echo "guard already running (pid $(cat "$BASE/net.pid"))"
+    return 0
+  fi
+  mkdir -p "$BASE"
+  nohup python3 "$PY" serve >"$BASE/net.out" 2>&1 &
+  echo $! > "$BASE/net.pid"
+  sleep 1
+  if kill -0 "$(cat "$BASE/net.pid")" 2>/dev/null; then
+    echo "guard up: 127.0.0.1:$PORT (policy $(python3 "$PY" status | sed 's/.*policy=\([a-z_]*\).*/\1/'))"
+  else
+    echo "guard failed to start; see $BASE/net.out" >&2
+    tail -3 "$BASE/net.out" 2>/dev/null >&2
+    return 1
+  fi
+}
+
+down() {
+  if [ -f "$BASE/net.pid" ]; then
+    kill "$(cat "$BASE/net.pid")" 2>/dev/null
+    rm -f "$BASE/net.pid"
+    echo "guard stopped"
+  else
+    echo "guard not running"
+  fi
+}
+
+case "$cmd" in
+  on)
+    python3 "$PY" policy allowlist >/dev/null
+    up
+    ;;
+  off)
+    python3 "$PY" policy open >/dev/null
+    echo "policy=open (all egress allowed)"
+    ;;
+  deny-all)
+    python3 "$PY" policy deny_all >/dev/null
+    up
+    ;;
+  allow)
+    [ $# -gt 0 ] || { echo "usage: minis-net allow <域名|*.域名>" >&2; exit 2; }
+    python3 "$PY" allow "$1"
+    ;;
+  deny)
+    [ $# -gt 0 ] || { echo "usage: minis-net deny <域名>" >&2; exit 2; }
+    python3 "$PY" deny "$1"
+    ;;
+  list|ls)
+    python3 - "$BASE/net.json" <<'PYEOF'
+import json, sys, os
+try:
+    cfg = json.load(open(sys.argv[1]))
+except Exception:
+    cfg = {"policy": "open", "allow": []}
+print("policy:", cfg.get("policy"), " port:", cfg.get("port"))
+for h in cfg.get("allow", []):
+    print("  allow", h)
+PYEOF
+    ;;
+  status)
+    python3 "$PY" status
+    [ -f "$BASE/net.log" ] && tail -5 "$BASE/net.log"
+    ;;
+  log)
+    tail -"${1:-30}" "$BASE/net.log" 2>/dev/null || echo "no log yet"
+    ;;
+  up|down)
+    "$cmd"
+    ;;
+  run)
+    [ "${1:-}" = "--" ] && shift
+    [ $# -gt 0 ] || { echo "usage: minis-net run -- <命令...>" >&2; exit 2; }
+    up >/dev/null || exit 1
+    P="127.0.0.1:$PORT"
+    http_proxy="http://$P" https_proxy="http://$P" all_proxy="http://$P" \
+    HTTP_PROXY="http://$P" HTTPS_PROXY="http://$P" ALL_PROXY="http://$P" \
+    no_proxy="127.0.0.1,localhost" NO_PROXY="127.0.0.1,localhost" \
+    "$@"
+    ;;
+  *)
+    echo "usage: minis-net on|off|deny-all|up|down|allow <域名>|deny <域名>|list|status|log [行数]|run -- <命令...>"
+    ;;
+esac
