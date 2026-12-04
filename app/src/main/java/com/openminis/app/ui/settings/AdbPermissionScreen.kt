@@ -41,18 +41,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.openminis.app.R
 import com.openminis.app.adb.AdbManager
 import com.openminis.app.adb.AdbPairNotifier
@@ -97,6 +101,17 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
         AdbManager.ensureReady()
     }
 
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                scope.launch { AdbManager.ensureReady() }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // adbd only advertises the pairing service while that dialog is open, so we
     // keep a listener warm here and remember the port the moment it appears.
     LaunchedEffect(Unit) {
@@ -131,6 +146,7 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
                 }
             }
             note = result.combined.ifBlank { "exit ${result.exitCode}" }
+            if (AdbManager.isConnected()) code = ""
             busy = ""
         }
     }
@@ -165,6 +181,14 @@ fun AdbPermissionScreen(onBack: () -> Unit) {
                 icon = Icons.Outlined.Link,
                 onClick = { openDevOptions(context) },
                 showDivider = false,
+            )
+            Text(
+                text = stringResource(R.string.adb_pair_steps),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 8.dp),
             )
             Column(modifier = Modifier.padding(horizontal = 14.dp).padding(top = 4.dp)) {
                 OutlinedTextField(

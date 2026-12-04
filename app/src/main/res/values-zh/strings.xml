@@ -2572,4 +2572,5 @@
     <string name="adb_fixed_save">连接</string>
     <string name="adb_fixed_cleared">已清除固定地址</string>
     <string name="adb_pairr_text_auto">点下面的按钮输入 6 位配对码，端口会自动找</string>
+    <string name="adb_pair_steps">设置 → 开发者选项 → 无线调试 → 使用配对码配对设备。弹窗留着别关，端口由 App 自动找。</string>
 </resources>
