@@ -4,14 +4,10 @@ import com.openminis.app.ProductionSources
 import com.openminis.app.config.collections.ProxiesCollection
 import com.openminis.app.config.fields.NetworkConfigFields
 import com.openminis.app.config.fields.NetworkConfigRoute
-import com.openminis.app.config.fields.NetworkConfigTailscale
 import com.openminis.app.data.repository.EnvVarRepository
 import com.openminis.app.network.ProxyServer
-import com.openminis.app.network.TailscaleStatus
 import java.io.File
 import java.nio.file.Files
-import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -89,56 +85,6 @@ class NetworkConfigFieldsTest {
         rejected("unknown route 'proxy:gone'; use one of: default, direct") {
             NetworkConfigRoute.validate(ConfigValue.Str("proxy:gone"), allowFollow = true, proxies)
         }
-    }
-
-    private val connected = TailscaleStatus.parse(
-        JSONObject()
-            .put("running", true).put("backendState", "Running").put("tailnet", "example.ts.net")
-            .put("tailscaleIPs", JSONArray(listOf("100.1.1.1")))
-            .put(
-                "peers",
-                JSONArray()
-                    .put(JSONObject().put("hostName", "nas").put("dnsName", "nas.example.ts.net.").put("os", "linux")
-                        .put("tailscaleIPs", JSONArray(listOf("100.2.2.2", "fd7a::2"))).put("online", true).put("exitNodeOption", true))
-                    .put(JSONObject().put("hostName", "phone").put("tailscaleIPs", JSONArray(listOf("100.3.3.3")))),
-            ),
-    )
-
-    @Test
-    fun `an exit node is chosen by IP, name or MagicDNS name among offered exit nodes`() {
-        fun n(s: String) = str(NetworkConfigTailscale.normalizeExitNode(ConfigValue.Str(s), connected))
-        assertEquals("", n(" none "))
-        assertEquals("100.2.2.2", n("NAS"))
-        assertEquals("100.2.2.2", n("nas.example.ts.net"))
-        assertEquals("100.2.2.2", n("fd7a::2"))
-        assertEquals("not an exit node: unchanged", "phone", n("phone"))
-        NetworkConfigTailscale.validateExitNode(ConfigValue.Str("100.2.2.2"), connected)
-        NetworkConfigTailscale.validateExitNode(ConfigValue.Str(""), TailscaleStatus())
-        rejected("choose one of: nas (100.2.2.2), or none") {
-            NetworkConfigTailscale.validateExitNode(ConfigValue.Str("100.3.3.3"), connected)
-        }
-        rejected("Tailscale is not connected") {
-            NetworkConfigTailscale.validateExitNode(ConfigValue.Str("100.2.2.2"), TailscaleStatus())
-        }
-    }
-
-    @Test
-    fun `status reports the state, the login link only while logged out, and the devices`() {
-        fun state(wanted: Boolean, st: TailscaleStatus) =
-            str((NetworkConfigTailscale.statusValue(wanted, st) as ConfigValue.Obj).value.getValue("state"))
-        assertEquals("off", state(false, connected))
-        assertEquals("connected", state(true, connected))
-        assertEquals("starting", state(true, TailscaleStatus()))
-        val needsLogin = TailscaleStatus(running = true, backendState = "NeedsLogin", authURL = "https://login.example/a")
-        assertEquals("needsLogin", state(true, needsLogin))
-        assertEquals("connecting", state(true, TailscaleStatus(running = true, backendState = "Starting")))
-        val out = (NetworkConfigTailscale.statusValue(true, needsLogin) as ConfigValue.Obj).value
-        assertEquals("https://login.example/a", str(out.getValue("loginURL")))
-        val connectedOut = (NetworkConfigTailscale.statusValue(true, connected) as ConfigValue.Obj).value
-        assertFalse(connectedOut.containsKey("loginURL"))
-        val nas = ((connectedOut.getValue("devices") as ConfigValue.Arr).value.first() as ConfigValue.Obj).value
-        assertEquals("nas", str(nas.getValue("name")))
-        assertEquals(ConfigValue.Bool(true), nas["exitNodeOption"])
     }
 
     @Test

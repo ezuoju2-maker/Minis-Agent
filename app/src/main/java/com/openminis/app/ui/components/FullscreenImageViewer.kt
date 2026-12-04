@@ -408,7 +408,9 @@ internal suspend fun loadOriginalImage(context: Context, model: Any): OriginalIm
                 is Uri -> readUri(context, model)
                 is String -> when {
                     model.startsWith("http://") || model.startsWith("https://") ->
-                        com.openminis.app.network.NetworkUrlRequest.open(com.openminis.app.network.NetworkHttp.DEFAULT_TAG, model).use { r -> r.body().use { it.readBytes() } }
+                        com.openminis.app.network.NetworkUrlRequest.open(com.openminis.app.network.NetworkHttp.DEFAULT_TAG, model).use { r ->
+                            if (r.code !in 200..299) null else r.body().use { it.readBytes() }
+                        }
                     model.startsWith("content://") || model.startsWith("file://") ->
                         readUri(context, Uri.parse(model))
                     model.startsWith("/") -> File(model).takeIf { it.isFile }?.readBytes()

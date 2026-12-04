@@ -342,6 +342,10 @@ class BrowserTabPool(private val context: Context) : BrowserTabPoolRegistry.Regi
                     com.openminis.app.network.NetworkScope.BROWSER.tag, url,
                     headers = headers, connectTimeoutMs = 15_000, readTimeoutMs = 30_000,
                 )
+                if (conn.code !in 200..299) {
+                    // A 4xx body is an error page, not the file the user asked for.
+                    throw java.io.IOException("HTTP ${conn.code}")
+                }
                 val total = if (contentLength > 0) contentLength else conn.contentLength
                 conn.body().use { input ->
                     dest.outputStream().use { out ->
