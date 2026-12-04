@@ -2425,16 +2425,4 @@
     <string name="settings_builtin_models">內建模型</string>
     <string name="settings_builtin_models_subtitle">內建模型，帳號登入即可使用，無需設定</string>
     <string name="placeholder_coming_soon">即將推出，敬請期待！</string>
-    <string name="adb_code_only_hint">只填配對碼就行，兩個連接埠會自動找。</string>
-    <string name="adb_code_needs_six">請先輸入 6 位配對碼</string>
-    <string name="adb_port_fallback">找不到連接埠？</string>
-    <string name="adb_port_fallback_sub">貼上配對視窗裡顯示的位址</string>
-    <string name="adb_target_label">IP:連接埠</string>
-    <string name="adb_fixed_title">固定連線</string>
-    <string name="adb_fixed_sub">長期記住一個不變的 IP:連接埠</string>
-    <string name="adb_fixed_save">連線</string>
-    <string name="adb_fixed_cleared">已清除固定位址</string>
-    <string name="adb_pairr_text_auto">點下面的按鈕輸入 6 位配對碼，連接埠會自動找</string>
-    <string name="adb_pair_steps">設定 → 開發人員選項 → 無線偵錯 → 使用配對碼配對裝置。視窗留著別關，連接埠由 App 自動找。</string>
-    <string name="adb_state_paired_idle">已配對 · 自動重連中</string>
 </resources>

@@ -3,7 +3,7 @@ package com.openminis.app.accessibility
 import android.content.Context
 import android.provider.Settings
 import com.openminis.app.logging.AppLogger
-import com.openminis.app.adb.AdbManager
+import com.openminis.app.privilege.PrivilegedShell
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -104,7 +104,7 @@ object AccessibilityRecoveryManager {
     }
 
     suspend fun repairWithAdb(context: Context): Boolean {
-        if (!AdbManager.isConnected()) {
+        if (!PrivilegedShell.isConnected()) {
             AppLogger.info(TAG, "repair skipped: adb channel not connected")
             return false
         }
@@ -119,14 +119,14 @@ object AccessibilityRecoveryManager {
 
         val merged = (existing + target).distinct().joinToString(":")
 
-        val r1 = AdbManager.runProcess(
+        val r1 = PrivilegedShell.runProcess(
             arrayOf("settings", "put", "secure", Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, merged)
         )
         if (r1.exitCode != 0) {
             AppLogger.warning(TAG, "repair failed writing service list: exit=${r1.exitCode} ${r1.combined}")
             return false
         }
-        val r2 = AdbManager.runProcess(
+        val r2 = PrivilegedShell.runProcess(
             arrayOf("settings", "put", "secure", Settings.Secure.ACCESSIBILITY_ENABLED, "1")
         )
         if (r2.exitCode != 0) {
@@ -174,7 +174,7 @@ object AccessibilityRecoveryManager {
     suspend fun ensureGrantOrPrompt(context: Context): Boolean {
         if (!isGrantRevoked(context)) return true
 
-        val adb = AdbManager.isConnected()
+        val adb = PrivilegedShell.isConnected()
         AppLogger.info(TAG, "grant revoked — prompting (adbReady=$adb)")
         _revoked.value = true
 

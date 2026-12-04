@@ -321,10 +321,6 @@
             android:exported="false" />
 
         <receiver
-            android:name=".adb.AdbPairReceiver"
-            android:exported="false" />
-
-        <receiver
             android:name=".scheduled.ScheduledTaskAlarmReceiver"
             android:exported="false" />
 

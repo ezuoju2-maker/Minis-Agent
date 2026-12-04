@@ -392,7 +392,7 @@ class MinisApp : Application(), ImageLoaderFactory {
             com.openminis.app.sandbox.offload.ScheduledTaskOffloadHandler(this),
         )
         NativeOffloadServer.register("android-adb-cli", AdbOffloadHandler(this))
-        com.openminis.app.adb.AdbManager.init(this)
+        com.openminis.app.adb.PrivilegedShell.init(this)
 
         if (BuildConfig.DEV_TOOLS) {
             NativeOffloadServer.register(

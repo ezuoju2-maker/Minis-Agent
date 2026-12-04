@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.pm.PackageInstaller
 import android.os.Build
 import com.openminis.app.logging.AppLogger
-import com.openminis.app.adb.AdbManager
+import com.openminis.app.privilege.PrivilegedShell
 
 object RestrictedSettingsManager {
 
@@ -36,11 +36,11 @@ object RestrictedSettingsManager {
             packageSource == PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
 
     suspend fun clearWithAdb(context: Context): Boolean {
-        if (!AdbManager.isConnected()) {
+        if (!PrivilegedShell.isConnected()) {
             AppLogger.info(TAG, "clear skipped: adb channel not connected")
             return false
         }
-        val set = AdbManager.runProcess(
+        val set = PrivilegedShell.runProcess(
             arrayOf(
                 "appops", "set", context.packageName,
                 "ACCESS_RESTRICTED_SETTINGS", "allow",
@@ -50,7 +50,7 @@ object RestrictedSettingsManager {
             AppLogger.warning(TAG, "appops set failed: exit=${set.exitCode} ${set.combined}")
             return false
         }
-        val get = AdbManager.runProcess(
+        val get = PrivilegedShell.runProcess(
             arrayOf("appops", "get", context.packageName, "ACCESS_RESTRICTED_SETTINGS"),
         )
         val ok = get.exitCode == 0 && get.combined.contains("allow")

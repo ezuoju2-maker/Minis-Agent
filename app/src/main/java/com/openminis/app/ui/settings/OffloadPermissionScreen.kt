@@ -42,7 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.openminis.app.R
 import com.openminis.app.accessibility.MinisAccessibilityService
-import com.openminis.app.adb.AdbManager
+import com.openminis.app.privilege.PrivilegedShell
 import com.openminis.app.config.MinisConfigPermissionStore
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.offload.OffloadPermissionManager
@@ -72,7 +72,7 @@ fun OffloadPermissionScreen(
         }
     }
     val configEnabled by MinisConfigPermissionStore.enabled.collectAsState()
-    val adb by AdbManager.state.collectAsState()
+    val adb by PrivilegedShell.state.collectAsState()
 
     SettingsScaffold(
         title = stringResource(R.string.perm_title),
@@ -85,7 +85,7 @@ fun OffloadPermissionScreen(
     ) {
         CapabilityCard(
             a11yOn = a11yOn,
-            adbOn = adb.state == AdbManager.State.CONNECTED,
+            adbOn = adb.state == PrivilegedShell.State.CONNECTED,
             notifOn = notifOn,
             onA11y = { openA11y(context) },
             onAdb = onOpenPrivilegedBackend,
@@ -107,7 +107,7 @@ fun OffloadPermissionScreen(
                 title = stringResource(R.string.perm_tool_adb_cli),
                 subtitle = stringResource(R.string.perm_privileged_cli_description),
                 onClick = onOpenPrivilegedBackend,
-                trailing = { StatusChip(adb.state == AdbManager.State.CONNECTED) },
+                trailing = { StatusChip(adb.state == PrivilegedShell.State.CONNECTED) },
             )
             SettingsRow(
                 icon = Icons.Outlined.Notifications,

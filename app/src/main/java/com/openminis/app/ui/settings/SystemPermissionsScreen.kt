@@ -37,7 +37,7 @@ import com.openminis.app.R
 import com.openminis.app.accessibility.AccessibilityRecoveryManager
 import com.openminis.app.accessibility.MinisAccessibilityService
 import com.openminis.app.accessibility.RestrictedSettingsManager
-import com.openminis.app.adb.AdbManager
+import com.openminis.app.privilege.PrivilegedShell
 import com.openminis.app.power.PowerOptimizationManager
 import com.openminis.app.speech.correction.VoiceCorrection
 import com.openminis.app.speech.correction.VoiceCorrectionConsent
@@ -51,7 +51,7 @@ private val RED = Color(0xFFFF3B30)
 private val PURPLE = Color(0xFFAF52DE)
 
 @Composable
-fun SystemPermissionsScreen(onBack: () -> Unit, onOpenAdb: () -> Unit = {}) {
+fun SystemPermissionsScreen(onBack: () -> Unit, onOpenPrivileged: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -60,7 +60,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit, onOpenAdb: () -> Unit = {}) {
     var a11yLost by remember { mutableStateOf(false) }
     var restricted by remember { mutableStateOf(false) }
     var notifAccess by remember { mutableStateOf(hasNotificationAccess(context)) }
-    var adbReady by remember { mutableStateOf(AdbManager.isConnected()) }
+    var adbReady by remember { mutableStateOf(PrivilegedShell.isConnected()) }
     var repairing by remember { mutableStateOf(false) }
     var repairFailed by remember { mutableStateOf(false) }
     var unrestricting by remember { mutableStateOf(false) }
@@ -77,7 +77,7 @@ fun SystemPermissionsScreen(onBack: () -> Unit, onOpenAdb: () -> Unit = {}) {
             a11yLost = !inSettings && !bound && AccessibilityRecoveryManager.hasEverBeenGranted(context)
             restricted = !a11yOn && RestrictedSettingsManager.isRestricted(context)
             notifAccess = hasNotificationAccess(context)
-            adbReady = AdbManager.isConnected()
+            adbReady = PrivilegedShell.isConnected()
             delay(1000)
         }
     }
@@ -104,9 +104,9 @@ fun SystemPermissionsScreen(onBack: () -> Unit, onOpenAdb: () -> Unit = {}) {
             SettingsRow(
                 icon = Icons.Outlined.Shield,
                 iconColor = PURPLE,
-                title = stringResource(R.string.adb_title),
-                subtitle = if (adbReady) AdbManager.serial() else stringResource(R.string.adb_state_needs_pair),
-                onClick = onOpenAdb,
+                title = stringResource(R.string.priv_title),
+                subtitle = if (adbReady) PrivilegedShell.serial() else stringResource(R.string.priv_state_missing),
+                onClick = onOpenPrivileged,
             )
             SettingsRow(
                 icon = Icons.Outlined.Notifications,

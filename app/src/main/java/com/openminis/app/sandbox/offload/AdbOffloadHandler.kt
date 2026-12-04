@@ -2,7 +2,7 @@ package com.openminis.app.sandbox.offload
 
 import android.content.Context
 import com.openminis.app.logging.AppLogger
-import com.openminis.app.adb.AdbManager
+import com.openminis.app.privilege.PrivilegedShell
 import com.openminis.app.sandbox.NativeOffloadHandler
 import com.openminis.app.sandbox.NativeOffloadRequest
 import com.openminis.app.sandbox.NativeOffloadResult
@@ -16,7 +16,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (argv.isEmpty() || argv[0] == "--help" || argv[0] == "-h" || argv[0] == "help") {
             return ok(HELP)
         }
-        if (argv[0] == "--version") return ok("android-adb-cli 2.0 (own adb)")
+        if (argv[0] == "--version") return ok("android-adb-cli 3.0 (shizuku)")
 
         val group = argv[0]
         val rest = argv.drop(1)
@@ -33,23 +33,22 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
             )
         }
 
-        val ready = kotlinx.coroutines.runBlocking { AdbManager.ensureReady() }
-        if (!ready) {
-            val snap = AdbManager.snapshot()
-            return when {
-                snap.state == AdbManager.State.NO_BINARY -> errEnvelope(
-                    "ADB_NOT_INSTALLED",
-                    "The bundled adb client has not unpacked yet. Open Settings → Permissions → ADB once and it extracts itself; no download is involved.",
+        if (!PrivilegedShell.isConnected()) {
+            val snap = PrivilegedShell.snapshot()
+            return when (snap.state) {
+                PrivilegedShell.State.NO_SHIZUKU -> errEnvelope(
+                    "SHIZUKU_MISSING",
+                    "Shizuku is not installed. Install it once, start its service, then authorise this app in Settings → Permissions → Privileged.",
                     args,
                 )
-                snap.state == AdbManager.State.ERROR -> errEnvelope(
-                    "ADB_ERROR",
-                    snap.detail.ifEmpty { "adb channel is in an error state" },
+                PrivilegedShell.State.NEEDS_START -> errEnvelope(
+                    "SHIZUKU_NOT_RUNNING",
+                    "Shizuku is installed but its service is not running. Start Shizuku, then retry.",
                     args,
                 )
                 else -> errEnvelope(
-                    "ADB_NOT_PAIRED",
-                    "ADB channel is not live. Open Settings → Permissions → ADB: turn on Wireless debugging and pair once with the 6-digit code (the shade notification works too), or run `android-adb-cli link connect <port>`.",
+                    "SHIZUKU_NOT_AUTHORIZED",
+                    "Shizuku is running but this app is not authorised. Open Settings → Permissions → Privileged and allow it once.",
                     args,
                 )
             }
@@ -82,74 +81,33 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         }
     }
 
-    /**
-     * link — 配对与授权入口。配对只需一次：用户在系统「无线调试」里拿到端口和六位码，
-     * 之后 adb 用沙箱里的密钥自动认证。
-     */
+    /** link — the channel plus one-shot permission work, all through Shizuku. */
     private fun handleLink(rest: List<String>, args: OffloadArgs): NativeOffloadResult {
         val sub = rest.firstOrNull() ?: "status"
         return when (sub) {
-            "pair" -> {
-                // <code> alone, or <pair-port> <code> when discovery is unavailable.
-                val code: String
-                val port: Int?
-                if (rest.size >= 3) {
-                    port = rest[1].toIntOrNull()
-                    code = rest[2]
-                } else {
-                    port = null
-                    code = rest.getOrNull(1) ?: args.get("code")
-                        ?: return NativeOffloadResult(2, "link pair: missing <code>\n$LINK_HELP")
-                }
-                val r = kotlinx.coroutines.runBlocking {
-                    if (port != null) AdbManager.pair(port, code) else AdbManager.pairWithCode(code)
-                }
-                if (r.succeeded) ok("paired: ${r.combined}\n")
-                else NativeOffloadResult(1, "FAIL ${r.combined}\n")
-            }
-            "connect" -> {
-                val typed = rest.getOrNull(1)
-                val r = kotlinx.coroutines.runBlocking {
-                    when {
-                        typed == null -> {
-                            val port = AdbManager.savedPort()
-                            if (port <= 0) AdbManager.ProcessResult(2, "", "link connect: missing <port>")
-                            else AdbManager.connect(port)
-                        }
-                        typed.contains(':') -> AdbManager.connectFixed(typed)
-                        else -> {
-                            val port = typed.toIntOrNull()
-                            if (port == null) AdbManager.ProcessResult(2, "", "link connect: bad <port>")
-                            else AdbManager.connect(port)
-                        }
-                    }
-                }
-                if (r.succeeded) ok("connected: ${r.combined}\n") else NativeOffloadResult(1, "FAIL ${r.combined}\n")
-            }
-            "fixed" -> {
-                val target = rest.getOrNull(1) ?: AdbManager.fixedTarget()
-                if (target.isBlank()) return NativeOffloadResult(2, "link fixed: missing <host:port>\n$LINK_HELP")
-                val r = kotlinx.coroutines.runBlocking { AdbManager.connectFixed(target) }
-                if (r.succeeded) ok("fixed: ${r.combined}\n") else NativeOffloadResult(1, "FAIL ${r.combined}\n")
-            }
             "grant-all" -> {
-                val pkg = rest.getOrNull(1) ?: AdbManager.DEFAULT_SELF
-                val log = kotlinx.coroutines.runBlocking { AdbManager.grantAll(pkg) }
+                val pkg = rest.getOrNull(1) ?: context.packageName
+                val log = kotlinx.coroutines.runBlocking { PrivilegedShell.grantAll(pkg) }
                 ok(log.joinToString("\n") + "\n")
             }
-            "discover" -> {
-                val ports = kotlinx.coroutines.runBlocking { AdbManager.discoverPorts() }
-                okEnvelope(JSONObject()
-                    .put("pairing_port", ports.pairPort ?: JSONObject.NULL)
-                    .put("connect_port", ports.connectPort ?: JSONObject.NULL), args)
+            "shell" -> {
+                val command = rest.drop(1).joinToString(" ")
+                if (command.isBlank()) {
+                    return NativeOffloadResult(2, "link shell: missing <command>\n$LINK_HELP")
+                }
+                val r = kotlinx.coroutines.runBlocking { PrivilegedShell.rawShell(command, 30_000) }
+                if (r.succeeded) ok(r.combined + "\n") else NativeOffloadResult(1, "FAIL ${r.combined}\n")
             }
             "status" -> {
-                val snap = AdbManager.snapshot()
-                okEnvelope(JSONObject()
-                    .put("state", snap.state.name)
-                    .put("serial", snap.serial)
-                    .put("adb_version", snap.version)
-                    .put("detail", snap.detail), args)
+                val snap = PrivilegedShell.snapshot()
+                okEnvelope(
+                    JSONObject()
+                        .put("state", snap.state.name)
+                        .put("uid", if (snap.state == PrivilegedShell.State.CONNECTED) 2000 else -1)
+                        .put("shizuku_version", snap.version)
+                        .put("detail", snap.detail),
+                    args,
+                )
             }
             "help", "--help", "-h" -> ok(LINK_HELP)
             else -> NativeOffloadResult(2, "link: unknown subcommand '$sub'\n$LINK_HELP")
@@ -158,36 +116,26 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun handleService(rest: List<String>, args: OffloadArgs): NativeOffloadResult {
         val sub = rest.firstOrNull() ?: "status"
-        val snap = AdbManager.snapshot()
+        val snap = PrivilegedShell.snapshot()
         return when (sub) {
             "status" -> {
                 val data = JSONObject()
                     .put("state", snap.state.name)
-                    .put("running", snap.state == AdbManager.State.CONNECTED)
-                    .put("authorized", snap.state == AdbManager.State.CONNECTED)
+                    .put("running", PrivilegedShell.running())
+                    .put("authorized", PrivilegedShell.authorized())
+                    .put("installed", PrivilegedShell.installed())
                     .put("version", snap.version)
-                    .put("serial", snap.serial)
-                    .put("uid", if (snap.state == AdbManager.State.CONNECTED) 2000 else -1)
-                    .put("startup_type", "adb-wireless")
+                    .put("uid", if (snap.state == PrivilegedShell.State.CONNECTED) 2000 else -1)
+                    .put("startup_type", "shizuku")
                     .put("detail", snap.detail)
                 okEnvelope(data, args)
             }
             "ping" -> {
-                if (snap.state == AdbManager.State.CONNECTED) {
-                    ok("OK adb shell is live (serial=${snap.serial}, adb=${snap.version})\n")
+                if (snap.state == PrivilegedShell.State.CONNECTED) {
+                    ok("OK shizuku shell is live (version=${snap.version}, uid=2000)\n")
                 } else {
-                    NativeOffloadResult(1, "FAIL adb channel is not connected (state=${snap.state})\n")
+                    NativeOffloadResult(1, "FAIL privileged channel is not live (state=${snap.state})\n")
                 }
-            }
-            "connect" -> {
-                val port = rest.getOrNull(1)?.toIntOrNull() ?: AdbManager.savedPort()
-                if (port <= 0) return NativeOffloadResult(2, "service connect: missing <port>\n")
-                val r = kotlinx.coroutines.runBlocking { AdbManager.connect(port) }
-                if (r.succeeded) ok("connected: ${r.combined}\n") else NativeOffloadResult(1, "FAIL ${r.combined}\n")
-            }
-            "disconnect" -> {
-                kotlinx.coroutines.runBlocking { AdbManager.disconnect() }
-                ok("disconnected\n")
             }
             "help", "--help", "-h" -> ok(SERVICE_HELP)
             else -> NativeOffloadResult(2, "service: unknown subcommand '$sub'\n$SERVICE_HELP")
@@ -217,7 +165,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("disabled")) cmd.add("-d")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         args.get("filter")?.let { cmd.add(it) }
-        val r = AdbManager.runProcess(cmd.toTypedArray())
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val pkgs = r.stdout.lineSequence()
             .map { it.removePrefix("package:") }
@@ -238,7 +186,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun packageInfo(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "package info <packageName>", args)
         val cmd = mutableListOf("dumpsys", "package", pkg)
-        val r = AdbManager.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
         if (r.exitCode != 0) return errEnvelope("PACKAGE_NOT_FOUND", r.combined, args)
         val d = parseDumpsysPackage(r.stdout, pkg)
         return okEnvelope(d, args)
@@ -252,7 +200,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("grant-permissions")) cmd.add("-g")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(apk)
-        val r = AdbManager.runProcess(cmd.toTypedArray(), timeoutMs = 60_000)
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 60_000)
         return if (r.exitCode == 0 && r.stdout.contains("Success")) {
             okEnvelope(JSONObject().put("installed", apk), args)
         } else {
@@ -266,7 +214,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("keep-data", "k")) cmd.add("-k")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(pkg)
-        val r = AdbManager.runProcess(cmd.toTypedArray(), timeoutMs = 30_000)
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 30_000)
         return if (r.exitCode == 0 && r.stdout.contains("Success")) {
             okEnvelope(JSONObject().put("uninstalled", pkg), args)
         } else {
@@ -282,7 +230,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("pm", verb)
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(pkg)
-        val r = AdbManager.runProcess(cmd.toTypedArray())
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) {
             okEnvelope(JSONObject().put("package", pkg).put("state", if (enable) "enabled" else "disabled"), args)
         } else {
@@ -300,14 +248,14 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
                 add(pkg)
             }
         }
-        val r = AdbManager.runProcess(cmd.toTypedArray(), timeoutMs = 15_000)
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 15_000)
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("cleared", pkg), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun packagePath(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "package path <packageName>", args)
-        val r = AdbManager.runProcess(arrayOf("pm", "path", pkg))
+        val r = PrivilegedShell.runProcess(arrayOf("pm", "path", pkg))
         if (r.exitCode != 0) return errEnvelope("PACKAGE_NOT_FOUND", r.combined, args)
         val paths = r.stdout.lineSequence()
             .map { it.removePrefix("package:") }
@@ -332,7 +280,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun permissionList(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "permission list <packageName>", args)
         val cmd = mutableListOf("dumpsys", "package", pkg)
-        val r = AdbManager.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
         if (r.exitCode != 0) return errEnvelope("PACKAGE_NOT_FOUND", r.combined, args)
         val perms = parseDumpsysPermissions(r.stdout)
         val onlyGranted = args.hasFlag("granted")
@@ -364,7 +312,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("pm", if (grant) "grant" else "revoke")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(pkg); cmd.add(perm)
-        val r = AdbManager.runProcess(cmd.toTypedArray())
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) {
             okEnvelope(JSONObject().put("package", pkg).put("permission", perm).put("granted", grant), args)
         } else {
@@ -375,7 +323,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun permissionAppops(pos: List<String>, args: OffloadArgs): NativeOffloadResult {
         if (pos.size < 3) return errEnvelope("INVALID_ARGS", "permission appops <pkg> <op> <mode>", args)
         val (pkg, op, mode) = Triple(pos[0], pos[1], pos[2])
-        val r = AdbManager.runProcess(arrayOf("appops", "set", pkg, op, mode))
+        val r = PrivilegedShell.runProcess(arrayOf("appops", "set", pkg, op, mode))
         return if (r.exitCode == 0) {
             okEnvelope(JSONObject().put("package", pkg).put("op", op).put("mode", mode), args)
         } else {
@@ -412,7 +360,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         for ((k, v) in extras(args, "extra-bool")) {
             cmd.addAll(listOf("--ez", k, v))
         }
-        val r = AdbManager.runProcess(cmd.toTypedArray(), timeoutMs = 15_000)
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 15_000)
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("status", "started").put("output", r.stdout), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -422,14 +370,14 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("am", "force-stop")
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         cmd.add(pkg)
-        val r = AdbManager.runProcess(cmd.toTypedArray())
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("stopped", pkg), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun activityKill(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "activity kill <pkg>", args)
-        val r = AdbManager.runProcess(arrayOf("am", "kill", pkg))
+        val r = PrivilegedShell.runProcess(arrayOf("am", "kill", pkg))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("killed", pkg), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -442,13 +390,13 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         args.get("user")?.let { cmd.addAll(listOf("--user", it)) }
         for ((k, v) in extras(args, "extra-string")) cmd.addAll(listOf("--es", k, v))
         for ((k, v) in extras(args, "extra-int")) cmd.addAll(listOf("--ei", k, v))
-        val r = AdbManager.runProcess(cmd.toTypedArray())
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("broadcast", action).put("output", r.stdout), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun activityTop(args: OffloadArgs): NativeOffloadResult {
-        val r = AdbManager.runProcess(arrayOf("dumpsys", "activity", "activities"), timeoutMs = 6_000)
+        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "activity", "activities"), timeoutMs = 6_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val regex = Regex("""topResumedActivity=ActivityRecord\{[^ ]+ \d+ ([^/]+)/([^ ]+)""")
         val m = regex.find(r.stdout)
@@ -472,7 +420,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun displayList(args: OffloadArgs): NativeOffloadResult {
-        val r = AdbManager.runProcess(arrayOf("dumpsys", "display"), timeoutMs = 6_000)
+        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "display"), timeoutMs = 6_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val displays = JSONArray()
         val blockRegex = Regex("""DisplayDeviceInfo\{"[^"]*"[^}]*\}""")
@@ -497,13 +445,13 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         var ok = true
         val results = JSONObject()
         args.getInt("density")?.let {
-            val r = AdbManager.runProcess(arrayOf("wm", "density", it.toString()))
+            val r = PrivilegedShell.runProcess(arrayOf("wm", "density", it.toString()))
             results.put("density", r.exitCode == 0)
             ok = ok && r.exitCode == 0
         }
         val w = args.getInt("width"); val h = args.getInt("height")
         if (w != null && h != null) {
-            val r = AdbManager.runProcess(arrayOf("wm", "size", "${w}x${h}"))
+            val r = PrivilegedShell.runProcess(arrayOf("wm", "size", "${w}x${h}"))
             results.put("size", r.exitCode == 0)
             ok = ok && r.exitCode == 0
         }
@@ -512,8 +460,8 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun displayReset(args: OffloadArgs): NativeOffloadResult {
-        val r1 = AdbManager.runProcess(arrayOf("wm", "size", "reset"))
-        val r2 = AdbManager.runProcess(arrayOf("wm", "density", "reset"))
+        val r1 = PrivilegedShell.runProcess(arrayOf("wm", "size", "reset"))
+        val r2 = PrivilegedShell.runProcess(arrayOf("wm", "density", "reset"))
         return if (r1.exitCode == 0 && r2.exitCode == 0) okEnvelope(JSONObject().put("reset", true), args)
         else errEnvelope("OPERATION_FAILED", "size:${r1.combined} density:${r2.combined}", args)
     }
@@ -535,7 +483,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun settingsGet(ns: String?, key: String?, args: OffloadArgs): NativeOffloadResult {
         if (!validNs(ns) || key.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "settings get <global|secure|system> <key>", args)
-        val r = AdbManager.runProcess(arrayOf("settings", "get", ns!!, key))
+        val r = PrivilegedShell.runProcess(arrayOf("settings", "get", ns!!, key))
         if (r.exitCode == 0) return okEnvelope(JSONObject().put("key", key).put("value", r.stdout.trim()), args)
         val hint = r.combined.ifBlank {
             when (r.exitCode) {
@@ -554,7 +502,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (!validNs(ns) || key.isNullOrBlank() || value == null) {
             return errEnvelope("INVALID_ARGS", "settings set <ns> <key> <value>", args)
         }
-        val r = AdbManager.runProcess(arrayOf("settings", "put", ns!!, key, value))
+        val r = PrivilegedShell.runProcess(arrayOf("settings", "put", ns!!, key, value))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("key", key).put("value", value), args)
         else errEnvelope(
             "OPERATION_FAILED",
@@ -565,14 +513,14 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun settingsDelete(ns: String?, key: String?, args: OffloadArgs): NativeOffloadResult {
         if (!validNs(ns) || key.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "settings delete <ns> <key>", args)
-        val r = AdbManager.runProcess(arrayOf("settings", "delete", ns!!, key))
+        val r = PrivilegedShell.runProcess(arrayOf("settings", "delete", ns!!, key))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("deleted", key), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r, "settings delete $ns $key"), args)
     }
 
     private fun settingsList(ns: String?, args: OffloadArgs): NativeOffloadResult {
         if (!validNs(ns)) return errEnvelope("INVALID_ARGS", "settings list <global|secure|system>", args)
-        val r = AdbManager.runProcess(arrayOf("settings", "list", ns!!), timeoutMs = 8_000)
+        val r = PrivilegedShell.runProcess(arrayOf("settings", "list", ns!!), timeoutMs = 8_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r, "settings list $ns"), args)
         val filter = args.get("filter")
         val obj = JSONObject()
@@ -601,7 +549,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun userList(args: OffloadArgs): NativeOffloadResult {
-        val r = AdbManager.runProcess(arrayOf("pm", "list", "users"))
+        val r = PrivilegedShell.runProcess(arrayOf("pm", "list", "users"))
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val users = JSONArray()
         val regex = Regex("""UserInfo\{(\d+):([^:}]*):([\da-fA-Fx]+)\}\s*(running)?""")
@@ -621,28 +569,28 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("managed-profile")) cmd.add("--profileOf")
         if (args.hasFlag("guest")) cmd.add("--guest")
         cmd.add(name)
-        val r = AdbManager.runProcess(cmd.toTypedArray())
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("created", r.stdout.trim()), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun userRemove(id: String?, args: OffloadArgs): NativeOffloadResult {
         if (id.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "user remove <userId>", args)
-        val r = AdbManager.runProcess(arrayOf("pm", "remove-user", id))
+        val r = PrivilegedShell.runProcess(arrayOf("pm", "remove-user", id))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("removed", id), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun userSwitch(id: String?, args: OffloadArgs): NativeOffloadResult {
         if (id.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "user switch <userId>", args)
-        val r = AdbManager.runProcess(arrayOf("am", "switch-user", id))
+        val r = PrivilegedShell.runProcess(arrayOf("am", "switch-user", id))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("switched", id), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
 
     private fun userStartStop(id: String?, args: OffloadArgs, start: Boolean): NativeOffloadResult {
         if (id.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "user ${if (start) "start" else "stop"} <userId>", args)
-        val r = AdbManager.runProcess(arrayOf("am", if (start) "start-user" else "stop-user", id))
+        val r = PrivilegedShell.runProcess(arrayOf("am", if (start) "start-user" else "stop-user", id))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put(if (start) "started" else "stopped", id), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -664,16 +612,16 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val all = args.hasFlag("all")
         if (args.hasFlag("background") || all) {
             val mode = if (restrict) "ignore" else "allow"
-            val r = AdbManager.runProcess(arrayOf("appops", "set", pkg, "RUN_ANY_IN_BACKGROUND", mode))
+            val r = PrivilegedShell.runProcess(arrayOf("appops", "set", pkg, "RUN_ANY_IN_BACKGROUND", mode))
             results.put("background", r.exitCode == 0)
         }
         if (args.hasFlag("wifi") || all) {
-            val r = AdbManager.runProcess(arrayOf("cmd", "netpolicy",
+            val r = PrivilegedShell.runProcess(arrayOf("cmd", "netpolicy",
                 if (restrict) "add" else "remove", "restrict-background-whitelist", pkgUid(pkg)))
             results.put("wifi", r.exitCode == 0)
         }
         if (args.hasFlag("data") || all) {
-            val r = AdbManager.runProcess(arrayOf("cmd", "netpolicy",
+            val r = PrivilegedShell.runProcess(arrayOf("cmd", "netpolicy",
                 if (restrict) "add" else "remove", "restrict-background-blacklist", pkgUid(pkg)))
             results.put("data", r.exitCode == 0)
         }
@@ -682,7 +630,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun networkStats(pkg: String?, args: OffloadArgs): NativeOffloadResult {
         if (pkg.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "network stats <pkg>", args)
-        val r = AdbManager.runProcess(arrayOf("dumpsys", "netstats", "detail"), timeoutMs = 10_000)
+        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "netstats", "detail"), timeoutMs = 10_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val uid = pkgUid(pkg).toIntOrNull() ?: -1
         val (rx, tx) = parseNetstats(r.stdout, uid)
@@ -691,7 +639,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun pkgUid(pkg: String): String {
-        val r = AdbManager.runProcess(arrayOf("dumpsys", "package", pkg), timeoutMs = 6_000)
+        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "package", pkg), timeoutMs = 6_000)
         val m = Regex("""userId=(\d+)""").find(r.stdout)
         return m?.groupValues?.get(1) ?: "0"
     }
@@ -710,7 +658,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun inputTap(x: String?, y: String?, args: OffloadArgs): NativeOffloadResult {
         if (x.isNullOrBlank() || y.isNullOrBlank()) return errEnvelope("INVALID_ARGS", "input tap <x> <y>", args)
-        val r = AdbManager.runProcess(arrayOf("input", "tap", x, y))
+        val r = PrivilegedShell.runProcess(arrayOf("input", "tap", x, y))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("tap", "$x,$y"), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -719,7 +667,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (coords.size < 4) return errEnvelope("INVALID_ARGS", "input swipe <x1> <y1> <x2> <y2>", args)
         val cmd = mutableListOf("input", "swipe", coords[0], coords[1], coords[2], coords[3])
         args.get("duration")?.let { cmd.add(it) }
-        val r = AdbManager.runProcess(cmd.toTypedArray())
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("swipe", coords.take(4)), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -729,7 +677,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("input", "keyevent")
         if (args.hasFlag("long-press")) cmd.add("--longpress")
         cmd.add(key)
-        val r = AdbManager.runProcess(cmd.toTypedArray())
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("key", key), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -737,7 +685,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun inputText(text: String, args: OffloadArgs): NativeOffloadResult {
         if (text.isBlank()) return errEnvelope("INVALID_ARGS", "input text <text>", args)
         val safe = text.replace(' ', '%').replace("'", "")
-        val r = AdbManager.runProcess(arrayOf("input", "text", safe))
+        val r = PrivilegedShell.runProcess(arrayOf("input", "text", safe))
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("text", text), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -754,7 +702,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun notificationList(args: OffloadArgs): NativeOffloadResult {
-        val r = AdbManager.runProcess(arrayOf("dumpsys", "notification", "--noredact"), timeoutMs = 8_000)
+        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "notification", "--noredact"), timeoutMs = 8_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val arr = JSONArray()
         val pkgFilter = args.get("package")
@@ -772,7 +720,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
 
     private fun notificationDismiss(args: OffloadArgs): NativeOffloadResult {
         if (args.hasFlag("all")) {
-            val r = AdbManager.runProcess(arrayOf("cmd", "notification", "cancel_all"))
+            val r = PrivilegedShell.runProcess(arrayOf("cmd", "notification", "cancel_all"))
             return if (r.exitCode == 0) okEnvelope(JSONObject().put("cancelled", "all"), args)
             else errEnvelope("OPERATION_FAILED", failMessage(r), args)
         }
@@ -780,12 +728,12 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val id = args.get("id")
         return when {
             pkg != null -> {
-                val r = AdbManager.runProcess(arrayOf("cmd", "notification", "cancel", pkg))
+                val r = PrivilegedShell.runProcess(arrayOf("cmd", "notification", "cancel", pkg))
                 if (r.exitCode == 0) okEnvelope(JSONObject().put("cancelled", pkg), args)
                 else errEnvelope("OPERATION_FAILED", failMessage(r), args)
             }
             id != null -> {
-                val r = AdbManager.runProcess(arrayOf("cmd", "notification", "cancel", id))
+                val r = PrivilegedShell.runProcess(arrayOf("cmd", "notification", "cancel", id))
                 if (r.exitCode == 0) okEnvelope(JSONObject().put("cancelled_id", id), args)
                 else errEnvelope("OPERATION_FAILED", failMessage(r), args)
             }
@@ -798,7 +746,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         return when (sub) {
             "list" -> {
                 val pkg = rest.getOrNull(1) ?: return errEnvelope("INVALID_ARGS", "notification channel list <pkg>", args)
-                val r = AdbManager.runProcess(arrayOf("dumpsys", "notification"), timeoutMs = 8_000)
+                val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "notification"), timeoutMs = 8_000)
                 if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
                 val arr = JSONArray()
                 val regex = Regex("""NotificationChannel\{.*?id=([^,]+).*?name=([^,]+).*?importance=(\d+)""")
@@ -823,7 +771,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
                         cmd.addAll(listOf("set_channel_importance", pkg, ch, imp))
                     }
                 }
-                val r = AdbManager.runProcess(cmd.toTypedArray())
+                val r = PrivilegedShell.runProcess(cmd.toTypedArray())
                 if (r.exitCode == 0) okEnvelope(JSONObject().put("channel", ch).put("package", pkg), args)
                 else errEnvelope("OPERATION_FAILED", failMessage(r), args)
             }
@@ -849,7 +797,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (args.hasFlag("long", "l")) cmd.add("-la") else cmd.add("-1")
         if (args.hasFlag("recursive", "r")) cmd.add("-R")
         cmd.add(path)
-        val r = AdbManager.runProcess(cmd.toTypedArray(), timeoutMs = 8_000)
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 8_000)
         return if (r.exitCode == 0) ok(r.stdout + "\n")
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -858,7 +806,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (src.isNullOrBlank() || dst.isNullOrBlank()) {
             return errEnvelope("INVALID_ARGS", "file ${if (pull) "pull" else "push"} <src> <dst>", args)
         }
-        val r = AdbManager.runProcess(arrayOf("cp", "-r", src, dst), timeoutMs = 30_000)
+        val r = PrivilegedShell.runProcess(arrayOf("cp", "-r", src, dst), timeoutMs = 30_000)
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("src", src).put("dst", dst), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -868,7 +816,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         val cmd = mutableListOf("rm")
         if (args.hasFlag("recursive", "r")) cmd.add("-rf") else cmd.add("-f")
         cmd.add(path)
-        val r = AdbManager.runProcess(cmd.toTypedArray())
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray())
         return if (r.exitCode == 0) okEnvelope(JSONObject().put("removed", path), args)
         else errEnvelope("OPERATION_FAILED", failMessage(r), args)
     }
@@ -896,7 +844,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun deviceBattery(args: OffloadArgs): NativeOffloadResult {
-        val r = AdbManager.runProcess(arrayOf("dumpsys", "battery"), timeoutMs = 5_000)
+        val r = PrivilegedShell.runProcess(arrayOf("dumpsys", "battery"), timeoutMs = 5_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val obj = JSONObject()
         for (line in r.stdout.lineSequence()) {
@@ -913,7 +861,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     private fun deviceUsage(args: OffloadArgs): NativeOffloadResult {
         val pkg = args.get("package")
         val cmd = mutableListOf("dumpsys", "usagestats")
-        val r = AdbManager.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
+        val r = PrivilegedShell.runProcess(cmd.toTypedArray(), timeoutMs = 10_000)
         if (r.exitCode != 0) return errEnvelope("OPERATION_FAILED", failMessage(r), args)
         val filtered = if (pkg != null) {
             r.stdout.lineSequence().filter { it.contains(pkg) }.joinToString("\n")
@@ -929,7 +877,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         if (rest.isEmpty() || rest.firstOrNull() in listOf("help", "--help", "-h")) return ok(EXEC_HELP)
         val cmd = rest.joinToString(" ")
         val timeout = args.getInt("timeout-ms")?.toLong() ?: 30_000L
-        val r = AdbManager.runProcess(arrayOf("sh", "-c", cmd), timeoutMs = timeout)
+        val r = PrivilegedShell.runProcess(arrayOf("sh", "-c", cmd), timeoutMs = timeout)
         val data = JSONObject()
             .put("command", cmd)
             .put("exitCode", r.exitCode)
@@ -1019,10 +967,10 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
         return NativeOffloadResult(0, body + "\n")
     }
 
-    private fun failMessage(r: AdbManager.ProcessResult, context: String): String =
+    private fun failMessage(r: PrivilegedShell.ProcessResult, context: String): String =
         r.combined.ifBlank { "$context failed (exitCode=${r.exitCode})" }
 
-    private fun failMessage(r: AdbManager.ProcessResult): String =
+    private fun failMessage(r: PrivilegedShell.ProcessResult): String =
         r.combined.ifBlank {
             when (r.exitCode) {
                 124 -> "command timed out (exitCode=124); raise --timeout-ms or check the adb channel with `service ping`."
@@ -1044,7 +992,7 @@ class AdbOffloadHandler(private val context: Context) : NativeOffloadHandler {
     companion object {
         private const val TAG = "AdbOffload"
 
-        private const val HELP = """android-adb-cli — privileged Android system control over the app's own ADB channel.
+        private const val HELP = """android-adb-cli — privileged Android system control over Shizuku.
 
 Usage:
   android-adb-cli <group> <subcommand> [flags]
@@ -1089,8 +1037,8 @@ Run `android-adb-cli <group> --help` for group-specific flags.
 Usage:
   android-adb-cli exec <shell command...>     [--timeout-ms N]
 
-Runs the joined argv through `adb shell`, i.e. with the `shell` user's
-privileges — the same level Shizuku gets from ADB, without Shizuku. Returns {ok, data:{command, exitCode, stdout,
+Runs the joined argv through Shizuku's shell service, i.e. as uid 2000 with the
+same ceiling as `adb shell`. Returns {ok, data:{command, exitCode, stdout,
 stderr, combined}}. On non-zero exit the stdout/stderr are still
 included in `data` so callers can diagnose without re-running.
 
@@ -1106,29 +1054,22 @@ Notes:
   - Prefer curated subcommands when they exist — they emit structured JSON.
 """
 
-        private const val LINK_HELP = """link — pairing and one-shot permission grant.
+        private const val LINK_HELP = """link — the privileged channel and one-shot permission work.
 
 Usage:
-  android-adb-cli link pair <code>               Pair; ports are found over mDNS
-  android-adb-cli link pair <pair-port> <code>   Pair when discovery cannot see it
-  android-adb-cli link fixed <host:port>         Pin a fixed host and connect
-  android-adb-cli link discover                  Read both ports over mDNS
-  android-adb-cli link connect [port|host:port]  Connect to the debugging port
-  android-adb-cli link grant-all [package]       Grant everything grantable
-  android-adb-cli link status                    Channel state
+  android-adb-cli link grant-all [package]   Grant everything grantable, one shell call
+  android-adb-cli link shell <command>       Run one shell command as uid 2000
+  android-adb-cli link status                Channel state
 
-The adb client is bundled in the app - nothing to install. Get the code from
-Settings → Developer options → Wireless debugging → Pair device with pairing code.
-The ports can also be read with `link discover` (mDNS, no typing).
+The channel is Shizuku: install it once, start its service, authorise this app
+in Settings → Permissions → Privileged. Nothing else to pair or reconnect.
 """
 
-        private const val SERVICE_HELP = """service — ADB channel status.
+        private const val SERVICE_HELP = """service — privileged channel status.
 
 Usage:
-  android-adb-cli service status          State + adb version + serial
-  android-adb-cli service ping            Quick connection check
-  android-adb-cli service connect <port>  Connect to the wireless-debugging port
-  android-adb-cli service disconnect      Drop the connection
+  android-adb-cli service status   installed / running / authorised / uid
+  android-adb-cli service ping     Quick liveness check
 """
 
         private const val PACKAGE_HELP = """package — installed-app management.
