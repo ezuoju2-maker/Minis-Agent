@@ -797,7 +797,7 @@
 
 
     <string name="perm_section_privileged_backend">ADB Channel</string>
-    <string name="perm_privileged_cli_description">Let the Agent run shell-level system commands through the app's own ADB channel</string>
+    <string name="perm_privileged_cli_description">Let the Agent run shell-level system commands through its own ADB channel</string>
 
     <string name="skill_title">Skills</string>
     <string name="skill_add">Add Skill</string>
