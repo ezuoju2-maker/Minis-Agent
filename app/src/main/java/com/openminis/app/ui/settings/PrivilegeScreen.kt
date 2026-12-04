@@ -344,12 +344,22 @@ private fun permissionState(context: Context): List<PermItem> {
     ) == 1 && enabledA11y.contains("$pkg/com.openminis.app.accessibility.MinisAccessibilityService")
     val listenerOn = NotificationManagerCompat.getEnabledListenerPackages(context).contains(pkg)
     val usage = runCatching {
-        val ops = context.getSystemService(AppOpsManager::class.java)
-        ops.unsafeCheckOpNoThrow(
-            AppOpsManager.OPSTR_GET_USAGE_STATS,
-            android.os.Process.myUid(),
-            pkg,
-        ) == AppOpsManager.MODE_ALLOWED
+        val ops = context.getSystemService(AppOpsManager::class.java) ?: return@runCatching false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ops.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(),
+                pkg,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            ops.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                android.os.Process.myUid(),
+                pkg,
+            )
+        }
+        mode == AppOpsManager.MODE_ALLOWED
     }.getOrDefault(false)
     val battery = context.getSystemService(PowerManager::class.java)
         ?.isIgnoringBatteryOptimizations(pkg) == true
