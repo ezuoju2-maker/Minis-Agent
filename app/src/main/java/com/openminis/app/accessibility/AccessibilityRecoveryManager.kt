@@ -119,14 +119,14 @@ object AccessibilityRecoveryManager {
 
         val merged = (existing + target).distinct().joinToString(":")
 
-        val r1 = AdbManager.runProcessBlocking(
+        val r1 = AdbManager.runProcess(
             arrayOf("settings", "put", "secure", Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, merged)
         )
         if (r1.exitCode != 0) {
             AppLogger.warning(TAG, "repair failed writing service list: exit=${r1.exitCode} ${r1.combined}")
             return false
         }
-        val r2 = AdbManager.runProcessBlocking(
+        val r2 = AdbManager.runProcess(
             arrayOf("settings", "put", "secure", Settings.Secure.ACCESSIBILITY_ENABLED, "1")
         )
         if (r2.exitCode != 0) {

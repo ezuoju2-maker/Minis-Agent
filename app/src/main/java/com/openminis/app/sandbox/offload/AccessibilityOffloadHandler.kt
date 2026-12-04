@@ -680,7 +680,7 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             .put("clickedNodeId", outcome.nodeId ?: nodeId)
             .put("changed", outcome.changed)
             .put("verified", outcome.changed)
-        if (outcome.clicked) ok(args, data)
+        return if (outcome.clicked) ok(args, data)
         else err(args, "ACTION_FAILED", outcome.detail.ifEmpty { "click did not land" })
     }
 
@@ -732,7 +732,7 @@ First-run: enable "DeepSeek" under Settings → Accessibility, then `service pin
             .put("targetNodeId", outcome.nodeId ?: "")
             .put("changed", outcome.changed)
             .put("scrolled", scrolled)
-        if (outcome.clicked) ok(args, data)
+        return if (outcome.clicked) ok(args, data)
         else err(args, "ACTION_FAILED", outcome.detail.ifEmpty { "click did not land on \"$text\"" })
     }
 

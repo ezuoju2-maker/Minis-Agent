@@ -40,7 +40,7 @@ object RestrictedSettingsManager {
             AppLogger.info(TAG, "clear skipped: adb channel not connected")
             return false
         }
-        val set = AdbManager.runProcessBlocking(
+        val set = AdbManager.runProcess(
             arrayOf(
                 "appops", "set", context.packageName,
                 "ACCESS_RESTRICTED_SETTINGS", "allow",
@@ -50,7 +50,7 @@ object RestrictedSettingsManager {
             AppLogger.warning(TAG, "appops set failed: exit=${set.exitCode} ${set.combined}")
             return false
         }
-        val get = AdbManager.runProcessBlocking(
+        val get = AdbManager.runProcess(
             arrayOf("appops", "get", context.packageName, "ACCESS_RESTRICTED_SETTINGS"),
         )
         val ok = get.exitCode == 0 && get.combined.contains("allow")

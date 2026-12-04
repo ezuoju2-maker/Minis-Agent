@@ -181,7 +181,7 @@ object AdbManager {
      * 在设备上以 shell 身份跑一条命令。argv 会整体交给远端 shell，
      * 所以带空格的参数不会被拆开。
      */
-    suspend fun runProcess(argv: Array<String>, timeoutMs: Long = 10_000): ProcessResult {
+    private suspend fun runProcessSuspend(argv: Array<String>, timeoutMs: Long = 10_000): ProcessResult {
         if (argv.isEmpty()) return ProcessResult(2, "", "empty command")
         val serial = serial()
         if (serial.isEmpty()) return ProcessResult(126, "", "adb is not paired yet; open Settings → Permissions → ADB")
@@ -221,8 +221,8 @@ object AdbManager {
 
     // ---- 同步包装：offload handler 是同步接口 ----
 
-    fun runProcessBlocking(argv: Array<String>, timeoutMs: Long = 10_000): ProcessResult =
-        runBlocking { runProcess(argv, timeoutMs) }
+    fun runProcess(argv: Array<String>, timeoutMs: Long = 10_000): ProcessResult =
+        runBlocking { runProcessSuspend(argv, timeoutMs) }
 
     // ---- 一键授权：把能给的权限全给到 ----
 
