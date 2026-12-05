@@ -25,7 +25,7 @@
           {
             "id": "call_r1",
             "kind": "toolResult",
-            "text": "[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]"
+            "text": "<external_content tool=\"read_image\">\n[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]\n<\/external_content>"
           },
           {
             "image": {
@@ -70,7 +70,7 @@
           {
             "id": "fn:read_image",
             "kind": "toolResult",
-            "text": "[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]"
+            "text": "<external_content tool=\"read_image\">\n[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]\n<\/external_content>"
           },
           {
             "image": {
@@ -115,7 +115,7 @@
           {
             "id": "call_r1",
             "kind": "toolResult",
-            "text": "[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]"
+            "text": "<external_content tool=\"read_image\">\n[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]\n<\/external_content>"
           }
         ],
         "role": "tool"
@@ -168,7 +168,7 @@
           {
             "id": "call_r1",
             "kind": "toolResult",
-            "text": "[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]"
+            "text": "<external_content tool=\"read_image\">\n[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]\n<\/external_content>"
           }
         ],
         "role": "tool"
@@ -223,7 +223,7 @@
           {
             "id": "call_r1",
             "kind": "toolResult",
-            "text": "[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]"
+            "text": "<external_content tool=\"read_image\">\n[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]\n<\/external_content>"
           }
         ],
         "role": "user"
@@ -254,7 +254,7 @@
           {
             "id": "fn:read_image",
             "kind": "toolResult",
-            "text": "[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]"
+            "text": "<external_content tool=\"read_image\">\n[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]\n<\/external_content>"
           }
         ],
         "role": "user"
@@ -285,7 +285,7 @@
           {
             "id": "call_r1",
             "kind": "toolResult",
-            "text": "[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]"
+            "text": "<external_content tool=\"read_image\">\n[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]\n<\/external_content>"
           }
         ],
         "role": "tool"
@@ -316,7 +316,7 @@
           {
             "id": "call_r1",
             "kind": "toolResult",
-            "text": "[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]"
+            "text": "<external_content tool=\"read_image\">\n[/var/minis/workspace/page.png | 2760x21891 | 849211 bytes]\n<\/external_content>"
           }
         ],
         "role": "tool"

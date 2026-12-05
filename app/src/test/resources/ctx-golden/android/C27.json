@@ -54,17 +54,17 @@
           {
             "id": "call_s",
             "kind": "toolResult",
-            "text": "Screenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg"
+            "text": "<external_content tool=\"browser_use\">\nScreenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg\n<\/external_content>"
           },
           {
             "image": {
-              "base64Len": 381700,
-              "bytes": 286273,
+              "base64Len": 420624,
+              "bytes": 315467,
               "decodable": true,
               "h": 2000,
               "magic": "image/jpeg",
               "mime": "image/jpeg",
-              "sha256": "5331e4580e0282e3",
+              "sha256": "9672281d491cff7f",
               "w": 900
             },
             "inResultOf": "call_s",
@@ -133,17 +133,17 @@
           {
             "id": "fn:browser_use",
             "kind": "toolResult",
-            "text": "Screenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg"
+            "text": "<external_content tool=\"browser_use\">\nScreenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg\n<\/external_content>"
           },
           {
             "image": {
-              "base64Len": 381700,
-              "bytes": 286273,
+              "base64Len": 420624,
+              "bytes": 315467,
               "decodable": true,
               "h": 2000,
               "magic": "image/jpeg",
               "mime": "image/jpeg",
-              "sha256": "5331e4580e0282e3",
+              "sha256": "9672281d491cff7f",
               "w": 900
             },
             "inResultOf": "fn:browser_use",
@@ -212,7 +212,7 @@
           {
             "id": "call_s",
             "kind": "toolResult",
-            "text": "Screenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg"
+            "text": "<external_content tool=\"browser_use\">\nScreenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg\n<\/external_content>"
           }
         ],
         "role": "tool"
@@ -225,13 +225,13 @@
           },
           {
             "image": {
-              "base64Len": 381700,
-              "bytes": 286273,
+              "base64Len": 420624,
+              "bytes": 315467,
               "decodable": true,
               "h": 2000,
               "magic": "image/jpeg",
               "mime": "image/jpeg",
-              "sha256": "5331e4580e0282e3",
+              "sha256": "9672281d491cff7f",
               "w": 900
             },
             "kind": "image"
@@ -299,7 +299,7 @@
           {
             "id": "call_s",
             "kind": "toolResult",
-            "text": "Screenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg"
+            "text": "<external_content tool=\"browser_use\">\nScreenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg\n<\/external_content>"
           }
         ],
         "role": "tool"
@@ -312,13 +312,13 @@
           },
           {
             "image": {
-              "base64Len": 381700,
-              "bytes": 286273,
+              "base64Len": 420624,
+              "bytes": 315467,
               "decodable": true,
               "h": 2000,
               "magic": "image/jpeg",
               "mime": "image/jpeg",
-              "sha256": "5331e4580e0282e3",
+              "sha256": "9672281d491cff7f",
               "w": 900
             },
             "kind": "image"
@@ -379,7 +379,7 @@
           {
             "id": "call_s",
             "kind": "toolResult",
-            "text": "Screenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg"
+            "text": "<external_content tool=\"browser_use\">\nScreenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg\n<\/external_content>"
           }
         ],
         "role": "user"
@@ -440,7 +440,7 @@
           {
             "id": "fn:browser_use",
             "kind": "toolResult",
-            "text": "Screenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg"
+            "text": "<external_content tool=\"browser_use\">\nScreenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg\n<\/external_content>"
           }
         ],
         "role": "user"
@@ -501,7 +501,7 @@
           {
             "id": "call_s",
             "kind": "toolResult",
-            "text": "Screenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg"
+            "text": "<external_content tool=\"browser_use\">\nScreenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg\n<\/external_content>"
           }
         ],
         "role": "tool"
@@ -562,7 +562,7 @@
           {
             "id": "call_s",
             "kind": "toolResult",
-            "text": "Screenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg"
+            "text": "<external_content tool=\"browser_use\">\nScreenshot captured\nURL: https://example.com/page\nTitle: Example\nImage: 1080x2400\nminis_url: minis://browser/screenshot_1760000000.jpg\n<\/external_content>"
           }
         ],
         "role": "tool"

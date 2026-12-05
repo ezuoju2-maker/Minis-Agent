@@ -43,7 +43,7 @@
           {
             "id": "call_f",
             "kind": "toolResult",
-            "text": "file contents"
+            "text": "<external_content tool=\"file_read\">\nfile contents\n<\/external_content>"
           },
           {
             "kind": "text",
@@ -96,7 +96,7 @@
           {
             "id": "fn:file_read",
             "kind": "toolResult",
-            "text": "file contents"
+            "text": "<external_content tool=\"file_read\">\nfile contents\n<\/external_content>"
           },
           {
             "kind": "text",
@@ -149,7 +149,7 @@
           {
             "id": "call_f",
             "kind": "toolResult",
-            "text": "file contents"
+            "text": "<external_content tool=\"file_read\">\nfile contents\n<\/external_content>"
           }
         ],
         "role": "tool"
@@ -207,7 +207,7 @@
           {
             "id": "call_f",
             "kind": "toolResult",
-            "text": "file contents"
+            "text": "<external_content tool=\"file_read\">\nfile contents\n<\/external_content>"
           }
         ],
         "role": "tool"
@@ -267,7 +267,7 @@
           {
             "id": "call_f",
             "kind": "toolResult",
-            "text": "file contents"
+            "text": "<external_content tool=\"file_read\">\nfile contents\n<\/external_content>"
           },
           {
             "kind": "text",
@@ -320,7 +320,7 @@
           {
             "id": "fn:file_read",
             "kind": "toolResult",
-            "text": "file contents"
+            "text": "<external_content tool=\"file_read\">\nfile contents\n<\/external_content>"
           },
           {
             "kind": "text",
@@ -373,7 +373,7 @@
           {
             "id": "call_f",
             "kind": "toolResult",
-            "text": "file contents"
+            "text": "<external_content tool=\"file_read\">\nfile contents\n<\/external_content>"
           }
         ],
         "role": "tool"
@@ -431,7 +431,7 @@
           {
             "id": "call_f",
             "kind": "toolResult",
-            "text": "file contents"
+            "text": "<external_content tool=\"file_read\">\nfile contents\n<\/external_content>"
           }
         ],
         "role": "tool"
