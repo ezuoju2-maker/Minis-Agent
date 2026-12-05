@@ -3,6 +3,34 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.3-offload — 2026-12-05 (versionCode 233)
+
+Fixes the failure where every `android-*` device-control CLI answered
+`unavailable - DeepSeek could not start its native offload service` for an entire session
+(and, once the socket did bind, a proot reply landed as
+`cat: /tmp/.native-offload-<pid>-<seq>: No such file`). The root cause was the *shell gate*,
+not the device permissions.
+
+- **No fixed availability window.** `NativeOffloadServer.awaitListening()` used to return
+  `false` for good once the first bind had failed more than 5 s earlier, and it refused to
+  wait at all on the main thread. Both bail-outs are gone: a shell now waits its full budget
+  while the background rebind keeps running, so a socket that binds late is still used
+  instead of permanently degrading to the stub.
+- **The gate can restart a bind.** New `awaitReady()` restarts the bind from the remembered
+  rootfs when no retry thread exists (for example when a shell starts before `MinisApp` got
+  to `start()`), then waits. All four shells (`FreshProcessShell`, `PRootKernel`,
+  `PersistentShell`, `TerminalSession`) gate on it.
+- **A held socket name no longer disables the feature.** Each rebind attempt tries a
+  generation-suffixed name (`native-offload-<uid>-<pid>-r<n>`), and `socketName` now reports
+  the name that actually bound, so proot is always pointed at a live socket.
+- **No dropped replies.** `writeReply()` verifies/creates the reply directory instead of
+  throwing `server not started` when it is absent, and a reply failure now still writes a
+  response before closing, so proot no longer polls for a file nobody wrote. Missing reply
+  files are logged with the server state.
+- `NativeOffloadAvailabilityTest` pins all of the above (`awaitListening` has no
+  main-thread bail and no fixed window, every gate uses `awaitReady()`, held names fall back,
+  reply directory is verified).
+
 ## 2.2.2-hardening — 2026-12-05 (versionCode 232)
 
 Acts on the external audit's P0 list, verified claim by claim in this tree.

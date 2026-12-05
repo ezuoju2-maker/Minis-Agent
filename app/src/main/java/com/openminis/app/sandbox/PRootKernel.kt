@@ -442,7 +442,7 @@ object PRootKernel {
         }
 
         val handlers = NativeOffloadServer.registeredHandlers
-        if (handlers.isNotEmpty() && NativeOffloadServer.awaitListening()) {
+        if (handlers.isNotEmpty() && NativeOffloadServer.awaitReady()) {
             cmd.add("--native-offload=${NativeOffloadServer.socketName}:${handlers.joinToString(",")}")
         }
 

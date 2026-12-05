@@ -49,18 +49,27 @@ object NativeOffloadServer {
 
     private const val SWEEP_EVERY_N_REPLIES = 50L
 
-    val socketName: String by lazy {
+    private val primarySocketName: String =
         socketNameFor(android.os.Process.myUid(), android.os.Process.myPid())
-    }
+
+    /**
+     * Name the shells must pass to `proot --native-offload=`. Normally the primary name, but if
+     * something else holds it the server keeps trying generation-suffixed names and publishes the
+     * one it actually bound, so the shells never point at a socket nobody is listening on.
+     */
+    @Volatile
+    private var activeSocketName: String = primarySocketName
+
+    val socketName: String get() = activeSocketName
 
     internal fun socketNameFor(uid: Int, pid: Int): String = "$SOCKET_NAME_PREFIX-$uid-$pid"
+
+    internal fun retrySocketNameFor(primary: String, attempt: Int): String = "$primary-r$attempt"
 
     private val RETRY_DELAYS_MS = longArrayOf(50L, 100L, 200L, 400L, 800L, 2_000L, 5_000L, 10_000L)
     private const val RETRY_STEADY_MS = 30_000L
 
     const val AWAIT_LISTENING_MS = 2_000L
-
-    private const val AWAIT_WINDOW_MS = 5_000L
 
     private val handlers = ConcurrentHashMap<String, NativeOffloadHandler>()
     private val counter = AtomicLong(0)
@@ -94,12 +103,16 @@ object NativeOffloadServer {
         Log.d(TAG, "register '$name' (total=${handlers.size})")
     }
 
+    @Volatile
+    private var rootfsDirRef: File? = null
+
     @Synchronized
     fun start(rootfsDir: File) {
+        rootfsDirRef = rootfsDir
         rootfsTmpDir = File(rootfsDir, "tmp")
         if (serverSocket != null || retryThread != null) return
 
-        val s = tryBind(attempt = 1)
+        val s = tryBind(attempt = 1, name = primarySocketName)
         if (s != null) {
             onBound(s)
             return
@@ -110,22 +123,55 @@ object NativeOffloadServer {
         retryThread = thread(name = "native-offload-rebind", isDaemon = true) { retryBindLoop() }
     }
 
+    /**
+     * Gate used by every shell before it decides whether to pass `--native-offload` to proot.
+     *
+     * Availability is never decided by a fixed time window any more: a bind that failed once
+     * (for example because the previous process still held the abstract socket name) is retried
+     * in the background for the whole life of the process, so a shell started minutes later must
+     * still be able to wait for the socket instead of silently falling back to HandlerStub.
+     */
     fun awaitListening(timeoutMs: Long = AWAIT_LISTENING_MS): Boolean {
         if (serverSocket != null) return true
-        if (retryThread == null) return false
-        if (android.os.Looper.getMainLooper()?.isCurrentThread == true) return false
-        val sinceFail = android.os.SystemClock.uptimeMillis() - degradedSinceMs
-        if (sinceFail > AWAIT_WINDOW_MS) return false
-        val deadline = System.currentTimeMillis() + minOf(timeoutMs, AWAIT_WINDOW_MS - sinceFail)
+        // Nothing is retrying yet (server never started in this process, or start() raced with
+        // process init): kick the bind off again from the remembered rootfs.
+        if (retryThread == null) ensureStartedLocked()
+        if (serverSocket != null) return true
+        if (retryThread == null) {
+            Log.w(TAG, "offload gate: no retry thread and bind did not start (state=${stateLine()})")
+            return false
+        }
+        val deadline = System.currentTimeMillis() + timeoutMs
         while (serverSocket == null && retryThread != null && System.currentTimeMillis() < deadline) {
-            try { Thread.sleep(50) } catch (_: InterruptedException) { break }
+            try { Thread.sleep(20) } catch (_: InterruptedException) { break }
+        }
+        if (serverSocket == null) {
+            Log.w(TAG, "offload gate: still not listening after ${timeoutMs}ms (state=${stateLine()})")
         }
         return serverSocket != null
     }
 
-    private fun tryBind(attempt: Int): LocalServerSocket? =
+    /** Restarts the bind if the server is idle, then waits for it. Safe to call from any thread. */
+    fun awaitReady(timeoutMs: Long = AWAIT_LISTENING_MS): Boolean {
+        if (serverSocket == null) ensureStartedLocked()
+        return awaitListening(timeoutMs)
+    }
+
+    @Synchronized
+    private fun ensureStartedLocked() {
+        if (serverSocket != null || retryThread != null) return
+        val dir = rootfsDirRef ?: return
+        // Monitors are reentrant, so calling the @Synchronized start() from here is safe.
+        start(dir)
+    }
+
+    fun stateLine(): String =
+        "listening=$isListening socket=$socketName retry=${retryThread != null} " +
+            "degraded=${degradedSinceMs != 0L} tmp=${rootfsTmpDir?.absolutePath}"
+
+    private fun tryBind(attempt: Int, name: String): LocalServerSocket? =
         try {
-            LocalServerSocket(socketName)
+            LocalServerSocket(name).also { activeSocketName = name }
         } catch (e: java.io.IOException) {
             if (attempt <= RETRY_DELAYS_MS.size + 1 || attempt % 10 == 0) {
                 Log.w(TAG, "bind '$socketName' attempt $attempt failed: ${e.message}")
@@ -155,7 +201,9 @@ object NativeOffloadServer {
                 return
             }
             attempt++
-            val s = tryBind(attempt) ?: continue
+            // A held primary name must not disable the whole feature: every retry tries a fresh
+            // generation-suffixed name, and the shells read back whichever name actually bound.
+            val s = tryBind(attempt, retrySocketNameFor(primarySocketName, attempt)) ?: continue
             synchronized(this) {
                 retryThread = null
                 degradedSinceMs = 0L
@@ -322,7 +370,26 @@ object NativeOffloadServer {
             if (handler != null) inFlight.end()
         }
         val elapsedMs = (System.nanoTime() - t0) / 1_000_000
-        val tmpGuest = writeReply(output, pid, result)
+        val tmpGuest = try {
+            writeReply(output, pid, result)
+        } catch (e: Exception) {
+            // Never drop the connection without an answer: proot would then poll for a reply file
+            // that was never created ("cat: /tmp/.native-offload-<pid>-<seq>: No such file").
+            Log.e(TAG, "reply for '$name' failed: ${e.javaClass.simpleName}: ${e.message}", e)
+            try {
+                output.writeLEInt(MAGIC_RSP)
+                output.writeLEInt(1)
+                output.writeLEString("")
+                output.flush()
+            } catch (_: Exception) {}
+            throw e
+        }
+        if (tmpGuest.isNotEmpty()) {
+            val hostFile = File(rootfsTmpDir ?: File("/tmp"), tmpGuest.substringAfterLast('/'))
+            if (!hostFile.isFile) {
+                Log.e(TAG, "reply file missing right after write: ${hostFile.absolutePath} (state=${stateLine()})")
+            }
+        }
         Log.d(TAG, "reply name='$name' exit=${result.exitCode} outBytes=${result.output.length} " +
             "tmpGuest=$tmpGuest elapsed=${elapsedMs}ms")
     }
@@ -360,8 +427,11 @@ object NativeOffloadServer {
     }
 
     private fun writeReply(output: DataOutputStream, pid: Int, result: NativeOffloadResult): String {
-        val tmpDir = rootfsTmpDir ?: throw IllegalStateException("server not started")
-        tmpDir.mkdirs()
+        val tmpDir = rootfsTmpDir ?: File(rootfsDirRef ?: File("/"), "tmp")
+        if (!tmpDir.isDirectory && !tmpDir.mkdirs() && !tmpDir.isDirectory) {
+            Log.e(TAG, "reply dir unusable: ${tmpDir.absolutePath} (state=${stateLine()})")
+            throw java.io.IOException("reply dir unusable: ${tmpDir.absolutePath}")
+        }
         val seq = counter.incrementAndGet()
         val tmpHost = File(tmpDir, "$REPLY_PREFIX$pid-$seq")
         tmpHost.writeText(result.output)
