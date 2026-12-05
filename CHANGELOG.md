@@ -3,6 +3,28 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.2-hardening — 2026-12-05 (versionCode 232)
+
+Acts on the external audit's P0 list, verified claim by claim in this tree.
+
+- **targetSdk 35 → 36** (store requirement), `minSdk` stays 26 so Android 8 still installs.
+- **Cloud backup off** (`allowBackup=false`): chats, the extracted rootfs and logs no
+  longer ride along in backup or device transfer. The old rules only excluded prefs.
+- **User-installed CAs no longer anchor release traffic** (they stay trusted in
+  `debug-overrides`). Cleartext stays permitted at the base level on purpose: local
+  model servers and MCP bridges are http on the LAN and blocking them silently would
+  break real users.
+- **Log hygiene**: `ShellExecutor` logs a command *shape* (argv0, arg count, 8-hex id),
+  never the command text; crash files redact keys, bearer headers, `export` lines and
+  private-key blocks before being written.
+- **Approval memory is scoped**: keyed by (scope, fingerprint); "allow this session"
+  no longer leaks into another session (only "always" crosses). Fingerprints keep
+  their numbers, so approving `sleep 1` no longer approves `sleep 999`.
+- **Bypass rules**: the same download-and-run trick is blocked when dressed as
+  `| python3`, `| node`, `base64 -d | bash` or `sh <(curl …)`; command substitution,
+  `eval`/`exec` and multi-line chains now ask the user first.
+- `HardeningContractTest`: 8 checks pin the above in CI.
+
 ## 2.2.1-a11y — 2026-12-05 (versionCode 231)
 
 - **Fix**: the permission screens compared the enabled-accessibility list against one
