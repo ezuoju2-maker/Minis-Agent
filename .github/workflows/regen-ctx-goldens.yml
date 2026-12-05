@@ -31,11 +31,12 @@ jobs:
         run: |
           chmod +x gradlew
           touch ctx-golden-update.flag
+          touch app/ctx-golden-update.flag
           ./gradlew --no-daemon --stacktrace \
             -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
             testDebugUnitTest --tests "com.openminis.app.ctx.CtxScenarioTest" || true
-          rm -f ctx-golden-update.flag
+          rm -f ctx-golden-update.flag app/ctx-golden-update.flag
       - uses: actions/upload-artifact@v4
         with:
           name: ctx-goldens
