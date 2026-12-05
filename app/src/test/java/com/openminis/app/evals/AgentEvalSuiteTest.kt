@@ -106,9 +106,9 @@ class AgentEvalSuiteTest {
         }
 
         card.writeTo()
-        assertEquals(card.total, card.passed, "eval failures: " + card.json())
+        assertEquals("eval failures: " + card.json(), card.total, card.passed)
         card.assertAllPassed()
-        assertTrue(card.total >= 18, "suite should cover at least 18 checks, got ${card.total}")
+        assertTrue("suite should cover at least 18 checks, got ${card.total}", card.total >= 18)
         assertFalse(card.json().toString().isBlank())
     }
 }
