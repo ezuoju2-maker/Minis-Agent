@@ -169,6 +169,11 @@ android {
             it.forkEvery = 120
             it.systemProperty("robolectric.dependency.repo.url", "https://maven.aliyun.com/repository/public")
             it.systemProperty("robolectric.dependency.repo.id", "aliyun")
+            // EvalScorecard writes Markdown/JSON into build/reports/evals as a side effect of the
+            // test JVM. Without declaring it, a Gradle build-cache hit restores the test results
+            // but not the report, and the CI step that publishes the scorecard fails on "no eval
+            // scorecard produced" — which is exactly what happened on 47511497110.
+            it.outputs.dir(it.project.layout.buildDirectory.dir("reports/evals"))
         }
     }
 
