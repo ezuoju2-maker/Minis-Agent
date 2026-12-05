@@ -123,13 +123,20 @@ class HardeningContractTest {
 
     @Test
     fun `hidden execution still asks the user first`() {
-        for (c in listOf("echo \$(id)", "eval \"ls\"", "ls\ntouch x")) {
+        // Multi-line on its own is no longer a reason to interrupt (long autonomous work is
+        // mostly heredocs); what still warns is the part that actually hides or widens a command.
+        for (c in listOf("echo \$(id)", "eval \"ls\"", "ls\nchmod 777 /")) {
             assertEquals(
                 "must warn: $c",
                 CommandRiskPolicy.Level.WARN,
                 CommandRiskPolicy.assess(c).level,
             )
         }
+        assertEquals(
+            "a plain script must not stop the run",
+            CommandRiskPolicy.Level.SAFE,
+            CommandRiskPolicy.assess("ls\ntouch x").level,
+        )
     }
 
     @Test

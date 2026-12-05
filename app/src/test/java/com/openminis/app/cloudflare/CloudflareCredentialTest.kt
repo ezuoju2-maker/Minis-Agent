@@ -42,8 +42,8 @@ class CloudflareCredentialTest {
     fun `whoami never sends an oauth token to the api-token verifier`() {
         val script = mountFile("usr/local/lib/minis/cf.py").readText()
         assertFalse(
-            "cf.py must not call /user/tokens/verify: it rejects cfoat_ OAuth tokens that work everywhere else",
-            script.contains("user/tokens/verify"),
+            "cf.py must not CALL the api-token verifier: it rejects cfoat_ OAuth tokens that work everywhere else",
+            script.contains("call(\"GET\", \"/user/tokens/verify\")"),
         )
         assertTrue("whoami must probe /accounts", script.contains("\"/accounts?per_page=50\""))
         assertTrue("a doctor subcommand must exist for self-diagnosis", script.contains("def cmd_doctor"))
