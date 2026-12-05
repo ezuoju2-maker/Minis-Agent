@@ -33,19 +33,17 @@ object RetryPolicy {
         body: String?,
         nowMs: Long = System.currentTimeMillis(),
     ): Long? {
-        headers?.forEach { (k, v) ->
-            when {
-                k.equals("retry-after-ms", ignoreCase = true) ->
-                    v.trim().toDoubleOrNull()?.let { return it.toLong().coerceIn(0, HINT_CAP_MS) }
-                k.equals("retry-after", ignoreCase = true) -> {
-                    val raw = v.trim()
-                    raw.toDoubleOrNull()?.let { return (it * 1000).toLong().coerceIn(0, HINT_CAP_MS) }
-                    runCatching {
-                        ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
-                    }.getOrNull()?.let { return (it - nowMs).coerceIn(0, HINT_CAP_MS) }
-                }
+        // Order matters: the millisecond hint is strictly more precise than the
+        // second one, so it wins even if it appears later in the header map.
+        headers?.entries?.firstOrNull { it.key.equals("retry-after-ms", ignoreCase = true) }?.value
+            ?.trim()?.toDoubleOrNull()?.let { return it.toLong().coerceIn(0, HINT_CAP_MS) }
+        headers?.entries?.firstOrNull { it.key.equals("retry-after", ignoreCase = true) }?.value
+            ?.trim()?.let { raw ->
+                raw.toDoubleOrNull()?.let { return (it * 1000).toLong().coerceIn(0, HINT_CAP_MS) }
+                runCatching {
+                    ZonedDateTime.parse(raw, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+                }.getOrNull()?.let { return (it - nowMs).coerceIn(0, HINT_CAP_MS) }
             }
-        }
         if (body == null) return null
         RETRY_DELAY.find(body)?.groupValues?.get(1)?.toDoubleOrNull()
             ?.let { return (it * 1000).toLong().coerceIn(0, HINT_CAP_MS) }
