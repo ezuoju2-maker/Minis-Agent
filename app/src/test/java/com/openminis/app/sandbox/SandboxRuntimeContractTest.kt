@@ -136,7 +136,9 @@ class SandboxRuntimeContractTest {
 
     private fun defaultCatalogue(): List<List<String>> {
         val script = asset("default_mount/usr/local/bin/minis-sandbox")
-        val block = script.substringAfter("cat > \"\$CONF\" <<'DEFAULT'").substringBefore("DEFAULT\n}")
+        // The heredoc is followed by the catalogue marker line, so take the body between the
+        // opening tag and the terminator line instead of assuming `DEFAULT` is followed by `}`.
+        val block = script.substringAfter("<<'DEFAULT'\n").substringBefore("\nDEFAULT")
         return block.lines()
             .filter { it.isNotBlank() && !it.startsWith("#") }
             .map { it.split("|") }
