@@ -146,7 +146,9 @@ class LoopInvariantEvalSuiteTest {
             BatchToolOrder.needsOrdering(batch) && !BatchToolOrder.needsOrdering(listOf("file_read", "grep"))
         }
         card.check("dependency waves keep order and stay parallel elsewhere") {
-            BatchToolOrder.waves(batch) == listOf(listOf(0), listOf(1), listOf(2), listOf(3))
+            // write0 / write2 have no dependencies, so they share wave 0;
+            // each read waits for the writer before it, landing in wave 1.
+            BatchToolOrder.waves(batch) == listOf(listOf(0, 2), listOf(1, 3))
         }
 
         card.writeTo()
