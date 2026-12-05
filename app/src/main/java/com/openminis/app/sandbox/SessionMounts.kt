@@ -78,6 +78,9 @@ object SessionMounts {
     private fun seedSessionHome(context: Context, home: File) {
         val marker = File(home, ".minis-seeded")
         if (marker.exists()) return
+        // /root is its own bind mount per session, so anything the boot step creates under
+        // <rootfs>/root is invisible here. Recreate the directories the guest expects.
+        runCatching { File(home, ".minis").mkdirs() }
         runCatching {
             val rootfs = RootfsManager.getInstance(context).rootfsDir
             val template = File(rootfs, "root")

@@ -9578,15 +9578,25 @@ class ChatViewModel(
     /** 工具事件落盘：/root/.minis/events.jsonl（超过 2MB 轮转一份），断线后可按事件复盘。 */
     private fun installEventSink() {
         runCatching {
-            val dir = java.io.File(
-                com.openminis.app.sandbox.RootfsManager.getInstance(context).rootfsDir,
-                "root/.minis",
-            )
+            // /root is a per-session bind mount inside the sandbox, so a file written under
+            // <rootfs>/root is never visible from the session's shell. Write to the session home
+            // that is mounted at /root, and keep the rootfs copy for non-session shells.
+            val filesDir = context.filesDir
+            val rootfsDir = com.openminis.app.sandbox.RootfsManager.getInstance(context).rootfsDir
+            val resolveDir: () -> java.io.File = {
+                val sid = activeSessionId
+                if (sid.isNotEmpty()) {
+                    java.io.File(filesDir, "minis-sessions/$sid/home/.minis")
+                } else {
+                    java.io.File(rootfsDir, "root/.minis")
+                }
+            }
             val lock = Any()
             var lines = 0L
             com.openminis.app.observability.TraceLog.shared.setSink { e: com.openminis.app.observability.TraceEvent ->
                 synchronized(lock) {
                     runCatching {
+                        val dir = resolveDir()
                         if (!dir.exists()) dir.mkdirs()
                         val f = java.io.File(dir, "events.jsonl")
                         if (f.length() > 2_000_000L) {

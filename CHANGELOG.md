@@ -3,6 +3,23 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.5-offload-tmp — 2026-12-05 (versionCode 235)
+
+Completes the native-bridge fix: after v234 the guest `TMPDIR` was right, yet every
+`android-*` call still ended in `cat: /tmp/.native-offload-<pid>-<seq>: No such file`.
+
+- **Replies were written to the wrong `/tmp`.** Shells bind-mount the *session's* directory over
+  guest `/tmp` (`SessionMounts`), while `NativeOffloadServer` wrote reply files into
+  `<rootfs>/tmp`. The file existed on the host and was invisible in the guest, so the client
+  polled forever. The server now takes a `replyDirProvider` and writes where the request's
+  session has `/tmp` mounted; requests without a session id keep the rootfs directory, which is
+  exactly what shells without session mounts see.
+- **Event log had the same shadowing bug.** `/root` is also a per-session mount, so
+  `<rootfs>/root/.minis/events.jsonl` was never visible from a session shell. The sink now writes
+  to `minis-sessions/<sid>/home/.minis/events.jsonl`, and each session home gets `.minis` seeded
+  so `tail -20 /root/.minis/events.jsonl` works as documented.
+- `SandboxRuntimeContractTest` gains two cases covering both paths.
+
 ## 2.2.4-sandbox — 2026-12-05 (versionCode 234)
 
 Acts on the in-sandbox audit (`minis-deep-audit` / `minis-health-check`, 2026-12-05). Three

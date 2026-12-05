@@ -149,6 +149,18 @@ object PRootKernel {
 
         registerGlobalBindMounts(context)
 
+        // Replies must land where the guest actually sees /tmp: shells mount the session's own
+        // tmp over /tmp, so writing into <rootfs>/tmp left the client polling a file that exists
+        // only on the host ("cat: /tmp/.native-offload-<pid>-<seq>: No such file").
+        NativeOffloadServer.replyDirProvider = { sid ->
+            if (sid.isNullOrEmpty()) {
+                null
+            } else {
+                SessionMounts.sessionDir(context.filesDir, sid, SessionMounts.ISOLATED_TMP_SUBDIR)
+                    .also { it.mkdirs() }
+            }
+        }
+
         NativeOffloadServer.start(rootfsManager.rootfsDir)
 
         installHandlerStubs(rootfsManager.rootfsDir)

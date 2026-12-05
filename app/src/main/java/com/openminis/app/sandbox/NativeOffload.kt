@@ -95,6 +95,17 @@ object NativeOffloadServer {
     @Volatile
     private var rootfsTmpDir: File? = null
 
+    /**
+     * Where a reply file really has to land so the guest can read it.
+     *
+     * Shells bind-mount the session's own directory over `/tmp` (SessionMounts), so a reply written
+     * to `<rootfs>/tmp` is invisible inside the guest — the client then polls
+     * `/tmp/.native-offload-<pid>-<seq>` and reports "No such file or directory". The provider maps
+     * a request's session id to the same host directory that is mounted at guest `/tmp`.
+     */
+    @Volatile
+    var replyDirProvider: ((String?) -> File?)? = null
+
     val registeredHandlers: Set<String> get() = handlers.keys.toSet()
 
     fun register(name: String, handler: NativeOffloadHandler) {
@@ -304,7 +315,8 @@ object NativeOffloadServer {
             writeReply(
                 DataOutputStream(client.outputStream),
                 request.pid,
-                NativeOffloadResult(
+                sessionId = request.env["MINIS_CHAT_SESSION_ID"]?.takeIf { it.isNotEmpty() },
+                result = NativeOffloadResult(
                     exitCode = EXIT_BUSY,
                     output = "native_offload: busy - $MAX_CONCURRENT_CALLS offload calls are still running ($busy). " +
                         "Try again when some finish.\n",
@@ -371,7 +383,7 @@ object NativeOffloadServer {
         }
         val elapsedMs = (System.nanoTime() - t0) / 1_000_000
         val tmpGuest = try {
-            writeReply(output, pid, result)
+            writeReply(output, pid, result, sessionId = env["MINIS_CHAT_SESSION_ID"]?.takeIf { it.isNotEmpty() })
         } catch (e: Exception) {
             // Never drop the connection without an answer: proot would then poll for a reply file
             // that was never created ("cat: /tmp/.native-offload-<pid>-<seq>: No such file").
@@ -385,7 +397,10 @@ object NativeOffloadServer {
             throw e
         }
         if (tmpGuest.isNotEmpty()) {
-            val hostFile = File(rootfsTmpDir ?: File("/tmp"), tmpGuest.substringAfterLast('/'))
+            val hostFile = File(
+                replyDirFor(env["MINIS_CHAT_SESSION_ID"]?.takeIf { it.isNotEmpty() }).absolutePath,
+                tmpGuest.substringAfterLast('/'),
+            )
             if (!hostFile.isFile) {
                 Log.e(TAG, "reply file missing right after write: ${hostFile.absolutePath} (state=${stateLine()})")
             }
@@ -426,8 +441,24 @@ object NativeOffloadServer {
         return WireRequest(pid, argv, env, cwd)
     }
 
-    private fun writeReply(output: DataOutputStream, pid: Int, result: NativeOffloadResult): String {
-        val tmpDir = rootfsTmpDir ?: File(rootfsDirRef ?: File("/"), "tmp")
+    /** Host directory whose contents are mounted at guest `/tmp` for this session. */
+    private fun replyDirFor(sessionId: String?): File {
+        val mounted = try {
+            replyDirProvider?.invoke(sessionId)
+        } catch (e: Exception) {
+            Log.w(TAG, "replyDirProvider threw: ${e.message}")
+            null
+        }
+        return mounted ?: rootfsTmpDir ?: File(rootfsDirRef ?: File("/"), "tmp")
+    }
+
+    private fun writeReply(
+        output: DataOutputStream,
+        pid: Int,
+        result: NativeOffloadResult,
+        sessionId: String? = null,
+    ): String {
+        val tmpDir = replyDirFor(sessionId)
         if (!tmpDir.isDirectory && !tmpDir.mkdirs() && !tmpDir.isDirectory) {
             Log.e(TAG, "reply dir unusable: ${tmpDir.absolutePath} (state=${stateLine()})")
             throw java.io.IOException("reply dir unusable: ${tmpDir.absolutePath}")

@@ -109,4 +109,28 @@ class SandboxRuntimeContractTest {
                 text.contains("缺少 python3") || text.contains("python3 is still missing"))
         }
     }
+
+    @Test
+    fun offloadRepliesLandInTheDirectoryMountedAtGuestTmp() {
+        val offload = ProductionSources.read("sandbox/NativeOffload.kt")
+        assertTrue("the server needs a session-aware reply directory",
+            offload.contains("var replyDirProvider"))
+        assertTrue("reply directory resolution must be a single place",
+            offload.contains("private fun replyDirFor(sessionId: String?)"))
+        val kernel = ProductionSources.read("sandbox/PRootKernel.kt")
+        assertTrue("boot must map a session to the host dir mounted at /tmp",
+            kernel.contains("NativeOffloadServer.replyDirProvider = { sid ->"))
+        assertTrue(kernel.contains("SessionMounts.sessionDir(context.filesDir, sid, SessionMounts.ISOLATED_TMP_SUBDIR)"))
+    }
+
+    @Test
+    fun eventLogIsWrittenWhereTheSessionCanSeeIt() {
+        val chat = ProductionSources.read("ui/chat/ChatViewModel.kt")
+        assertTrue("the event log must go to the session home that is mounted at /root",
+            chat.contains("minis-sessions/\$sid/home/.minis"))
+        assertFalse("writing only under <rootfs>/root is invisible from a session shell",
+            chat.contains("val dir = java.io.File(\n                com.openminis.app.sandbox.RootfsManager"))
+        assertTrue("every session home must carry .minis",
+            ProductionSources.read("sandbox/SessionMounts.kt").contains("File(home, \".minis\").mkdirs()"))
+    }
 }
