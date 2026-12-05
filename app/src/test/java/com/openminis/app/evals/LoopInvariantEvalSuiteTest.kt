@@ -193,6 +193,38 @@ class LoopInvariantEvalSuiteTest {
     }
 
     @Test
+    fun toolCacheContract() {
+        val card = EvalScorecard("tool-cache-safety")
+        val read = com.openminis.app.tools.ToolResultCache
+
+        card.check("only read-only tools are cacheable") {
+            read.keyFor("file_read", """{"path":"/tmp/a"}""") != null &&
+                read.keyFor("file_write", """{"path":"/tmp/a"}""") == null &&
+                read.keyFor("shell_execute", """{"command":"ls"}""") == null
+        }
+        card.check("the cache key ignores presentation-only fields") {
+            read.keyFor("file_read", """{"path":"/tmp/a","tool_title":"Read a"}""") ==
+                read.keyFor("file_read", """{"path":"/tmp/a"}""")
+        }
+        card.check("any write invalidates every cached read") {
+            read.invalidateAll()
+            val key = read.keyFor("file_read", """{"path":"/tmp/b"}""")!!
+            read.put(key, "contents")
+            read.get(key) == "contents" && run { read.invalidateAll(); read.get(key) == null }
+        }
+        card.check("a stale read expires instead of being served") {
+            read.invalidateAll()
+            val key = read.keyFor("file_read", """{"path":"/tmp/c"}""")!!
+            read.put(key, "contents", now = 0L)
+            read.get(key, now = 1_000L, ttlMs = 300_000L) == "contents" &&
+                read.get(key, now = 400_000L, ttlMs = 300_000L) == null
+        }
+
+        card.writeTo()
+        card.assertAllPassed()
+    }
+
+    @Test
     fun contextPressureContract() {
         val card = EvalScorecard("context-pressure")
 

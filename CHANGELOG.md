@@ -3,6 +3,22 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.0-audit — 2026-12-05 (versionCode 230)
+
+A scoring round: every board scored against evidence, the two weakest contracts
+pinned as tests.
+
+- **New source contract**: `LoopExitBranchOrderTest` fixes the precedence of the
+  no-tool exit branches (DSML leak → refusal → truncation → empty turn → scheduled
+  nudge → steer → normal break) and asserts what each one owes the user. This
+  exists because an audit misread that order and "fixed" an already-correct path.
+- **New eval suite** `tool-cache-safety` (4 checks): only read-only tools are
+  cacheable, presentation fields don't split the key, any write invalidates every
+  cached read, stale entries expire instead of being served.
+- **New document** `docs/quality-scorecard.md`: 12 boards, the bar for 9.5, the
+  evidence behind each score and what is still missing. Eleven boards ≥9.5, package
+  size 9.0 (R8/dex/rootfs work still open, quantified inside).
+
 ## 2.1.1-loop — 2026-12-05 (versionCode 229)
 
 Verification round on the agent loop: no behaviour change, new guarantees.
