@@ -775,6 +775,7 @@ object QoderApi : BuiltInPlatformApi {
         repeat(3) {
             val obj = runCatching { JSONObject(text) }.getOrNull() ?: return@repeat
             val next = obj.optString("message", "")
+                .ifBlank { obj.optString("body", "") }
                 .ifBlank { obj.optJSONObject("error")?.optString("message", "").orEmpty() }
                 .ifBlank { obj.optString("error_description", "") }
             if (next.isBlank() || next == text) return@repeat
@@ -793,7 +794,8 @@ object QoderApi : BuiltInPlatformApi {
         while (chain.size < 4) {
             val current = node ?: break
             chain.add(current)
-            val message = current.optString("message", "")
+            // The stream envelope puts the payload in `body`; a plain API error uses `message`.
+            val message = current.optString("message", "").ifBlank { current.optString("body", "") }
             node = if (message.trimStart().startsWith("{")) {
                 runCatching { JSONObject(message) }.getOrNull()
             } else {
