@@ -3,6 +3,28 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.9-sandbox-truth — 2026-12-05 (versionCode 239)
+
+真机自检报告（22:11）暴露的三个"软件说好了、设备上没有"的问题。
+
+- **工具链清单在旧设备上永不升级。** `ensure_conf` 只在文件不存在时写默认值，所以设备一直
+  停在它第一次见到的那份清单：报告里 `minis-sandbox status` 只有 4 组，而发布版带 19 组；
+  `ToolchainBootstrap` 的一次性 marker 又把"再装一次"永久挡住。现在清单带 `# catalogue: N`
+  标记，版本不符就备份旧文件并重写；Kotlin 侧 marker 记录 `catalogue=N`，版本一变就重跑
+  bootstrap；两边版本号由 `ToolchainCatalogueTest` 钉住，改一边不改另一边会红。
+- **pypi.org 不可达导致 pip 组静默失败。** 报告里 `https://pypi.org/simple/` 超时（退出码
+  124），npm 和 apt 正常。装 pip 组前会先做 5 秒探测，不通就写清华镜像到 `/etc/pip.conf`
+  并说明原因，不再只留一句"安装失败"。
+- **`minis-cf whoami` 在网络抖动时直接抛 Python traceback。** 之前只捕获 `HTTPError`，
+  DNS 失败 / TLS 重置 / 代理改写都会把整段调用栈丢给 agent，于是它把网络问题读成"连不上"。
+  现在所有异常都变成结构化错误（并重试一次），whoami/doctor 明确区分"网络不可达"和
+  "凭据被拒绝"；`MINIS_CF_BASE` 可覆盖 API 根地址供离线自检。
+- **`minis-web --help` 返回 1**，调用方据此判定工具不存在；改回 0。
+- **`minis-sandbox status` 增加汇总行**（`x/19 组已就绪`）与当前 pip 源，缺多少一眼看到。
+
+CI 的 `audit` job 里新增了对 CLI 资源的**行为**测试：断网状态下跑 `cf.py whoami`/`doctor`
+必须非零退出、必须说"连不上"、且不许出现 `Traceback`；`webmd.py --help` 必须为 0。
+
 ## 2.2.8-connector — 2026-12-05 (versionCode 238)
 
 Cloudflare 连接器"显示已连接、agent 却用不了"的根因修复，以及长任务审批打扰的收敛。

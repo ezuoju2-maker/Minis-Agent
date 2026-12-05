@@ -27,13 +27,21 @@ object ToolchainBootstrap {
     private const val TAG = "ToolchainBootstrap"
     private const val TIMEOUT_MS = 45 * 60 * 1000L
     private const val MARKER = "toolchain-bootstrap.done"
+
+    /**
+     * Must match `CONF_VERSION` in assets/default_mount/usr/local/bin/minis-sandbox.
+     * A marker from an older catalogue used to mean the new groups were never installed on
+     * an existing device — the toolchain stayed half-empty and every "install everything"
+     * fix shipped in a release nobody could reach.
+     */
+    private const val CATALOGUE_VERSION = 3
     private const val LOG = "toolchain-bootstrap.log"
 
     fun maybeStart(context: Context) {
         val app = context.applicationContext
         val filesDir = app.filesDir
         val marker = File(filesDir, MARKER)
-        if (marker.isFile) return
+        if (marker.isFile && marker.readText().contains("catalogue=$CATALOGUE_VERSION")) return
         if (!isUnmetered(app)) {
             Log.i(TAG, "skipping bootstrap: active network is metered or absent")
             return
@@ -48,7 +56,7 @@ object ToolchainBootstrap {
                 val elapsed = (System.currentTimeMillis() - started) / 1000
                 log.appendText("[bootstrap] exit=$exit in ${elapsed}s\n")
                 if (exit == 0) {
-                    marker.writeText("done ${System.currentTimeMillis()}\n")
+                    marker.writeText("done ${System.currentTimeMillis()} catalogue=$CATALOGUE_VERSION\n")
                     Log.i(TAG, "toolchain bootstrap finished in ${elapsed}s")
                 } else {
                     Log.w(TAG, "toolchain bootstrap exited $exit; see ${log.absolutePath}")

@@ -21,6 +21,7 @@
   minis-cf ui                            打印控制台深链
 
 Token 来源：环境变量 CLOUDFLARE_API_TOKEN，或 /etc/minis/cf/config.json {"token": "..."}。
+（MINIS_CF_BASE 可覆盖 API 根地址，只用于离线自检。）
 建议只给需要的权限：Zone.DNS、Workers Scripts、Account Settings 读、KV、R2、Pages。
 """
 import json
@@ -30,7 +31,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE = "https://api.cloudflare.com/client/v4"
+BASE = os.environ.get("MINIS_CF_BASE", "https://api.cloudflare.com/client/v4").rstrip("/")
 DIR = os.environ.get("MINIS_CF_DIR", "/etc/minis/cf")
 CONF = os.path.join(DIR, "config.json")
 
@@ -67,15 +68,25 @@ def call(method, path, data=None, raw_body=None, content_type=None, query=None):
         body = raw_body
         headers["Content-Type"] = content_type or "application/javascript"
     req = urllib.request.Request(url, data=body, headers=headers, method=method)
-    try:
-        with urllib.request.urlopen(req, timeout=45) as r:
-            return json.loads(r.read().decode("utf-8", "replace"))
-    except urllib.error.HTTPError as e:
-        txt = e.read().decode("utf-8", "replace")
+    # Only HTTPError was handled before, so a DNS hiccup, a TLS reset or a proxy rewrite
+    # raised a full Python traceback at the agent. Everything becomes a normal error reply.
+    last = ""
+    for attempt in range(2):
         try:
-            return json.loads(txt)
-        except Exception:
-            return {"success": False, "errors": [{"message": txt[:400]}], "status": e.code}
+            with urllib.request.urlopen(req, timeout=45) as r:
+                return json.loads(r.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            txt = e.read().decode("utf-8", "replace")
+            try:
+                return json.loads(txt)
+            except Exception:
+                return {"success": False, "errors": [{"message": txt[:400]}], "status": e.code}
+        except Exception as e:  # noqa: BLE001 - the reply must always be structured
+            last = "%s: %s" % (type(e).__name__, e)
+            if attempt == 0:
+                continue
+    return {"success": False, "network": True,
+            "errors": [{"message": "连不上 Cloudflare（%s）" % last}]}
 
 
 def error_codes(res):
@@ -152,6 +163,8 @@ def cmd_whoami(args):
     if not accs.get("success"):
         codes = error_codes(accs)
         errs = "; ".join(str(e.get("message", e)) for e in accs.get("errors", []))
+        if accs.get("network"):
+            die("%s\n  先确认网络/代理，再重试；凭据本身没被判失效。" % errs)
         if any(c in (9109, 1000, 10000) for c in codes):
             die("Token 被拒绝（%s）。OAuth 令牌约 1 小时过期：在 设置 → 连接器 → Cloudflare "
                 "重新授权，或先跑 `minis-cf doctor`。" % (errs or codes))
@@ -337,10 +350,11 @@ def cmd_doctor(args):
     if not os.environ.get("CLOUDFLARE_API_TOKEN", "").strip():
         cfg = "配置文件 " + CONF
     print("来源: " + cfg)
-    try:
-        accs = call("GET", "/accounts?per_page=50")
-    except Exception as e:
-        die("连不上 api.cloudflare.com: %s" % e)
+    accs = call("GET", "/accounts?per_page=50")
+    if not accs.get("success") and accs.get("network"):
+        print("账户: " + "; ".join(str(e.get("message", e)) for e in accs.get("errors", [])))
+        print("结论: 网络问题，不是凭据问题。修好网络/代理后重跑 `minis-cf doctor`。")
+        sys.exit(1)
     if not accs.get("success"):
         codes = error_codes(accs)
         errs = "; ".join(str(e.get("message", e)) for e in accs.get("errors", []))

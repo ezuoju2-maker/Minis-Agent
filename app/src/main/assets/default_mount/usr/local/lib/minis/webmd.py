@@ -288,9 +288,10 @@ def extract(url):
 
 
 def main(argv):
-    if len(argv) < 3:
+    # `--help` is how a caller checks whether a tool exists; it must not look like an error.
+    if len(argv) < 3 or argv[1] in ("-h", "--help", "help"):
         print("usage: minis-web to-md <url> [-o 目录] [--name 名字] [--print] | batch <清单文件> [-o 目录] | text <url>")
-        return 1
+        return 0 if len(argv) >= 2 and argv[1] in ("-h", "--help", "help") else 1
     cmd, rest = argv[1], argv[2:]
     outdir, name, show, urls = OUT_DEFAULT, None, False, []
     i = 0

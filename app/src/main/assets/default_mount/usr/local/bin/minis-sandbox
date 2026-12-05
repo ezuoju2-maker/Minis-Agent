@@ -11,6 +11,9 @@ set -u
 
 CONF="${MINIS_SANDBOX_CONF:-/etc/minis/sandbox.conf}"
 STAMP_DIR=/var/cache/minis
+# 清单版本：设备上已有的 sandbox.conf 不会自动升级，导致新版本加了组、老用户永远看不到。
+# 每次改 DEFAULT 段就 +1，ensure_conf 用这个标记判断"该重写并备份旧文件"。
+CONF_VERSION=3
 APT_STAMP="$STAMP_DIR/apt-updated"
 APT_MAX_AGE=21600   # 6 小时内的 apt 索引直接复用
 
@@ -19,8 +22,15 @@ warn() { printf '! %s\n' "$*" >&2; }
 die()  { printf 'x %s\n' "$*" >&2; exit 1; }
 
 ensure_conf() {
-    [ -f "$CONF" ] && return 0
     mkdir -p "$(dirname "$CONF")" "$STAMP_DIR" 2>/dev/null || true
+    if [ -f "$CONF" ] && grep -q "^# catalogue: $CONF_VERSION$" "$CONF" 2>/dev/null; then
+        return 0
+    fi
+    if [ -f "$CONF" ]; then
+        backup="$CONF.bak.$(date +%Y%m%d%H%M%S)"
+        cp "$CONF" "$backup" 2>/dev/null && \
+            warn "工具链清单升到 v$CONF_VERSION（旧文件备份在 $backup）"
+    fi
     cat > "$CONF" <<'DEFAULT'
 # Minis 沙盒工具链清单 —— 直接改这个文件即可增删，改完 `minis-sandbox status` 生效。
 # 格式：类型|组名|说明|包（空格分隔）|用来判断是否已装的命令
@@ -48,6 +58,7 @@ npm|ts|TypeScript 与 tsx|typescript tsx|npm:typescript
 apt|offsec|安全测试（授权靶场）|nmap sqlmap nikto hydra john hashcat gobuster ffuf whatweb proxychains4 netcat-openbsd dnsutils|nmap sqlmap ffuf
 pip|offsec-py|渗透 Python 库|impacket mitmproxy pycryptodome|py:impacket
 DEFAULT
+    printf '# catalogue: %s\n' "$CONF_VERSION" >> "$CONF"
 }
 
 # 是否已装（dpkg 层）
@@ -118,8 +129,24 @@ apt_install() {
     [ "$ok" -gt 0 ]
 }
 
+# pypi.org is unreachable on some mobile networks; without this every pip group fails
+# with a bare "安装失败" and the toolchain silently stays incomplete.
+ensure_pip_index() {
+    [ -f /etc/pip.conf ] && return 0
+    have_cmd curl || return 0
+    if curl -sI -m 5 https://pypi.org/simple/ >/dev/null 2>&1; then return 0; fi
+    mkdir -p /etc
+    cat > /etc/pip.conf <<'PIP'
+[global]
+index-url = https://pypi.tuna.tsinghua.edu.cn/simple
+trusted-host = pypi.tuna.tsinghua.edu.cn
+PIP
+    warn "pypi.org 不可达，已改用清华镜像（/etc/pip.conf；minis-sandbox mirror intl 可还原）"
+}
+
 pip_install() {
     [ $# -eq 0 ] && return 0
+    ensure_pip_index
     have_cmd pip3 || apt_install python3 python3-pip || return 1
     mkdir -p "$STAMP_DIR"
     i=1
@@ -174,6 +201,20 @@ cmd_status() {
         printf '  %-8s %s · %s\n' "$name" "$desc" "$mark"
     done < "$CONF"
     echo
+    total_g=$(grep -vc '^#' "$CONF" 2>/dev/null || echo 0)
+    ready_g=$(grep -v '^#' "$CONF" 2>/dev/null | cut -d'|' -f5 | while read -r bins; do
+        t=0; o=0
+        for b in $bins; do t=$((t+1)); have_item "$b" && o=$((o+1)); done
+        [ "$t" -gt 0 ] && [ "$o" = "$t" ] && echo x
+    done | wc -l)
+    printf '汇总：%s/%s 组已就绪' "$ready_g" "$total_g"
+    [ "$ready_g" -lt "$total_g" ] && printf '（装全：minis-sandbox bootstrap；看缺什么：minis-sandbox status）'
+    echo
+    if [ -f /etc/pip.conf ] && grep -q 'index-url' /etc/pip.conf 2>/dev/null; then
+        printf 'pip 源：%s\n' "$(grep 'index-url' /etc/pip.conf | head -1 | cut -d= -f2- | tr -d ' ')"
+    else
+        printf 'pip 源：官方 pypi.org（不可达时自动切镜像）\n'
+    fi
     if [ -f "$CONF" ]; then echo "清单：$CONF"; fi
 }
 

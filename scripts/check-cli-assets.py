@@ -95,6 +95,32 @@ def check_no_secrets() -> None:
                 problems.append(f"{os.path.relpath(path, ROOT)}: looks like a real credential ({m.group(1)}…)")
 
 
+def run_tool(argv: list[str], env_extra: dict[str, str]) -> subprocess.CompletedProcess:
+    env = dict(os.environ)
+    env.update(env_extra)
+    return subprocess.run(argv, capture_output=True, text=True, env=env, timeout=60)
+
+
+def check_behaviour() -> None:
+    """Run the phone-facing paths that used to leak a traceback or a false error code."""
+    cf = os.path.join(LIB, "cf.py")
+    offline = {"MINIS_CF_BASE": "http://127.0.0.1:1", "CLOUDFLARE_API_TOKEN": "cfoat_" + "a" * 40}
+    for sub in ("whoami", "doctor"):
+        proc = run_tool([sys.executable, cf, sub], offline)
+        if proc.returncode == 0:
+            problems.append(f"cf.py {sub}: a dead network must not exit 0")
+        combined = proc.stdout + proc.stderr
+        if "Traceback" in combined:
+            problems.append(f"cf.py {sub}: leaked a traceback on a network failure")
+        if "连不上" not in combined:
+            problems.append(f"cf.py {sub}: did not say the host was unreachable")
+
+    web = os.path.join(LIB, "webmd.py")
+    proc = run_tool([sys.executable, web, "--help"], {})
+    if proc.returncode != 0:
+        problems.append(f"webmd.py --help: exit {proc.returncode}, a help flag must succeed")
+
+
 def main() -> int:
     if not os.path.isdir(BIN):
         print(f"missing {BIN}", file=sys.stderr)
@@ -112,6 +138,7 @@ def main() -> int:
             sh += 1
     check_wrappers()
     check_no_secrets()
+    check_behaviour()
     if problems:
         print(f"cli-assets: {len(problems)} problem(s)")
         for p in problems:
