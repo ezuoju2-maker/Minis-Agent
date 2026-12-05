@@ -72,7 +72,7 @@ object ToolchainBootstrap {
         if (PRootKernel.prootLoader32Path.isNotEmpty()) env["PROOT_LOADER_32"] = PRootKernel.prootLoader32Path
         env["TERM"] = "dumb"
         for ((k, v) in PRootKernel.customEnvironment) env[k] = v
-        val process = pb.start()
+        val process = SpawnSignalMask.start(pb)
         val finished = process.waitFor(TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
         if (!finished) {
             runCatching { process.destroy() }
