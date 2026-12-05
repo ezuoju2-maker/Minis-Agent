@@ -99,6 +99,7 @@ fun ConnectorsScreen(onBack: () -> Unit) {
     var cfJob by remember { mutableStateOf<Job?>(null) }
     var ghExpires by remember { mutableStateOf(0L) }
     var cfExpires by remember { mutableStateOf(0L) }
+    var cfState by remember { mutableStateOf<CloudflareDeviceFlow.State?>(null) }
 
     // Silent renewal: an access token that expired an hour after connecting would
     // look like a broken account, so renew before the user can ever hit that.
@@ -108,6 +109,11 @@ fun ConnectorsScreen(onBack: () -> Unit) {
         }
         cfList = cfStore.list()
         cfActive = cfStore.activeSlot()
+        // "connected" has to mean the token still works, not that a row exists in prefs.
+        val active = cfList.firstOrNull { it.slot == cfActive } ?: cfList.firstOrNull()
+        cfState = if (active == null) null else withContext(Dispatchers.IO) {
+            CloudflareDeviceFlow.probe(active.token)
+        }
     }
 
     fun openBrowser(url: String) {
@@ -228,6 +234,7 @@ fun ConnectorsScreen(onBack: () -> Unit) {
                             }
                             cfList = cfStore.list()
                             cfActive = cfStore.activeSlot()
+                            cfState = withContext(Dispatchers.IO) { CloudflareDeviceFlow.probe(token.accessToken) }
                             cfFlow = if (accountId.isEmpty()) {
                                 FlowState(hint = "已授权，但没读到任何账户（该账号可能还没开通 Workers）")
                             } else {
@@ -247,6 +254,21 @@ fun ConnectorsScreen(onBack: () -> Unit) {
             }
         }
     }
+
+    val cfStatus: String = when (val st = cfState) {
+        null -> ""
+        is CloudflareDeviceFlow.State.Ok -> {
+            val who = st.email.ifEmpty { st.accounts.firstOrNull()?.name.orEmpty() }
+            "已连接 · 凭据有效" + (if (who.isNotEmpty()) " · $who" else "") +
+                " · ${st.accounts.size} 个账户"
+        }
+        is CloudflareDeviceFlow.State.NoAccount ->
+            "已连接，但该授权看不到任何 Cloudflare 账户（可能还没开通 Workers）"
+        is CloudflareDeviceFlow.State.Rejected -> "凭据不可用：${st.detail}"
+        is CloudflareDeviceFlow.State.Unreachable -> "网络不可达：${st.detail}"
+    }
+    val cfOk = cfState?.usable == true
+    val cfReauth = cfList.firstOrNull { cfStore.needsReauth(it.slot) }
 
     BackHandler(enabled = open != null) { open = null }
 
@@ -299,6 +321,8 @@ fun ConnectorsScreen(onBack: () -> Unit) {
                     PlatformCard(
                         name = "Cloudflare",
                         summary = if (cfList.isEmpty()) "未连接"
+                        else if (cfState is CloudflareDeviceFlow.State.Rejected) "需重新授权"
+                        else if (cfReauth != null) "需重新授权 · ${cfReauth.name}"
                         else "${cfList.size} 个账号 · ${cfList.firstOrNull { it.slot == cfActive }?.name ?: cfList.first().name}",
                         count = cfList.size,
                         logo = { size ->
@@ -364,6 +388,14 @@ fun ConnectorsScreen(onBack: () -> Unit) {
                             )
                         },
                     )
+                    if (cfStatus.isNotEmpty()) {
+                        Text(
+                            text = cfStatus + if (cfReauth != null) " · 请重新授权：${cfReauth.name}" else "",
+                            fontSize = 11.sp,
+                            color = if (cfOk && cfReauth == null) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
+                        )
+                    }
                     AccountSection(
                         empty = "还没有账号",
                         rows = cfList.map { a ->
@@ -377,6 +409,11 @@ fun ConnectorsScreen(onBack: () -> Unit) {
                             cfStore.setActive(cfList[index].slot)
                             cfList = cfStore.list()
                             cfActive = cfStore.activeSlot()
+                            scope.launch {
+                                cfState = withContext(Dispatchers.IO) {
+                                    CloudflareDeviceFlow.probe(cfStore.list().firstOrNull { it.slot == cfActive }?.token.orEmpty())
+                                }
+                            }
                         },
                         onDelete = { index ->
                             cfStore.remove(cfList[index].slot)

@@ -94,4 +94,30 @@ class CommandRiskPolicyTest {
         assertEquals(CommandRiskPolicy.Level.WARN, level("rm -rf .."))
         assertEquals(CommandRiskPolicy.Level.WARN, level("rm -rf *"))
     }
+
+    @Test
+    fun `a multi-line script alone is not a risk`() {
+        // Long autonomous work writes heredocs and multi-step scripts constantly. Multiline
+        // used to be WARN, so every such step stopped for a tap; the destructive shapes are
+        // matched per line by the rules above and still fire inside a multi-line command.
+        val plain = """
+            set -e
+            mkdir -p /var/minis/workspace/build
+            cd /var/minis/workspace/build
+            cmake .. && make -j4
+        """.trimIndent()
+        assertEquals(CommandRiskPolicy.Level.SAFE, CommandRiskPolicy.assess(plain).level)
+
+        val dangerous = """
+            echo start
+            rm -rf /
+        """.trimIndent()
+        assertEquals(CommandRiskPolicy.Level.BLOCK, CommandRiskPolicy.assess(dangerous).level)
+
+        val destructiveMidScript = """
+            set -e
+            git reset --hard HEAD~1
+        """.trimIndent()
+        assertEquals(CommandRiskPolicy.Level.WARN, CommandRiskPolicy.assess(destructiveMidScript).level)
+    }
 }

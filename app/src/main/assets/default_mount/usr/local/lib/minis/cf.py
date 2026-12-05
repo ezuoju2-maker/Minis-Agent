@@ -2,6 +2,7 @@
 """minis-cf — Cloudflare 全能力命令行（用你自己的 API Token，权限=Token 权限）。
 
   minis-cf whoami                       验证 Token、列出可见账号/区域
+  minis-cf doctor                       一条命令说清凭据类型/是否过期/能否用
   minis-cf zones                        所有域名
   minis-cf dns ls <域名>
   minis-cf dns add <域名> <记录名> <类型> <内容> [--proxied] [--ttl 1]
@@ -77,10 +78,18 @@ def call(method, path, data=None, raw_body=None, content_type=None, query=None):
             return {"success": False, "errors": [{"message": txt[:400]}], "status": e.code}
 
 
+def error_codes(res):
+    return [e.get("code") for e in res.get("errors", []) if isinstance(e, dict)]
+
+
 def ok(res):
     if not res.get("success", False):
         errs = "; ".join(str(e.get("message", e)) for e in res.get("errors", []))
-        print("x " + (errs or "请求失败"), file=sys.stderr)
+        msg = errs or "请求失败"
+        if any(c in (9109, 1000, 10000) for c in error_codes(res)):
+            msg += "\n  凭据被 Cloudflare 拒绝（多半是 OAuth Token 已过期或被撤销）。\n" \
+                   "  跑 `minis-cf doctor` 看清楚状态；仍然无效就在 设置 → 连接器 → Cloudflare 重新授权一次。"
+        print("x " + msg, file=sys.stderr)
         sys.exit(1)
     return res.get("result")
 
@@ -122,14 +131,37 @@ def positional(args):
     return out
 
 
+def token_kind(t):
+    if t.startswith("cfoat_"):
+        return "Wrangler OAuth 访问令牌 (cfoat_)"
+    if t.startswith("cfut_"):
+        return "用户 API Token (cfut_)"
+    if t.startswith("cfat_"):
+        return "账户 API Token (cfat_)"
+    if t.startswith("cfk_"):
+        return "全局 API Key (cfk_)"
+    return "旧格式 API Token"
+
+
 def cmd_whoami(args):
-    v = call("GET", "/user/tokens/verify")
-    print("Token: " + ("有效" if v.get("success") else "无效"))
-    if not v.get("success"):
-        print(json.dumps(v.get("errors"), ensure_ascii=False))
-        return
-    print("状态: " + str((v.get("result") or {}).get("status")))
+    t = token()
+    print("凭据: " + token_kind(t) + "，长度 %d" % len(t))
+    # /user/tokens/verify only understands API tokens; an OAuth token from the App's
+    # device flow is rejected there while every real call works. Probe /accounts instead.
     accs = call("GET", "/accounts?per_page=50")
+    if not accs.get("success"):
+        codes = error_codes(accs)
+        errs = "; ".join(str(e.get("message", e)) for e in accs.get("errors", []))
+        if any(c in (9109, 1000, 10000) for c in codes):
+            die("Token 被拒绝（%s）。OAuth 令牌约 1 小时过期：在 设置 → 连接器 → Cloudflare "
+                "重新授权，或先跑 `minis-cf doctor`。" % (errs or codes))
+        die(errs or "无法读取账户列表")
+    user = call("GET", "/user")
+    if user.get("success"):
+        u = user.get("result") or {}
+        if u.get("email"):
+            print("邮箱: " + str(u.get("email")))
+    print("Token: 有效（/accounts 可读）")
     for a in (accs.get("result") or []):
         print("账号: %s  %s" % (a.get("name"), a.get("id")))
     zs = call("GET", "/zones?per_page=50")
@@ -297,6 +329,40 @@ def cmd_api(args):
     print(json.dumps(res.get("result"), ensure_ascii=False, indent=1))
 
 
+def cmd_doctor(args):
+    """One-shot state report: what the agent should read before blaming the network."""
+    t = token()
+    print("凭据: " + token_kind(t) + "，长度 %d" % len(t))
+    cfg = "环境变量 CLOUDFLARE_API_TOKEN"
+    if not os.environ.get("CLOUDFLARE_API_TOKEN", "").strip():
+        cfg = "配置文件 " + CONF
+    print("来源: " + cfg)
+    try:
+        accs = call("GET", "/accounts?per_page=50")
+    except Exception as e:
+        die("连不上 api.cloudflare.com: %s" % e)
+    if not accs.get("success"):
+        codes = error_codes(accs)
+        errs = "; ".join(str(e.get("message", e)) for e in accs.get("errors", []))
+        print("账户: 读取失败 %s %s" % (codes, errs))
+        if any(c in (9109, 1000, 10000) for c in codes):
+            print("结论: 凭据过期/被撤销。请重新授权（设置 → 连接器 → Cloudflare），"
+                  "或换一个 API Token。")
+        else:
+            print("结论: 凭据有效但缺少 account:read 权限，或账号没有可用账户。")
+        return
+    accounts = accs.get("result") or []
+    print("账户: %d 个" % len(accounts))
+    for a in accounts:
+        print("  - %s  %s" % (a.get("name"), a.get("id")))
+    zs = call("GET", "/zones?per_page=50")
+    if zs.get("success"):
+        print("域名: %d 个" % len(zs.get("result") or []))
+    else:
+        print("域名: 读取失败（缺 zone:read）")
+    print("结论: 可用。后续命令直接跑，不需要重新授权。")
+
+
 def cmd_ui(args):
     acc = first_account()
     print("控制台: https://dash.cloudflare.com/%s" % acc)
@@ -305,7 +371,7 @@ def cmd_ui(args):
 CMDS = {
     "whoami": cmd_whoami, "zones": cmd_zones, "dns": cmd_dns, "workers": cmd_workers,
     "kv": cmd_kv, "r2": cmd_r2, "pages": cmd_pages, "tunnels": cmd_tunnels,
-    "purge": cmd_purge, "api": cmd_api, "ui": cmd_ui,
+    "purge": cmd_purge, "api": cmd_api, "ui": cmd_ui, "doctor": cmd_doctor,
 }
 
 

@@ -3,6 +3,29 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.8-connector — 2026-12-05 (versionCode 238)
+
+Cloudflare 连接器"显示已连接、agent 却用不了"的根因修复，以及长任务审批打扰的收敛。
+
+- **根因一：`minis-cf whoami` 用错端点。** Cloudflare 的 `/user/tokens/verify` 只认 API
+  Token；设备流拿到的是 `cfoat_` 开头的 OAuth 访问令牌，即使每个真实调用都正常，这个端点
+  也会回 `code 1000 Invalid API Token`。agent 第一步就跑 `whoami`，于是把好令牌判成死令牌，
+  报"无法连接"。`whoami` 改为探测 `/accounts`（OAuth 与 API Token 都认），并按令牌前缀
+  说明凭据类型。
+- **根因二：状态是"有一条记录"而不是"令牌能用"。** 连接器卡片只要 prefs 里有行就显示已连接。
+  现在进入页面即对当前槽位做一次真实探测，区分"凭据有效 / 看不到账户 / 已过期 / 网络不可达"，
+  并把"需重新授权"直接写到卡片上。
+- **根因三：一小时过期。** 除了打开页面和冷启动，新增 15 分钟后台续期；续期后写回该槽位自己
+  的环境变量（此前只更新当前槽位，第二个账号会一直拿着过期令牌）；refresh token 被撤销时
+  标记 `dead`，不再无限重试并伪装正常。
+- **新增 `minis-cf doctor`**：一条命令输出凭据类型、来源、账户数、域名数、结论，agent 自查
+  不必再猜。
+- **审批收敛**：多行脚本不再单独触发确认（多行本身无害，破坏性形状仍逐行命中 BLOCK/WARN）；
+  新增"本会话全部放行"选项，长任务里不再每条命令都停一次，BLOCK 依然硬拦。
+- **新增 `scripts/check-cli-assets.py`** 并入 CI：所有 `minis-*` 的 Python/Shell 资源做语法
+  与引用检查、调度表一致性检查、明文凭据扫描——这类"单测全绿、手机上炸"的问题第一次被门禁
+  覆盖。
+
 ## 2.2.7-audit — 2026-12-05 (versionCode 237)
 
 Whole-tree source audit: 853 files scanned mechanically for the defect classes that have

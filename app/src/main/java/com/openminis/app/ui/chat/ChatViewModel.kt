@@ -9535,10 +9535,15 @@ class ChatViewModel(
         }
         val pending = (submission as com.openminis.app.agent.approval.Submission.NeedsUser).pending
         val allowOnce = "允许，本次会话内记住"
+        val allowSessionAll = "本会话全部放行"
         val allowAlways = "始终允许"
         val deny = "拒绝"
         val options = org.json.JSONArray()
             .put(JSONObject().put("label", allowOnce).put("description", "本会话内同一类命令不再询问"))
+            .put(
+                JSONObject().put("label", allowSessionAll)
+                    .put("description", "本会话内所有需确认的命令都不再询问；危险命令仍会被拦截"),
+            )
             .put(JSONObject().put("label", allowAlways).put("description", "永久允许这一类命令"))
             .put(JSONObject().put("label", deny).put("description", "不执行，并让模型换更安全的做法"))
         val question = JSONObject()
@@ -9564,6 +9569,7 @@ class ChatViewModel(
         }.orEmpty()
         val mode = when {
             answer.any { it.contains("始终") } -> com.openminis.app.agent.approval.ApprovalMode.ALLOW_ALWAYS
+            answer.any { it.contains("全部") } -> com.openminis.app.agent.approval.ApprovalMode.ALLOW_ALL_SESSION
             answer.any { it.contains("允许") } -> com.openminis.app.agent.approval.ApprovalMode.ALLOW_SESSION
             else -> com.openminis.app.agent.approval.ApprovalMode.DENY
         }
@@ -10355,7 +10361,7 @@ Available tools:
 - 资产与结论（`minis-assets`）：开工先 `project new <名字> --scope <授权范围>`；`add/ls/show/status/note` 管资产，`finding --title … --sev … --conf … --evidence …` 记结论，`stage` 记阶段，`export md` 直接出报告。结论必须有证据：没拿到回显或回调只能写 suspected，不能写 confirmed。
 - 出口（`minis-proxy`）：内置 21 个公开/开源源（SpeedX、monosans、clarketm、hideip.me、proxifly、mmpx12、ShiftyTR、ALIILAPRO、sunny9577、proxyspace、hookzof、roosterkid、proxy-list.download、ProxyScrape、GeoNode 等），一次 `refresh` 能拉到一万多个候选，自动去重、并发校验、按出口 IP 查 DNSBL 黑名单、用 httpbin 判匿名性（elite/anonymous/transparent）、给 0-100 分。池子保留全部候选，判断依据只作为字段暴露（alive/latency/exit_ip/country/isp/anonymity/blacklist/hosting/score），`ls` 可按 --no-bl / --no-idc / --max-latency / --min-score / --anon / --country 任意组合，`-j` 出 JSON，`show <id>` 看单个全字段；用哪个由你判断，`use` 只提示风险不拦截，`--clean` 只是一个便捷预设。每探测一次会更新 EWMA 健康度（连续失败自动降权），`pick [--n 3] [--clean] [--env]` 按 分数+健康度+延迟 直接排最优出口。来源可 `add <url|文件>`（支持纯文本/HTML/JSON 三种格式）或 `sources remove`，接自建 proxy_pool 也行；`provider add webshare <token>` 接免费额度。
 - 带外（`minis-oob`）：`init dnslog` 零注册拿 DNS 回调（纯 DNS 盲注用），`init http <worker地址> <口令> <通配域名>` 走自建 Cloudflare Worker（HTTP/HTTPS），`init api <模板>` 接任意自建接口；`new <标签>` 发域名，`wait <token> 180` 等命中（命中退出码 0，超时 2）。没有命中就不许把漏洞写成“已确认”。
-- Cloudflare（`minis-cf`）：在 设置 → Cloudflare 填一次 Token（权限等于 Token 权限），之后 `whoami`、`zones`、`dns ls|add|rm|export`、`workers ls|deploy`、`kv`、`r2`、`pages`、`purge`，以及 `api <METHOD> <路径>` 打通任意接口。
+- Cloudflare（`minis-cf`）：在 设置 → 连接器 → Cloudflare 授权一次（OAuth 或 API Token 均可，权限等于 Token 权限），之后 `doctor`、`whoami`、`zones`、`dns ls|add|rm|export`、`workers ls|deploy`、`kv`、`r2`、`pages`、`purge`，以及 `api <METHOD> <路径>` 打通任意接口。**报错先跑 `minis-cf doctor`**：它会说清是凭据过期（OAuth 约 1 小时）、权限不足，还是网络不可达；`whoami` 不用 `/user/tokens/verify`（该端点只认 API Token，会把有效的 OAuth 令牌判成无效）。
 - 范围闸门（`minis-scope`）：`minis-scope set <项目名> <域名/IP/CIDR...>` 之后，`minis-bb` 与 `minis-verify` 会自动拒绝越界目标（退出码 3）；`ls/check/add/deny` 可维护，`off` 只在自建靶场用。不配置则全部放行。
 - 验证器（`minis-verify`）：`sqli / xss / ssti / crlf / xxe / redirect / traversal / ssrf / cmdi / creds / nosql / lfi / jwt / bucket`。每条给 confirmed / likely / suspected / false 和请求证据，confirmed 自动写进资产库。`nosql` 用真/假布尔对比对，避免把随机长度变化当命中；`lfi` 先用 `php://filter` 读源码，再试 `..`/编码/截断读 passwd；`batch <清单>` 一行一个 `检查 目标 [参数]` 批量跑并汇总命中。`ssrf` 与 `cmdi` 依赖 `minis-oob` 已配置来源；时间型与报错型不需要。
 - 身份档案（`minis-auth`）：`save <名字> --cookie "sid=..." --header "K: V"` 或直接 `--curl "curl ... -H ..."`；`eval "$(minis-auth use <名字>)"` 之后 bb 与 verify 自动带上，换账号开新档案即可并行。

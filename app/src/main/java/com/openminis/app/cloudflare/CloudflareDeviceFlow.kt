@@ -215,12 +215,115 @@ object CloudflareDeviceFlow {
     suspend fun accounts(token: String): List<Account> = withContext(Dispatchers.IO) {
         val (status, json) = get("$API_BASE/accounts?per_page=50", token)
         if (status !in 200..299) return@withContext emptyList()
-        val arr = json.optJSONArray("result") ?: return@withContext emptyList()
-        (0 until arr.length()).mapNotNull { i ->
+        parseAccounts(json)
+    }
+
+    /**
+     * What kind of credential this string is. Wrangler's device flow returns a `cfoat_`
+     * OAuth access token, which is NOT a user API token — `/user/tokens/verify` answers
+     * "Invalid API Token" for it even while every real call works. Treating that reply as
+     * "token invalid" is what made the app report a broken connector after a good login.
+     */
+    enum class Credential { OAUTH_WRANGLER, USER_TOKEN, ACCOUNT_TOKEN, GLOBAL_KEY, UNKNOWN }
+
+    fun credentialOf(token: String): Credential = when {
+        token.startsWith("cfoat_") -> Credential.OAUTH_WRANGLER
+        token.startsWith("cfut_") -> Credential.USER_TOKEN
+        token.startsWith("cfat_") -> Credential.ACCOUNT_TOKEN
+        token.startsWith("cfk_") -> Credential.GLOBAL_KEY
+        else -> Credential.UNKNOWN
+    }
+
+    sealed class State {
+        abstract val usable: Boolean
+        data class Ok(val accounts: List<Account>, val email: String) : State() {
+            override val usable: Boolean get() = true
+        }
+
+        /** The credential works, the login just cannot see any account (no Workers signup). */
+        data class NoAccount(val email: String) : State() {
+            override val usable: Boolean get() = true
+        }
+
+        data class Rejected(val status: Int, val detail: String) : State() {
+            override val usable: Boolean get() = false
+        }
+
+        data class Unreachable(val detail: String) : State() {
+            override val usable: Boolean get() = false
+        }
+    }
+
+    private fun parseAccounts(json: JSONObject): List<Account> {
+        val arr = json.optJSONArray("result") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id", "")
             if (id.isEmpty()) null else Account(id, o.optString("name", id))
         }
+    }
+
+    private fun errorText(json: JSONObject, status: Int): String {
+        val err = json.optJSONArray("errors")?.optJSONObject(0)
+        val code = err?.optInt("code", 0) ?: 0
+        val message = err?.optString("message", "").orEmpty()
+        val tail = if (code == 9109 || code == 1000) "（Token 已过期或被撤销，需要重新授权）" else ""
+        return (message.ifEmpty { "HTTP $status" }) + tail
+    }
+
+    /**
+     * Liveness check that works for both credential kinds: ask for something every
+     * usable token can read. Never use /user/tokens/verify here — it only knows API tokens.
+     */
+    suspend fun probe(token: String): State = withContext(Dispatchers.IO) {
+        if (token.isBlank()) return@withContext State.Rejected(401, "没有 Token")
+        val got = runCatching { get("$API_BASE/accounts?per_page=50", token) }.getOrNull()
+            ?: return@withContext State.Unreachable("连不上 api.cloudflare.com")
+        val (status, json) = got
+        when {
+            status in 200..299 && json.optBoolean("success", false) -> {
+                val list = parseAccounts(json)
+                if (list.isEmpty()) State.NoAccount(email(token)) else State.Ok(list, email(token))
+            }
+            status == 401 || status == 403 -> State.Rejected(status, errorText(json, status))
+            status == 429 || status >= 500 -> State.Unreachable("Cloudflare 返回 HTTP $status")
+            else -> State.Rejected(status, errorText(json, status))
+        }
+    }
+
+    /** Refresh result that keeps the reason, so a revoked grant can be surfaced instead of retried forever. */
+    sealed class Refresh {
+        data class Ok(val token: Token) : Refresh()
+        data class Rejected(val detail: String) : Refresh()
+        data class Transient(val detail: String) : Refresh()
+    }
+
+    suspend fun refreshDetailed(refreshToken: String): Refresh = withContext(Dispatchers.IO) {
+        if (refreshToken.isBlank()) return@withContext Refresh.Rejected("没有 refresh token")
+        val got = runCatching {
+            post(
+                TOKEN_URL,
+                mapOf(
+                    "client_id" to CLIENT_ID,
+                    "refresh_token" to refreshToken,
+                    "grant_type" to "refresh_token",
+                ),
+            )
+        }.getOrNull() ?: return@withContext Refresh.Transient("连不上 dash.cloudflare.com")
+        val (status, json) = got
+        val token = json.optString("access_token", "")
+        if (status in 200..299 && token.isNotEmpty()) {
+            return@withContext Refresh.Ok(
+                Token(
+                    accessToken = token,
+                    refreshToken = json.optString("refresh_token", "").ifEmpty { refreshToken },
+                    expiresInSeconds = json.optLong("expires_in", 0L),
+                    scope = json.optString("scope", ""),
+                )
+            )
+        }
+        val detail = errorText(json, status)
+        if (status in 400..499) Refresh.Rejected(detail) else Refresh.Transient(detail)
     }
 
     /** Exchange a refresh token for a new access token (rotating refresh tokens are returned too). */
@@ -255,12 +358,8 @@ object CloudflareDeviceFlow {
         json.optJSONObject("result")?.optString("email", "").orEmpty()
     }
 
-    suspend fun verify(token: String): Account? = withContext(Dispatchers.IO) {
-        val (status, json) = get("$API_BASE/user/tokens/verify", token)
-        if (status in 200..299 && json.optBoolean("success", false)) {
-            accounts(token).firstOrNull()
-        } else {
-            null
-        }
+    suspend fun verify(token: String): Account? = when (val state = probe(token)) {
+        is State.Ok -> state.accounts.firstOrNull()
+        else -> null
     }
 }

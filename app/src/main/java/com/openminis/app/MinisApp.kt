@@ -184,9 +184,7 @@ class MinisApp : Application(), ImageLoaderFactory {
             Log.w("MinisApp", "NativeCrashHandler install failed: ${t.message}")
         }
 
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
-            runCatching { com.openminis.app.cloudflare.CloudflareTokenKeeper.refreshExpiring(this@MinisApp) }
-        }
+        com.openminis.app.cloudflare.CloudflareTokenKeeper.startPeriodic(this)
 
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             runCatching {

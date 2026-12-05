@@ -2,7 +2,18 @@ package com.openminis.app.agent.approval
 
 enum class CommandRisk { SAFE, WARN, BLOCK }
 
-enum class ApprovalMode { ASK, ALLOW_SESSION, ALLOW_ALWAYS, DENY }
+enum class ApprovalMode {
+    ASK,
+    ALLOW_SESSION,
+    /**
+     * Every WARN command of this session runs without asking. Long autonomous runs
+     * (a black-box engagement, a build-fix loop) otherwise stop on every multi-line
+     * shell step, which is interruption, not safety: BLOCK is still refused here.
+     */
+    ALLOW_ALL_SESSION,
+    ALLOW_ALWAYS,
+    DENY,
+}
 
 sealed class ApprovalDecision {
     object Execute : ApprovalDecision()
@@ -20,6 +31,7 @@ class CommandApprovalPolicy(
 
     private companion object {
         const val ALWAYS_SCOPE = "*always*"
+        const val SCOPE_WIDE = "*every*"
     }
 
     fun fingerprint(command: String): String {
@@ -43,19 +55,33 @@ class CommandApprovalPolicy(
         val key = scopedKey(scope, command)
         expire(nowMs)
         // "always allow" is the one mode the user chose without a session in mind.
-        val mem = remembered[key] ?: remembered[scopedKey(ALWAYS_SCOPE, command)]
+        val mem = remembered[key]
+            ?: remembered[scopedKey(ALWAYS_SCOPE, command)]
+            ?: remembered[scopedKey(scope, SCOPE_WIDE)]
         when (risk) {
             CommandRisk.BLOCK -> return ApprovalDecision.Refuse("blocked by safety policy: $key")
             CommandRisk.SAFE -> return ApprovalDecision.Execute
             CommandRisk.WARN -> {
                 if (mem == null) return ApprovalDecision.Ask
                 return when (mem.mode) {
-                    ApprovalMode.ALLOW_SESSION, ApprovalMode.ALLOW_ALWAYS -> ApprovalDecision.Execute
+                    ApprovalMode.ALLOW_SESSION,
+                    ApprovalMode.ALLOW_ALL_SESSION,
+                    ApprovalMode.ALLOW_ALWAYS -> ApprovalDecision.Execute
                     ApprovalMode.DENY -> ApprovalDecision.Refuse("denied by user: $key")
                     ApprovalMode.ASK -> ApprovalDecision.Ask
                 }
             }
         }
+    }
+
+    /** Approve every WARN command of this session; BLOCK ignores this. */
+    fun rememberScopeWide(scope: String, nowMs: Long = System.currentTimeMillis()) {
+        remembered[scopedKey(scope, SCOPE_WIDE)] = Remembered(ApprovalMode.ALLOW_ALL_SESSION, nowMs, scope)
+    }
+
+    fun scopeWideAllowed(nowMs: Long, scope: String = "session"): Boolean {
+        expire(nowMs)
+        return remembered[scopedKey(scope, SCOPE_WIDE)]?.mode == ApprovalMode.ALLOW_ALL_SESSION
     }
 
     fun remember(command: String, mode: ApprovalMode, nowMs: Long, scope: String = "session"): String {
@@ -72,7 +98,7 @@ class CommandApprovalPolicy(
         expire(nowMs)
         return remembered[scopedKey(scope, command)]?.mode
             ?: remembered[scopedKey(ALWAYS_SCOPE, command)]?.mode
-            ?: ApprovalMode.ASK
+            ?: if (scopeWideAllowed(nowMs, scope)) ApprovalMode.ALLOW_ALL_SESSION else ApprovalMode.ASK
     }
 
     fun revoke(command: String): Boolean {

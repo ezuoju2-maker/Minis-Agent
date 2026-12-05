@@ -149,9 +149,15 @@ jobs:
       - name: Static source audit
         run: |
           python3 scripts/audit-sources.py --strict | tee audit.txt
+      # The minis-* tools are shipped assets, so no Kotlin test ever runs them.
+      - name: Sandbox CLI assets
+        run: |
+          python3 scripts/check-cli-assets.py | tee cli-assets.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: source-audit
-          path: audit.txt
+          path: |
+            audit.txt
+            cli-assets.txt
           if-no-files-found: warn

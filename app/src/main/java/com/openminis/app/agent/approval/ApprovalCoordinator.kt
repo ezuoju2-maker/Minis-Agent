@@ -53,6 +53,11 @@ class ApprovalCoordinator(
                 policy.remember(pending.command, mode, nowMs)
                 Resolution.Approved(pending.command, mode)
             }
+            ApprovalMode.ALLOW_ALL_SESSION -> {
+                policy.rememberScopeWide("session", nowMs)
+                policy.remember(pending.command, ApprovalMode.ALLOW_ALL_SESSION, nowMs)
+                Resolution.Approved(pending.command, mode)
+            }
         }
     }
 
@@ -69,6 +74,7 @@ class ApprovalCoordinator(
             when (resolution.remembered) {
                 ApprovalMode.ALLOW_ALWAYS -> "always allow"
                 ApprovalMode.ALLOW_SESSION -> "allow for this session"
+                ApprovalMode.ALLOW_ALL_SESSION -> "allow every confirmation for the rest of this session"
                 else -> "ask again"
             }
         }."

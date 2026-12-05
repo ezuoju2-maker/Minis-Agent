@@ -105,4 +105,30 @@ class CommandApprovalPolicyTest {
         p.remember("rm -rf build", ApprovalMode.ASK, now)
         assertTrue(p.decide("rm -rf build", CommandRisk.WARN, now) is ApprovalDecision.Ask)
     }
+
+    @Test
+    fun `session wide allow runs every warn command but never a blocked one`() {
+        val p = CommandApprovalPolicy()
+        p.rememberScopeWide("session", now)
+        assertTrue(p.scopeWideAllowed(now))
+        assertTrue(p.decide("rm -rf build", CommandRisk.WARN, now) is ApprovalDecision.Execute)
+        assertTrue(p.decide("chmod 777 /tmp/x", CommandRisk.WARN, now) is ApprovalDecision.Execute)
+        assertTrue("BLOCK outranks a blanket approval", p.decide("rm -rf /", CommandRisk.BLOCK, now) is ApprovalDecision.Refuse)
+    }
+
+    @Test
+    fun `session wide allow expires with the session ttl`() {
+        val p = CommandApprovalPolicy(sessionTtlMs = 60_000)
+        p.rememberScopeWide("session", now)
+        assertTrue(p.decide("rm -rf build", CommandRisk.WARN, now + 10_000) is ApprovalDecision.Execute)
+        assertTrue(p.decide("rm -rf build", CommandRisk.WARN, now + 200_000) is ApprovalDecision.Ask)
+    }
+
+    @Test
+    fun `session wide allow does not leak across scopes`() {
+        val p = CommandApprovalPolicy()
+        p.rememberScopeWide("s1", now)
+        assertTrue(p.decide("git reset --hard", CommandRisk.WARN, now, scope = "s1") is ApprovalDecision.Execute)
+        assertTrue(p.decide("git reset --hard", CommandRisk.WARN, now, scope = "s2") is ApprovalDecision.Ask)
+    }
 }

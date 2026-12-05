@@ -148,7 +148,9 @@ object CommandRiskPolicy {
             warnings.add("uses command substitution, so the command that actually runs is not the one shown")
         }
         if (EVAL_OR_EXEC.containsMatchIn(compact)) warnings.add("uses eval/exec, which hides the real command")
-        if (compact.contains('\n')) warnings.add("chains several commands on separate lines")
+        // A multi-line script is not itself a risk: every destructive or obfuscated shape
+        // below is matched per line by the rules above, so asking the user to approve every
+        // heredoc only stopped long autonomous work without making anything safer.
         if (RESET_HARD.containsMatchIn(compact)) warnings.add("git reset --hard discards uncommitted work")
         if (GIT_CLEAN.containsMatchIn(compact)) warnings.add("git clean -fdx deletes untracked files")
         if (CHMOD_777.containsMatchIn(compact)) warnings.add("chmod 777 on a root path")

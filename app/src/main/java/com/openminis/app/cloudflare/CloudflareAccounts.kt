@@ -53,6 +53,7 @@ class CloudflareAccounts(context: Context) {
         put(slotToken(slot), token, note)
         if (accountId.isNotEmpty()) put(idKey(slot), accountId, note)
         secrets(slot, refreshToken, expiresAt)
+        clearDead(slot)
         if (slot == 1) markActive(1)
     }
 
@@ -64,14 +65,33 @@ class CloudflareAccounts(context: Context) {
         prefs().edit().putString("rt_$slot", refreshToken).putLong("exp_$slot", expiresAt).apply()
     }
 
-    fun updateActiveToken(token: String, expiresAt: Long) {
-        val slot = activeSlot()
+    fun updateActiveToken(token: String, expiresAt: Long) = writeAccessToken(activeSlot(), token, expiresAt)
+
+    /**
+     * Write a renewed access token into the variable the sandbox reads. This used to be
+     * active-slot only, so a second account kept an hour-old token in its env var and
+     * failed with 401 while the connector still showed it as connected.
+     */
+    fun writeAccessToken(slot: Int, token: String, expiresAt: Long) {
         if (slot <= 0) return
-        val account = list().firstOrNull { it.slot == slot } ?: return
-        // slot 1 already is CLOUDFLARE_API_TOKEN, the name the agent shell reads
-        put(slotToken(slot), token, "Cloudflare · " + account.name)
+        val account = list().firstOrNull { it.slot == slot }
+        put(slotToken(slot), token, "Cloudflare · " + (account?.name ?: "账号 $slot"))
+        if (account != null && account.accountId.isNotEmpty()) put(idKey(slot), account.accountId, "Cloudflare")
         prefs().edit().putLong("exp_$slot", expiresAt).apply()
     }
+
+    /** A refresh that Cloudflare refused: the grant is gone, the user has to authorise again. */
+    fun markDead(slot: Int, reason: String) {
+        prefs().edit().putString("dead_$slot", reason.ifEmpty { "授权已失效" }).apply()
+    }
+
+    fun clearDead(slot: Int) {
+        prefs().edit().remove("dead_$slot").apply()
+    }
+
+    fun deadReason(slot: Int): String = prefs().getString("dead_$slot", "").orEmpty()
+
+    fun needsReauth(slot: Int): Boolean = deadReason(slot).isNotEmpty()
 
     private fun prefs() = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -79,7 +99,7 @@ class CloudflareAccounts(context: Context) {
         repo.entries.value.filter { e ->
             e.key.equals(slotToken(slot), ignoreCase = true) || e.key.equals(idKey(slot), ignoreCase = true)
         }.forEach { repo.delete(it.id) }
-        prefs().edit().remove("rt_$slot").remove("exp_$slot").apply()
+        prefs().edit().remove("rt_$slot").remove("exp_$slot").remove("dead_$slot").apply()
         if (activeSlot() == slot) {
             val next = list().firstOrNull()?.slot
             if (next != null) markActive(next) else markActive(0)
