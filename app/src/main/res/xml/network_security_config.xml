@@ -1,23 +1,14 @@
-<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!--
-      Cleartext stays allowed at the base level on purpose: users run local model
-      servers and MCP bridges over http on their LAN, and blocking it silently would
-      break them. What is NOT allowed any more is a user-installed CA anchoring
-      traffic for every host: that turned any "install this certificate" prompt into
-      a man-in-the-middle channel for a model that can fetch arbitrary URLs.
-      Debug builds keep the user CA so proxy debugging still works.
-    -->
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
+            <certificates src="user" />
         </trust-anchors>
     </base-config>
 
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">localhost</domain>
         <domain includeSubdomains="false">127.0.0.1</domain>
-        <domain includeSubdomains="false">10.0.2.2</domain>
     </domain-config>
 
     <domain-config cleartextTrafficPermitted="false">
@@ -32,12 +23,8 @@
         <domain includeSubdomains="true">github.com</domain>
         <domain includeSubdomains="true">githubcopilot.com</domain>
         <domain includeSubdomains="true">kimi.com</domain>
-    </domain-config>
-
-    <debug-overrides>
         <trust-anchors>
             <certificates src="system" />
-            <certificates src="user" />
         </trust-anchors>
-    </debug-overrides>
+    </domain-config>
 </network-security-config>

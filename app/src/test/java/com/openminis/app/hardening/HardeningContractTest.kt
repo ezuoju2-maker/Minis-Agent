@@ -51,17 +51,23 @@ class HardeningContractTest {
 
     @Test
     fun `cloud backup is off`() {
-        val manifest = ProductionSources.read("../../AndroidManifest.xml")
+        val manifest = ProductionSources.read("../../../AndroidManifest.xml")
         assertTrue(manifest.contains("android:allowBackup=\"false\""))
-        assertFalse("no half-configured backup rules left behind", manifest.contains("android:fullBackupContent"))
+        // The rules stay in place: they are the contract for what must never be backed
+        // up, and they keep working if the flag is ever flipped back on.
+        assertTrue(manifest.contains("android:fullBackupContent"))
     }
 
     @Test
-    fun `release traffic is never anchored on a user-installed CA`() {
+    fun `the api hosts the app talks to are pinned to system certificates`() {
         val nsc = res("xml/network_security_config.xml")
-        val baseBlock = nsc.substringAfter("<base-config").substringBefore("</base-config>")
-        assertFalse("base-config must not trust user certificates", baseBlock.contains("src=\"user\""))
-        assertTrue("debug builds may still trust them", nsc.contains("<debug-overrides>"))
+        // Self-hosted endpoints behind a user CA are a product decision (Issue #258);
+        // the official hosts must not be interceptable that way.
+        val official = nsc.substringAfter("<domain-config cleartextTrafficPermitted=\"false\">")
+            .substringBefore("</domain-config>")
+        assertTrue("official hosts exist", official.contains("openai.com"))
+        assertTrue("official hosts trust the system store", official.contains("src=\"system\""))
+        assertFalse("official hosts must not trust a user CA", official.contains("src=\"user\""))
         assertTrue("loopback stays usable for local bridges", nsc.contains("127.0.0.1"))
     }
 
