@@ -23,8 +23,10 @@ class NativeOffloadBindTest {
             assertTrue("abstract names are limited to 107 bytes", name.toByteArray().size < 107)
         }
         assertTrue("the live name is built from this process's uid and pid", server.contains(
-            "val socketName: String by lazy {\n" +
-                "        socketNameFor(android.os.Process.myUid(), android.os.Process.myPid())\n    }"))
+            "private val primarySocketName: String =\n" +
+                "        socketNameFor(android.os.Process.myUid(), android.os.Process.myPid())"))
+        assertTrue("shells read the name that actually bound, not a frozen one",
+            server.contains("val socketName: String get() = activeSocketName"))
     }
 
     @Test
@@ -32,7 +34,7 @@ class NativeOffloadBindTest {
         val start = server.substringAfter("fun start(rootfsDir: File) {").substringBefore("\n    }\n")
         assertFalse("start() must not throw", start.contains("throw "))
         assertFalse("no sleeping on the caller's (main) thread", start.contains("Thread.sleep"))
-        assertTrue(start.contains("val s = tryBind(attempt = 1)"))
+        assertTrue(start.contains("val s = tryBind(attempt = 1, name = primarySocketName)"))
         assertTrue(start.contains("retryThread = thread(name = \"native-offload-rebind\", isDaemon = true) { retryBindLoop() }"))
         assertFalse("the old foreground retry ladder is gone", server.contains("fun bindWithRetry"))
         val loop = server.substringAfter("private fun retryBindLoop() {").substringBefore("\n    }\n")
@@ -41,14 +43,20 @@ class NativeOffloadBindTest {
     }
 
     @Test
-    fun `awaitListening is false when nothing is bound or pending`() {
+    fun `awaitListening is false when nothing is bound or restartable`() {
         val t0 = System.currentTimeMillis()
         assertFalse(NativeOffloadServer.awaitListening(5_000L))
-        assertTrue("returns at once", System.currentTimeMillis() - t0 < 1_000L)
+        assertTrue("returns at once when there is no rootfs to bind against",
+            System.currentTimeMillis() - t0 < 1_000L)
         val await = server.substringAfter("fun awaitListening(").substringBefore("\n    }\n")
-        assertTrue("never blocks the main thread", await.contains("isCurrentThread == true) return false"))
-        assertTrue("waits only in the startup window, not on every command while degraded",
-            await.contains("if (sinceFail > AWAIT_WINDOW_MS) return false"))
+        assertFalse("a caller on the main thread must still be able to wait",
+            await.contains("isCurrentThread"))
+        assertFalse("a once-failed bind must not disable the gate forever",
+            server.contains("AWAIT_WINDOW_MS"))
+        assertTrue("waiting is bounded by the caller's budget", await.contains("val deadline = System.currentTimeMillis() + timeoutMs"))
+        assertTrue("the gate restarts a bind that never happened", await.contains("ensureStartedLocked()"))
+        assertTrue("a late bind is reported together with the server state",
+            await.contains("stateLine()"))
     }
 
     @Test
@@ -62,8 +70,8 @@ class NativeOffloadBindTest {
     fun `all four proot launchers pass the flag only while the server listens`() {
         for (f in listOf("FreshProcessShell.kt", "PersistentShell.kt", "TerminalSession.kt", "PRootKernel.kt")) {
             val src = ProductionSources.read("sandbox/$f")
-            assertTrue("$f gates --native-offload", src.contains(
-                "if (handlers.isNotEmpty() && NativeOffloadServer.awaitListening()) {\n" +
+            assertTrue("$f gates --native-offload through the self-healing entry point", src.contains(
+                "if (handlers.isNotEmpty() && NativeOffloadServer.awaitReady()) {\n" +
                     "            cmd.add(\"--native-offload=\${NativeOffloadServer.socketName}:"))
             assertFalse("$f has no ungated flag", src.contains("if (handlers.isNotEmpty()) {\n            cmd.add(\"--native-offload="))
         }
