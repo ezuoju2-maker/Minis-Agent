@@ -42,6 +42,18 @@ class HardeningContractTest {
         error("app build script not found")
     }
 
+    private fun findUp(rel: String): String {
+        var dir: File? = File("").absoluteFile
+        while (dir != null) {
+            val direct = File(dir, rel)
+            if (direct.isFile) return direct.readText()
+            val viaApp = File(dir, "app/$rel")
+            if (viaApp.isFile) return viaApp.readText()
+            dir = dir.parentFile
+        }
+        error("file not found: $rel")
+    }
+
     @Test
     fun `the app targets the current platform level`() {
         val g = gradle()
@@ -51,7 +63,7 @@ class HardeningContractTest {
 
     @Test
     fun `cloud backup is off`() {
-        val manifest = ProductionSources.read("../../../AndroidManifest.xml")
+        val manifest = findUp("src/main/AndroidManifest.xml")
         assertTrue(manifest.contains("android:allowBackup=\"false\""))
         // The rules stay in place: they are the contract for what must never be backed
         // up, and they keep working if the flag is ever flipped back on.
