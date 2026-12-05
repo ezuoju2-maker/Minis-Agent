@@ -1945,7 +1945,6 @@
     <string name="chat_error_max_tokens_truncated">回复被截断（已达到最大 Token 数）</string>
     <string name="chat_error_dsml_tool_call_leak">模型的工具调用格式出错（被写进了思考内容），已自动重试 2 次仍未成功。点「继续」再试一次。</string>
     <string name="error_empty_response_context_large">模型返回了空响应。会话上下文可能过大 —— 请尝试压缩上下文或开启新会话。</string>
-    <string name="error_empty_response_truncated">模型在写出任何内容前就撞上了输出上限。请重试，或把这一步拆小（例如一次只改一个文件、只跑一条命令）。</string>
     <string name="error_empty_response_after_tool">在工具结果之后，即使经过提醒，模型仍未返回任何响应。它可能已过载 —— 请重试或切换模型。</string>
     <string name="thinking_truncated_hint">显示最后 %1$dK / 共 %2$dK 字符</string>
     <string name="thinking_view_full">查看完整内容</string>

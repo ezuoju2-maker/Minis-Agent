@@ -3,6 +3,23 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.1.1-loop — 2026-12-05 (versionCode 229)
+
+Verification round on the agent loop: no behaviour change, new guarantees.
+
+- **Found and reverted a wrong "fix"**: a `length`/`max_tokens` stop with no text
+  already has its own branch (truncation notice, `Resume` offered, loop exits
+  normally). Classifying it as an empty turn would have stacked a recovery
+  reminder on top; four existing tests caught it, the change was reverted in full.
+- **New eval suites** (`LoopInvariantEvalSuiteTest`), 25 deterministic checks:
+  `loop-invariants` (empty turn vs truncation vs refusal, one-reminder-then-give-up,
+  interrupted tail), `tool-output-budget` (head/tail/error lines survive trimming,
+  spill path is advertised), `loop-control` (no-progress escalation, per-argument
+  isolation, read-after-write ordering and wave parallelism), `tool-argument-repair`
+  (truncated tail, near-miss field name, unknown tool refused), `context-pressure`
+  (offload/compact/exhaust thresholds, in-loop stop).
+- `evals/README.md` documents the new suites; `.gitignore` ignores Kotlin scratch.
+
 ## [2.1-trust] — 2026-12-05 — versionCode 228
 
 The "trust" release: it closes the gaps between a strong engineering core and a

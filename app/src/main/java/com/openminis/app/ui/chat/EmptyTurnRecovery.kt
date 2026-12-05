@@ -11,23 +11,11 @@ internal object EmptyTurnRecovery {
             "and take the next step or give the user a final answer; if more work is needed, " +
             "respond with the next tool call(s). Do not return an empty response.</system-reminder>"
 
-    /**
-     * A truncation ("length"/"max_tokens") with no text and no tool call is still an
-     * empty turn: the model burned its budget on reasoning. It used to fall through
-     * every branch here and end the turn silently, leaving the user with an empty
-     * bubble and no error.
-     */
     fun shouldClassifyAsEmptyTurn(hasText: Boolean, hasToolCall: Boolean, stopReason: String?): Boolean {
         if (hasText || hasToolCall) return false
-        val reason = stopReason?.trim()?.lowercase()
-        if (com.openminis.app.provider.StopReasons.isMaxTokens(reason)) return true
-        if (reason == null || reason == "stop" || reason == "end_turn") return true
-        return reason == "tool_calls" || reason == "tool_use"
+        if (stopReason == null || stopReason == "stop" || stopReason == "end_turn") return true
+        return stopReason == "tool_calls" || stopReason == "tool_use"
     }
-
-    /** True when the empty turn was cut off by the output-token ceiling. */
-    fun isEmptyFromTruncation(stopReason: String?): Boolean =
-        com.openminis.app.provider.StopReasons.isMaxTokens(stopReason?.trim()?.lowercase())
 
     fun turnHasText(turnText: String, blocks: List<AssistantBlock>, turnStartBlockIndex: Int): Boolean =
         turnText.isNotBlank() ||

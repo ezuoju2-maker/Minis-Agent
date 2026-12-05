@@ -7439,8 +7439,6 @@ class ChatViewModel(
                         usedCtx.toDouble() / window.toDouble() > 0.70
                     if (!closingRequestDue) {
                         val hint = when {
-                            EmptyTurnRecovery.isEmptyFromTruncation(turnFinishReason) ->
-                                context.getString(R.string.error_empty_response_truncated)
                             didInjectEmptyToolReminder ->
                                 context.getString(R.string.error_empty_response_after_tool)
                             contextNearFull ->

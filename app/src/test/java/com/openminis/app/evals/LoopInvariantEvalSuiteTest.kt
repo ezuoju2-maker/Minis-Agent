@@ -37,16 +37,20 @@ class LoopInvariantEvalSuiteTest {
             !EmptyTurnRecovery.shouldClassifyAsEmptyTurn(true, false, "stop") &&
                 !EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, true, "tool_use")
         }
-        card.check("a turn truncated to nothing is still an empty turn") {
-            EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "length") &&
-                EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "max_tokens") &&
-                EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "MAX_OUTPUT_TOKENS")
+        card.check("a truncated turn is never nudged as an empty turn") {
+            // length / max_tokens have their own branch (truncation notice + Resume),
+            // so the empty-turn recovery must not stack a second reminder on top.
+            !EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "length") &&
+                !EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "max_tokens") &&
+                !EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "max_output_tokens")
         }
-        card.check("truncation is reported as truncation, not as a generic failure") {
-            EmptyTurnRecovery.isEmptyFromTruncation("max_tokens") &&
-                EmptyTurnRecovery.isEmptyFromTruncation(" length ") &&
-                !EmptyTurnRecovery.isEmptyFromTruncation("stop") &&
-                !EmptyTurnRecovery.isEmptyFromTruncation(null)
+        card.check("refusals are surfaced, never nudged") {
+            !EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "refusal") &&
+                !EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "content_filter")
+        }
+        card.check("a blank or upper-case stop reason is not guessed into a recovery") {
+            !EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "") &&
+                !EmptyTurnRecovery.shouldClassifyAsEmptyTurn(false, false, "STOP")
         }
         card.check("empty-turn recovery stops after one reminder") {
             // plan() must give up instead of nudging forever
