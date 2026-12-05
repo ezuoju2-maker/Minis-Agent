@@ -18,6 +18,10 @@ class CommandApprovalPolicy(
 
     private val remembered = HashMap<String, Remembered>()
 
+    private companion object {
+        const val ALWAYS_SCOPE = "*always*"
+    }
+
     fun fingerprint(command: String): String {
         val sb = StringBuilder(command.length)
         var quote: Char? = null
@@ -30,14 +34,16 @@ class CommandApprovalPolicy(
                 else -> sb.append(c)
             }
         }
-        val collapsed = sb.toString().replace(Regex("\\s+"), " ").trim()
-        return collapsed.replace(Regex("\\d+"), "0")
+        // Numbers stay in the fingerprint: collapsing "sleep 1" and "sleep 999" onto
+        // one key widened a user's approval far beyond what they agreed to.
+        return sb.toString().replace(Regex("\\s+"), " ").trim()
     }
 
     fun decide(command: String, risk: CommandRisk, nowMs: Long, scope: String = "session"): ApprovalDecision {
-        val key = fingerprint(command)
+        val key = scopedKey(scope, command)
         expire(nowMs)
-        val mem = remembered[key]
+        // "always allow" is the one mode the user chose without a session in mind.
+        val mem = remembered[key] ?: remembered[scopedKey(ALWAYS_SCOPE, command)]
         when (risk) {
             CommandRisk.BLOCK -> return ApprovalDecision.Refuse("blocked by safety policy: $key")
             CommandRisk.SAFE -> return ApprovalDecision.Execute
@@ -53,17 +59,28 @@ class CommandApprovalPolicy(
     }
 
     fun remember(command: String, mode: ApprovalMode, nowMs: Long, scope: String = "session"): String {
-        val key = fingerprint(command)
-        remembered[key] = Remembered(mode, nowMs, scope)
+        val stored = if (mode == ApprovalMode.ALLOW_ALWAYS) ALWAYS_SCOPE else scope
+        val key = scopedKey(stored, command)
+        remembered[key] = Remembered(mode, nowMs, stored)
         return key
     }
 
-    fun modeOf(command: String, nowMs: Long): ApprovalMode {
+    /** A session approval must never leak into another session. */
+    private fun scopedKey(scope: String, command: String): String = scope + "\u0000" + fingerprint(command)
+
+    fun modeOf(command: String, nowMs: Long, scope: String = "session"): ApprovalMode {
         expire(nowMs)
-        return remembered[fingerprint(command)]?.mode ?: ApprovalMode.ASK
+        return remembered[scopedKey(scope, command)]?.mode
+            ?: remembered[scopedKey(ALWAYS_SCOPE, command)]?.mode
+            ?: ApprovalMode.ASK
     }
 
-    fun revoke(command: String): Boolean = remembered.remove(fingerprint(command)) != null
+    fun revoke(command: String): Boolean {
+        val fp = fingerprint(command)
+        val before = remembered.size
+        remembered.entries.removeAll { it.key.endsWith("\u0000" + fp) }
+        return remembered.size != before
+    }
 
     fun clearScope(scope: String) {
         remembered.entries.removeAll { it.value.scope == scope }

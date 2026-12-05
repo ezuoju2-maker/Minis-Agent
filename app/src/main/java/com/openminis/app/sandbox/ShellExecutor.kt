@@ -70,7 +70,7 @@ object ShellExecutor {
     ): ShellResult = withContext(Dispatchers.IO) {
         val prootCommand = PRootKernel.buildProotCommand(command)
 
-        Log.d(TAG, "Executing: $command")
+        Log.d(TAG, "Executing: ${describe(command)}")
 
         val startTime = System.currentTimeMillis()
 
@@ -146,7 +146,7 @@ object ShellExecutor {
             output.appendLine("\n[Command timed out after ${timeout / 1000}s]")
             exitCode = 124
         } catch (e: Exception) {
-            Log.e(TAG, "Command failed: $command", e)
+            Log.e(TAG, "Command failed: ${describe(command)}", e)
             currentProcess?.destroyForcibly()
             currentProcess = null
             output.appendLine("\n[Error: ${e.message}]")
@@ -170,4 +170,18 @@ object ShellExecutor {
             currentProcess = null
         }
     }
+
+    /**
+     * A command can carry paths, arguments and pasted credentials, so it must never
+     * reach logcat verbatim — crash reporters capture logcat. Log the shape only.
+     */
+    private fun describe(command: String): String {
+        if (command.isBlank()) return "<empty>"
+        val argv0 = command.trim().split(Regex("\\s+")).firstOrNull()?.take(40) ?: "?"
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(command.toByteArray()).take(4).joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+        val args = command.trim().split(Regex("\\s+")).size - 1
+        return "$argv0 args=$args id=$digest"
+    }
+
 }

@@ -52,15 +52,31 @@ class CommandApprovalPolicyTest {
     }
 
     @Test
-    fun `fingerprint ignores quote style and numbers`() {
+    fun `fingerprint ignores quote style but keeps the numbers`() {
         val p = CommandApprovalPolicy()
         val a = p.fingerprint("rm -rf \"build\"")
         val b = p.fingerprint("rm -rf build")
         assertEquals(a, b)
+        // Approving `sleep 1` must not approve `sleep 999`.
         val c = p.fingerprint("kill -9 12345")
         val d = p.fingerprint("kill -9 98765")
-        assertEquals(c, d)
+        assertFalse(c == d)
         assertFalse(a == c)
+    }
+
+    @Test
+    fun `a session approval never leaks into another session`() {
+        val p = CommandApprovalPolicy()
+        p.remember("rm -rf build", ApprovalMode.ALLOW_SESSION, now, scope = "session-A")
+        assertTrue(p.decide("rm -rf build", CommandRisk.WARN, now, scope = "session-A") is ApprovalDecision.Execute)
+        assertTrue(p.decide("rm -rf build", CommandRisk.WARN, now, scope = "session-B") is ApprovalDecision.Ask)
+    }
+
+    @Test
+    fun `always allow is the only mode that crosses sessions`() {
+        val p = CommandApprovalPolicy()
+        p.remember("chmod -R 777 /data", ApprovalMode.ALLOW_ALWAYS, now, scope = "session-A")
+        assertTrue(p.decide("chmod -R 777 /data", CommandRisk.WARN, now, scope = "session-Z") is ApprovalDecision.Execute)
     }
 
     @Test

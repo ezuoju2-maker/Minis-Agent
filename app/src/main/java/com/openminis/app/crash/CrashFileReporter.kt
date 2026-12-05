@@ -29,12 +29,12 @@ class CrashFileSender : ReportSender {
                 "(${errorContent.getString(ReportField.BRAND)})")
             appendLine()
             appendLine("--- Stack Trace ---")
-            appendLine(errorContent.getString(ReportField.STACK_TRACE))
+            appendLine(CrashLogRedactor.redact(errorContent.getString(ReportField.STACK_TRACE) ?: ""))
             val logcat = errorContent.getString(ReportField.LOGCAT)
             if (!logcat.isNullOrBlank()) {
                 appendLine()
                 appendLine("--- Logcat (last 200 lines) ---")
-                appendLine(logcat)
+                appendLine(CrashLogRedactor.redact(logcat))
             }
         }
         out.writeText(body)

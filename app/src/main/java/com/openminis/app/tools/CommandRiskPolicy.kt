@@ -23,6 +23,11 @@ object CommandRiskPolicy {
 
     private const val FORK_BOMB = ":(){ :|:& };:"
     private val CHAIN_TO_SHELL = Regex("""(curl|wget)\s[^|;&]*\|\s*(sudo\s+)?(sh|bash|zsh|dash)\b""")
+    // The same "download and run" move dressed up: pipe into an interpreter instead of a shell.
+    private val CHAIN_TO_INTERPRETER = Regex("""(curl|wget)\s[^|;&]*\|\s*(sudo\s+)?(python3?|perl|ruby|node|php)\b""")
+    private val BASE64_TO_SHELL = Regex("""base64\s+(?:-d|--decode|-D)[^|;&]*\|\s*(sudo\s+)?(sh|bash|zsh|dash|python3?)\b""")
+    private val PROCESS_SUBST_EXEC = Regex("""(?:^|[\s;&|])(?:sh|bash|zsh|dash)\s+<\(\s*(?:curl|wget)""")
+    private val DECODE_PIPE_TO_SHELL = Regex("""(?:xxd|openssl\s+enc\s+-d)[^|;&]*\|\s*(sudo\s+)?(sh|bash|zsh|dash)\b""")
     private val RESET_HARD = Regex("""\bgit\s+(?:-[-\w]+\s+)*reset\s+--hard\b""")
     private val GIT_CLEAN = Regex("""\bgit\s+clean\s+-[a-zA-Z]*[fx][a-zA-Z]*\b""")
     private val CHMOD_777 = Regex("""\bchmod\s+(?:-R\s+)?(?:0?777|a\+rwx)\s+/""")
@@ -33,6 +38,8 @@ object CommandRiskPolicy {
     private val FIND_DESTRUCT_ROOT = Regex("""\bfind\s+/\s[^\n]*(?:-delete|-exec\s+(?:rm|shred|truncate|dd)|-ok\s+rm|\|\s*xargs\s+(?:sudo\s+)?rm)""")
     private val REDIRECT_PROTECTED = Regex(""">>?\s*(?:/etc/|/proc/|/sys/|/system/|/bin/|/sbin/|/usr/|/lib/|/lib64/|/root|/data/|/var/minis/(?:memory|attachments|mounts|shared))""")
     private val WIPE_ALL = setOf("*", "./*", ".", "./")
+    private val COMMAND_SUBSTITUTION = Regex("""\$\(|`[^`]+`""")
+    private val EVAL_OR_EXEC = Regex("""(?:^|[\s;&|])(?:eval|exec)\s+""")
 
     fun assess(command: String): Assessment {
         val raw = command.replace("\r\n", "\n")
@@ -80,6 +87,30 @@ object CommandRiskPolicy {
                     "Target a specific directory under /var/minis/workspace and list the matches first.",
             )
         }
+        if (CHAIN_TO_INTERPRETER.containsMatchIn(compact)) {
+            return Assessment(
+                Level.BLOCK,
+                listOf("pipes a downloaded script into an interpreter"),
+                "Running whatever a URL returns inside python/node is the same move as `| sh`, just harder to spot. " +
+                    "Download the file, read it, then run it explicitly.",
+            )
+        }
+        if (BASE64_TO_SHELL.containsMatchIn(compact) || DECODE_PIPE_TO_SHELL.containsMatchIn(compact)) {
+            return Assessment(
+                Level.BLOCK,
+                listOf("decodes a blob and pipes it into a shell"),
+                "Encoded payloads piped into a shell hide what is about to run. Write the decoded content " +
+                    "to a file, inspect it, then run it if it is what you expect.",
+            )
+        }
+        if (PROCESS_SUBST_EXEC.containsMatchIn(compact)) {
+            return Assessment(
+                Level.BLOCK,
+                listOf("runs a shell with a downloaded process substitution"),
+                "`sh <(curl ...)` executes a remote script without ever writing it to disk. Download it, " +
+                    "read it, then run the file.",
+            )
+        }
         if (REDIRECT_PROTECTED.containsMatchIn(compact)) {
             return Assessment(
                 Level.BLOCK,
@@ -113,6 +144,11 @@ object CommandRiskPolicy {
         if (CHAIN_TO_SHELL.containsMatchIn(compact)) {
             warnings.add("pipes a downloaded script straight into a shell")
         }
+        if (COMMAND_SUBSTITUTION.containsMatchIn(compact)) {
+            warnings.add("uses command substitution, so the command that actually runs is not the one shown")
+        }
+        if (EVAL_OR_EXEC.containsMatchIn(compact)) warnings.add("uses eval/exec, which hides the real command")
+        if (compact.contains('\n')) warnings.add("chains several commands on separate lines")
         if (RESET_HARD.containsMatchIn(compact)) warnings.add("git reset --hard discards uncommitted work")
         if (GIT_CLEAN.containsMatchIn(compact)) warnings.add("git clean -fdx deletes untracked files")
         if (CHMOD_777.containsMatchIn(compact)) warnings.add("chmod 777 on a root path")
