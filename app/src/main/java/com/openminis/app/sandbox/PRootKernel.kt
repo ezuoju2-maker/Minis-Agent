@@ -168,6 +168,10 @@ object PRootKernel {
         applyMountedFoldersSnapshot(context)
 
         isBooted = true
+        // One-shot, unmetered-only: give a bare rootfs a usable toolchain without the user having
+        // to know that `minis-sandbox install` exists. Versions are whatever the mirror serves.
+        runCatching { ToolchainBootstrap.maybeStart(context) }
+            .onFailure { Log.w(TAG, "toolchain bootstrap not started: ${it.message}") }
         Log.i(TAG, "PRoot kernel booted " +
             "rootfs=${rootfsManager.rootfsDir.absolutePath} " +
             "nativeLibDir=$nativeLibDir " +

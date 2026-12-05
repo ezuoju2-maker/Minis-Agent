@@ -133,4 +133,70 @@ class SandboxRuntimeContractTest {
         assertTrue("every session home must carry .minis",
             ProductionSources.read("sandbox/SessionMounts.kt").contains("File(home, \".minis\").mkdirs()"))
     }
+
+    private fun defaultCatalogue(): List<List<String>> {
+        val script = asset("default_mount/usr/local/bin/minis-sandbox")
+        val block = script.substringAfter("cat > \"$CONF\" <<'DEFAULT'").substringBefore("DEFAULT\n}")
+        return block.lines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .map { it.split("|") }
+    }
+
+    @Test
+    fun toolchainCatalogueNeverPinsVersions() {
+        val groups = defaultCatalogue()
+        assertTrue("catalogue should describe a real toolchain", groups.size >= 15)
+        for (row in groups) {
+            val pkgs = row[3].trim()
+            assertFalse("${row[1]} pins a version in: $pkgs",
+                Regex("[A-Za-z0-9_.+-]+(=|==|@[0-9])").containsMatchIn(pkgs))
+            assertFalse("${row[1]} names a distro-versioned binary", Regex("\\b(python3\\.[0-9]|nodejs?[0-9]{2})\\b").containsMatchIn(pkgs))
+        }
+    }
+
+    @Test
+    fun toolchainCatalogueCoversTheStandardSet() {
+        val byGroup = defaultCatalogue().associateBy({ it[1] }, { it[3] })
+        val expected = mapOf(
+            "core" to listOf("curl", "wget", "git", "jq", "tar", "rsync"),
+            "search" to listOf("ripgrep", "fd-find"),
+            "python" to listOf("python3", "python3-pip", "python3-venv"),
+            "docs" to listOf("pandoc", "tesseract-ocr", "poppler-utils"),
+            "media" to listOf("ffmpeg", "imagemagick"),
+            "node" to listOf("nodejs", "npm"),
+            "net" to listOf("dnsutils", "socat"),
+            "build" to listOf("build-essential", "cmake"),
+            "db" to listOf("sqlite3"),
+            "crypto" to listOf("openssl", "gnupg"),
+        )
+        for ((group, pkgs) in expected) {
+            val line = byGroup[group] ?: error("missing group $group")
+            for (pkg in pkgs) {
+                assertTrue("$group must ship $pkg, has: $line", line.split(" ").contains(pkg))
+            }
+        }
+        assertTrue("authorised-target-only groups must stay separate",
+            byGroup.containsKey("offsec") && byGroup.containsKey("offsec-py"))
+    }
+
+    @Test
+    fun agentCanPickAndSwitchToolVersions() {
+        val script = asset("default_mount/usr/local/bin/minis-sandbox")
+        for (sub in listOf("bootstrap)", "add)", "switch)", "versions|version)")) {
+            assertTrue("missing subcommand: $sub", script.contains(sub))
+        }
+        assertTrue("apt switching must allow downgrades", script.contains("--allow-downgrades"))
+        assertTrue("pip switching must reinstall the requested version", script.contains("--force-reinstall"))
+        assertTrue("standard set must exclude the offsec groups", script.contains("grep -v '^offsec'"))
+    }
+
+    @Test
+    fun firstBootBootstrapIsWiredAndDataFriendly() {
+        val bootstrap = ProductionSources.read("sandbox/ToolchainBootstrap.kt")
+        assertTrue(bootstrap.contains("isActiveNetworkMetered"))
+        assertTrue("must not run a 45-minute install through the shared executor",
+            bootstrap.contains("PRootKernel.buildProotCommand"))
+        assertTrue(bootstrap.contains("minis-sandbox bootstrap"))
+        assertTrue(ProductionSources.read("sandbox/PRootKernel.kt").contains("ToolchainBootstrap.maybeStart(context)"))
+    }
 }

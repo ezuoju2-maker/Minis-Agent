@@ -24,23 +24,29 @@ ensure_conf() {
     cat > "$CONF" <<'DEFAULT'
 # Minis 沙盒工具链清单 —— 直接改这个文件即可增删，改完 `minis-sandbox status` 生效。
 # 格式：类型|组名|说明|包（空格分隔）|用来判断是否已装的命令
-apt|core|基础命令行|curl wget git jq unzip zip xz-utils tar less file tree rsync openssh-client ca-certificates procps psmisc bash-completion vim-tiny nano dos2unix|curl wget git jq
-apt|search|搜索与查找|ripgrep fd-find silversearcher-ag|rg fdfind ag
+#
+# 版本策略：这里**不写任何版本号**。apt/pip/npm 一律装发行版当前提供的版本；需要特定
+# 版本时由 Agent 按任务决定，例如 `minis-sandbox add 'numpy<2'`、`minis-sandbox add
+# nodejs=18.*`。写死版本会让新任务被迫降级，也会让镜像升级后装不上。
+apt|core|基础命令行|curl wget git jq unzip zip xz-utils tar less file tree rsync bc dos2unix nano vim-tiny bash-completion procps psmisc ca-certificates openssh-client|curl wget git jq
+apt|search|搜索与查找|ripgrep fd-find silversearcher-ag plocate|rg fdfind ag
 apt|python|Python 运行时|python3 python3-pip python3-venv python3-dev python3-yaml|python3 pip3
-pip|science|科学计算|numpy pandas matplotlib scipy pillow openpyxl beautifulsoup4 lxml pyyaml requests|py:numpy py:pandas py:matplotlib py:scipy
-apt|docs|文档与 OCR|poppler-utils qpdf pandoc tesseract-ocr tesseract-ocr-chi-sim fonts-noto-cjk|pdftotext pandoc tesseract
-apt|media|音视频与图像|ffmpeg imagemagick ghostscript|ffmpeg convert
+apt|docs|文档与 OCR|poppler-utils qpdf pandoc tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng fonts-noto-cjk|pdftotext pandoc tesseract
+apt|media|音视频与图像|ffmpeg imagemagick ghostscript mediainfo sox|ffmpeg convert
 apt|node|Node 运行时|nodejs npm|node npm
-apt|net|网络诊断|dnsutils netcat-openbsd socat iproute2 mtr-tiny httpie|dig nc socat
-apt|build|编译工具链|build-essential cmake pkg-config autoconf automake libtool|gcc make cmake
-apt|archive|压缩与校验|p7zip-full zstd lz4|7z zstd lz4
-apt|db|数据库客户端|sqlite3 redis-tools|sqlite3
-apt|crypto|加密与证书|gnupg openssl|gpg openssl
+apt|net|网络诊断|dnsutils netcat-openbsd socat iproute2 mtr-tiny httpie telnet whois|dig nc socat
+apt|build|编译工具链|build-essential cmake pkg-config autoconf automake libtool make|gcc make cmake
+apt|debug|调试与追踪|gdb strace ltrace lsof|gdb strace lsof
+apt|archive|压缩与校验|p7zip-full zstd lz4 libarchive-tools|7z zstd lz4
+apt|db|数据库客户端|sqlite3 redis-tools postgresql-client|sqlite3
+apt|crypto|加密与证书|gnupg openssl age|gpg openssl
+pip|science|科学计算|numpy pandas matplotlib scipy pillow openpyxl beautifulsoup4 lxml pyyaml requests|py:numpy py:pandas py:matplotlib
+pip|data|数据分析加速|duckdb polars pyarrow|py:duckdb
+pip|agent|Agent 常用库|httpx rich tqdm tenacity pydantic jsonschema|py:httpx py:rich
+pip|uv|Python 包管理器|uv|uv
+npm|ts|TypeScript 与 tsx|typescript tsx|npm:typescript
 apt|offsec|安全测试（授权靶场）|nmap sqlmap nikto hydra john hashcat gobuster ffuf whatweb proxychains4 netcat-openbsd dnsutils|nmap sqlmap ffuf
 pip|offsec-py|渗透 Python 库|impacket mitmproxy pycryptodome|py:impacket
-pip|uv|Python 包管理器|uv|uv
-pip|data|数据分析加速|duckdb polars|py:duckdb
-npm|ts|TypeScript 与 tsx|typescript tsx|npm:typescript
 DEFAULT
 }
 
@@ -90,7 +96,7 @@ apt_update() {
 apt_install() {
     [ $# -eq 0 ] && return 0
     missing=""
-    for p in "$@"; do apt_has "$p" || missing="$missing $p"; done
+    for p in "$@"; do apt_has "${p%%=*}" || missing="$missing $p"; done
     [ -z "$missing" ] && return 0
     apt_update || return 1
     # 手机网络抖，apt 偶发失败重试三次
@@ -176,12 +182,80 @@ cmd_groups() { ensure_conf; cut -d'|' -f1,2,3 "$CONF" | grep -v '^#' | sed 's/|/
 cmd_install() {
     ensure_conf
     [ $# -eq 0 ] && { echo "用法：minis-sandbox install <组|all>"; cmd_status; return 1; }
-    if [ "$1" = "all" ]; then
-        names=$(grep -v '^#' "$CONF" | cut -d'|' -f2)
-    else
-        names="$*"
-    fi
+    case "$1" in
+        all) names=$(grep -v '^#' "$CONF" | cut -d'|' -f2) ;;
+        # 标准集：除了授权靶场用的 offsec 两组，其余全装。
+        standard|recommended|full) names=$(grep -v '^#' "$CONF" | cut -d'|' -f2 | grep -v '^offsec') ;;
+        *) names="$*" ;;
+    esac
     for n in $names; do group_install "$n" || return 1; done
+}
+
+# 版本由 Agent 按任务决定：这三个命令只负责"照做"，不预设版本。
+#   add <spec>      apt 包名 / pip:包 / npm:包，spec 可带约束（numpy<2、nodejs=18.*、tsx@4）
+#   switch <spec>  强制切到指定版本（apt 允许降级、pip 强制重装、npm 覆盖安装）
+#   versions <pkg> 列出可装版本，供选择
+cmd_add() {
+    [ $# -eq 0 ] && { echo "用法：minis-sandbox add <apt 包 | pip:包 | npm:包>…（可带版本约束，如 'numpy<2'）"; return 1; }
+    for spec in "$@"; do
+        case "$spec" in
+            pip:*) pip_install "${spec#pip:}" || return 1 ;;
+            npm:*) npm_install "${spec#npm:}" || return 1 ;;
+            *)     apt_install "$spec" || return 1 ;;
+        esac
+    done
+    log "✓ add 完成"
+}
+
+cmd_switch() {
+    [ $# -eq 0 ] && { echo "用法：minis-sandbox switch <pkg=ver | pip:包==ver | npm:包@ver>"; return 1; }
+    for spec in "$@"; do
+        case "$spec" in
+            pip:*)
+                pkg="${spec#pip:}"
+                have_cmd pip3 || apt_install python3 python3-pip || return 1
+                log "· 切换 PyPI 包到 $pkg"
+                pip3 install --no-cache-dir --break-system-packages --force-reinstall "$pkg" || return 1
+                ;;
+            npm:*)
+                pkg="${spec#npm:}"
+                have_cmd npm || apt_install nodejs npm || return 1
+                log "· 切换 npm 包到 $pkg"
+                npm install -g --silent "$pkg" || return 1
+                ;;
+            *)
+                name="${spec%%=*}"; ver="${spec#*=}"
+                [ "$name" = "$spec" ] && { warn "$spec 没写版本；用 add 就行，switch 需要 pkg=ver"; return 1; }
+                log "· 切换 apt 包 $name 到 $ver"
+                apt_update || return 1
+                DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --allow-downgrades "$name=$ver" || return 1
+                ;;
+        esac
+    done
+    log "✓ switch 完成"
+}
+
+cmd_versions() {
+    [ $# -eq 0 ] && { echo "用法：minis-sandbox versions <apt 包 | pip:包 | npm:包>"; return 1; }
+    for spec in "$@"; do
+        case "$spec" in
+            pip:*)
+                pkg="${spec#pip:}"
+                have_cmd pip3 || { warn "pip3 未装，先 minis-sandbox install python"; return 1; }
+                # pip 20+ 才有 index versions；老版本退回 PyPI 索引页提示
+                pip3 index versions "$pkg" 2>/dev/null || pip3 install "$pkg==" 2>&1 | grep -oE 'from versions:.*' || warn "列版本失败：$pkg"
+                ;;
+            npm:*)
+                pkg="${spec#npm:}"
+                have_cmd npm || { warn "npm 未装，先 minis-sandbox install node"; return 1; }
+                npm view "$pkg" versions --json 2>/dev/null || warn "列版本失败：$pkg"
+                ;;
+            *)
+                apt_update >/dev/null 2>&1 || true
+                apt-cache madison "$spec" 2>/dev/null || apt-cache policy "$spec"
+                ;;
+        esac
+    done
 }
 
 cmd_doctor() {
@@ -229,7 +303,7 @@ cmd_mirror() {
         mkdir -p /etc/apt/sources.list.d
         cat > /etc/apt/sources.list.d/ubuntu.sources <<'SRC'
 Types: deb
-URIs: https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/
+URIs: http://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/
 Suites: noble noble-updates noble-security
 Components: main restricted universe multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
@@ -291,6 +365,10 @@ case "${1:-status}" in
     status)  shift; cmd_status ;;
     groups)  shift; cmd_groups ;;
     install) shift; cmd_install "$@" ;;
+    bootstrap) shift; cmd_install standard || { warn "标准工具链没全装上，重跑：minis-sandbox bootstrap"; exit 1; }; cmd_status ;;
+    add)     shift; cmd_add "$@" ;;
+    switch)  shift; cmd_switch "$@" ;;
+    versions|version) shift; cmd_versions "$@" ;;
     apt)     shift; apt_install "$@" && log "✓ apt 完成" ;;
     pip)     shift; pip_install "$@" && log "✓ pip 完成" ;;
     npm)     shift; npm_install "$@" && log "✓ npm 完成" ;;
@@ -304,7 +382,11 @@ minis-sandbox — 沙盒工具链管理
 
   status              看每个组装没装
   groups              列出所有组
-  install <组|all>    安装一个或全部组
+  install <组|standard|all>  安装一个组 / 标准集（不含授权靶场）/ 全部组
+  bootstrap           装标准集并打印状态（首次用这个）
+  add <spec…>         装指定包，可带版本约束：numpy<2 / nodejs=18.* / npm:tsx@4
+  switch <pkg=ver…>   强制切到指定版本（apt 允许降级、pip 重装、npm 覆盖）
+  versions <pkg>      列出可装版本，版本由 Agent 按任务挑
   apt <包…>           临时装 apt 包
   pip <包…>           临时装 PyPI 包
   npm <包…>           临时装 npm 包

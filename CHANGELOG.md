@@ -3,6 +3,31 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.6-toolchain — 2026-12-05 (versionCode 236)
+
+Toolchain, the way it should have shipped: complete, unpinned, and installed without the user
+having to know the command exists.
+
+- **Catalogue rewritten** (`/etc/minis/sandbox.conf` defaults): 18 groups — core (curl/wget/git/
+  jq/tar/rsync/…), search (ripgrep/fd/ag/plocate), python, docs (pandoc/tesseract + CJK),
+  media (ffmpeg/imagemagick/sox/mediainfo), node, net (dig/socat/mtr/httpie/whois), build,
+  debug (gdb/strace/lsof), archive, db (sqlite3/redis/postgres client), crypto (gnupg/openssl/
+  age), science, data (duckdb/polars/pyarrow), agent (httpx/rich/tenacity/pydantic), uv, ts,
+  plus the two authorised-target-only offsec groups.
+- **No pinned versions anywhere.** The catalogue is asserted to contain no `==`, `=x`, `@digit`
+  or distro-versioned binary names; installs take whatever the mirror serves today.
+- **The agent picks the version.** New `minis-sandbox versions <pkg>` lists what is available,
+  `add <spec>` installs with a constraint (`numpy<2`, `nodejs=18.*`, `npm:tsx@4`), and
+  `switch <pkg=ver>` moves an installed tool to an exact version (apt allows downgrades, pip
+  force-reinstalls, npm overwrites).
+- **`bootstrap` / `standard`.** `minis-sandbox bootstrap` installs the standard set (everything
+  except the offsec groups) and prints the group status; `install standard` is the same thing.
+- **First boot does it automatically.** `ToolchainBootstrap` runs `minis-sandbox bootstrap` once
+  in its own proot process — never through the shared executor, so it cannot cancel a user
+  command — and only when the active network is unmetered. Progress lands in
+  `files/toolchain-bootstrap.log`; a marker stops it from repeating.
+- APT mirror written by `mirror cn` is http, matching the v234 bootstrap fix.
+
 ## 2.2.5-offload-tmp — 2026-12-05 (versionCode 235)
 
 Completes the native-bridge fix: after v234 the guest `TMPDIR` was right, yet every
