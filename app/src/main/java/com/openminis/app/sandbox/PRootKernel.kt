@@ -124,6 +124,27 @@ object PRootKernel {
 
         customEnvironment["TZ"] = posixTz()
 
+        // Android hands the app process TMPDIR=/data/user/0/<pkg>/cache. That path is a host path
+        // and does not exist inside the PRoot namespace, so every mktemp() in the guest failed
+        // ("failed to create file via template '/data/user/0/.../cache/tmp.XXXXXXXXXX'"), which is
+        // what broke minis-review and the shell side of the offload bridge. Pin the guest temp dir
+        // to a directory that is created inside the rootfs at every boot.
+        customEnvironment["TMPDIR"] = "/tmp"
+        customEnvironment["TMP"] = "/tmp"
+        customEnvironment["TEMP"] = "/tmp"
+
+        // The system CA bundle is copied into the rootfs by RootfsManager before boot completes;
+        // pointing the common TLS clients at it keeps https (apt, pip, npm, curl) working even
+        // before the ca-certificates package is installed.
+        val caBundle = File(rootfsManager.rootfsDir, "etc/ssl/certs/ca-certificates.crt")
+        if (caBundle.isFile) {
+            val caPath = "/etc/ssl/certs/ca-certificates.crt"
+            customEnvironment.putIfAbsent("SSL_CERT_FILE", caPath)
+            customEnvironment.putIfAbsent("CURL_CA_BUNDLE", caPath)
+            customEnvironment.putIfAbsent("REQUESTS_CA_BUNDLE", caPath)
+            customEnvironment.putIfAbsent("NODE_EXTRA_CA_CERTS", caPath)
+        }
+
         customEnvironment.putAll(systemProxyEnv(context))
 
         registerGlobalBindMounts(context)

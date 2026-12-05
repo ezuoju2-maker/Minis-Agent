@@ -65,7 +65,26 @@ apt_update() {
         [ "$age" -lt "$APT_MAX_AGE" ] && return 0
     fi
     log "· 更新 apt 索引…"
-    if apt-get update -qq; then touch "$APT_STAMP"; else warn "apt 索引更新失败，先检查网络或镜像"; return 1; fi
+    # apt-get update 在"部分索引下载失败"时仍返回 0，只看退出码会把证书/镜像故障记成
+    # "索引新鲜"，之后所有 wrapper 的自安装都静默失败。这里按真正落盘的索引判定。
+    out=$(apt-get update -qq 2>&1)
+    rc=$?
+    if [ $rc -ne 0 ]; then
+        printf '%s\n' "$out" | tail -3 >&2
+        warn "apt 索引更新失败（退出码 $rc）"
+        return 1
+    fi
+    if printf '%s\n' "$out" | grep -qE 'Failed to fetch|Some index files failed|No system certificates|Certificate verification failed'; then
+        printf '%s\n' "$out" | grep -E 'Failed to fetch|Some index files|Certificate|certificates' | head -3 >&2
+        warn "apt 说成功但索引没下下来；先修证书或换 http 镜像：minis-sandbox mirror cn"
+        return 1
+    fi
+    if ! ls /var/lib/apt/lists/*_Packages >/dev/null 2>&1 && ! ls /var/lib/apt/lists/*Packages >/dev/null 2>&1; then
+        warn "apt 索引目录里没有 Packages，按失败处理"
+        return 1
+    fi
+    touch "$APT_STAMP"
+    return 0
 }
 
 apt_install() {
@@ -190,7 +209,14 @@ cmd_doctor() {
     echo "DNS："  ; grep -v '^#' /etc/resolv.conf 2>/dev/null | grep nameserver | head -3
     echo
     echo "== apt =="
-    if [ -f /var/lib/dpkg/lock-frontend ]; then echo "有 dpkg 锁文件，可能是上次安装中断"; fi
+    if [ -f /var/lib/dpkg/lock-frontend ] || [ -f /var/lib/dpkg/lock ]; then
+        # 锁文件常在上次安装异常退出后残留；只有真有进程持锁才算问题。
+        if ls -l /proc/*/fd/* 2>/dev/null | grep -qE '/var/lib/dpkg/lock(-frontend)?$'; then
+            echo "dpkg 正被占用：有进程正持锁，稍后再装"
+        else
+            echo "dpkg 锁文件残留，但没有进程持锁（可忽略）"
+        fi
+    fi
     if [ -f "$APT_STAMP" ]; then echo "索引更新时间：$(date -r "$APT_STAMP" 2>/dev/null)"; else echo "索引未更新过"; fi
     echo
     echo "== 安装概况 =="

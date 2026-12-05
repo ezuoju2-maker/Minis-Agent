@@ -238,6 +238,8 @@ class RootfsManager private constructor(private val context: Context) {
         migrateSystemGitConfig()
         ensureShellPrompt()
         silenceGroupLookups()
+        ensureGuestRuntimeDirs()
+        installSystemCaBundle()
 
         val rootEntries = try {
             context.assets.list(DEFAULT_MOUNT_ASSET)
@@ -264,6 +266,88 @@ class RootfsManager private constructor(private val context: Context) {
 
         val elapsedMs = (System.nanoTime() - startNs) / 1_000_000.0
         Log.i(TAG, "[DefaultMount] Done. $fileCount file(s) overlaid, $markerRemoved EXTERNALLY-MANAGED marker(s) removed, $lockedCount minis-mcp-cli lib path(s) locked read-only in %.1fms".format(elapsedMs))
+    }
+
+    /**
+     * Directories the guest used to assume existed. /tmp was missing on a fresh slim image, which
+     * made mktemp() fail for every script that did not pass -p, and /root/.minis was never created
+     * so the event log had nowhere to go.
+     */
+    private fun ensureGuestRuntimeDirs(): Int {
+        val wanted = listOf(
+            "tmp" to true,
+            "var/tmp" to true,
+            "root" to false,
+            "root/.minis" to false,
+            "var/minis" to false,
+            "var/cache/minis" to false,
+        )
+        var created = 0
+        for ((rel, worldWritable) in wanted) {
+            val dir = File(rootfsDir, rel)
+            if (dir.isDirectory) continue
+            if (dir.mkdirs()) {
+                created++
+                if (worldWritable) {
+                    dir.setReadable(true, false)
+                    dir.setWritable(true, false)
+                    dir.setExecutable(true, false)
+                }
+            } else {
+                Log.w(TAG, "[RuntimeDirs] could not create $rel")
+            }
+        }
+        if (created > 0) Log.i(TAG, "[RuntimeDirs] created $created missing guest director(ies)")
+        return created
+    }
+
+    /**
+     * Root CA bootstrap. A slim Ubuntu image ships without ca-certificates, while the default apt
+     * mirror is https — installing the certificate package needs the very bundle it would install,
+     * so apt could never bootstrap. Copy Android's own system roots into the rootfs instead; the
+     * packages can then be upgraded normally and `apt-get update` stops failing on TLS.
+     */
+    private fun installSystemCaBundle(): Int {
+        val target = File(rootfsDir, "etc/ssl/certs/ca-certificates.crt")
+        val sources = listOf(
+            File("/system/etc/security/cacerts"),
+            File("/apex/com.android.conscrypt/cacerts"),
+            File("/system/etc/security/cacerts_google"),
+        ).filter { it.isDirectory }
+        if (sources.isEmpty()) {
+            Log.w(TAG, "[CaBundle] no system CA directory readable, leaving rootfs bundle untouched")
+            return 0
+        }
+        val pem = StringBuilder()
+        var count = 0
+        for (dir in sources) {
+            val files = dir.listFiles() ?: continue
+            for (f in files) {
+                if (!f.isFile) continue
+                val text = runCatching { f.readText() }.getOrNull() ?: continue
+                if (!text.contains("BEGIN CERTIFICATE")) continue
+                pem.append(text.trimEnd()).append('\n')
+                count++
+            }
+            if (count > 0) break // one complete store is enough; the apex copy duplicates it
+        }
+        if (count == 0) {
+            Log.w(TAG, "[CaBundle] could not read any PEM certificate from the system store")
+            return 0
+        }
+        val body = pem.toString()
+        val existing = runCatching { target.readText() }.getOrNull()
+        if (existing == body) return 0
+        return runCatching {
+            target.parentFile?.mkdirs()
+            target.writeText(body)
+            target.setReadable(true, false)
+            Log.i(TAG, "[CaBundle] wrote $count system root(s) to /etc/ssl/certs/ca-certificates.crt")
+            count
+        }.getOrElse { t ->
+            Log.w(TAG, "[CaBundle] write failed: ${t.message}")
+            0
+        }
     }
 
     private fun lockMcpCliLibReadOnly(): Int {

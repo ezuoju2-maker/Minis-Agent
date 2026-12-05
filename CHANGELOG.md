@@ -3,6 +3,31 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.4-sandbox — 2026-12-05 (versionCode 234)
+
+Acts on the in-sandbox audit (`minis-deep-audit` / `minis-health-check`, 2026-12-05). Three
+boot-time omissions explained almost every symptom the report traced.
+
+- **Guest `TMPDIR` was Android's path.** The app process inherits
+  `TMPDIR=/data/user/0/com.openminis.app/cache`, which does not exist inside PRoot, so every
+  `mktemp` in the guest failed — `minis-review` crashed and the offload shell bridge broke.
+  Boot now pins `TMPDIR`/`TMP`/`TEMP` to `/tmp` and creates `/tmp`, `/var/tmp` and
+  `/root/.minis` inside the rootfs.
+- **CA bootstrap.** A slim image ships no `ca-certificates`, while the apt mirror was https:
+  installing the bundle needed the very bundle it would install. Boot now copies Android's
+  system roots into `/etc/ssl/certs/ca-certificates.crt` and exports `SSL_CERT_FILE`,
+  `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`. APT mirrors in the picker are
+  plain http, which removes TLS from the bootstrap path entirely.
+- **`apt-get update` no longer reports a false success.** `minis-sandbox` checks the output for
+  `Failed to fetch` / `No system certificates` and requires a real `*_Packages` file before it
+  stamps the index as fresh; the stamp is what every wrapper's self-install relied on.
+- **Wrappers say what actually failed.** The 20 python-backed CLIs no longer fall through to
+  `exec: python3: not found`; a failed bootstrap prints the cause and points at
+  `minis-sandbox doctor` / `mirror cn`, exiting 127.
+- **dpkg lock warning is real.** The doctor only warns when a process actually holds
+  `/var/lib/dpkg/lock*`, instead of reacting to a leftover file.
+- `SandboxRuntimeContractTest` pins all of the above.
+
 ## 2.2.3-offload — 2026-12-05 (versionCode 233)
 
 Fixes the failure where every `android-*` device-control CLI answered

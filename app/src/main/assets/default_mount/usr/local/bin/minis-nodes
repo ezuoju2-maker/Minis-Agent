@@ -4,8 +4,13 @@
 set -u
 PY=/usr/local/lib/minis/nodes.py
 if ! command -v python3 >/dev/null 2>&1; then
-    echo "· 首次运行，先装 python3…"
-    apt-get update -qq >/dev/null 2>&1
-    apt-get install -y -qq --no-install-recommends python3 python3-yaml >/dev/null 2>&1
+    echo "minis-nodes: 需要 python3，正在安装（首次运行，需要联网）…" >&2
+    apt-get update -qq >/dev/null 2>&1 || true
+    apt-get install -y -qq --no-install-recommends python3 python3-yaml >/dev/null 2>&1 || true
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "minis-nodes: 缺少 python3 且自动安装失败。" >&2
+    echo "  先跑 minis-sandbox doctor 看 apt 是否真的能用；证书/镜像问题用 minis-sandbox mirror cn 修。" >&2
+    exit 127
 fi
 exec python3 "$PY" "$@"

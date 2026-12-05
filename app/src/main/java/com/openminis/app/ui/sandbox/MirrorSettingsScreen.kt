@@ -142,14 +142,16 @@ object MirrorCatalog {
     private fun npm(id: String, name: String, url: String, region: String, official: Boolean = false) =
         MirrorEntry("npm.$id", name, url, url, MirrorCategory.NPM, region, official)
 
+    // APT 镜像一律用 http：镜像刚解压时 rootfs 里还没有 CA 证书包，https 源会陷入
+    // "装 ca-certificates 需要 apt，apt 又需要证书" 的死循环。这些镜像都同时提供 http。
     val ubuntuMirrors = listOf(
         ubuntu("official", "Official ports", "http://ports.ubuntu.com/ubuntu-ports/", "Global", official = true),
-        ubuntu("tuna", "Tsinghua TUNA", "https://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/", "China"),
-        ubuntu("aliyun", "Alibaba", "https://mirrors.aliyun.com/ubuntu-ports/", "China"),
-        ubuntu("ustc", "USTC", "https://mirrors.ustc.edu.cn/ubuntu-ports/", "China"),
-        ubuntu("huawei", "Huawei", "https://repo.huaweicloud.com/ubuntu-ports/", "China"),
-        ubuntu("tencent", "Tencent", "https://mirrors.cloud.tencent.com/ubuntu-ports/", "China"),
-        ubuntu("jaist", "JAIST Japan", "https://ftp.jaist.ac.jp/pub/Linux/ubuntu-ports/", "Asia"),
+        ubuntu("tuna", "Tsinghua TUNA", "http://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/", "China"),
+        ubuntu("aliyun", "Alibaba", "http://mirrors.aliyun.com/ubuntu-ports/", "China"),
+        ubuntu("ustc", "USTC", "http://mirrors.ustc.edu.cn/ubuntu-ports/", "China"),
+        ubuntu("huawei", "Huawei", "http://repo.huaweicloud.com/ubuntu-ports/", "China"),
+        ubuntu("tencent", "Tencent", "http://mirrors.cloud.tencent.com/ubuntu-ports/", "China"),
+        ubuntu("jaist", "JAIST Japan", "http://ftp.jaist.ac.jp/pub/Linux/ubuntu-ports/", "Asia"),
     )
     val pipMirrors = listOf(
         pip("official", "Official PyPI", "https://pypi.org/simple/", "Global", official = true),

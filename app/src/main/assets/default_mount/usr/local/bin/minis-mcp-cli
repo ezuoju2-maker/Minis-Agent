@@ -38,4 +38,9 @@ if ! python3 -c "import httpx" 2>/dev/null; then
     pip install --quiet --break-system-packages httpx >> "$LOG" 2>&1
 fi
 
+if ! command -v python3 >/dev/null 2>&1; then
+  _log "python3 is still missing; the apt install above failed"
+  echo "minis-mcp-cli: 缺少 python3 且自动安装失败。看 $LOG 里的 apt 输出；证书/镜像问题用 minis-sandbox mirror cn 修。" >&2
+  exit 127
+fi
 exec python3 /usr/local/lib/minis-mcp-cli/main.py "$@"

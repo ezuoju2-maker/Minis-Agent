@@ -3,7 +3,14 @@
 set -u
 PY=/usr/local/lib/minis/h2fp.py
 if ! command -v python3 >/dev/null 2>&1; then
-    apt-get update -qq >/dev/null 2>&1
-    apt-get install -y -qq --no-install-recommends python3 >/dev/null 2>&1
+    echo "minis-h2: 需要 python3，正在安装（首次运行，需要联网）…" >&2
+    apt-get update -qq >/dev/null 2>&1 || true
+    apt-get install -y -qq --no-install-recommends python3 >/dev/null 2>&1 || true
+fi
+if ! command -v python3 >/dev/null 2>&1; then
+    # 安装失败必须说清楚原因，不能落到 exec 的 "python3: not found" 上让人误判。
+    echo "minis-h2: 缺少 python3 且自动安装失败。" >&2
+    echo "  先跑 minis-sandbox doctor 看 apt 是否真的能用；证书/镜像问题用 minis-sandbox mirror cn 修。" >&2
+    exit 127
 fi
 exec python3 "$PY" "$@"
