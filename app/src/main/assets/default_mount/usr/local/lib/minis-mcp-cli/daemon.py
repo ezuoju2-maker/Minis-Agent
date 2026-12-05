@@ -40,6 +40,41 @@ from transport.http import HTTPTransport, MCPError, expand_env  # noqa: E402
 from utils import config  # noqa: E402
 from utils import deps  # noqa: E402
 
+# Protocol versions we speak, newest first. A server answers with the version it
+# will use; per spec the client must either accept that or disconnect, so we
+# accept anything we know and fall back to the oldest one we always supported.
+PROTOCOL_VERSIONS = ("2026-07-28", "2025-11-25", "2025-06-18", "2024-11-05")
+FALLBACK_PROTOCOL = "2025-06-18"
+
+
+def negotiate(rpc, timeout):
+    """MCP initialize with version negotiation.
+
+    Returns {"protocolVersion", "serverInfo", "capabilities", "instructions"}.
+    Older servers ignore the version we ask for and answer with their own; we
+    accept a known version, and retry once with the fallback when the answer is
+    something we have never heard of (a pre-1.0 draft, a typo, a proxy).
+    """
+    payload = {"capabilities": {}, "clientInfo": {"name": "minis-mcp-cli", "version": "1.1.0"}}
+    result = {}
+    for version in (PROTOCOL_VERSIONS[0], FALLBACK_PROTOCOL):
+        params = dict(payload, protocolVersion=version)
+        try:
+            result = rpc("initialize", params, timeout=timeout) or {}
+        except TypeError:
+            result = rpc("initialize", params) or {}
+        agreed = (result.get("protocolVersion") or "").strip()
+        if not agreed or agreed in PROTOCOL_VERSIONS:
+            break
+    agreed = (result.get("protocolVersion") or "").strip() or FALLBACK_PROTOCOL
+    return {
+        "protocolVersion": agreed,
+        "serverInfo": result.get("serverInfo") or {},
+        "capabilities": result.get("capabilities") or {},
+        "instructions": (result.get("instructions") or "")[:4000],
+    }
+
+
 TTL_SECONDS = 600          # per-server idle TTL: 10 minutes
 WATCHDOG_INTERVAL = 30     # TTL scan cadence
 DAEMON_EXIT_GRACE = 60     # after the pool is empty, wait this long before exit
@@ -82,6 +117,9 @@ class MCPServerProcess:
         # (MCPPool.get(lease=True) .. release). Guarded by the pool lock; a
         # session with inflight > 0 is never chosen for LRU eviction.
         self.inflight = 0
+        # Filled by _handshake(): negotiated protocol version, server
+        # capabilities and the server's own usage instructions.
+        self.negotiated = {}
 
     def _next_id(self):
         self._id += 1
@@ -172,11 +210,7 @@ class MCPServerProcess:
         if warning:
             log.warning("[%s] %s", self.name, warning)
         try:
-            self._rpc("initialize", {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "minis-mcp-cli", "version": "1.0.0"},
-            }, timeout=timeout)
+            self.negotiated = negotiate(self._rpc, timeout)
         except MCPError as exc:
             if exc.code == "TIMEOUT":
                 raise MCPError("TIMEOUT", (
@@ -510,6 +544,12 @@ class MCPPool:
             finally:
                 self.release(session)
 
+    def peek(self, name):
+        """The live session for `name`, or None — used to read handshake facts
+        (negotiated protocol version, server instructions) without leasing."""
+        with self._lock:
+            return self._pool.get(name)
+
     def evict(self, name):
         """Remove `name` from the pool and stop it. When called from get()
         (lock already held) the stop completes before the caller goes on to
@@ -622,7 +662,16 @@ class DaemonServer:
                 if data.get("refresh"):
                     self.pool.evict(server)
                 tools = self.pool.call_with_retry(server, lambda s: s.list_tools())
-                return {"ok": True, "result": {"server": server, "tools": tools, "count": len(tools)}}
+                session = self.pool.peek(server)
+                proto = getattr(session, "negotiated", {}) or {}
+                return {"ok": True, "result": {
+                    "server": server,
+                    "tools": tools,
+                    "count": len(tools),
+                    "protocolVersion": proto.get("protocolVersion"),
+                    "serverInfo": proto.get("serverInfo"),
+                    "instructions": proto.get("instructions"),
+                }}
 
             if cmd == "call":
                 tool = data.get("tool", "")

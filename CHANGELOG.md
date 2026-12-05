@@ -1,0 +1,70 @@
+# Changelog
+
+All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
+
+## [2.1-trust] — 2026-12-05 — versionCode 228
+
+The "trust" release: it closes the gaps between a strong engineering core and a
+project others can legally use, check, and believe.
+
+### Added
+- **Apache-2.0 license.** Until now the code was legally unusable by anyone else;
+  it can be reused, with attribution, including commercially.
+- **Evaluation suite** (`evals/`, `com.openminis.app.evals`): 19 deterministic,
+  offline checks over retry decisions, the prompt-injection boundary,
+  dangerous-command blocking, MCP hint parsing and secret redaction. CI publishes a
+  scorecard (JSON + Markdown) instead of "tests passed" with no numbers.
+- **`SECURITY.md`**: private reporting channel, supported versions, what counts as a
+  vulnerability in an agent that controls a phone, and the hardening currently in place.
+- **`CONTRIBUTING.md`, `CHANGELOG.md`, issue template**: how to build, what a PR must
+  keep green, and how to sign an official build with an injected keystore.
+- **`provider/RetryPolicy`**: one place that decides whether a failure is worth
+  retrying, honouring `Retry-After` (seconds and HTTP-date), `retry-after-ms`, and
+  the gRPC `retryDelay` Gemini embeds in its error body; exponential back-off with
+  full jitter otherwise.
+- **Untrusted-content boundary**: every tool result is wrapped in
+  `<external_content tool="…">…</external_content>`, closing tags inside the payload
+  are escaped, and the system prompt instructs the model to treat that region as
+  data — direct countermeasure to indirect prompt injection through files, pages and
+  MCP servers.
+- **MCP protocol negotiation**: the client now offers `2026-07-28` and falls back to
+  `2025-06-18`/`2024-11-05` instead of pinning one dated revision, keeps the server's
+  capabilities and `instructions`, and reports the negotiated version.
+- **MCP tool annotations**: `readOnlyHint` / `destructiveHint` are parsed and shown to
+  the model (`[read-only]`, `[destructive]`), so lookups and writes are no longer
+  guessed from the tool name.
+- **Compaction state block**: context summaries now carry a machine-readable
+  `execution state` JSON block (`objective`, `plan[]`, `decisions`, `files`,
+  `errors_seen`, `next_action`) plus the newest up-to-three error strings verbatim,
+  so a compacted session resumes instead of re-investigating.
+
+### Changed
+- **Retries now cover what actually recovers**: 408, 409, 425, 429, 5xx (except 501)
+  and stream interruptions are retried, respecting the server's hint, instead of
+  only `NetworkError`/`TransientError` on a fixed 1/2/4 s ladder. Quota and auth
+  failures are still terminal — waiting cannot fix them.
+- **Provider error mapping** attaches the parsed back-off hint to
+  `RateLimited`/`TransientError`/`ProviderError` for Anthropic, OpenAI, Gemini and
+  the compatible endpoints.
+- **CI**: the unit-test job no longer carries `continue-on-error: true`; a red test
+  now fails the build, and results are summarised into the job's step summary.
+- **Release signing** moved to injected secrets (`MINIS_STORE_*`), with the bundled
+  development key as an explicit fallback; `BuildConfig.OFFICIAL_SIGNING` records
+  which one was used.
+
+### Fixed
+- Cloudflare connector: an RFC 8628 `authorization_pending` (HTTP 400 with a JSON
+  body) was thrown away as an I/O error, so the device-flow poll ended as
+  `unknown_error` before the user finished authorising. 4xx bodies are now data.
+- `github_accounts` encrypted storage was not excluded from cloud backup / device
+  transfer; OAuth tokens could travel to another device.
+- Browser download and full-screen image viewer saved 4xx error pages as files.
+- Nine screens had hard-coded Chinese strings; 30 sites now use resources.
+
+## [2.0-core] — 2026-12-05 — versionCode 227
+
+- Connectors round 2: Cloudflare device flow, token refresh on start and on the
+  connectors screen, account name from `/user`.
+- Single-agent skill pack, MCP one-step gateway, prompt-cache wiring, checkpoint and
+  event stream verification.

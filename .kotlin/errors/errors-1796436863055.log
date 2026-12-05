@@ -1,0 +1,2116 @@
+kotlin version: 2.1.0
+error message: org.jetbrains.kotlin.backend.common.BackendException: Backend Internal error: Exception during IR lowering
+File being compiled: /home/user/Doubao/chats/38455815041812994/repo/app/src/main/java/com/openminis/app/quota/QuotaStore.kt
+The root cause org.jetbrains.kotlin.backend.common.CompilationException was thrown at: java.base/java.util.ArrayList.grow(ArrayList.java:239)
+	at org.jetbrains.kotlin.backend.common.CodegenUtil.reportBackendException(CodegenUtil.kt:253)
+	at org.jetbrains.kotlin.backend.common.CodegenUtil.reportBackendException$default(CodegenUtil.kt:236)
+	at org.jetbrains.kotlin.backend.common.phaser.PerformByIrFilePhase.invokeSequential(performByIrFile.kt:55)
+	at org.jetbrains.kotlin.backend.common.phaser.PerformByIrFilePhase.invoke(performByIrFile.kt:42)
+	at org.jetbrains.kotlin.backend.common.phaser.PerformByIrFilePhase.invoke(performByIrFile.kt:28)
+	at org.jetbrains.kotlin.backend.common.phaser.NamedCompilerPhase.phaseBody(CompilerPhase.kt:166)
+	at org.jetbrains.kotlin.backend.common.phaser.AbstractNamedCompilerPhase.invoke(CompilerPhase.kt:113)
+	at org.jetbrains.kotlin.backend.common.phaser.CompositePhase.invoke(PhaseBuilders.kt:27)
+	at org.jetbrains.kotlin.backend.common.phaser.CompositePhase.invoke(PhaseBuilders.kt:14)
+	at org.jetbrains.kotlin.backend.common.phaser.NamedCompilerPhase.phaseBody(CompilerPhase.kt:166)
+	at org.jetbrains.kotlin.backend.common.phaser.AbstractNamedCompilerPhase.invoke(CompilerPhase.kt:113)
+	at org.jetbrains.kotlin.backend.common.phaser.CompilerPhaseKt.invokeToplevel(CompilerPhase.kt:62)
+	at org.jetbrains.kotlin.backend.jvm.JvmIrCodegenFactory.invokeLowerings(JvmIrCodegenFactory.kt:358)
+	at org.jetbrains.kotlin.codegen.CodegenFactory.generateModule(CodegenFactory.kt:46)
+	at org.jetbrains.kotlin.backend.jvm.JvmIrCodegenFactory.generateModuleInFrontendIRMode(JvmIrCodegenFactory.kt:433)
+	at org.jetbrains.kotlin.cli.jvm.compiler.pipeline.JvmCompilerPipelineKt.generateCodeFromIr(jvmCompilerPipeline.kt:192)
+	at org.jetbrains.kotlin.cli.jvm.compiler.pipeline.JvmCompilerPipelineKt.runBackend(jvmCompilerPipeline.kt:80)
+	at org.jetbrains.kotlin.cli.jvm.compiler.pipeline.JvmCompilerPipelineLightTreeKt.compileModule(jvmCompilerPipelineLightTree.kt:264)
+	at org.jetbrains.kotlin.cli.jvm.compiler.pipeline.JvmCompilerPipelineLightTreeKt.compileSingleModuleUsingFrontendIrAndLightTree(jvmCompilerPipelineLightTree.kt:231)
+	at org.jetbrains.kotlin.cli.jvm.compiler.pipeline.JvmCompilerPipelineLightTreeKt.compileModulesUsingFrontendIrAndLightTree(jvmCompilerPipelineLightTree.kt:86)
+	at org.jetbrains.kotlin.cli.jvm.K2JVMCompiler.doExecute(K2JVMCompiler.kt:146)
+	at org.jetbrains.kotlin.cli.jvm.K2JVMCompiler.doExecute(K2JVMCompiler.kt:43)
+	at org.jetbrains.kotlin.cli.common.CLICompiler.execImpl(CLICompiler.kt:102)
+	at org.jetbrains.kotlin.cli.common.CLICompiler.exec(CLICompiler.kt:316)
+	at org.jetbrains.kotlin.incremental.IncrementalJvmCompilerRunner.runCompiler(IncrementalJvmCompilerRunner.kt:464)
+	at org.jetbrains.kotlin.incremental.IncrementalJvmCompilerRunner.runCompiler(IncrementalJvmCompilerRunner.kt:73)
+	at org.jetbrains.kotlin.incremental.IncrementalCompilerRunner.doCompile(IncrementalCompilerRunner.kt:506)
+	at org.jetbrains.kotlin.incremental.IncrementalCompilerRunner.compileImpl(IncrementalCompilerRunner.kt:423)
+	at org.jetbrains.kotlin.incremental.IncrementalCompilerRunner.compileNonIncrementally(IncrementalCompilerRunner.kt:301)
+	at org.jetbrains.kotlin.incremental.IncrementalCompilerRunner.compile(IncrementalCompilerRunner.kt:129)
+	at org.jetbrains.kotlin.daemon.CompileServiceImplBase.execIncrementalCompiler(CompileServiceImpl.kt:674)
+	at org.jetbrains.kotlin.daemon.CompileServiceImplBase.access$execIncrementalCompiler(CompileServiceImpl.kt:91)
+	at org.jetbrains.kotlin.daemon.CompileServiceImpl.compile(CompileServiceImpl.kt:1659)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke0(Native Method)
+	at java.base/jdk.internal.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:77)
+	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+	at java.rmi/sun.rmi.server.UnicastServerRef.dispatch(UnicastServerRef.java:360)
+	at java.rmi/sun.rmi.transport.Transport$1.run(Transport.java:200)
+	at java.rmi/sun.rmi.transport.Transport$1.run(Transport.java:197)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:712)
+	at java.rmi/sun.rmi.transport.Transport.serviceCall(Transport.java:196)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport.handleMessages(TCPTransport.java:587)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.run0(TCPTransport.java:828)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.lambda$run$0(TCPTransport.java:705)
+	at java.base/java.security.AccessController.doPrivileged(AccessController.java:399)
+	at java.rmi/sun.rmi.transport.tcp.TCPTransport$ConnectionHandler.run(TCPTransport.java:704)
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+	at java.base/java.lang.Thread.run(Thread.java:840)
+Caused by: org.jetbrains.kotlin.backend.common.CompilationException: Back-end: Please report this problem https://kotl.in/issue
+/home/user/Doubao/chats/38455815041812994/repo/app/src/main/java/com/openminis/app/quota/QuotaStore.kt:146:1
+Problem with `@StabilityInferred(parameters = 0)
+object QuotaStore {
+  private constructor() /* primary */ {
+    super/*Any*/()
+    /* <init>() */
+
+  }
+
+  val freshnessPolicy: QuotaFreshnessPolicy
+    field = QuotaFreshnessPolicy()
+    get
+
+  val thresholds: QuotaThresholds
+    field = QuotaThresholds()
+    get
+
+  private const val FOREGROUND_TICK_MS: Long
+    field = 60000L
+    private get
+
+  private const val POST_FOREGROUND_SETTLE_MS: Long
+    field = 3000L
+    private get
+
+  private const val RECENT_USE_WINDOW_MS: Long
+    field = 1800000L
+    private get
+
+  private val _state: MutableStateFlow<QuotaState>
+    field = MutableStateFlow<QuotaState>(value = QuotaState())
+    private get
+
+  val state: StateFlow<QuotaState>
+    field = <this>.<get-_state>().asStateFlow<QuotaState>()
+    get
+
+  private val scope: CoroutineScope
+    field = CoroutineScope(context = SupervisorJob().plus(context = <get-Default>()))
+    private get
+
+  private val singleFlight: QuotaSingleFlight<QuotaSubjectID, QuotaRefreshResult>
+    field = QuotaSingleFlight<QuotaSubjectID, QuotaRefreshResult>(scope = <this>.<get-scope>())
+    private get
+
+  private var appContext: Context?
+    field = null
+    private get
+    private set
+
+  private var repository: ProviderRepository?
+    field = null
+    private get
+    private set
+
+  private val lock: Any
+    field = Any()
+    private get
+
+  private val lastViewed: HashMap<String, Long>
+    field = HashMap<String, Long>()
+    private get
+
+  private val watchCounts: HashMap<String, Int>
+    field = HashMap<String, Int>()
+    private get
+
+  private var loaded: Boolean
+    field = false
+    private get
+    private set
+
+  private var started: Boolean
+    field = false
+    private get
+    private set
+
+  private var persistJob: Job?
+    field = null
+    private get
+    private set
+
+  private var foregroundJob: Job?
+    field = null
+    private get
+    private set
+
+  fun start(context: Context, repository: ProviderRepository) {
+    synchronized<Unit>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>() {
+        when {
+          QuotaStore.<get-started>() -> return Unit
+        }
+        QuotaStore.<set-started>(<set-?> = true)
+        QuotaStore.<set-appContext>(<set-?> = context.getApplicationContext())
+        QuotaStore.<set-repository>(<set-?> = repository)
+      }
+
+      QuotaStore::<anonymous>
+    })
+    <this>.<get-scope>().launch(context = <get-Main>(), block = { // BLOCK
+      local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<Unit>?, Any?> {
+        package var label: Int
+        local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+          super/*SuspendLambda*/(arity = 2, $completion = $completion)
+          /* <init>() */
+
+        }
+
+        override fun invokeSuspend($result: Result<Any?>): Any? {
+          Companion.get().<get-lifecycle>().addObserver(observer = { // BLOCK
+            local class <no name provided> : DefaultLifecycleObserver {
+              constructor() /* primary */ {
+                super/*Any*/()
+                /* <init>() */
+
+              }
+
+              override fun onStart(owner: LifecycleOwner) {
+                return QuotaStore.becameActive()
+              }
+
+              override fun onStop(owner: LifecycleOwner) {
+                return QuotaStore.resignedActive()
+              }
+
+              /* fake */ override fun onCreate(owner: LifecycleOwner)
+
+              /* fake */ override fun onResume(owner: LifecycleOwner)
+
+              /* fake */ override fun onPause(owner: LifecycleOwner)
+
+              /* fake */ override fun onDestroy(owner: LifecycleOwner)
+
+              /* fake */ override operator fun equals(other: Any?): Boolean
+
+              /* fake */ override fun hashCode(): Int
+
+              /* fake */ override fun toString(): String
+
+            }
+
+            <no name provided>()
+          })
+        }
+
+        override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+          return <no name provided>($completion = $completion)
+        }
+
+        override fun invoke(p1: CoroutineScope, p2: Continuation<Unit>?): Any? {
+          return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+        }
+
+      }
+
+      <no name provided>($completion = null)
+    }) /*~> Unit */
+    <this>.<get-scope>().launch(context = <get-IO>(), block = { // BLOCK
+      local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<Unit>?, Any?> {
+        package var label: Int
+        local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+          super/*SuspendLambda*/(arity = 2, $completion = $completion)
+          /* <init>() */
+
+        }
+
+        override fun invokeSuspend($result: Result<Any?>): Any? {
+          QuotaStore.ensureLoaded()
+          AppLogger.info(category = "Quota", message = "[Quota] started - subjects=" + QuotaStore.<get-_state>().<get-value>().<get-subjects>().<get-size>() + " pools=" + QuotaStore.<get-_state>().<get-value>().<get-pools>().<get-size>())
+          repository.awaitConfigLoaded()
+          QuotaStore.pruneDeletedInstances()
+        }
+
+        override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+          return <no name provided>($completion = $completion)
+        }
+
+        override fun invoke(p1: CoroutineScope, p2: Continuation<Unit>?): Any? {
+          return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+        }
+
+      }
+
+      <no name provided>($completion = null)
+    }) /*~> Unit */
+  }
+
+  private fun becameActive() {
+    { // BLOCK
+      val tmp0_safe_receiver: Job? = <this>.<get-foregroundJob>()
+      when {
+        EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+        else -> tmp0_safe_receiver.cancel()
+      }
+    } /*~> Unit */
+    <this>.<set-foregroundJob>(<set-?> = <this>.<get-scope>().launch(, block = { // BLOCK
+      local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<Unit>?, Any?> {
+        package var label: Int
+        private var L$0: Any?
+        local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+          super/*SuspendLambda*/(arity = 2, $completion = $completion)
+          /* <init>() */
+
+        }
+
+        override fun invokeSuspend($result: Result<Any?>): Any? {
+          val $this$launch: CoroutineScope = { // BLOCK
+            <this>.#L$0
+          }
+          delay(timeMillis = 3000L)
+          QuotaStore.refreshDue(reason = "didBecomeActive")
+          while ($this$launch.<get-isActive>()) { // BLOCK
+            delay(timeMillis = 60000L)
+            QuotaStore.refreshDue(reason = "tick")
+          }
+        }
+
+        override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+          val tmp0_result: <no name provided> = <no name provided>($completion = $completion)
+          tmp0_result.#L$0 = value
+          return tmp0_result
+        }
+
+        override fun invoke(p1: CoroutineScope, p2: Continuation<Unit>?): Any? {
+          return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+        }
+
+      }
+
+      <no name provided>($completion = null)
+    }))
+  }
+
+  private fun resignedActive() {
+    { // BLOCK
+      val tmp0_safe_receiver: Job? = <this>.<get-foregroundJob>()
+      when {
+        EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+        else -> tmp0_safe_receiver.cancel()
+      }
+    } /*~> Unit */
+    <this>.<set-foregroundJob>(<set-?> = null)
+    <this>.<get-scope>().launch(context = <get-IO>(), block = { // BLOCK
+      local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<Unit>?, Any?> {
+        package var label: Int
+        local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+          super/*SuspendLambda*/(arity = 2, $completion = $completion)
+          /* <init>() */
+
+        }
+
+        override fun invokeSuspend($result: Result<Any?>): Any? {
+          QuotaStore.flushPersist()
+        }
+
+        override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+          return <no name provided>($completion = $completion)
+        }
+
+        override fun invoke(p1: CoroutineScope, p2: Continuation<Unit>?): Any? {
+          return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+        }
+
+      }
+
+      <no name provided>($completion = null)
+    }) /*~> Unit */
+  }
+
+  fun credentialsChanged() {
+    when {
+      <this>.<get-started>().not() -> return Unit
+    }
+    <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+      local fun <anonymous>(it: QuotaState): QuotaState {
+        return it.copy(, instanceNotes = emptyMap<String, NotConfiguredReason>())
+      }
+
+      QuotaStore::<anonymous>
+    })
+    val now: Long = currentTimeMillis()
+    val recent: List<String> = synchronized<List<String>>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>(): List<String> {
+        return QuotaStore.<get-lastViewed>().filter<String, Long>(predicate = { // BLOCK
+          local fun <anonymous>(it: Entry<String, Long>): Boolean {
+            return less(arg0 = now.minus(other = it.<get-value>()), arg1 = 1800000L)
+          }
+
+          QuotaStore::<anonymous>
+        }).<get-keys>().toList<String>()
+      }
+
+      QuotaStore::<anonymous>
+    })
+    when {
+      recent.isEmpty() -> return Unit
+    }
+    <this>.<get-scope>().launch(, block = { // BLOCK
+      local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<Unit>?, Any?> {
+        package var label: Int
+        local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+          super/*SuspendLambda*/(arity = 2, $completion = $completion)
+          /* <init>() */
+
+        }
+
+        override fun invokeSuspend($result: Result<Any?>): Any? {
+          { // BLOCK
+            val <iterator>: Iterator<String> = recent.iterator()
+            while (<iterator>.hasNext()) { // BLOCK
+              val id: String = <iterator>.next()
+              QuotaStore.refresh(instanceId = id, forced = false, reason = "credentialChanged") /*~> Unit */
+            }
+          }
+        }
+
+        override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+          return <no name provided>($completion = $completion)
+        }
+
+        override fun invoke(p1: CoroutineScope, p2: Continuation<Unit>?): Any? {
+          return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+        }
+
+      }
+
+      <no name provided>($completion = null)
+    }) /*~> Unit */
+  }
+
+  fun noteViewed(instanceId: String) {
+    synchronized<Unit>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>() {
+        QuotaStore.<get-lastViewed>().set<String, Long>(key = instanceId, value = currentTimeMillis())
+      }
+
+      QuotaStore::<anonymous>
+    })
+  }
+
+  fun beginWatching(instanceId: String, reason: String) {
+    synchronized<Unit>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>() {
+        QuotaStore.<get-watchCounts>().set<String, Int>(key = instanceId, value = { // BLOCK
+          val tmp0_elvis_lhs: @EnhancedNullability Int? = QuotaStore.<get-watchCounts>().get(p0 = instanceId)
+          when {
+            EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> 0
+            else -> tmp0_elvis_lhs
+          }
+        }.plus(other = 1))
+      }
+
+      QuotaStore::<anonymous>
+    })
+    <this>.refreshIfDue(instanceId = instanceId, reason = reason)
+  }
+
+  fun endWatching(instanceId: String) {
+    synchronized<Any?>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>(): Any? {
+        val n: Int = { // BLOCK
+          val tmp0_elvis_lhs: @EnhancedNullability Int? = QuotaStore.<get-watchCounts>().get(p0 = instanceId)
+          when {
+            EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return Unit
+            else -> tmp0_elvis_lhs
+          }
+        }
+        return when {
+          lessOrEqual(arg0 = n, arg1 = 1) -> QuotaStore.<get-watchCounts>().remove(p0 = instanceId)
+          else -> { // BLOCK
+            QuotaStore.<get-watchCounts>().set<String, Int>(key = instanceId, value = n.minus(other = 1))
+          }
+        }
+      }
+
+      QuotaStore::<anonymous>
+    }) /*~> Unit */
+    <this>.noteViewed(instanceId = instanceId)
+  }
+
+  fun isWatched(instanceId: String): Boolean {
+    return synchronized<Boolean>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>(): Boolean {
+        return QuotaStore.<get-watchCounts>().containsKey(p0 = instanceId)
+      }
+
+      QuotaStore::<anonymous>
+    })
+  }
+
+  fun refreshIfDue(instanceId: String, reason: String) {
+    when {
+      <this>.<get-started>().not() -> return Unit
+    }
+    <this>.noteViewed(instanceId = instanceId)
+    val instance: ProviderInstance = { // BLOCK
+      val tmp0_elvis_lhs: ProviderInstance? = <this>.instance(id = instanceId)
+      when {
+        EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return Unit
+        else -> tmp0_elvis_lhs
+      }
+    }
+    when {
+      instance.<get-isEnabled>().not() -> return Unit
+    }
+    val d: QuotaInstanceDescriptor = <this>.descriptor(instance = instance)
+    when {
+      QuotaAdapterRegistry.adapter(d = d).capability(d = d).<get-active>().not() -> return Unit
+    }
+    val st: QuotaState = <this>.<get-_state>().<get-value>()
+    val sid: QuotaSubjectID? = st.<get-instanceSubjects>().get(key = instanceId)
+    when {
+      when {
+        EQEQ(arg0 = sid, arg1 = null).not() -> QuotaRefreshGate.decide(record = { // BLOCK
+          val tmp1_safe_receiver: QuotaSubject? = st.<get-subjects>().get(key = sid)
+          when {
+            EQEQ(arg0 = tmp1_safe_receiver, arg1 = null) -> null
+            else -> tmp1_safe_receiver.<get-lastRefresh>()
+          }
+        }, now = currentTimeMillis(), forced = false, policy = <this>.policy(vendor = sid.<get-vendor>())).<get-isAllowed>().not()
+        else -> false
+      } -> return Unit
+    }
+    <this>.<get-scope>().launch(, block = { // BLOCK
+      local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<Unit>?, Any?> {
+        package var label: Int
+        local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+          super/*SuspendLambda*/(arity = 2, $completion = $completion)
+          /* <init>() */
+
+        }
+
+        override fun invokeSuspend($result: Result<Any?>): Any? {
+          QuotaStore.refresh(instanceId = instanceId, forced = false, reason = reason) /*~> Unit */
+        }
+
+        override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+          return <no name provided>($completion = $completion)
+        }
+
+        override fun invoke(p1: CoroutineScope, p2: Continuation<Unit>?): Any? {
+          return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+        }
+
+      }
+
+      <no name provided>($completion = null)
+    }) /*~> Unit */
+  }
+
+  suspend fun refresh(instanceId: String, forced: Boolean, reason: String, attended: Boolean = true): QuotaRefreshResult {
+    return withContext<QuotaRefreshResult>(context = <get-Default>(), block = { // BLOCK
+      local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<QuotaRefreshResult>?, Any?> {
+        package var label: Int
+        local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+          super/*SuspendLambda*/(arity = 2, $completion = $completion)
+          /* <init>() */
+
+        }
+
+        override fun invokeSuspend($result: Result<Any?>): Any? {
+          return QuotaStore.refreshOffMain(instanceId = instanceId, forced = forced, reason = reason, attended = attended)
+        }
+
+        override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+          return <no name provided>($completion = $completion)
+        }
+
+        override fun invoke(p1: CoroutineScope, p2: Continuation<QuotaRefreshResult>?): Any? {
+          return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+        }
+
+      }
+
+      <no name provided>($completion = null)
+    })
+  }
+
+  private suspend fun refreshOffMain(instanceId: String, forced: Boolean, reason: String, attended: Boolean): QuotaRefreshResult {
+    <this>.ensureLoaded()
+    when {
+      EQEQ(arg0 = { // BLOCK
+        val tmp1_safe_receiver: StateFlow<Boolean>? = { // BLOCK
+          val tmp0_safe_receiver: ProviderRepository? = <this>.<get-repository>()
+          when {
+            EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+            else -> tmp0_safe_receiver.<get-configLoaded>()
+          }
+        }
+        when {
+          EQEQ(arg0 = tmp1_safe_receiver, arg1 = null) -> null
+          else -> tmp1_safe_receiver.<get-value>()
+        }
+      }, arg1 = true).not() -> { // BLOCK
+        return NotConfigured(reason = NotConfiguredReason.instanceDisabled)
+      }
+    }
+    val instance: ProviderInstance = { // BLOCK
+      val tmp2_elvis_lhs: ProviderInstance? = <this>.instance(id = instanceId)
+      when {
+        EQEQ(arg0 = tmp2_elvis_lhs, arg1 = null) -> <this>.run<QuotaStore, Nothing>(block = { // BLOCK
+          local fun QuotaStore.<anonymous>(): Nothing {
+            $this$run.detach(instanceId = instanceId)
+            return NotConfigured(reason = NotConfiguredReason.instanceDisabled)
+          }
+
+          QuotaStore::<anonymous>
+        })
+        else -> tmp2_elvis_lhs
+      }
+    }
+    val d: QuotaInstanceDescriptor = <this>.descriptor(instance = instance)
+    val adapter: ProviderQuotaAdapter = QuotaAdapterRegistry.adapter(d = d)
+    when {
+      adapter.capability(d = d).<get-active>().not() -> return Unsupported
+    }
+    when {
+      instance.<get-isEnabled>().not() -> return <this>.note(instanceId = instanceId, reason = NotConfiguredReason.instanceDisabled)
+    }
+    val subjectId: QuotaSubjectID
+    val credentialSource: SuspendFunction0<String?>
+    val ctx: Context? = <this>.<get-appContext>()
+    when {
+      when {
+        EQEQ(arg0 = adapter.<get-vendor>(), arg1 = QuotaVendor.claudeSubscription) -> EQEQ(arg0 = ctx, arg1 = null).not()
+        else -> false
+      } -> { // BLOCK
+        subjectId = <this>.subscriptionSubject(vendor = adapter.<get-vendor>(), instanceId = instanceId)
+        <this>.attach(instanceId = instanceId, subjectId = subjectId, maskedKey = "OAuth")
+        credentialSource = { // BLOCK
+          local class <no name provided> : SuspendLambda, Function1<Continuation<String?>?, Any?> {
+            package var label: Int
+            local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+              super/*SuspendLambda*/(arity = 1, $completion = $completion)
+              /* <init>() */
+
+            }
+
+            override fun invokeSuspend($result: Result<Any?>): Any? {
+              return QuotaStore.runCatching<QuotaStore, String?>(block = { // BLOCK
+                local fun QuotaStore.<anonymous>(): String? {
+                  return ClaudeOAuthManager(context = ctx, instanceId = instanceId).validAccessToken()
+                }
+
+                <no name provided>::<anonymous>
+              }).getOrNull()
+            }
+
+            override fun create($completion: Continuation<Nothing>): Continuation<Unit> {
+              return <no name provided>($completion = $completion)
+            }
+
+            override fun invoke(p1: Continuation<String?>?): Any? {
+              return <this>.create($completion = p1) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+            }
+
+          }
+
+          <no name provided>($completion = null)
+        }
+      }
+      when {
+        EQEQ(arg0 = adapter.<get-vendor>(), arg1 = QuotaVendor.codexSubscription) -> EQEQ(arg0 = ctx, arg1 = null).not()
+        else -> false
+      } -> { // BLOCK
+        subjectId = <this>.subscriptionSubject(vendor = adapter.<get-vendor>(), instanceId = instanceId)
+        <this>.attach(instanceId = instanceId, subjectId = subjectId, maskedKey = "OAuth")
+        credentialSource = { // BLOCK
+          local class <no name provided> : SuspendLambda, Function1<Continuation<String?>?, Any?> {
+            package var label: Int
+            local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+              super/*SuspendLambda*/(arity = 1, $completion = $completion)
+              /* <init>() */
+
+            }
+
+            override fun invokeSuspend($result: Result<Any?>): Any? {
+              return QuotaStore.runCatching<QuotaStore, String?>(block = { // BLOCK
+                local fun QuotaStore.<anonymous>(): String? {
+                  return OpenAIOAuthManager(context = ctx, instanceId = instanceId).validAccessToken()
+                }
+
+                <no name provided>::<anonymous>
+              }).getOrNull()
+            }
+
+            override fun create($completion: Continuation<Nothing>): Continuation<Unit> {
+              return <no name provided>($completion = $completion)
+            }
+
+            override fun invoke(p1: Continuation<String?>?): Any? {
+              return <this>.create($completion = p1) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+            }
+
+          }
+
+          <no name provided>($completion = null)
+        }
+      }
+      when {
+        when {
+          EQEQ(arg0 = adapter.<get-vendor>(), arg1 = QuotaVendor.kimiCode) -> d.<get-isOAuth>()
+          else -> false
+        } -> EQEQ(arg0 = ctx, arg1 = null).not()
+        else -> false
+      } -> { // BLOCK
+        subjectId = <this>.subscriptionSubject(vendor = adapter.<get-vendor>(), instanceId = instanceId)
+        <this>.attach(instanceId = instanceId, subjectId = subjectId, maskedKey = "OAuth")
+        credentialSource = { // BLOCK
+          local class <no name provided> : SuspendLambda, Function1<Continuation<String?>?, Any?> {
+            package var label: Int
+            local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+              super/*SuspendLambda*/(arity = 1, $completion = $completion)
+              /* <init>() */
+
+            }
+
+            override fun invokeSuspend($result: Result<Any?>): Any? {
+              return { // BLOCK
+                val tmp3_elvis_lhs: String? = { // BLOCK
+                  val tmp2_safe_receiver: String? = { // BLOCK
+                    val tmp1_safe_receiver: String? = { // BLOCK
+                      val tmp0_safe_receiver: OAuthManager? = Companion.forInstance(context = ctx, instance = instance)
+                      when {
+                        EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+                        else -> tmp0_safe_receiver.loadManualBearerToken()
+                      }
+                    }
+                    when {
+                      EQEQ(arg0 = tmp1_safe_receiver, arg1 = null) -> null
+                      else -> tmp1_safe_receiver.trim()
+                    }
+                  }
+                  when {
+                    EQEQ(arg0 = tmp2_safe_receiver, arg1 = null) -> null
+                    else -> tmp2_safe_receiver.takeIf<String>(predicate = { // BLOCK
+                      local fun <anonymous>(it: String): Boolean {
+                        return it.isNotEmpty()
+                      }
+
+                      <no name provided>::<anonymous>
+                    })
+                  }
+                }
+                when {
+                  EQEQ(arg0 = tmp3_elvis_lhs, arg1 = null) -> QuotaStore.runCatching<QuotaStore, String?>(block = { // BLOCK
+                    local fun QuotaStore.<anonymous>(): String? {
+                      return KimiOAuthManager(context = ctx, instanceId = instanceId).validAccessToken()
+                    }
+
+                    <no name provided>::<anonymous>
+                  }).getOrNull()
+                  else -> tmp3_elvis_lhs
+                }
+              }
+            }
+
+            override fun create($completion: Continuation<Nothing>): Continuation<Unit> {
+              return <no name provided>($completion = $completion)
+            }
+
+            override fun invoke(p1: Continuation<String?>?): Any? {
+              return <this>.create($completion = p1) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+            }
+
+          }
+
+          <no name provided>($completion = null)
+        }
+      }
+      else -> { // BLOCK
+        val credential: String = { // BLOCK
+          val tmp3_elvis_lhs: String? = <this>.credential(instance = instance)
+          when {
+            EQEQ(arg0 = tmp3_elvis_lhs, arg1 = null) -> return <this>.note(instanceId = instanceId, reason = NotConfiguredReason.missingCredential)
+            else -> tmp3_elvis_lhs
+          }
+        }
+        subjectId = QuotaSubjectID(vendor = adapter.<get-vendor>(), accountKey = QuotaAccountKey.derive(credential = credential))
+        <this>.attach(instanceId = instanceId, subjectId = subjectId, maskedKey = QuotaAccountKey.mask(credential = credential))
+        credentialSource = { // BLOCK
+          local class <no name provided> : SuspendLambda, Function1<Continuation<String>?, Any?> {
+            package var label: Int
+            local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+              super/*SuspendLambda*/(arity = 1, $completion = $completion)
+              /* <init>() */
+
+            }
+
+            override fun invokeSuspend($result: Result<Any?>): Any? {
+              return credential
+            }
+
+            override fun create($completion: Continuation<Nothing>): Continuation<Unit> {
+              return <no name provided>($completion = $completion)
+            }
+
+            override fun invoke(p1: Continuation<String>?): Any? {
+              return <this>.create($completion = p1) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+            }
+
+          }
+
+          <no name provided>($completion = null)
+        }
+      }
+    }
+    <this>.clearNote(instanceId = instanceId)
+    val policy: QuotaRefreshPolicy = <this>.policy(vendor = subjectId.<get-vendor>())
+    val now: Long = currentTimeMillis()
+    val capKey: QuotaCapabilityKey = d.<get-capabilityKey>()
+    val rec: QuotaCapabilityRecord? = <this>.<get-_state>().<get-value>().<get-capabilities>().get(key = capKey)
+    when {
+      when {
+        when {
+          EQEQ(arg0 = rec, arg1 = null).not() -> EQEQ(arg0 = rec.<get-status>(), arg1 = Status.failed)
+          else -> false
+        } -> QuotaCapabilityGate.shouldProbe(record = rec, now = now, userRequested = forced, policy = policy).not()
+        else -> false
+      } -> { // BLOCK
+        AppLogger.info(category = "Quota", message = "[Quota] skip " + subjectId + " - capability " + capKey + " failed at " + rec.<get-probedAt>() + " (" + { // BLOCK
+          val tmp4_elvis_lhs: String? = rec.<get-detail>()
+          when {
+            EQEQ(arg0 = tmp4_elvis_lhs, arg1 = null) -> "-"
+            else -> tmp4_elvis_lhs
+          }
+        } + "), next probe after 24h or a user re-check")
+        return CapabilityFailed
+      }
+    }
+    when {
+      <this>.<get-singleFlight>().isRunning(key = subjectId) -> { // BLOCK
+        AppLogger.info(category = "Quota", message = "[Quota] join in-flight fetch " + subjectId + " reason=" + reason)
+      }
+      else -> { // BLOCK
+        val decision: QuotaRefreshDecision = QuotaRefreshGate.decide(record = { // BLOCK
+          val tmp5_safe_receiver: QuotaSubject? = <this>.<get-_state>().<get-value>().<get-subjects>().get(key = subjectId)
+          when {
+            EQEQ(arg0 = tmp5_safe_receiver, arg1 = null) -> null
+            else -> tmp5_safe_receiver.<get-lastRefresh>()
+          }
+        }, now = now, forced = forced, policy = policy, attended = attended)
+        when {
+          decision.<get-isAllowed>().not() -> return Blocked(decision = decision)
+        }
+      }
+    }
+    return <this>.<get-singleFlight>().run(key = subjectId, operation = { // BLOCK
+      local class <no name provided> : SuspendLambda, Function1<Continuation<QuotaRefreshResult>?, Any?> {
+        package var label: Int
+        local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+          super/*SuspendLambda*/(arity = 1, $completion = $completion)
+          /* <init>() */
+
+        }
+
+        override fun invokeSuspend($result: Result<Any?>): Any? {
+          val token: String? = credentialSource.invoke()
+          return when {
+            EQEQ(arg0 = token, arg1 = null) -> { // BLOCK
+              AppLogger.warning(category = "Quota", message = "[Quota] " + subjectId + ": no usable credential (OAuth signed out or refresh failed)")
+              QuotaStore.note(instanceId = instanceId, reason = NotConfiguredReason.missingCredential)
+            }
+            else -> { // BLOCK
+              QuotaStore.performFetch(adapter = adapter, d = d, subjectId = subjectId, credential = token, forced = forced, reason = reason)
+            }
+          }
+        }
+
+        override fun create($completion: Continuation<Nothing>): Continuation<Unit> {
+          return <no name provided>($completion = $completion)
+        }
+
+        override fun invoke(p1: Continuation<QuotaRefreshResult>?): Any? {
+          return <this>.create($completion = p1) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+        }
+
+      }
+
+      <no name provided>($completion = null)
+    })
+  }
+
+  private suspend fun performFetch(adapter: ProviderQuotaAdapter, d: QuotaInstanceDescriptor, subjectId: QuotaSubjectID, credential: String, forced: Boolean, reason: String): QuotaRefreshResult {
+    val instanceIds: Set<String> = { // BLOCK
+      val tmp1_elvis_lhs: Set<String>? = { // BLOCK
+        val tmp0_safe_receiver: QuotaSubject? = <this>.<get-_state>().<get-value>().<get-subjects>().get(key = subjectId)
+        when {
+          EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+          else -> tmp0_safe_receiver.<get-instanceIds>()
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp1_elvis_lhs, arg1 = null) -> setOf<String>(element = d.<get-instanceId>())
+        else -> tmp1_elvis_lhs
+      }
+    }
+    <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+      local fun <anonymous>(it: QuotaState): QuotaState {
+        return it.copy(, refreshingInstanceIds = it.<get-refreshingInstanceIds>().plus<String>(elements = instanceIds))
+      }
+
+      QuotaStore::<anonymous>
+    })
+    try { // BLOCK
+      val started: Long = currentTimeMillis()
+      AppLogger.info(category = "Quota", message = "[Quota] \uD83D\uDD04 fetch " + adapter.<get-adapterId>() + " subject=" + subjectId + " forced=" + forced + " reason=" + reason)
+      val relayHint: RelayKind? = when {
+        EQEQ(arg0 = adapter.<get-vendor>(), arg1 = QuotaVendor.customRelay) -> { // BLOCK
+          { // BLOCK
+            val tmp3_safe_receiver: QuotaCapabilityRecord? = { // BLOCK
+              val tmp2_safe_receiver: QuotaCapabilityRecord? = <this>.<get-_state>().<get-value>().<get-capabilities>().get(key = d.<get-capabilityKey>())
+              when {
+                EQEQ(arg0 = tmp2_safe_receiver, arg1 = null) -> null
+                else -> tmp2_safe_receiver.takeIf<QuotaCapabilityRecord>(predicate = { // BLOCK
+                  local fun <anonymous>(it: QuotaCapabilityRecord): Boolean {
+                    return when {
+                      EQEQ(arg0 = it.<get-status>(), arg1 = Status.supported) -> QuotaCapabilityGate.shouldProbe(record = it, now = started, userRequested = false, policy = QuotaStore.policy(vendor = QuotaVendor.customRelay)).not()
+                      else -> false
+                    }
+                  }
+
+                  QuotaStore::<anonymous>
+                })
+              }
+            }
+            when {
+              EQEQ(arg0 = tmp3_safe_receiver, arg1 = null) -> null
+              else -> tmp3_safe_receiver.let<QuotaCapabilityRecord, RelayKind?>(block = { // BLOCK
+                local fun <anonymous>(it: QuotaCapabilityRecord): RelayKind? {
+                  return Companion.fromAdapterId(adapterId = it.<get-adapterId>())
+                }
+
+                QuotaStore::<anonymous>
+              })
+            }
+          }
+        }
+        else -> { // BLOCK
+          null
+        }
+      }
+      val endpointOverride: String? = when {
+        true -> <this>.debugEndpointOverride(instanceId = d.<get-instanceId>())
+        else -> null
+      }
+      when {
+        EQEQ(arg0 = endpointOverride, arg1 = null).not() -> { // BLOCK
+          AppLogger.warning(category = "Quota", message = "[Quota] ⚠\uFE0F DEBUG endpoint override for " + adapter.<get-adapterId>() + " instance=" + d.<get-instanceId>() + " → " + endpointOverride)
+        }
+      }
+      val ctx: QuotaFetchContext = QuotaFetchContext(descriptor = d, subjectId = subjectId, credential = credential, transport = QuotaOkHttpTransport(netTag = NetworkRuntime.providerTag(instanceId = d.<get-instanceId>())), now = started, extraHeaders = <this>.extraHeaders(vendor = adapter.<get-vendor>(), d = d), relayKindHint = relayHint, endpointOverride = endpointOverride)
+      val outcome: QuotaFetchOutcome = try { // BLOCK
+        adapter.fetch(ctx = ctx)
+      }
+      catch (e: QuotaFetchError){ // BLOCK
+        return <this>.recordFailure(fe = e, adapterId = adapter.<get-adapterId>(), subjectId = subjectId, capKey = d.<get-capabilityKey>(), forced = forced)
+      }
+      catch (e: CancellationException){ // BLOCK
+        throw e
+      }
+      catch (e: Exception){ // BLOCK
+        val fe: QuotaFetchError = QuotaFetchError(kind = Kind.network, detail = e.<get-javaClass><Exception>().getSimpleName() /*!! String */)
+        return <this>.recordFailure(fe = fe, adapterId = adapter.<get-adapterId>(), subjectId = subjectId, capKey = d.<get-capabilityKey>(), forced = forced)
+      }
+
+      val now: Long = currentTimeMillis()
+      val policy: QuotaRefreshPolicy = <this>.policy(vendor = subjectId.<get-vendor>())
+      <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+        local fun <anonymous>(st: QuotaState): QuotaState {
+          val pools: MutableMap<QuotaPoolKey, QuotaPool> = st.<get-pools>().toMutableMap<QuotaPoolKey, QuotaPool>()
+          val bindings: MutableList<QuotaPoolBinding> = st.<get-bindings>().toMutableList<QuotaPoolBinding>()
+          QuotaMerge.ingest(snapshot = outcome.<get-snapshot>(), authoritative = outcome.<get-isComplete>(), pools = pools, bindings = bindings)
+          val subject: QuotaSubject = { // BLOCK
+            val tmp0_elvis_lhs: QuotaSubject? = st.<get-subjects>().get(key = subjectId)
+            when {
+              EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> QuotaStore.newSubject(id = subjectId)
+              else -> tmp0_elvis_lhs
+            }
+          }.let<QuotaSubject, QuotaSubject>(block = { // BLOCK
+            local fun <anonymous>(s: QuotaSubject): QuotaSubject {
+              return { // BLOCK
+                val tmp1_lastRefresh: QuotaRefreshRecord = QuotaRefreshGate.recordSuccess(record = s.<get-lastRefresh>(), now = now, forced = forced, policy = policy)
+                val tmp2_state: Available = Available
+                val tmp3_plan: QuotaPlan? = { // BLOCK
+                  val tmp0_elvis_lhs: QuotaPlan? = outcome.<get-snapshot>().<get-plan>()
+                  when {
+                    EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> s.<get-plan>()
+                    else -> tmp0_elvis_lhs
+                  }
+                }
+                s.copy(, plan = tmp3_plan, state = tmp2_state, lastRefresh = tmp1_lastRefresh)
+              }
+            }
+
+            QuotaStore::<anonymous>
+          })
+          val snap: UpstreamQuotaSnapshot = outcome.<get-snapshot>()
+          val summaryKey: String = subjectId + "|" + snap.<get-provenance>().<get-source>().<get-name>()
+          val capKey: QuotaCapabilityKey = d.<get-capabilityKey>()
+          val rec: QuotaCapabilityRecord? = st.<get-capabilities>().get(key = capKey)
+          val relayKind: RelayKind? = outcome.<get-relayKind>()
+          val probedRelay: Boolean = when {
+            EQEQ(arg0 = relayKind, arg1 = null).not() -> EQEQ(arg0 = ctx.<get-relayKindHint>(), arg1 = null)
+            else -> false
+          }
+          val capabilities: Map<QuotaCapabilityKey, QuotaCapabilityRecord> = when {
+            when {
+              when {
+                EQEQ(arg0 = { // BLOCK
+                  val tmp4_safe_receiver: QuotaCapabilityRecord? = rec
+                  when {
+                    EQEQ(arg0 = tmp4_safe_receiver, arg1 = null) -> null
+                    else -> tmp4_safe_receiver.<get-status>()
+                  }
+                }, arg1 = Status.supported).not() -> true
+                else -> probedRelay
+              } -> true
+              else -> QuotaCapabilityGate.shouldProbe(record = rec, now = now, userRequested = false, policy = policy)
+            } -> { // BLOCK
+              st.<get-capabilities>().plus<QuotaCapabilityKey, QuotaCapabilityRecord>(pair = capKey.to<QuotaCapabilityKey, QuotaCapabilityRecord>(that = QuotaCapabilityRecord(key = capKey, adapterId = { // BLOCK
+                val tmp2_elvis_lhs: String? = { // BLOCK
+                  val tmp1_safe_receiver: RelayKind? = relayKind
+                  when {
+                    EQEQ(arg0 = tmp1_safe_receiver, arg1 = null) -> null
+                    else -> tmp1_safe_receiver.<get-adapterId>()
+                  }
+                }
+                when {
+                  EQEQ(arg0 = tmp2_elvis_lhs, arg1 = null) -> adapter.<get-adapterId>()
+                  else -> tmp2_elvis_lhs
+                }
+              }, status = Status.supported, source = snap.<get-provenance>().<get-source>(), confidence = snap.<get-provenance>().<get-confidence>(), probedAt = now, detail = { // BLOCK
+                val tmp3_safe_receiver: RelayKind? = relayKind
+                when {
+                  EQEQ(arg0 = tmp3_safe_receiver, arg1 = null) -> null
+                  else -> tmp3_safe_receiver.let<RelayKind, String>(block = { // BLOCK
+                    local fun <anonymous>(it: RelayKind): String {
+                      return it.<get-displayName>() + " · " + it.<get-path>()
+                    }
+
+                    QuotaStore::<anonymous>
+                  })
+                }
+              })))
+            }
+            else -> { // BLOCK
+              st.<get-capabilities>()
+            }
+          }
+          return { // BLOCK
+            val tmp5_subjects: Map<QuotaSubjectID, QuotaSubject> = st.<get-subjects>().plus<QuotaSubjectID, QuotaSubject>(pair = subjectId.to<QuotaSubjectID, QuotaSubject>(that = subject))
+            val tmp6_summaries: Map<String, QuotaSnapshotSummary> = st.<get-summaries>().plus<String, QuotaSnapshotSummary>(pair = summaryKey.to<String, QuotaSnapshotSummary>(that = QuotaSnapshotSummary(subjectId = subjectId, source = snap.<get-provenance>().<get-source>(), adapterId = adapter.<get-adapterId>(), capturedAt = snap.<get-capturedAt>(), poolKeys = snap.<get-pools>().map<QuotaPool, QuotaPoolKey>(transform = { // BLOCK
+              local fun <anonymous>(it: QuotaPool): QuotaPoolKey {
+                return it.<get-id>()
+              }
+
+              QuotaStore::<anonymous>
+            }))))
+            st.copy(subjects = tmp5_subjects, pools = pools, bindings = bindings, capabilities = capabilities, summaries = tmp6_summaries)
+          }
+        }
+
+        QuotaStore::<anonymous>
+      })
+      { // BLOCK
+        val tmp5_safe_receiver: RelayKind? = { // BLOCK
+          val tmp4_safe_receiver: RelayKind? = outcome.<get-relayKind>()
+          when {
+            EQEQ(arg0 = tmp4_safe_receiver, arg1 = null) -> null
+            else -> tmp4_safe_receiver.takeIf<RelayKind>(predicate = { // BLOCK
+              local fun <anonymous>(it: RelayKind): Boolean {
+                return EQEQ(arg0 = ctx.<get-relayKindHint>(), arg1 = null)
+              }
+
+              QuotaStore::<anonymous>
+            })
+          }
+        }
+        when {
+          EQEQ(arg0 = tmp5_safe_receiver, arg1 = null) -> null
+          else -> tmp5_safe_receiver.let<RelayKind, Unit>(block = { // BLOCK
+            local fun <anonymous>(kind: RelayKind) {
+              AppLogger.info(category = "Quota", message = "[Quota] \uD83D\uDD0E relay " + d.<get-capabilityKey>() + " detected as " + kind.<get-displayName>() + " (" + kind.<get-path>() + ")")
+            }
+
+            QuotaStore::<anonymous>
+          })
+        }
+      } /*~> Unit */
+      { // BLOCK
+        val <iterator>: Iterator<QuotaFetchError> = outcome.<get-partialErrors>().iterator()
+        while (<iterator>.hasNext()) { // BLOCK
+          val e: QuotaFetchError = <iterator>.next()
+          { // BLOCK
+            AppLogger.warning(category = "Quota", message = "[Quota] partial failure " + subjectId + ": " + e.<get-kind>().<get-name>() + " " + e.<get-detail>())
+          }
+        }
+      }
+      { // BLOCK
+        val tmp6_safe_receiver: String? = outcome.<get-responseShape>()
+        when {
+          EQEQ(arg0 = tmp6_safe_receiver, arg1 = null) -> null
+          else -> tmp6_safe_receiver.let<String, Unit>(block = { // BLOCK
+            local fun <anonymous>(shape: String) {
+              when {
+                QuotaStore.<get-loggedResponseShapes>().add(element = adapter.<get-adapterId>()) -> { // BLOCK
+                  AppLogger.info(category = "Quota", message = "[Quota] \uD83E\uDDE9 " + adapter.<get-adapterId>() + " response shape: " + shape)
+                }
+              }
+            }
+
+            QuotaStore::<anonymous>
+          })
+        }
+      } /*~> Unit */
+      AppLogger.info(category = "Quota", message = "[Quota] ✅ " + subjectId + " pools=" + outcome.<get-snapshot>().<get-pools>().<get-size>() + " complete=" + outcome.<get-isComplete>() + " ".plus(other = "in " + "%.2f".format(args = { // BLOCK
+        val tmp0: Array<out Any?> = arrayOfNulls<Any?>(size = 1)
+        tmp0.set(index = 0, value = now.minus(other = started).div(other = 1000.0))
+        tmp0
+      }) + "s"))
+      <this>.schedulePersist()
+      return Refreshed
+    }
+    finally { // BLOCK
+      <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+        local fun <anonymous>(it: QuotaState): QuotaState {
+          return it.copy(, refreshingInstanceIds = it.<get-refreshingInstanceIds>().minus<String>(elements = instanceIds))
+        }
+
+        QuotaStore::<anonymous>
+      })
+    }
+  }
+
+  private val loggedResponseShapes: MutableSet<String>
+    field = synchronizedSet<@FlexibleNullability String?>(p0 = HashSet<@FlexibleNullability String?>()) /*!! @FlexibleMutability MutableSet<@FlexibleNullability String?> */
+    private get
+
+  private fun debugEndpointOverride(instanceId: String): String? {
+    val dir: File = { // BLOCK
+      val tmp1_elvis_lhs: @FlexibleNullability File? = { // BLOCK
+        val tmp0_safe_receiver: Context? = <this>.<get-appContext>()
+        when {
+          EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+          else -> tmp0_safe_receiver.getCacheDir()
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp1_elvis_lhs, arg1 = null) -> return null
+        else -> tmp1_elvis_lhs
+      }
+    }
+    val file: File = File(p0 = dir, p1 = "quota-debug-endpoints.json")
+    when {
+      file.isFile().not() -> return null
+    }
+    val map: JsonObject = { // BLOCK
+      val tmp2_elvis_lhs: JsonObject? = <this>.runCatching<QuotaStore, JsonObject?>(block = { // BLOCK
+        local fun QuotaStore.<anonymous>(): JsonObject? {
+          return QuotaHttp.<get-json>().parseToJsonElement(string = file.readText()) as? JsonObject
+        }
+
+        QuotaStore::<anonymous>
+      }).getOrNull()
+      when {
+        EQEQ(arg0 = tmp2_elvis_lhs, arg1 = null) -> return null
+        else -> tmp2_elvis_lhs
+      }
+    }
+    val raw: String = { // BLOCK
+      val tmp5_elvis_lhs: String? = { // BLOCK
+        val tmp4_safe_receiver: JsonPrimitive? = { // BLOCK
+          val tmp3_safe_receiver: JsonPrimitive? = map.get(key = instanceId) as? JsonPrimitive
+          when {
+            EQEQ(arg0 = tmp3_safe_receiver, arg1 = null) -> null
+            else -> tmp3_safe_receiver.takeIf<JsonPrimitive>(predicate = { // BLOCK
+              local fun <anonymous>(it: JsonPrimitive): Boolean {
+                return it.<get-isString>()
+              }
+
+              QuotaStore::<anonymous>
+            })
+          }
+        }
+        when {
+          EQEQ(arg0 = tmp4_safe_receiver, arg1 = null) -> null
+          else -> tmp4_safe_receiver.<get-content>()
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp5_elvis_lhs, arg1 = null) -> return null
+        else -> tmp5_elvis_lhs
+      }
+    }
+    val uri: URI = { // BLOCK
+      val tmp6_elvis_lhs: URI? = <this>.runCatching<QuotaStore, URI>(block = { // BLOCK
+        local fun QuotaStore.<anonymous>(): URI {
+          return URI(p0 = raw)
+        }
+
+        QuotaStore::<anonymous>
+      }).getOrNull()
+      when {
+        EQEQ(arg0 = tmp6_elvis_lhs, arg1 = null) -> return null
+        else -> tmp6_elvis_lhs
+      }
+    }
+    when {
+      when {
+        EQEQ(arg0 = uri.getScheme(), arg1 = "http").not() -> EQEQ(arg0 = uri.getScheme(), arg1 = "https").not()
+        else -> false
+      } -> return null
+    }
+    when {
+      uri.getHost().isNullOrEmpty() -> return null
+    }
+    return raw
+  }
+
+  private fun extraHeaders(vendor: QuotaVendor, d: QuotaInstanceDescriptor): Map<String, String> {
+    return { // BLOCK
+      val tmp0_subject: QuotaVendor = vendor
+      when {
+        EQEQ(arg0 = tmp0_subject, arg1 = QuotaVendor.claudeSubscription) -> ClaudeCliMimicryHeaders.<get-ALL>().toMap<String, String>()
+        EQEQ(arg0 = tmp0_subject, arg1 = QuotaVendor.codexSubscription) -> buildMap<String, String>(builderAction = { // BLOCK
+          local fun MutableMap<String, String>.<anonymous>() {
+            val version: String = "0.159.0"
+            $this$buildMap.put(key = "User-Agent", value = "codex_cli_rs/" + version + " (Android; arm64)") /*~> Unit */
+            $this$buildMap.put(key = "Originator", value = "codex_cli_rs") /*~> Unit */
+            { // BLOCK
+              val tmp0_safe_receiver: Context? = QuotaStore.<get-appContext>()
+              when {
+                EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+                else -> tmp0_safe_receiver.let<Context, Unit>(block = { // BLOCK
+                  local fun <anonymous>(c: Context) {
+                    { // BLOCK
+                      val tmp0_safe_receiver: String? = OpenAIOAuthManager(context = c, instanceId = d.<get-instanceId>()).<get-accountId>()
+                      when {
+                        EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+                        else -> tmp0_safe_receiver.let<String, Unit>(block = { // BLOCK
+                          local fun <anonymous>(it: String) {
+                            $this$buildMap.put(key = "ChatGPT-Account-Id", value = it) /*~> Unit */
+                          }
+
+                          QuotaStore::<anonymous>
+                        })
+                      }
+                    } /*~> Unit */
+                  }
+
+                  QuotaStore::<anonymous>
+                })
+              }
+            } /*~> Unit */
+          }
+
+          QuotaStore::<anonymous>
+        })
+        else -> emptyMap<String, String>()
+      }
+    }
+  }
+
+  private fun recordFailure(fe: QuotaFetchError, adapterId: String, subjectId: QuotaSubjectID, capKey: QuotaCapabilityKey, forced: Boolean): QuotaRefreshResult {
+    val now: Long = currentTimeMillis()
+    val err: QuotaError = fe.persisted(at = now)
+    var record: QuotaRefreshRecord? = null
+    <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+      local fun <anonymous>(st: QuotaState): QuotaState {
+        val s: QuotaSubject = { // BLOCK
+          val tmp0_elvis_lhs: QuotaSubject? = st.<get-subjects>().get(key = subjectId)
+          when {
+            EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> QuotaStore.newSubject(id = subjectId)
+            else -> tmp0_elvis_lhs
+          }
+        }
+        val lastRefresh: QuotaRefreshRecord = QuotaRefreshGate.recordFailure(record = s.<get-lastRefresh>(), error = err, now = now, forced = forced, policy = QuotaStore.policy(vendor = subjectId.<get-vendor>()))
+        record = lastRefresh
+        val subject: QuotaSubject = { // BLOCK
+          val tmp1_state: State = when {
+            st.poolsOf(subject = subjectId).isEmpty() -> Failed
+            else -> Available
+          }
+          s.copy(, state = tmp1_state, lastRefresh = lastRefresh)
+        }
+        val capabilities: Map<QuotaCapabilityKey, QuotaCapabilityRecord> = when {
+          QuotaCapabilityRules.failureDisablesEndpoint(kind = fe.<get-kind>(), vendor = subjectId.<get-vendor>()) -> { // BLOCK
+            st.<get-capabilities>().plus<QuotaCapabilityKey, QuotaCapabilityRecord>(pair = capKey.to<QuotaCapabilityKey, QuotaCapabilityRecord>(that = QuotaCapabilityRecord(key = capKey, adapterId = adapterId, status = Status.failed, probedAt = now, detail = { // BLOCK
+              val tmp3_elvis_lhs: String? = { // BLOCK
+                val tmp2_safe_receiver: Int? = fe.<get-httpStatus>()
+                when {
+                  EQEQ(arg0 = tmp2_safe_receiver, arg1 = null) -> null
+                  else -> tmp2_safe_receiver.let<Int, String>(block = { // BLOCK
+                    local fun <anonymous>(it: Int): String {
+                      return "HTTP " + it + " · " + fe.<get-detail>()
+                    }
+
+                    QuotaStore::<anonymous>
+                  })
+                }
+              }
+              when {
+                EQEQ(arg0 = tmp3_elvis_lhs, arg1 = null) -> fe.<get-detail>()
+                else -> tmp3_elvis_lhs
+              }
+            })))
+          }
+          else -> { // BLOCK
+            st.<get-capabilities>()
+          }
+        }
+        return st.copy(subjects = st.<get-subjects>().plus<QuotaSubjectID, QuotaSubject>(pair = subjectId.to<QuotaSubjectID, QuotaSubject>(that = subject)), capabilities = capabilities)
+      }
+
+      QuotaStore::<anonymous>
+    })
+    AppLogger.warning(category = "Quota", message = "[Quota] ❌ " + subjectId + " " + fe.<get-kind>().<get-name>() + " " + fe.<get-detail>() + " next=" + { // BLOCK
+      val tmp1_elvis_lhs: Long? = { // BLOCK
+        val tmp0_safe_receiver: QuotaRefreshRecord? = record
+        when {
+          EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+          else -> tmp0_safe_receiver.<get-nextAllowedAt>()
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp1_elvis_lhs, arg1 = null) -> "-"
+        else -> tmp1_elvis_lhs
+      }
+    } + " ".plus(other = "failures=" + { // BLOCK
+      val tmp3_elvis_lhs: Int? = { // BLOCK
+        val tmp2_safe_receiver: QuotaRefreshRecord? = record
+        when {
+          EQEQ(arg0 = tmp2_safe_receiver, arg1 = null) -> null
+          else -> tmp2_safe_receiver.<get-consecutiveFailures>()
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp3_elvis_lhs, arg1 = null) -> 0
+        else -> tmp3_elvis_lhs
+      }
+    }))
+    <this>.schedulePersist()
+    return Failed(error = err)
+  }
+
+  private fun note(instanceId: String, reason: NotConfiguredReason): QuotaRefreshResult {
+    <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+      local fun <anonymous>(st: QuotaState): QuotaState {
+        return when {
+          EQEQ(arg0 = st.<get-instanceNotes>().get(key = instanceId), arg1 = reason) -> st
+          else -> st.copy(, instanceNotes = st.<get-instanceNotes>().plus<String, NotConfiguredReason>(pair = instanceId.to<String, NotConfiguredReason>(that = reason)))
+        }
+      }
+
+      QuotaStore::<anonymous>
+    })
+    return NotConfigured(reason = reason)
+  }
+
+  private fun clearNote(instanceId: String) {
+    <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+      local fun <anonymous>(st: QuotaState): QuotaState {
+        return when {
+          st.<get-instanceNotes>().contains<String, NotConfiguredReason>(key = instanceId) -> st.copy(, instanceNotes = st.<get-instanceNotes>().minus<String, NotConfiguredReason>(key = instanceId))
+          else -> st
+        }
+      }
+
+      QuotaStore::<anonymous>
+    })
+  }
+
+  private fun newSubject(id: QuotaSubjectID): QuotaSubject {
+    return QuotaSubject(id = id)
+  }
+
+  private fun attach(instanceId: String, subjectId: QuotaSubjectID, maskedKey: String) {
+    var changed: Boolean = false
+    <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+      local fun <anonymous>(st0: QuotaState): QuotaState {
+        var st: QuotaState = st0
+        val old: QuotaSubjectID? = st.<get-instanceSubjects>().get(key = instanceId)
+        when {
+          when {
+            EQEQ(arg0 = old, arg1 = null).not() -> EQEQ(arg0 = old, arg1 = subjectId).not()
+            else -> false
+          } -> st = QuotaStore.removeInstance(st = st, instanceId = instanceId, sid = old)
+        }
+        val subject: QuotaSubject = { // BLOCK
+          val tmp0_elvis_lhs: QuotaSubject? = st.<get-subjects>().get(key = subjectId)
+          when {
+            EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> QuotaStore.newSubject(id = subjectId)
+            else -> tmp0_elvis_lhs
+          }
+        }
+        val updated: QuotaSubject = when {
+          when {
+            subject.<get-instanceIds>().contains(element = instanceId).not() -> true
+            else -> EQEQ(arg0 = subject.<get-accountLabel>(), arg1 = maskedKey).not()
+          } -> { // BLOCK
+            subject.copy(, instanceIds = subject.<get-instanceIds>().plus<String>(element = instanceId), accountLabel = maskedKey)
+          }
+          else -> { // BLOCK
+            subject
+          }
+        }
+        val next: QuotaState = st.copy(subjects = st.<get-subjects>().plus<QuotaSubjectID, QuotaSubject>(pair = subjectId.to<QuotaSubjectID, QuotaSubject>(that = updated)), instanceSubjects = st.<get-instanceSubjects>().plus<String, QuotaSubjectID>(pair = instanceId.to<String, QuotaSubjectID>(that = subjectId)))
+        changed = EQEQ(arg0 = next, arg1 = st0).not()
+        return next
+      }
+
+      QuotaStore::<anonymous>
+    })
+    when {
+      changed -> <this>.schedulePersist()
+    }
+  }
+
+  private fun detach(instanceId: String) {
+    var changed: Boolean = false
+    <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+      local fun <anonymous>(st: QuotaState): QuotaState {
+        val old: QuotaSubjectID = { // BLOCK
+          val tmp0_elvis_lhs: QuotaSubjectID? = st.<get-instanceSubjects>().get(key = instanceId)
+          when {
+            EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return st
+            else -> tmp0_elvis_lhs
+          }
+        }
+        changed = true
+        return QuotaStore.removeInstance(st = st.copy(, instanceSubjects = st.<get-instanceSubjects>().minus<String, QuotaSubjectID>(key = instanceId)), instanceId = instanceId, sid = old)
+      }
+
+      QuotaStore::<anonymous>
+    })
+    when {
+      changed -> <this>.schedulePersist()
+    }
+  }
+
+  private fun removeInstance(st: QuotaState, instanceId: String, sid: QuotaSubjectID): QuotaState {
+    val s: QuotaSubject = { // BLOCK
+      val tmp0_elvis_lhs: QuotaSubject? = st.<get-subjects>().get(key = sid)
+      when {
+        EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return st
+        else -> tmp0_elvis_lhs
+      }
+    }
+    val remaining: Set<String> = s.<get-instanceIds>().minus<String>(element = instanceId)
+    when {
+      remaining.isNotEmpty<String>() -> return st.copy(subjects = st.<get-subjects>().plus<QuotaSubjectID, QuotaSubject>(pair = sid.to<QuotaSubjectID, QuotaSubject>(that = s.copy(, instanceIds = remaining))))
+    }
+    val gone: Set<QuotaPoolKey> = st.<get-pools>().<get-values>().filter<QuotaPool>(predicate = { // BLOCK
+      local fun <anonymous>(it: QuotaPool): Boolean {
+        return EQEQ(arg0 = it.<get-subjectId>(), arg1 = sid)
+      }
+
+      QuotaStore::<anonymous>
+    }).map<QuotaPool, QuotaPoolKey>(transform = { // BLOCK
+      local fun <anonymous>(it: QuotaPool): QuotaPoolKey {
+        return it.<get-id>()
+      }
+
+      QuotaStore::<anonymous>
+    }).toSet<QuotaPoolKey>()
+    AppLogger.info(category = "Quota", message = "[Quota] dropped subject " + sid + " (no instance left)")
+    return st.copy(subjects = st.<get-subjects>().minus<QuotaSubjectID, QuotaSubject>(key = sid), pools = st.<get-pools>().minus<QuotaPoolKey, QuotaPool>(keys = gone), bindings = st.<get-bindings>().filterNot<QuotaPoolBinding>(predicate = { // BLOCK
+      local fun <anonymous>(it: QuotaPoolBinding): Boolean {
+        return gone.contains(element = it.<get-poolKey>())
+      }
+
+      QuotaStore::<anonymous>
+    }), summaries = st.<get-summaries>().filterValues<String, QuotaSnapshotSummary>(predicate = { // BLOCK
+      local fun <anonymous>(it: QuotaSnapshotSummary): Boolean {
+        return EQEQ(arg0 = it.<get-subjectId>(), arg1 = sid).not()
+      }
+
+      QuotaStore::<anonymous>
+    }))
+  }
+
+  private fun pruneDeletedInstances() {
+    val repo: ProviderRepository = { // BLOCK
+      val tmp0_elvis_lhs: ProviderRepository? = <this>.<get-repository>()
+      when {
+        EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return Unit
+        else -> tmp0_elvis_lhs
+      }
+    }
+    val live: Set<String> = repo.<get-config>().<get-value>().<get-instances>().map<ProviderInstance, String>(transform = { // BLOCK
+      local fun <anonymous>(it: ProviderInstance): String {
+        return it.<get-id>()
+      }
+
+      QuotaStore::<anonymous>
+    }).toSet<String>()
+    <this>.<get-_state>().<get-value>().<get-instanceSubjects>().<get-keys>().filter<String>(predicate = { // BLOCK
+      local fun <anonymous>(it: String): Boolean {
+        return live.contains(element = it).not()
+      }
+
+      QuotaStore::<anonymous>
+    }).forEach<String>(action = { // BLOCK
+      local fun QuotaStore.stub_for_inlining(p0: String) {
+        return $receiver.detach(instanceId = p0)
+      }
+
+      <this>::stub_for_inlining
+    })
+  }
+
+  fun subscriptionSubject(vendor: QuotaVendor, instanceId: String): QuotaSubjectID {
+    return QuotaSubjectID(vendor = vendor, accountKey = "instance:" + instanceId)
+  }
+
+  private val loggedObservationInstances: HashSet<String>
+    field = HashSet<String>()
+    private get
+
+  fun observeSubscriptionHeaders(instanceId: String, vendor: QuotaVendor, headers: Map<String, String>) {
+    when {
+      <this>.<get-started>().not() -> return Unit
+    }
+    <this>.ensureLoaded()
+    val instance: ProviderInstance = { // BLOCK
+      val tmp0_elvis_lhs: ProviderInstance? = <this>.instance(id = instanceId)
+      when {
+        EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return Unit
+        else -> tmp0_elvis_lhs
+      }
+    }
+    when {
+      when {
+        instance.<get-isEnabled>().not() -> true
+        else -> EQEQ(arg0 = QuotaVendorDetector.vendor(d = <this>.descriptor(instance = instance)), arg1 = vendor).not()
+      } -> return Unit
+    }
+    val firstTime: Boolean = synchronized<Boolean>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>(): Boolean {
+        return QuotaStore.<get-loggedObservationInstances>().add(p0 = instanceId)
+      }
+
+      QuotaStore::<anonymous>
+    })
+    when {
+      firstTime -> { // BLOCK
+        val line: String = headers.<get-entries>().sortedBy<Entry<String, String>, String>(selector = { // BLOCK
+          local fun <anonymous>(it: Entry<String, String>): String? {
+            return it.<get-key>()
+          }
+
+          QuotaStore::<anonymous>
+        }).joinToString<Entry<String, String>>(separator = " ", transform = { // BLOCK
+          local fun <anonymous>(it: Entry<String, String>): CharSequence {
+            return it.<get-key>() + "=" + it.<get-value>()
+          }
+
+          <jvm-indy-lambda-metafactory><Function1<Entry<String, String>, CharSequence>>(samMethodType = &error("") /* ERROR: unsupported element type: IrRawFunctionReferenceImpl */
+, implMethodReference = QuotaStore::<anonymous>, instantiatedMethodType = &error("") /* ERROR: unsupported element type: IrRawFunctionReferenceImpl */
+, extraOverriddenMethodTypes = [], shouldBeSerializable = false)
+        })
+        AppLogger.info(category = "Quota", message = "[Quota][SubscriptionHeaders] first observation vendor=" + vendor.<get-name>() + " instance=" + instanceId.take(n = 8) + " " + line)
+      }
+    }
+    val subjectId: QuotaSubjectID = <this>.subscriptionSubject(vendor = vendor, instanceId = instanceId)
+    val now: Long = currentTimeMillis()
+    val snapshot: UpstreamQuotaSnapshot = { // BLOCK
+      val tmp2_elvis_lhs: UpstreamQuotaSnapshot? = { // BLOCK
+        val tmp1_subject: QuotaVendor = vendor
+        when {
+          EQEQ(arg0 = tmp1_subject, arg1 = QuotaVendor.claudeSubscription) -> ClaudeSubscriptionQuotaAdapter.parseHeaders(headers = headers, subjectId = subjectId, now = now)
+          EQEQ(arg0 = tmp1_subject, arg1 = QuotaVendor.codexSubscription) -> CodexSubscriptionQuotaAdapter.parseHeaders(headers = headers, subjectId = subjectId, now = now)
+          else -> null
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp2_elvis_lhs, arg1 = null) -> return Unit
+        else -> tmp2_elvis_lhs
+      }
+    }
+    <this>.attach(instanceId = instanceId, subjectId = subjectId, maskedKey = "OAuth")
+    val policy: QuotaRefreshPolicy = <this>.policy(vendor = vendor)
+    <this>.<get-_state>().update<QuotaState>(function = { // BLOCK
+      local fun <anonymous>(st: QuotaState): QuotaState {
+        val pools: MutableMap<QuotaPoolKey, QuotaPool> = st.<get-pools>().toMutableMap<QuotaPoolKey, QuotaPool>()
+        val bindings: MutableList<QuotaPoolBinding> = st.<get-bindings>().toMutableList<QuotaPoolBinding>()
+        QuotaMerge.ingest(snapshot = snapshot, authoritative = false, pools = pools, bindings = bindings)
+        val s: QuotaSubject = { // BLOCK
+          val tmp0_elvis_lhs: QuotaSubject? = st.<get-subjects>().get(key = subjectId)
+          when {
+            EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> QuotaStore.newSubject(id = subjectId)
+            else -> tmp0_elvis_lhs
+          }
+        }
+        val subject: QuotaSubject = { // BLOCK
+          val tmp1_lastRefresh: QuotaRefreshRecord = QuotaRefreshGate.recordObservation(record = s.<get-lastRefresh>(), now = now, policy = policy)
+          val tmp2_state: Available = Available
+          s.copy(, state = tmp2_state, lastRefresh = tmp1_lastRefresh)
+        }
+        return { // BLOCK
+          val tmp3_subjects: Map<QuotaSubjectID, QuotaSubject> = st.<get-subjects>().plus<QuotaSubjectID, QuotaSubject>(pair = subjectId.to<QuotaSubjectID, QuotaSubject>(that = subject))
+          val tmp4_summaries: Map<String, QuotaSnapshotSummary> = st.<get-summaries>().plus<String, QuotaSnapshotSummary>(pair = subjectId + "|" + snapshot.<get-provenance>().<get-source>().<get-name>().to<String, QuotaSnapshotSummary>(that = QuotaSnapshotSummary(subjectId = subjectId, source = snapshot.<get-provenance>().<get-source>(), adapterId = snapshot.<get-provenance>().<get-adapterId>(), capturedAt = now, poolKeys = snapshot.<get-pools>().map<QuotaPool, QuotaPoolKey>(transform = { // BLOCK
+            local fun <anonymous>(it: QuotaPool): QuotaPoolKey {
+              return it.<get-id>()
+            }
+
+            QuotaStore::<anonymous>
+          }))))
+          st.copy(subjects = tmp3_subjects, pools = pools, bindings = bindings, summaries = tmp4_summaries)
+        }
+      }
+
+      QuotaStore::<anonymous>
+    })
+    <this>.schedulePersist()
+  }
+
+  private suspend fun refreshDue(reason: String) {
+    val repo: ProviderRepository = { // BLOCK
+      val tmp0_elvis_lhs: ProviderRepository? = <this>.<get-repository>()
+      when {
+        EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return Unit
+        else -> tmp0_elvis_lhs
+      }
+    }
+    val now: Long = currentTimeMillis()
+    val st: QuotaState = <this>.<get-_state>().<get-value>()
+    val candidates: List<ProviderInstance> = repo.<get-config>().<get-value>().<get-instances>().filter<ProviderInstance>(predicate = { // BLOCK
+      local fun <anonymous>(instance: ProviderInstance): Boolean {
+        when {
+          instance.<get-isEnabled>().not() -> return false
+        }
+        when {
+          EQEQ(arg0 = st.<get-instanceNotes>().get(key = instance.<get-id>()), arg1 = null).not() -> return false
+        }
+        val d: QuotaInstanceDescriptor = QuotaStore.descriptor(instance = instance)
+        when {
+          QuotaAdapterRegistry.adapter(d = d).capability(d = d).<get-active>().not() -> return false
+        }
+        val sid: QuotaSubjectID? = st.<get-instanceSubjects>().get(key = instance.<get-id>())
+        return when {
+          EQEQ(arg0 = sid, arg1 = null).not() -> QuotaRefreshGate.decide(record = { // BLOCK
+            val tmp0_safe_receiver: QuotaSubject? = st.<get-subjects>().get(key = sid)
+            when {
+              EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+              else -> tmp0_safe_receiver.<get-lastRefresh>()
+            }
+          }, now = now, forced = false, policy = QuotaStore.policy(vendor = sid.<get-vendor>()), attended = QuotaStore.isWatched(instanceId = instance.<get-id>())).<get-isAllowed>().not()
+          else -> false
+        }.not()
+      }
+
+      QuotaStore::<anonymous>
+    })
+    when {
+      candidates.isEmpty() -> return Unit
+    }
+    AppLogger.info(category = "Quota", message = "[Quota] ⏱\uFE0F " + reason + ": " + candidates.<get-size>() + " due (watched " + candidates.count<ProviderInstance>(predicate = { // BLOCK
+      local fun <anonymous>(it: ProviderInstance): Boolean {
+        return QuotaStore.isWatched(instanceId = it.<get-id>())
+      }
+
+      QuotaStore::<anonymous>
+    }) + ")")
+    { // BLOCK
+      val <iterator>: Iterator<List<ProviderInstance>> = candidates.chunked<ProviderInstance>(size = 2).iterator()
+      while (<iterator>.hasNext()) { // BLOCK
+        val batch: List<ProviderInstance> = <iterator>.next()
+        { // BLOCK
+          coroutineScope<List<QuotaRefreshResult>>(block = { // BLOCK
+            local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<List<QuotaRefreshResult>>?, Any?> {
+              package var label: Int
+              private var L$0: Any?
+              local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+                super/*SuspendLambda*/(arity = 2, $completion = $completion)
+                /* <init>() */
+
+              }
+
+              override fun invokeSuspend($result: Result<Any?>): Any? {
+                val $this$coroutineScope: CoroutineScope = { // BLOCK
+                  <this>.#L$0
+                }
+                return batch.map<ProviderInstance, Deferred<QuotaRefreshResult>>(transform = { // BLOCK
+                  local fun <anonymous>(instance: ProviderInstance): Deferred<QuotaRefreshResult> {
+                    val attended: Boolean = QuotaStore.isWatched(instanceId = instance.<get-id>())
+                    return $this$coroutineScope.async<QuotaRefreshResult>(, block = { // BLOCK
+                      local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<QuotaRefreshResult>?, Any?> {
+                        package var label: Int
+                        local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+                          super/*SuspendLambda*/(arity = 2, $completion = $completion)
+                          /* <init>() */
+
+                        }
+
+                        override fun invokeSuspend($result: Result<Any?>): Any? {
+                          return QuotaStore.refresh(instanceId = instance.<get-id>(), forced = false, reason = reason, attended = attended)
+                        }
+
+                        override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+                          return <no name provided>($completion = $completion)
+                        }
+
+                        override fun invoke(p1: CoroutineScope, p2: Continuation<QuotaRefreshResult>?): Any? {
+                          return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+                        }
+
+                      }
+
+                      <no name provided>($completion = null)
+                    })
+                  }
+
+                  <no name provided>::<anonymous>
+                }).awaitAll<QuotaRefreshResult>()
+              }
+
+              override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+                val tmp0_result: <no name provided> = <no name provided>($completion = $completion)
+                tmp0_result.#L$0 = value
+                return tmp0_result
+              }
+
+              override fun invoke(p1: CoroutineScope, p2: Continuation<List<QuotaRefreshResult>>?): Any? {
+                return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+              }
+
+            }
+
+            <no name provided>($completion = null)
+          })
+        } /*~> Unit */
+      }
+    }
+  }
+
+  private fun storeFile(): File? {
+    return { // BLOCK
+      val tmp0_safe_receiver: Context? = <this>.<get-appContext>()
+      when {
+        EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+        else -> tmp0_safe_receiver.let<Context, File>(block = { // BLOCK
+          local fun <anonymous>(it: Context): File {
+            return File(p0 = File(p0 = it.getNoBackupFilesDir(), p1 = "quota"), p1 = "store.json")
+          }
+
+          QuotaStore::<anonymous>
+        })
+      }
+    }
+  }
+
+  private fun ensureLoaded() {
+    when {
+      <this>.<get-loaded>() -> return Unit
+    }
+    synchronized<Unit>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>() {
+        when {
+          QuotaStore.<get-loaded>() -> return Unit
+        }
+        val file: File = { // BLOCK
+          val tmp0_elvis_lhs: File? = QuotaStore.storeFile()
+          when {
+            EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return Unit
+            else -> tmp0_elvis_lhs
+          }
+        }
+        QuotaStore.<set-loaded>(<set-?> = true)
+        when {
+          file.exists().not() -> return Unit
+        }
+        val text: String = { // BLOCK
+          val tmp1_elvis_lhs: String? = QuotaStore.runCatching<QuotaStore, String>(block = { // BLOCK
+            local fun QuotaStore.<anonymous>(): String {
+              return file.readText()
+            }
+
+            QuotaStore::<anonymous>
+          }).getOrNull()
+          when {
+            EQEQ(arg0 = tmp1_elvis_lhs, arg1 = null) -> return Unit
+            else -> tmp1_elvis_lhs
+          }
+        }
+        val decoded: QuotaStoreFile? = Companion.decode(text = text)
+        when {
+          EQEQ(arg0 = decoded, arg1 = null) -> { // BLOCK
+            AppLogger.warning(category = "Quota", message = "[Quota] store.json unreadable (" + text.<get-length>() + " bytes) - starting empty")
+            return Unit
+          }
+        }
+        QuotaStore.<get-_state>().<set-value>(<set-?> = QuotaState(subjects = decoded.<get-subjects>().associateBy<QuotaSubject, QuotaSubjectID>(keySelector = { // BLOCK
+          local fun <anonymous>(it: QuotaSubject): QuotaSubjectID {
+            return it.<get-id>()
+          }
+
+          QuotaStore::<anonymous>
+        }), pools = decoded.<get-pools>().associateBy<QuotaPool, QuotaPoolKey>(keySelector = { // BLOCK
+          local fun <anonymous>(it: QuotaPool): QuotaPoolKey {
+            return it.<get-id>()
+          }
+
+          QuotaStore::<anonymous>
+        }), bindings = decoded.<get-bindings>(), capabilities = decoded.<get-capabilities>().associateBy<QuotaCapabilityRecord, QuotaCapabilityKey>(keySelector = { // BLOCK
+          local fun <anonymous>(it: QuotaCapabilityRecord): QuotaCapabilityKey {
+            return it.<get-key>()
+          }
+
+          QuotaStore::<anonymous>
+        }), summaries = decoded.<get-summaries>().associateBy<QuotaSnapshotSummary, String>(keySelector = { // BLOCK
+          local fun <anonymous>(it: QuotaSnapshotSummary): String {
+            return it.<get-subjectId>() + "|" + it.<get-source>().<get-name>()
+          }
+
+          QuotaStore::<anonymous>
+        }), instanceSubjects = decoded.<get-instanceSubjects>()))
+      }
+
+      QuotaStore::<anonymous>
+    })
+  }
+
+  private fun schedulePersist() {
+    synchronized<Unit>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>() {
+        { // BLOCK
+          val tmp0_safe_receiver: Job? = QuotaStore.<get-persistJob>()
+          when {
+            EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+            else -> tmp0_safe_receiver.cancel()
+          }
+        } /*~> Unit */
+        QuotaStore.<set-persistJob>(<set-?> = QuotaStore.<get-scope>().launch(, block = { // BLOCK
+          local class <no name provided> : SuspendLambda, Function2<CoroutineScope, Continuation<Unit>?, Any?> {
+            package var label: Int
+            local constructor($completion: Continuation<<no name provided>>?) /* primary */ {
+              super/*SuspendLambda*/(arity = 2, $completion = $completion)
+              /* <init>() */
+
+            }
+
+            override fun invokeSuspend($result: Result<Any?>): Any? {
+              delay(timeMillis = 2000L)
+              QuotaStore.flushPersist()
+            }
+
+            override fun create(value: Any?, $completion: Continuation<Nothing>): Continuation<Unit> {
+              return <no name provided>($completion = $completion)
+            }
+
+            override fun invoke(p1: CoroutineScope, p2: Continuation<Unit>?): Any? {
+              return <this>.create(value = p1, $completion = p2) /*as <no name provided> */.invokeSuspend($result = <unsafe-coerce><Any?, Result<Any?>>(v = Unit))
+            }
+
+          }
+
+          <no name provided>($completion = null)
+        }))
+      }
+
+      QuotaStore::<anonymous>
+    })
+  }
+
+  private fun flushPersist() {
+    synchronized<Unit>(lock = <this>.<get-lock>(), block = { // BLOCK
+      local fun <anonymous>() {
+        { // BLOCK
+          val tmp0_safe_receiver: Job? = QuotaStore.<get-persistJob>()
+          when {
+            EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+            else -> tmp0_safe_receiver.cancel()
+          }
+        } /*~> Unit */
+        QuotaStore.<set-persistJob>(<set-?> = null)
+      }
+
+      QuotaStore::<anonymous>
+    })
+    when {
+      <this>.<get-loaded>().not() -> return Unit
+    }
+    val target: File = { // BLOCK
+      val tmp0_elvis_lhs: File? = <this>.storeFile()
+      when {
+        EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return Unit
+        else -> tmp0_elvis_lhs
+      }
+    }
+    val st: QuotaState = <this>.<get-_state>().<get-value>()
+    val file: QuotaStoreFile = QuotaStoreFile(, subjects = st.<get-subjects>().<get-values>().toList<QuotaSubject>(), pools = st.<get-pools>().<get-values>().toList<QuotaPool>(), bindings = st.<get-bindings>(), capabilities = st.<get-capabilities>().<get-values>().toList<QuotaCapabilityRecord>(), summaries = st.<get-summaries>().<get-values>().toList<QuotaSnapshotSummary>(), instanceSubjects = st.<get-instanceSubjects>())
+    try { // BLOCK
+      { // BLOCK
+        val tmp1_safe_receiver: @FlexibleNullability File? = target.getParentFile()
+        when {
+          EQEQ(arg0 = tmp1_safe_receiver, arg1 = null) -> null
+          else -> tmp1_safe_receiver.mkdirs()
+        }
+      } /*~> Unit */
+      val tmp: File = File(p0 = target.getParentFile(), p1 = "store.json.tmp")
+      tmp.writeText(text = Companion.encode(file = file))
+      when {
+        tmp.renameTo(p0 = target).not() -> { // BLOCK
+          target.delete() /*~> Unit */
+          tmp.renameTo(p0 = target)
+        } /*~> Unit */
+      }
+    }
+    catch (e: Exception){ // BLOCK
+      AppLogger.error(category = "Quota", message = "[Quota] persist failed: " + e.<get-javaClass><Exception>().getSimpleName())
+    }
+
+  }
+
+  fun policy(vendor: QuotaVendor): QuotaRefreshPolicy {
+    return Companion.forVendor(vendor = vendor)
+  }
+
+  private fun instance(id: String): ProviderInstance? {
+    return { // BLOCK
+      val tmp3_safe_receiver: MutableList<ProviderInstance>? = { // BLOCK
+        val tmp2_safe_receiver: ProviderConfig? = { // BLOCK
+          val tmp1_safe_receiver: StateFlow<ProviderConfig>? = { // BLOCK
+            val tmp0_safe_receiver: ProviderRepository? = <this>.<get-repository>()
+            when {
+              EQEQ(arg0 = tmp0_safe_receiver, arg1 = null) -> null
+              else -> tmp0_safe_receiver.<get-config>()
+            }
+          }
+          when {
+            EQEQ(arg0 = tmp1_safe_receiver, arg1 = null) -> null
+            else -> tmp1_safe_receiver.<get-value>()
+          }
+        }
+        when {
+          EQEQ(arg0 = tmp2_safe_receiver, arg1 = null) -> null
+          else -> tmp2_safe_receiver.<get-instances>()
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp3_safe_receiver, arg1 = null) -> null
+        else -> tmp3_safe_receiver.find<ProviderInstance>(predicate = { // BLOCK
+          local fun <anonymous>(it: ProviderInstance): Boolean {
+            return EQEQ(arg0 = it.<get-id>(), arg1 = id)
+          }
+
+          QuotaStore::<anonymous>
+        })
+      }
+    }
+  }
+
+  fun descriptor(instance: ProviderInstance): QuotaInstanceDescriptor {
+    return QuotaInstanceDescriptor(instanceId = instance.<get-id>(), label = instance.<get-label>(), providerKind = { // BLOCK
+      val tmp0_subject: ProviderType = instance.<get-providerType>()
+      when {
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.openAI) -> ProviderKind.openAI
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.anthropic) -> ProviderKind.anthropic
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.gemini) -> ProviderKind.gemini
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.antigravity) -> ProviderKind.antigravity
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.openRouter) -> ProviderKind.openRouter
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.openAIResponses) -> ProviderKind.openAIResponses
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.xAI) -> ProviderKind.xAI
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.kimiCode) -> ProviderKind.kimiCode
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.githubCopilot) -> ProviderKind.githubCopilot
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.workBuddy) -> ProviderKind.unsupported
+        when {
+          EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.qoder) -> true
+          else -> EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.minimaxCode)
+        } -> ProviderKind.unsupported
+        EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.unsupported) -> ProviderKind.unsupported
+        else -> noWhenBranchMatchedException()
+      }
+    }, isOAuth = EQEQ(arg0 = instance.<get-credentialType>(), arg1 = ProviderCredential.oauth), isEnabled = instance.<get-isEnabled>(), customBaseURL = { // BLOCK
+      val tmp2_safe_receiver: String? = { // BLOCK
+        val tmp1_safe_receiver: String? = instance.<get-customBaseURL>()
+        when {
+          EQEQ(arg0 = tmp1_safe_receiver, arg1 = null) -> null
+          else -> tmp1_safe_receiver.trim()
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp2_safe_receiver, arg1 = null) -> null
+        else -> tmp2_safe_receiver.takeIf<String>(predicate = { // BLOCK
+          local fun <anonymous>(it: String): Boolean {
+            return it.isNotEmpty()
+          }
+
+          QuotaStore::<anonymous>
+        })
+      }
+    }, isOpenCodeChannel = <this>.isOpenCodeChannel(instance = instance))
+  }
+
+  fun isOpenCodeChannel(instance: ProviderInstance): Boolean {
+    return { // BLOCK
+      val tmp0_subject: ProviderType = instance.<get-providerType>()
+      when {
+        when {
+          when {
+            EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.openAI) -> true
+            else -> when {
+              EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.openAIResponses) -> true
+              else -> EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.openRouter)
+            }
+          } -> true
+          else -> when {
+            EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.xAI) -> true
+            else -> when {
+              EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.kimiCode) -> true
+              else -> EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.githubCopilot)
+            }
+          }
+        } -> OpenCodeSessionHeader.matches(baseUrl = instance.<get-customBaseURL>())
+        when {
+          when {
+            EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.anthropic) -> true
+            else -> when {
+              EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.gemini) -> true
+              else -> EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.antigravity)
+            }
+          } -> true
+          else -> when {
+            when {
+              EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.unsupported) -> true
+              else -> EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.workBuddy)
+            } -> true
+            else -> when {
+              EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.qoder) -> true
+              else -> EQEQ(arg0 = tmp0_subject, arg1 = ProviderType.minimaxCode)
+            }
+          }
+        } -> false
+        else -> noWhenBranchMatchedException()
+      }
+    }
+  }
+
+  private fun credential(instance: ProviderInstance): String? {
+    val repo: ProviderRepository = { // BLOCK
+      val tmp0_elvis_lhs: ProviderRepository? = <this>.<get-repository>()
+      when {
+        EQEQ(arg0 = tmp0_elvis_lhs, arg1 = null) -> return null
+        else -> tmp0_elvis_lhs
+      }
+    }
+    { // BLOCK
+      val tmp3_safe_receiver: String? = { // BLOCK
+        val tmp2_safe_receiver: String? = { // BLOCK
+          val tmp1_safe_receiver: String? = repo.loadApiKey(instanceId = instance.<get-id>())
+          when {
+            EQEQ(arg0 = tmp1_safe_receiver, arg1 = null) -> null
+            else -> tmp1_safe_receiver.trim()
+          }
+        }
+        when {
+          EQEQ(arg0 = tmp2_safe_receiver, arg1 = null) -> null
+          else -> tmp2_safe_receiver.takeIf<String>(predicate = { // BLOCK
+            local fun <anonymous>(it: String): Boolean {
+              return it.isNotEmpty()
+            }
+
+            QuotaStore::<anonymous>
+          })
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp3_safe_receiver, arg1 = null) -> null
+        else -> tmp3_safe_receiver.let<String, Nothing>(block = { // BLOCK
+          local fun <anonymous>(it: String): Nothing {
+            return it
+          }
+
+          QuotaStore::<anonymous>
+        })
+      }
+    } /*~> Unit */
+    val ctx: Context = { // BLOCK
+      val tmp4_elvis_lhs: Context? = <this>.<get-appContext>()
+      when {
+        EQEQ(arg0 = tmp4_elvis_lhs, arg1 = null) -> return null
+        else -> tmp4_elvis_lhs
+      }
+    }
+    return { // BLOCK
+      val tmp7_safe_receiver: String? = { // BLOCK
+        val tmp6_safe_receiver: String? = { // BLOCK
+          val tmp5_safe_receiver: OAuthManager? = Companion.forInstance(context = ctx, instance = instance)
+          when {
+            EQEQ(arg0 = tmp5_safe_receiver, arg1 = null) -> null
+            else -> tmp5_safe_receiver.loadManualBearerToken()
+          }
+        }
+        when {
+          EQEQ(arg0 = tmp6_safe_receiver, arg1 = null) -> null
+          else -> tmp6_safe_receiver.trim()
+        }
+      }
+      when {
+        EQEQ(arg0 = tmp7_safe_receiver, arg1 = null) -> null
+        else -> tmp7_safe_receiver.takeIf<String>(predicate = { // BLOCK
+          local fun <anonymous>(it: String): Boolean {
+            return it.isNotEmpty()
+          }
+
+          QuotaStore::<anonymous>
+        })
+      }
+    }
+  }
+
+  /* fake */ override operator fun equals(other: Any?): Boolean
+
+  /* fake */ override fun hashCode(): Int
+
+  /* fake */ override fun toString(): String
+
+  /* static final field */ val $stable: Int = 8
+}
+
+`
+Details: Internal error in body lowering: java.lang.OutOfMemoryError: GC overhead limit exceeded
+	at java.base/java.util.ArrayList.grow(ArrayList.java:239)
+	at java.base/java.util.ArrayList.grow(ArrayList.java:244)
+	at java.base/java.util.ArrayList.add(ArrayList.java:454)
+	at java.base/java.util.ArrayList.add(ArrayList.java:467)
+	at org.jetbrains.kotlin.backend.common.UtilsKt.push(Utils.kt:8)
+	at org.jetbrains.kotlin.backend.common.IrElementTransformerVoidWithContext.visitFunction(IrElementTransformerVoidWithContext.kt:82)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitSimpleFunction(IrElementTransformerVoid.kt:128)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitSimpleFunction(IrElementTransformerVoid.kt:131)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitSimpleFunction(IrElementTransformerVoid.kt:19)
+	at org.jetbrains.kotlin.ir.declarations.IrSimpleFunction.accept(IrSimpleFunction.kt:39)
+	at org.jetbrains.kotlin.ir.IrElementBase.transform(IrElementBase.kt:33)
+	at org.jetbrains.kotlin.ir.util.TransformKt.transformInPlace(transform.kt:35)
+	at org.jetbrains.kotlin.ir.expressions.IrContainerExpression.transformChildren(IrContainerExpression.kt:26)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitExpression(IrElementTransformerVoid.kt:166)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitContainerExpression(IrElementTransformerVoid.kt:242)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitBlock(IrElementTransformerVoid.kt:248)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitBlock(IrElementTransformerVoid.kt:251)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitBlock(IrElementTransformerVoid.kt:19)
+	at org.jetbrains.kotlin.ir.expressions.IrBlock.accept(IrBlock.kt:18)
+	at org.jetbrains.kotlin.ir.expressions.IrExpression.transform(IrExpression.kt:24)
+	at org.jetbrains.kotlin.ir.expressions.IrExpression.transform(IrExpression.kt:20)
+	at org.jetbrains.kotlin.ir.util.TransformKt.transformInPlace(transform.kt:45)
+	at org.jetbrains.kotlin.ir.expressions.IrMemberAccessExpression.transformChildren(IrMemberAccessExpression.kt:69)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitExpression(IrElementTransformerVoid.kt:166)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitDeclarationReference(IrElementTransformerVoid.kt:194)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitMemberAccess(IrElementTransformerVoid.kt:200)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitFunctionAccess(IrElementTransformerVoid.kt:206)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitCall(IrElementTransformerVoid.kt:296)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitCall(IrElementTransformerVoid.kt:299)
+	at org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid.visitCall(IrElementTransformerVoid.kt:19)
+	at org.jetbrains.kotlin.ir.expressions.IrCall.accept(IrCall.kt:24)
+	at org.jetbrains.kotlin.ir.expressions.IrExpression.transform(IrExpression.kt:24)
+Caused by: java.lang.OutOfMemoryError: GC overhead limit exceeded
+	... 32 more
+
+

@@ -82,7 +82,7 @@ class AnthropicProvider(
         val responseBody = response.body?.string() ?: ""
 
         if (!response.isSuccessful) {
-            throw mapHttpError(response.code, responseBody)
+            throw mapHttpError(response.code, responseBody, response.headers)
         }
 
         val json = JSONObject(responseBody)
@@ -142,7 +142,7 @@ class AnthropicProvider(
                 )
             }
             android.util.Log.e("AnthropicProvider", "Stream failed: ${response.code} isOAuth=$isOAuth body=${errorBody.take(300)}")
-            throw mapHttpError(response.code, errorBody)
+            throw mapHttpError(response.code, errorBody, response.headers)
         }
 
         if (com.openminis.app.BuildConfig.DEBUG) {
@@ -799,9 +799,10 @@ class AnthropicProvider(
     private fun parseUsage(json: JSONObject): LLMUsage =
         com.openminis.app.usage.ProviderUsageParser.anthropic(json).toLLMUsage()
 
-    private fun mapHttpError(statusCode: Int, body: String): LLMError {
+    private fun mapHttpError(statusCode: Int, body: String, headers: okhttp3.Headers? = null): LLMError {
+        val retryAfter = com.openminis.app.provider.RetryPolicy.retryAfterOf(headers, body)
         if (statusCode == 401 || statusCode == 403) return LLMError.InvalidApiKey()
-        if (statusCode == 429) return LLMError.RateLimited()
+        if (statusCode == 429) return LLMError.RateLimited(retryAfter)
 
         val message = try {
             val json = JSONObject(body)
@@ -815,9 +816,9 @@ class AnthropicProvider(
 
         val transientCodes = setOf(500, 502, 503, 504, 529)
         if (statusCode in transientCodes) {
-            return LLMError.TransientError(message, httpStatus = statusCode)
+            return LLMError.TransientError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
         }
-        return LLMError.ProviderError(message, httpStatus = statusCode)
+        return LLMError.ProviderError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
     }
 
     private fun mapError(error: Throwable): LLMError {

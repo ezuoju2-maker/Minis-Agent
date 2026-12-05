@@ -4,11 +4,26 @@ import org.json.JSONObject
 
 object McpToolCatalog {
 
+    /**
+     * Behaviour hints a server may publish per tool (MCP `annotations`). They are
+     * hints, not guarantees, but they let the agent tell a lookup apart from a
+     * write without guessing from the name.
+     */
+    data class Annotations(
+        val readOnly: Boolean = false,
+        val destructive: Boolean? = null,
+        val idempotent: Boolean? = null,
+        val openWorld: Boolean? = null,
+    ) {
+        val isWrite: Boolean get() = !readOnly || destructive == true
+    }
+
     data class Tool(
         val server: String,
         val name: String,
         val description: String,
         val inputNames: List<String> = emptyList(),
+        val annotations: Annotations = Annotations(),
     ) {
         val qualified: String get() = "$server.$name"
     }
@@ -39,7 +54,19 @@ object McpToolCatalog {
             val props = schema?.optJSONObject("properties")
             val inputNames = if (props == null) emptyList() else (0 until props.length()).map { props.names()?.optString(it) ?: "" }
                 .filter { it.isNotEmpty() }
-            Tool(server, name, desc, inputNames)
+            val ann = o.optJSONObject("annotations")
+            Tool(
+                server = server,
+                name = name,
+                description = desc,
+                inputNames = inputNames,
+                annotations = Annotations(
+                    readOnly = ann?.optBoolean("readOnlyHint", false) == true,
+                    destructive = ann?.let { if (it.has("destructiveHint")) it.optBoolean("destructiveHint") else null },
+                    idempotent = ann?.let { if (it.has("idempotentHint")) it.optBoolean("idempotentHint") else null },
+                    openWorld = ann?.let { if (it.has("openWorldHint")) it.optBoolean("openWorldHint") else null },
+                ),
+            )
         }
 
     fun collisions(tools: List<Tool>): Map<String, List<String>> =
@@ -55,7 +82,12 @@ object McpToolCatalog {
             if (count >= maxTools) break
             val ref = if (alwaysQualify || t.name in dupNames) t.qualified else t.name
             val oneLine = t.description.replace(Regex("\\s+"), " ").trim().take(160)
-            val line = "- $ref: ${oneLine.ifEmpty { "(no description)" }}\n"
+            val hint = when {
+                t.annotations.readOnly -> " [read-only]"
+                t.annotations.destructive == true -> " [destructive]"
+                else -> ""
+            }
+            val line = "- $ref$hint: ${oneLine.ifEmpty { "(no description)" }}\n"
             if (sb.length + line.length > maxChars) break
             sb.append(line)
             count++

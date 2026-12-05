@@ -68,7 +68,7 @@ class GeminiProvider(
         val responseBody = response.body?.string() ?: ""
 
         if (!response.isSuccessful) {
-            throw mapHttpError(response.code, responseBody)
+            throw mapHttpError(response.code, responseBody, response.headers)
         }
 
         val json = JSONObject(responseBody)
@@ -156,7 +156,7 @@ class GeminiProvider(
         if (!response.isSuccessful) {
             val errorBody = response.body?.string() ?: ""
             response.close()
-            throw mapHttpError(response.code, errorBody)
+            throw mapHttpError(response.code, errorBody, response.headers)
         }
 
         val reader = BufferedReader(InputStreamReader(response.body!!.byteStream()))
@@ -488,13 +488,17 @@ class GeminiProvider(
             com.openminis.app.usage.ProviderUsageParser.gemini(usage).toLLMUsage()
     }
 
-    private fun mapHttpError(statusCode: Int, body: String): LLMError {
+    private fun mapHttpError(statusCode: Int, body: String, headers: okhttp3.Headers? = null): LLMError {
+        // Gemini reports its own back-off ceiling inside the body as a gRPC duration.
+        val retryAfter = com.openminis.app.provider.RetryPolicy.retryAfterOf(headers, body)
         if (statusCode == 401 || statusCode == 403) return LLMError.InvalidApiKey()
-        if (statusCode == 429) return LLMError.RateLimited()
+        if (statusCode == 429) return LLMError.RateLimited(retryAfter)
         val message = "Gemini API error $statusCode: ${body.take(200)}"
         val transientCodes = setOf(500, 502, 503, 504, 529)
-        if (statusCode in transientCodes) return LLMError.TransientError(message, httpStatus = statusCode)
-        return LLMError.ProviderError(message, httpStatus = statusCode)
+        if (statusCode in transientCodes) {
+            return LLMError.TransientError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
+        }
+        return LLMError.ProviderError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
     }
 
     private fun mapError(error: Throwable): LLMError {

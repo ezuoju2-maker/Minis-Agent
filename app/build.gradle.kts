@@ -16,6 +16,17 @@ val appCustomization = Properties().apply {
 fun customizationValue(key: String): String =
     (appCustomization.getProperty(key) ?: "").replace("\"", "\\\"")
 
+// Release signing. Official builds inject their own keystore through the
+// environment (CI secrets); the checked-in key below is a development key so a
+// clone can still produce an installable APK. A dev-key build is upgradeable
+// only by another dev-key build — users who install the official release cannot
+// be upgraded by it, and vice versa.
+val envStoreFile = System.getenv("MINIS_STORE_FILE")
+val envStorePassword = System.getenv("MINIS_STORE_PASSWORD")
+val envKeyAlias = System.getenv("MINIS_KEY_ALIAS")
+val envKeyPassword = System.getenv("MINIS_KEY_PASSWORD")
+val hasReleaseKey = !envStoreFile.isNullOrBlank() && File(envStoreFile).exists()
+
 val stableKeystore = layout.buildDirectory.file("signing/minis-signing.jks").get().asFile
 run {
     val packed = rootProject.file("app/signing/minis-signing.b64")
@@ -33,12 +44,13 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 227
-        versionName = "2.0-core-2026-12-05-connectors3"
+        versionCode = 228
+        versionName = "2.1-trust-2026-12-05"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "DEV_TOOLS", "false")
+        buildConfigField("boolean", "OFFICIAL_SIGNING", hasReleaseKey.toString())
 
         buildConfigField(
             "String",
@@ -70,10 +82,17 @@ android {
 
     signingConfigs {
         create("stable") {
-            storeFile = stableKeystore
-            storePassword = "minis2026stable"
-            keyAlias = "minis"
-            keyPassword = "minis2026stable"
+            if (hasReleaseKey && envStoreFile != null) {
+                storeFile = File(envStoreFile)
+                storePassword = envStorePassword
+                keyAlias = envKeyAlias ?: "minis"
+                keyPassword = envKeyPassword ?: envStorePassword
+            } else {
+                storeFile = stableKeystore
+                storePassword = "minis2026stable"
+                keyAlias = "minis"
+                keyPassword = "minis2026stable"
+            }
         }
     }
 
@@ -111,12 +130,16 @@ android {
             buildConfigField("boolean", "SELF_UPDATE", "true")
             buildConfigField("boolean", "AUTO_UPDATE_CHECK", "true")
             buildConfigField("boolean", "IN_APP_INSTALL", "true")
+            // Downloaded at runtime (SHA-256 pinned). Allowed here, refused in
+            // store builds — see docs/distribution.md.
+            buildConfigField("boolean", "ALLOW_ENGINE_DOWNLOAD", "true")
         }
         create("store") {
             dimension = "distribution"
             buildConfigField("boolean", "SELF_UPDATE", "true")
             buildConfigField("boolean", "AUTO_UPDATE_CHECK", "false")
             buildConfigField("boolean", "IN_APP_INSTALL", "true")
+            buildConfigField("boolean", "ALLOW_ENGINE_DOWNLOAD", "false")
         }
     }
 

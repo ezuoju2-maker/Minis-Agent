@@ -52,6 +52,10 @@ object LightPandaInstaller {
             return@withContext "Lightpanda publishes an arm64 Linux build only; this device reports " +
                 Build.SUPPORTED_ABIS.joinToString("/")
         }
+        if (!com.openminis.app.BuildConfig.ALLOW_ENGINE_DOWNLOAD) {
+            return@withContext "This build does not download executables at runtime (store policy). " +
+                "Put a Lightpanda binary at $GUEST_PATH inside the sandbox yourself, or use a GitHub build."
+        }
         val rootfs = RootfsManager.getInstance(context)
         if (!rootfs.isInstalled) {
             return@withContext "Ubuntu sandbox is not installed yet. Install it first, then retry."

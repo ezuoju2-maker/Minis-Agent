@@ -3146,7 +3146,12 @@ class ChatViewModel(
         What was actually done and verified, including commands executed and their outcomes (success/failure). Record as past events only.
 
         ## Errors & resolutions
-        Errors encountered and exactly how they were resolved (or that they remain unresolved).
+        Errors encountered and exactly how they were resolved (or that they remain unresolved). Copy the NEWEST up to three error messages verbatim, character for character, in their original language — never paraphrase or translate them; they are the strings the agent will grep for.
+
+        ## Execution state
+        A fenced ```json block, valid JSON, no prose inside it, with exactly these keys:
+        {"objective": "...", "plan": [{"step": "...", "status": "done|doing|todo"}], "decisions": ["..."], "files": ["/abs/path"], "errors_seen": ["verbatim recent error 1", "..."], "next_action": "the single next concrete action"}
+        This block is machine-read after compaction: keep it consistent with the sections above, and leave `next_action` empty ("" ) only when nothing is left to do.
 
         ## Constraints & preferences
         Constraints, rules, and user preferences stated during the conversation.
@@ -3154,7 +3159,8 @@ class ChatViewModel(
         ## Pending
         ONLY steps that are BOTH (a) explicitly part of a multi-step task the user asked for AND (b) genuinely not finished yet. List them concretely so work can continue after compaction. If there are none, write "None — all requested work is complete." NEVER invent goals, and NEVER mark finished work as pending — but do NOT drop a real, unfinished multi-step task just because compaction happened: that would make the agent forget what it was doing.
 
-        PRESERVE verbatim: all file paths, directories, URLs, UUIDs, identifiers, code snippets, commands, and error messages. Do not translate or shorten them.
+        PRESERVE verbatim: all file paths, directories, URLs, UUIDs, identifiers, code snippets, commands, and error messages.
+        Never invent facts, never claim a step was verified when the transcript only shows an attempt, and never drop an unfinished multi-step task. When the transcript is ambiguous, say so in one clause rather than guessing. Do not translate or shorten them.
         PRIORITIZE recent context over older history — recent decisions and recent file/path references are most useful for continuity.
         Be concise, but never lose information the agent needs to continue correctly.
     """.trimIndent()
@@ -6950,11 +6956,14 @@ class ChatViewModel(
                     val isRateLimit = actual is com.openminis.app.data.model.LLMError.RateLimited
                     val is5xx = (actual as? com.openminis.app.data.model.LLMError)
                         ?.isHttpServerError == true
-                    val isTransient = actual is com.openminis.app.data.model.LLMError.NetworkError ||
-                        actual is com.openminis.app.data.model.LLMError.TransientError
-                    if (isTransient && retryAttempt < AUTO_RETRY_DELAYS_SEC.size) {
+                    // Honour the server's own back-off hint (Retry-After / gRPC retryDelay),
+                    // fall back to exponential backoff with full jitter, and treat 408/409/5xx
+                    // as retryable instead of dropping straight through to model fallback.
+                    val retryDelayMs = com.openminis.app.provider.RetryPolicy
+                        .retryDelayFor(retryAttempt + 1, actual)
+                    if (retryDelayMs != null && retryAttempt < AUTO_RETRY_DELAYS_SEC.size) {
                         if (!kotlin.coroutines.coroutineContext.isActive) throw CancellationException("stopped before retry countdown")
-                        val delaySec = AUTO_RETRY_DELAYS_SEC[retryAttempt]
+                        val delaySec = ((retryDelayMs + 999) / 1000).toInt().coerceIn(1, 60)
                         retryAttempt += 1
                         val errDesc = actual.message ?: actual.javaClass.simpleName
                         Log.w(TAG, "🔁 Transient error on ${currentProvider.model.displayName}, retry $retryAttempt/${AUTO_RETRY_DELAYS_SEC.size} in ${delaySec}s: $errDesc")
@@ -10502,6 +10511,8 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                     "package manager instead.",
             )
             append("\n\n")
+            append(com.openminis.app.agent.guard.UntrustedContent.PROMPT_SECTION)
+            append("\n\n")
             append(
                 "Skills ecosystem: `find_skills` searches the live public skill ecosystem (Anthropic Skills, " +
                     "Superpowers, ECC, Composio's awesome-claude-skills, plus any source the user added) and " +
@@ -13050,7 +13061,7 @@ internal object ToolResultWrap {
         AgentContentPart.ToolResult(
                             id = id,
                             name = name,
-                            content = content,
+                            content = com.openminis.app.agent.guard.UntrustedContent.wrap(name, content),
                             isError = !result.success,
                             imageData = result.imageData,
                             imageMimeType = result.imageMimeType,

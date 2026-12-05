@@ -3,12 +3,18 @@ package com.openminis.app.data.model
 sealed class LLMError(message: String, cause: Throwable? = null) : Exception(message, cause) {
     class InvalidApiKey(val detail: String = "") : LLMError(if (detail.isBlank()) "Invalid API key" else "Invalid API key: $detail")
     class NetworkError(cause: Throwable) : LLMError("Network error: ${cause.message}", cause)
-    class ProviderError(val detail: String, val httpStatus: Int? = null) :
-        LLMError("Provider error: $detail")
+    class ProviderError(
+        val detail: String,
+        val httpStatus: Int? = null,
+        val retryAfterMs: Long? = null,
+    ) : LLMError("Provider error: $detail")
     class DecodingError(cause: Throwable) : LLMError("Decoding error: ${cause.message}", cause)
-    class RateLimited : LLMError("Rate limited — please try again later")
-    class TransientError(val detail: String, val httpStatus: Int? = null) :
-        LLMError("Transient error: $detail")
+    class RateLimited(val retryAfterMs: Long? = null) : LLMError("Rate limited — please try again later")
+    class TransientError(
+        val detail: String,
+        val httpStatus: Int? = null,
+        val retryAfterMs: Long? = null,
+    ) : LLMError("Transient error: $detail")
     class CertificateError(
         val host: String,
         val kind: com.openminis.app.provider.TlsFailure.Kind,
@@ -20,6 +26,24 @@ sealed class LLMError(message: String, cause: Throwable? = null) : Exception(mes
     val isNetworkError: Boolean get() = this is NetworkError
 
     val isRetryable: Boolean get() = this is NetworkError || this is TransientError
+
+    /** Whatever HTTP status the provider attached, for policy decisions. */
+    val statusCode: Int?
+        get() = when (this) {
+            is TransientError -> httpStatus
+            is ProviderError -> httpStatus
+            is RateLimited -> 429
+            else -> null
+        }
+
+    /** Server's own "come back in X ms", when it sent one. */
+    val retryAfterHintMs: Long?
+        get() = when (this) {
+            is TransientError -> retryAfterMs
+            is ProviderError -> retryAfterMs
+            is RateLimited -> retryAfterMs
+            else -> null
+        }
 
     val isFallbackable: Boolean get() =
         this is RateLimited || this is InvalidApiKey || this is ProviderError || this is CertificateError

@@ -1,0 +1,51 @@
+# Architecture notes
+
+## Layers
+
+```
+ui/            Compose screens + ChatViewModel (orchestration, UI state)
+agent/         loop limits, approvals, loop detector, guards, sub-agent jobs
+provider/      one adapter per wire protocol (Anthropic, OpenAI-compatible, Gemini, Qoder)
+tools/         tool implementations + MCP bridge + result trimming/caching
+sandbox/       PRoot kernel, rootfs, mounts, checkpoints
+data/          repositories, models, ContextPolicy (token estimation & compaction)
+```
+
+The rule that keeps this maintainable: **policy lives in small objects, the
+ViewModel only wires them together**. `RetryPolicy`, `UntrustedContent`,
+`CommandRiskPolicy`, `PathAccessPolicy`, `ToolLoopDetector`, `ContextPolicy`,
+`McpToolCatalog` are all pure enough to unit-test without Android.
+
+## Known debt: `ChatViewModel`
+
+`ui/chat/ChatViewModel.kt` is ~13k lines and `runAgentLoopBody` is a single
+~3k-line function. It works, and it is the highest-risk file in the repo. The
+extraction plan, in order of value per unit of risk:
+
+1. **Retry decisions** — done: `provider/RetryPolicy` owns classification, hints and
+   back-off; the ViewModel only renders the countdown.
+2. **Loop engine** — move the turn loop into `agent/loop/TurnRunner` with an explicit
+   `TurnState` (history, pending tool calls, accumulated text, budget). The loop stays
+   a bare `while` — no framework — but becomes testable without a ViewModel.
+3. **Tool dispatch** — `executeTool`'s `when(name)` becomes a registry of
+   `ToolHandler`s; each handler gets its own file and its own test.
+4. **Persistence glue** — `persistAssistantTurn` / `persistToolResultMessage` move to a
+   `ChatTranscriber` that owns parts JSON.
+
+Until then: new logic goes into `agent/`, `provider/`, `tools/`, or `data/` — not into
+another `private fun` on the ViewModel. `CONTRIBUTING.md` makes this a review rule.
+
+## Request path, once
+
+```
+user message
+  → ContextPolicy (estimate tokens, compact if needed, spill large parts)
+  → provider.buildRequest (prompt caching, tool schemas, external_content wrapper)
+  → streaming response
+  → tool calls → approval → sandbox/browser/MCP → trimmed result
+  → ToolResultWrap.part (wraps untrusted content) → next turn
+```
+
+Failure handling at each hop: providers map HTTP status into `LLMError`, the loop asks
+`RetryPolicy` whether to wait (and how long), then falls back to the next model in the
+group if the failure is terminal for that model.

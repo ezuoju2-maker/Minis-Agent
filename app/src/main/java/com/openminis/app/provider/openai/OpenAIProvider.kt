@@ -504,7 +504,7 @@ class OpenAIProvider private constructor(
                     )
                 )
             }
-            throw mapHttpError(response.code, errorBody)
+            throw mapHttpError(response.code, errorBody, response.headers)
         }
         if (com.openminis.app.BuildConfig.DEBUG) {
             com.openminis.app.debug.LLMRequestLog.add(
@@ -1130,6 +1130,7 @@ class OpenAIProvider private constructor(
             val response = client.newCall(request).execute()
             val statusCode = response.code
             val responseBody = response.body?.string() ?: ""
+            val respHeaders = response.headers
             response.close()
 
             if (!triedWithoutFormat && statusCode == 400 &&
@@ -1148,7 +1149,7 @@ class OpenAIProvider private constructor(
                     "OpenAIProvider",
                     "[ModelUseRoute] images/generations HTTP $statusCode body=${responseBody.take(300)}",
                 )
-                throw mapHttpError(statusCode, responseBody)
+                throw mapHttpError(statusCode, responseBody, respHeaders)
             }
 
             val json = try {
@@ -1227,6 +1228,7 @@ class OpenAIProvider private constructor(
             val response = client.newCall(request).execute()
             val statusCode = response.code
             val responseBody = response.body?.string() ?: ""
+            val respHeaders = response.headers
             response.close()
 
             if (!triedWithoutFormat && statusCode == 400 &&
@@ -1245,7 +1247,7 @@ class OpenAIProvider private constructor(
                     "OpenAIProvider",
                     "[ModelUseRoute] images/edits HTTP $statusCode body=${responseBody.take(300)}",
                 )
-                throw mapHttpError(statusCode, responseBody)
+                throw mapHttpError(statusCode, responseBody, respHeaders)
             }
 
             val json = try {
@@ -2324,9 +2326,10 @@ class OpenAIProvider private constructor(
     private fun parseResponsesAPIUsage(usage: JSONObject): LLMUsage =
         com.openminis.app.usage.ProviderUsageParser.openAIResponses(usage).toLLMUsage()
 
-    private fun mapHttpError(statusCode: Int, body: String): LLMError {
+    private fun mapHttpError(statusCode: Int, body: String, headers: okhttp3.Headers? = null): LLMError {
+        val retryAfter = com.openminis.app.provider.RetryPolicy.retryAfterOf(headers, body)
         if (statusCode == 401 || statusCode == 403) return LLMError.InvalidApiKey()
-        if (statusCode == 429) return LLMError.RateLimited()
+        if (statusCode == 429) return LLMError.RateLimited(retryAfter)
 
         val message = try {
             val json = JSONObject(body)
@@ -2340,11 +2343,11 @@ class OpenAIProvider private constructor(
         val transientCodes = setOf(500, 502, 503, 504, 529)
         if (statusCode in transientCodes) {
             if (statusCode == 503 && (body.contains("no_available_providers") || body.contains("model_not_found"))) {
-                return LLMError.ProviderError(message, httpStatus = statusCode)
+                return LLMError.ProviderError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
             }
-            return LLMError.TransientError(message, httpStatus = statusCode)
+            return LLMError.TransientError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
         }
-        return LLMError.ProviderError(message, httpStatus = statusCode)
+        return LLMError.ProviderError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
     }
 
     private fun mapError(error: Throwable): LLMError {
