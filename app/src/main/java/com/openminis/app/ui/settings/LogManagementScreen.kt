@@ -510,7 +510,7 @@ private fun shareLogFile(context: Context, file: File) {
             "LogShare",
             "FileProvider share failed for ${file.name}: ${e.message} — falling back to EXTRA_TEXT",
         )
-        val text = try { file.readText().take(100_000) } catch (_: Exception) { return }
+        val text = com.openminis.app.util.TextFiles.readHeadChars(file, 100_000) ?: return
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, text)

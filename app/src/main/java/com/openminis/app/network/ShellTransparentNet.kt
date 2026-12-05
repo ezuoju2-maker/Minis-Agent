@@ -220,8 +220,9 @@ object ShellTransparentNet {
     fun prootSupportsXnet(proot: File): Boolean {
         prootSupport?.let { return it }
         val ok = runCatching {
-            val p = ProcessBuilder(proot.absolutePath, "--help").redirectErrorStream(true).start()
-            val text = p.inputStream.bufferedReader().readText()
+            val pb = ProcessBuilder(proot.absolutePath, "--help").redirectErrorStream(true)
+            val p = com.openminis.app.sandbox.SpawnSignalMask.start(pb)
+            val text = p.inputStream.bufferedReader().use { it.readText() }
             p.waitFor(3, TimeUnit.SECONDS)
             text.contains("--xnet")
         }.getOrDefault(false)

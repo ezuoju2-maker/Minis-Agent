@@ -159,7 +159,9 @@ class GeminiProvider(
             throw mapHttpError(response.code, errorBody, response.headers)
         }
 
-        val reader = BufferedReader(InputStreamReader(response.body!!.byteStream()))
+        val responseBody = response.body
+            ?: throw java.io.IOException("Gemini returned an empty body (HTTP ${response.code})")
+        val reader = BufferedReader(InputStreamReader(responseBody.byteStream()))
         try {
             var started = false
             var lastFinishReason: String? = null

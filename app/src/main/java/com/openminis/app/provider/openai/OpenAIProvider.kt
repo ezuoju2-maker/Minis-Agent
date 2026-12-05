@@ -519,7 +519,9 @@ class OpenAIProvider private constructor(
             )
         }
 
-        val reader = BufferedReader(InputStreamReader(response.body!!.byteStream()))
+        val responseBody = response.body
+            ?: throw java.io.IOException("OpenAI-compatible endpoint returned an empty body (HTTP ${response.code})")
+        val reader = BufferedReader(InputStreamReader(responseBody.byteStream()))
 
         if (isCodexImageModel) {
             try {

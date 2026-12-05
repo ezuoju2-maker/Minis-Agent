@@ -788,7 +788,7 @@ class PhotosOffloadHandler(private val context: Context) : NativeOffloadHandler 
         }
         val json = JSONObject()
             .put("total_photos", count)
-            .put("total_size_mb", String.format("%.1f", totalSize / 1e6))
+            .put("total_size_mb", String.format(java.util.Locale.US, "%.1f", totalSize / 1e6))
         if (earliest < Long.MAX_VALUE) json.put("earliest", dateFormat.format(Date(earliest)))
         if (latest > 0) json.put("latest", dateFormat.format(Date(latest)))
         return json.toString(2)
@@ -833,7 +833,7 @@ class PhotosOffloadHandler(private val context: Context) : NativeOffloadHandler 
                     if (dt > 0) p.put("date", dateFormat.format(Date(dt)))
                     p.put("latitude", coords[0])
                         .put("longitude", coords[1])
-                        .put("distance_km", String.format("%.2f", dist))
+                        .put("distance_km", String.format(java.util.Locale.US, "%.2f", dist))
                     photos.put(p)
                 }
             }

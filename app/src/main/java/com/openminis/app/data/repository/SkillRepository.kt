@@ -29,6 +29,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
@@ -45,6 +46,7 @@ class SkillRepository(private val context: Context) {
         private const val NORMALIZE_THRESHOLD = 1000.0
 
         private const val EXPORT_TTL_MS = 24L * 3600 * 1000
+
 
         private const val BUNDLED_ASSET_ROOT = "bundled_skills"
         private const val BUNDLED_ASSET_VERSION = "2026.12.02-1"
@@ -470,14 +472,17 @@ class SkillRepository(private val context: Context) {
 
         for (entry in entries) {
             if (entry.isDirectory) continue
-            var relativePath = entry.name
-            if (prefix.isNotEmpty() && relativePath.startsWith(prefix)) {
-                relativePath = relativePath.drop(prefix.length)
+            val relativePath = SkillArchivePolicy.relativePath(entry.name, prefix)
+            if (relativePath == null) {
+                Log.w(TAG, "Rejected unsafe archive entry: ${entry.name}")
+                continue
             }
-            if (relativePath == "SKILL.md" || relativePath.startsWith(".") || relativePath.isEmpty()) continue
-            if (relativePath.contains("..")) continue
-
-            val destFile = File(skillDir, relativePath)
+            if (relativePath == "SKILL.md") continue
+            val destFile = SkillArchivePolicy.resolveUnder(skillDir, relativePath)
+            if (destFile == null) {
+                Log.w(TAG, "Rejected archive entry escaping the skill directory: ${entry.name}")
+                continue
+            }
             destFile.parentFile?.mkdirs()
             try { destFile.writeBytes(entry.data) } catch (e: Exception) {
                 Log.w(TAG, "Failed to write $relativePath: ${e.message}")
@@ -488,11 +493,18 @@ class SkillRepository(private val context: Context) {
 
     private data class ZipEntryData(val name: String, val isDirectory: Boolean, val data: ByteArray)
 
+    /**
+     * Reads a skill archive into memory, refusing archives that could exhaust the heap.
+     * A skill is text and a few images: 4000 entries / 8 MB per entry / 64 MB total is already
+     * generous, and a zip bomb trips the limits before allocating anything large.
+     */
     private fun readZipEntries(input: InputStream): List<ZipEntryData> {
         val out = mutableListOf<ZipEntryData>()
+        var total = 0L
         ZipInputStream(input).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
+                SkillArchivePolicy.checkTotals(out.size + 1, total)
                 val name = entry.name
                 val isDir = entry.isDirectory
                 val data = if (isDir) ByteArray(0) else {
@@ -501,6 +513,9 @@ class SkillRepository(private val context: Context) {
                     while (true) {
                         val n = zis.read(chunk)
                         if (n <= 0) break
+                        total += n
+                        SkillArchivePolicy.checkEntrySize(name, buf.size().toLong() + n)
+                        SkillArchivePolicy.checkTotals(out.size + 1, total)
                         buf.write(chunk, 0, n)
                     }
                     buf.toByteArray()
@@ -511,7 +526,6 @@ class SkillRepository(private val context: Context) {
         }
         return out
     }
-
 
     data class GitHubInfo(
         val user: String,

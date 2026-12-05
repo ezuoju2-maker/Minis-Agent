@@ -364,7 +364,7 @@ object AppLogger {
     fun readLog(filename: String): String? {
         val dir = resolveLogDir() ?: return null
         val file = File(dir, filename)
-        return if (file.exists()) file.readText() else null
+        return com.openminis.app.util.TextFiles.readHead(file)
     }
 
     @Synchronized

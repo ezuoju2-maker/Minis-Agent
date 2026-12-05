@@ -141,3 +141,17 @@ jobs:
           name: eval-scorecard
           path: app/build/reports/evals/
           if-no-files-found: warn
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static source audit
+        run: |
+          python3 scripts/audit-sources.py --strict | tee audit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-audit
+          path: audit.txt
+          if-no-files-found: warn

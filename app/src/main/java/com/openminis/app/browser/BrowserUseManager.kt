@@ -121,6 +121,16 @@ class BrowserUseManager(
     private val jsBridge = object {
         private val armed = java.util.concurrent.atomic.AtomicBoolean(false)
 
+        /**
+         * Blob downloads are the only bridge entry point that accepts arbitrary bytes from page
+         * JavaScript. It is armed per request, so a hostile page cannot push files into the
+         * user's storage simply by calling __minis__.saveBlobDownload(...).
+         */
+        private val blobArmed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        fun armBlob() { blobArmed.set(true) }
+        fun disarmBlob() { blobArmed.set(false) }
+
         fun arm() { armed.set(true) }
         fun disarm() { armed.set(false) }
 
@@ -146,6 +156,10 @@ class BrowserUseManager(
 
         @JavascriptInterface
         fun saveBlobDownload(dataUrl: String, filename: String) {
+            if (!blobArmed.compareAndSet(true, false)) {
+                Log.w(TAG, "ignored unsolicited __minis__.saveBlobDownload")
+                return
+            }
             val safeName = sanitizeDownloadName(filename)
             if (safeName.isEmpty()) {
                 Log.w(TAG, "blob download: rejected unsafe filename")
@@ -179,6 +193,7 @@ class BrowserUseManager(
 
         @JavascriptInterface
         fun blobDownloadError(error: String) {
+            blobArmed.set(false)
             Log.w(TAG, "blob download failed in page JS: $error")
         }
 
@@ -204,6 +219,7 @@ class BrowserUseManager(
                 url.startsWith("blob:") -> fetchBlobDownload(url, contentDisposition, mimetype)
                 url.startsWith("data:") -> {
                     val name = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimetype)
+                    jsBridge.armBlob()
                     jsBridge.saveBlobDownload(url, name)
                 }
                 else -> onDownloadStart?.invoke(url, userAgent, contentDisposition, mimetype, contentLength)
@@ -235,6 +251,7 @@ class BrowserUseManager(
                     .catch(function(e) { __minis__.blobDownloadError(String(e)); });
             })();
         """.trimIndent()
+        jsBridge.armBlob()
         webView.post { webView.evaluateJavascript(js, null) }
     }
 

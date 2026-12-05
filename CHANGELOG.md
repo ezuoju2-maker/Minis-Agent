@@ -3,6 +3,36 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.7-audit — 2026-12-05 (versionCode 237)
+
+Whole-tree source audit: 853 files scanned mechanically for the defect classes that have
+actually hurt this app, then the confirmed findings fixed.
+
+- **Skill import could write outside the app (`zip-slip`).** A zip entry named `/data/...`,
+  `../../x`, `C:\x` or `\server\x` was joined straight onto the skill directory. Entry names
+  now go through `SkillArchivePolicy`, which rejects absolute paths, `..` segments, drive
+  letters, NULs and anything whose canonical path leaves the skill directory (including a
+  symlink planted by an earlier entry).
+- **Skill archives could exhaust the heap.** `readZipEntries` read every entry fully into
+  memory with no limits. Caps: 4 000 entries, 8 MB per entry, 64 MB uncompressed, enforced
+  while reading instead of afterwards.
+- **Blob downloads accepted bytes from any page.** `__minis__.saveBlobDownload` was reachable
+  from arbitrary JavaScript; it now has to be armed per request, mirroring `resolve`/`reject`.
+- **A provider stream could NPE on an empty body.** Anthropic/OpenAI/Gemini forced
+  `response.body!!`; an empty 200 now raises a readable IOException instead of a crash.
+- **A subprocess probe bypassed the signal mask.** `ShellTransparentNet.prootSupportsXnet`
+  called `ProcessBuilder.start()` directly; it goes through `SpawnSignalMask` now.
+- **Machine-facing numbers followed the device locale.** `android-device`/`android-photos`
+  emitted `String.format("%.1f", …)`, so a German or Arabic locale produced `1,5`; they pin
+  `Locale.US`.
+- **The log viewer read whole files before truncating.** New `TextFiles.readHead/readHeadChars`
+  stop at the cap; used by the log screen and the logger's export path.
+- **`scripts/audit-sources.py` + an `audit` CI job** scan every source file for ten defect
+  classes; `zip-slip`, direct `ProcessBuilder.start()`, `printStackTrace` and TODO markers are
+  gates (must stay at zero), the rest is reported.
+- Regression tests: `SkillArchivePolicyTest` (5 cases incl. symlink escape and zip-bomb limits)
+  and `DeepAuditContractTest` (6 source contracts + bounded-reader behaviour).
+
 ## 2.2.6-toolchain — 2026-12-05 (versionCode 236)
 
 Toolchain, the way it should have shipped: complete, unpinned, and installed without the user

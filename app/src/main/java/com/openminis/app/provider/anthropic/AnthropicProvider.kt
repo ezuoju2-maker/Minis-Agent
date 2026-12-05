@@ -158,7 +158,9 @@ class AnthropicProvider(
             )
         }
 
-        val reader = BufferedReader(InputStreamReader(response.body!!.byteStream()))
+        val responseBody = response.body
+            ?: throw java.io.IOException("Anthropic returned an empty body (HTTP ${response.code})")
+        val reader = BufferedReader(InputStreamReader(responseBody.byteStream()))
         var currentToolId: String? = null
         var currentToolName: String? = null
         val toolInputBuffer = StringBuilder()

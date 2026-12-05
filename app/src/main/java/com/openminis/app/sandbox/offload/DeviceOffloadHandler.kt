@@ -112,15 +112,15 @@ class DeviceOffloadHandler(private val context: Context) : NativeOffloadHandler 
             val s = StatFs(Environment.getDataDirectory().path)
             val total = s.totalBytes
             val free = s.availableBytes
-            json.put("internal_total_gb", String.format("%.1f", total / 1e9))
-                .put("internal_free_gb", String.format("%.1f", free / 1e9))
-                .put("internal_used_gb", String.format("%.1f", (total - free) / 1e9))
+            json.put("internal_total_gb", String.format(java.util.Locale.US, "%.1f", total / 1e9))
+                .put("internal_free_gb", String.format(java.util.Locale.US, "%.1f", free / 1e9))
+                .put("internal_used_gb", String.format(java.util.Locale.US, "%.1f", (total - free) / 1e9))
                 .put("note", "Active partition only; Huawei PrivateSpace / Xiaomi Second Space figures reflect the currently unlocked container.")
         } catch (e: Throwable) {
             json.put("error", e.message ?: "StatFs unavailable")
         }
-        json.put("app_data_mb", String.format("%.1f", dirSize(context.filesDir) / 1e6))
-            .put("app_cache_mb", String.format("%.1f", dirSize(context.cacheDir) / 1e6))
+        json.put("app_data_mb", String.format(java.util.Locale.US, "%.1f", dirSize(context.filesDir) / 1e6))
+            .put("app_cache_mb", String.format(java.util.Locale.US, "%.1f", dirSize(context.cacheDir) / 1e6))
         return json
     }
 
