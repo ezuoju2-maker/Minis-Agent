@@ -3,6 +3,15 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.1-a11y — 2026-12-05 (versionCode 231)
+
+- **Fix**: the permission screens compared the enabled-accessibility list against one
+  spelling only (`pkg/full.Class`). Devices that record it as `pkg/.Class` — or with
+  stray spaces between entries — made the app report "accessibility off" while the
+  service was actually running. All three call sites now share one helper that
+  accepts both spellings; `AccessibilityServiceEnabledTest` pins it.
+- No manifest, signing or Shizuku changes in this build.
+
 ## 2.2.0-audit — 2026-12-05 (versionCode 230)
 
 A scoring round: every board scored against evidence, the two weakest contracts

@@ -93,6 +93,32 @@ object AccessibilityRecoveryManager {
         }
     }
 
+    /**
+     * True when the system's enabled-services list contains our service — in either
+     * spelling. The Settings value is written as `pkg/.Class` by some OEM builds and
+     * as `pkg/full.Class` by others; comparing only one form is how the permission
+     * screen ends up claiming "off" while the service is actually running.
+     */
+    fun isServiceEnabled(enabledValue: String?, pkg: String, serviceClass: String): Boolean =
+        !isRevokedIn(enabledValue, pkg, serviceClass)
+
+    fun readEnabledServices(context: Context): String? = try {
+        Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        )
+    } catch (t: Throwable) {
+        AppLogger.warning(TAG, "readEnabledServices failed: ${t.message}")
+        null
+    }
+
+    fun isOurServiceEnabled(context: Context): Boolean =
+        isServiceEnabled(
+            enabledValue = readEnabledServices(context),
+            pkg = context.packageName,
+            serviceClass = MinisAccessibilityService::class.java.name,
+        )
+
     fun invalidateCache() {
         cachedRevoked = null
         cachedAtMs = 0L
