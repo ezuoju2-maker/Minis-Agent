@@ -8,7 +8,7 @@ Ordered by value per unit of risk.
 | audit claim | status now |
 |---|---|
 | No license | Apache-2.0 + NOTICE |
-| No evals at all | 19 deterministic checks + CI scorecard |
+| No evals at all | 21 deterministic checks + CI scorecard |
 | CI tests cannot block a merge | `continue-on-error` removed, results summarised, evals job added |
 | Fixed 1/2/4 s retry ladder, 429 collapsed to one label | `RetryPolicy` honours `Retry-After`/`retry-after-ms`/gRPC `retryDelay`, jittered back-off, 408/409/425/5xx/stream-interruption retried |
 | No injection defence | `<external_content>` boundary on every tool result + system-prompt rule + marker detector |

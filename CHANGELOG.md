@@ -11,7 +11,7 @@ project others can legally use, check, and believe.
 ### Added
 - **Apache-2.0 license.** Until now the code was legally unusable by anyone else;
   it can be reused, with attribution, including commercially.
-- **Evaluation suite** (`evals/`, `com.openminis.app.evals`): 19 deterministic,
+- **Evaluation suite** (`evals/`, `com.openminis.app.evals`): 21 deterministic,
   offline checks over retry decisions, the prompt-injection boundary,
   dangerous-command blocking, MCP hint parsing and secret redaction. CI publishes a
   scorecard (JSON + Markdown) instead of "tests passed" with no numbers.

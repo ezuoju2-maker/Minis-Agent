@@ -1,0 +1,42 @@
+name: regen-ctx-goldens
+on:
+  workflow_dispatch:
+jobs:
+  regen:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Install SDK components
+        run: |
+          SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - name: Regenerate context goldens
+        run: |
+          chmod +x gradlew
+          touch ctx-golden-update.flag
+          ./gradlew --no-daemon --stacktrace \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
+            -Porg.gradle.workers.max=1 \
+            testDebugUnitTest --tests "com.openminis.app.ctx.CtxScenarioTest" || true
+          rm -f ctx-golden-update.flag
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ctx-goldens
+          path: app/src/test/resources/ctx-golden/android/

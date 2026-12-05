@@ -84,8 +84,14 @@ class TlsFailureTest {
             val tls = map.indexOf("TlsFailure.toLLMError(error, basePath)")
             assertTrue(path, tls >= 0 && tls < map.indexOf("LLMError.NetworkError(error)"))
         }
+        // The loop no longer hard-codes "transient" here: retry decisions go through
+        // RetryPolicy, which also covers 408/409/429/5xx and honours Retry-After.
         val vm = ProductionSources.read("ui/chat/ChatViewModel.kt")
-        assertTrue(vm.contains("val isTransient = actual is com.openminis.app.data.model.LLMError.NetworkError ||\n" +
-            "                        actual is com.openminis.app.data.model.LLMError.TransientError"))
+        assertTrue(vm.contains("com.openminis.app.provider.RetryPolicy"))
+        assertTrue(vm.contains(".retryDelayFor("))
+        assertTrue(
+            "a fixed 1/2/4s ladder must not come back",
+            !vm.contains("AUTO_RETRY_DELAYS_SEC[retryAttempt]"),
+        )
     }
 }

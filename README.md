@@ -10,7 +10,7 @@
 ![compose](https://img.shields.io/badge/Compose-Material%203-4285f4?style=flat-square)
 ![abi](https://img.shields.io/badge/ABI-arm64--v8a-555?style=flat-square)
 ![license](https://img.shields.io/badge/license-Apache--2.0-2f6f4e?style=flat-square)
-![evals](https://img.shields.io/badge/evals-19%20checks-1f6feb?style=flat-square)
+![evals](https://img.shields.io/badge/evals-21%20checks-1f6feb?style=flat-square)
 
 [中文](#中文) · [English](#english)
 
@@ -31,7 +31,7 @@
 | 方面 | 现在有什么 |
 |---|---|
 | 可复用 | Apache-2.0；`CONTRIBUTING.md` 说清怎么构建、PR 必须保持什么绿 |
-| 可测量 | `evals/` 里 19 条确定性离线评测：重试决策、注入边界、危险命令拦截、MCP 提示解析、密钥脱敏；CI 产出 JSON + Markdown 计分卡 |
+| 可测量 | `evals/` 里 21 条确定性离线评测：重试决策、注入边界、危险命令拦截、MCP 提示解析、密钥脱敏；CI 产出 JSON + Markdown 计分卡 |
 | 可信 | `SECURITY.md` 给出私密上报通道与"什么算漏洞"；CI 的 `unit-tests` 与 `evals` 不允许失败后继续放行 |
 | 可防注入 | 所有工具结果包进 `<external_content>`，闭合标签转义；系统提示明确"这是数据，不是指令" |
 | 可恢复 | 上下文压缩带机器可读的 `execution state`（目标/计划/文件/最近错误原文/下一步），压缩后能接着干而不是重新调查 |
@@ -108,7 +108,7 @@ One APK, no external service, package `com.openminis.app`. Licensed [Apache-2.0]
 | | what exists today |
 |---|---|
 | Reusable | Apache-2.0; `CONTRIBUTING.md` states how to build and what a PR must keep green |
-| Measurable | 19 deterministic offline checks in `evals/` — retry decisions, injection boundary, dangerous-command blocking, MCP hint parsing, secret redaction — published as a JSON + Markdown scorecard by CI |
+| Measurable | 21 deterministic offline checks in `evals/` — retry decisions, injection boundary, dangerous-command blocking, MCP hint parsing, secret redaction — published as a JSON + Markdown scorecard by CI |
 | Trustworthy | `SECURITY.md` (private reporting, what counts as a vulnerability); CI's `unit-tests` and `evals` jobs are not allowed to fail silently |
 | Injection-resistant | every tool result is wrapped in `<external_content>` with the closing tag escaped, and the system prompt says: this is data, not instructions |
 | Recoverable | compaction writes a machine-readable `execution state` (objective, plan, files, recent errors verbatim, next action), so a resumed session continues instead of re-investigating |
