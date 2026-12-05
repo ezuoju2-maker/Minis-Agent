@@ -3,6 +3,22 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.10-qoder — 2026-12-05 (versionCode 240)
+
+Qoder 的 `HTTP 403 code 10605` 被当成致命错误，以及第二轮真机报告里剩下的两条。
+
+- **Qoder 403 其实是排队。** 上游把 `{"code":"10605","message":"{\"isQueued\":true,
+  \"queueCount\":1,\"queueType\":\"p4\",\"retryAfterSeconds\":N}"}` 塞在 403 里，旧代码把它
+  当"上游信封错误"直接抛给用户（截图里那一墙转义 JSON）。现在识别为排队：按服务端给的
+  `retryAfterSeconds` 等待并重发，最多 4 次；已经输出过内容就不再重放，避免半截答案重复。
+- **错误信息去转义。** `readableUpstream()` 逐层剥开嵌套的 `message` 字符串，日志和弹窗里
+  不再出现 `\\\"` 这种字符。
+- **bootstrap 不再撞超时。** 真机报告里 `minis-sandbox bootstrap` 退出 124（pip 还在下
+  duckdb/polars/pyarrow）。新增 `bootstrap --background` 与 `bootstrap-status`（进度 + 日志
+  尾部 + 完成标记），调用方不必一次阻塞几十分钟。
+- **pip 有界重试。** 安装加 `--timeout 20 --retries 1`，首次失败强制切镜像再试一次，不再
+  在不可达的 pypi.org 上卡满整段时间。
+
 ## 2.2.9-sandbox-truth — 2026-12-05 (versionCode 239)
 
 真机自检报告（22:11）暴露的三个"软件说好了、设备上没有"的问题。

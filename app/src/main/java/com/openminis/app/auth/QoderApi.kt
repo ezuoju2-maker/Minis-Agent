@@ -3,6 +3,7 @@ package com.openminis.app.auth
 import android.util.Base64
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -35,6 +36,8 @@ object QoderApi : BuiltInPlatformApi {
     override val regions: List<BuiltInRegion> = listOf(BuiltInRegion.CN, BuiltInRegion.INTL)
 
     private const val TAG = "QoderApi"
+
+    private const val MAX_QUEUE_WAITS = 4
 
     const val WEBSITE_CN = "https://qoder.cn"
     const val WEBSITE_INTL = "https://qoder.com"
@@ -750,6 +753,67 @@ object QoderApi : BuiltInPlatformApi {
 
     internal class QoderChatException(message: String, val businessCode: String? = null) : Exception(message)
 
+    /**
+     * The upstream answers 403 with `code 10605` and `isQueued: true` while a model slot is busy.
+     * That is a wait, not a failure: retrying after `retryAfterSeconds` normally succeeds, whereas
+     * the old code surfaced it as "上游信封错误 HTTP 403" with 300 characters of escaped JSON.
+     */
+    internal class QoderQueuedException(message: String, val retryAfterMs: Long) : Exception(message)
+
+    private val QUEUE_RETRY_KEYS = listOf(
+        "retryAfterSeconds", "retryAfterSec", "retry_after_seconds", "retry_after", "retryAfter",
+        "waitSeconds", "queueWaitSeconds",
+    )
+
+    /**
+     * Upstream nests the real error inside `message` as an escaped JSON string, sometimes twice
+     * (`{"code":"403","message":"{\"code\":\"10605\",...}"}`). Peel it until only words remain,
+     * otherwise every log line and every UI banner is unreadable.
+     */
+    internal fun readableUpstream(raw: String, max: Int = 240): String {
+        var text = raw.trim()
+        repeat(3) {
+            val obj = runCatching { JSONObject(text) }.getOrNull() ?: return@repeat
+            val next = obj.optString("message", "")
+                .ifBlank { obj.optJSONObject("error")?.optString("message", "").orEmpty() }
+                .ifBlank { obj.optString("error_description", "") }
+            if (next.isBlank() || next == text) return@repeat
+            text = next
+        }
+        return text.take(max)
+    }
+
+    /** Milliseconds to wait when the payload is a queue notice; null when it is a real error. */
+    internal fun queueDelayMs(raw: String, defaultMs: Long = 5_000L): Long? {
+        // The notice is nested up to three levels deep: {"code":"403","message":"{\"code\":\"10605\",
+        // \"message\":\"{\\\"isQueued\\\":true,\\\"retryAfterSeconds\\\":3}"}"}. Collect every
+        // level first, then look for the flag and the delay across all of them.
+        val chain = ArrayList<JSONObject>(4)
+        var node: JSONObject? = runCatching { JSONObject(raw) }.getOrNull()
+        while (chain.size < 4) {
+            val current = node ?: break
+            chain.add(current)
+            val message = current.optString("message", "")
+            node = if (message.trimStart().startsWith("{")) {
+                runCatching { JSONObject(message) }.getOrNull()
+            } else {
+                null
+            }
+        }
+        val queued = chain.any {
+            it.optBoolean("isQueued", false) ||
+                it.optInt("isQueued", 0) == 1 ||
+                it.optString("code", "").contains("10605") ||
+                it.optString("errorCode", "").contains("10605")
+        }
+        if (!queued) return null
+        val seconds = chain.asSequence()
+            .flatMap { level -> QUEUE_RETRY_KEYS.asSequence().map { level.optDouble(it, 0.0) } }
+            .firstOrNull { it > 0.0 }
+        val ms = if (seconds != null) (seconds * 1000).toLong() else defaultMs
+        return ms.coerceIn(500L, 60_000L)
+    }
+
     private fun chatPath(): String =
         "/algo/api/v2/service/pro/sse/agent_chat_generation?FetchKeys=llm_model_result&AgentId=agent_common&Encode=1"
 
@@ -910,19 +974,25 @@ object QoderApi : BuiltInPlatformApi {
             .toString()
     }
 
-    private fun parseChatDelta(payload: String): QoderChatDelta? {
+    internal fun parseChatDelta(payload: String): QoderChatDelta? {
         val wrapper = runCatching { JSONObject(payload) }.getOrNull() ?: return null
         val scv = wrapper.optInt("statusCodeValue", 200)
         if (scv != 200) {
             val detail = wrapper.optString("body", payload)
-            throw QoderChatException("上游信封错误 HTTP $scv: ${detail.take(200)}")
+            queueDelayMs(detail)?.let {
+                throw QoderQueuedException("上游排队中，等待 ${it / 1000}s 后自动重试", it)
+            }
+            throw QoderChatException("上游信封错误 HTTP $scv: ${readableUpstream(detail)}")
         }
         val innerStr = wrapper.optString("body", "")
         if (innerStr.isBlank()) return null
         val inner = runCatching { JSONObject(innerStr) }.getOrNull() ?: return null
         val code = inner.optString("code", "")
         if (code.isNotBlank() && code != "0") {
-            throw QoderChatException("上游业务错误 code=$code: ${inner.optString("message", "")}", code)
+            queueDelayMs(inner.toString())?.let {
+                throw QoderQueuedException("上游排队中，等待 ${it / 1000}s 后自动重试", it)
+            }
+            throw QoderChatException("上游业务错误 code=$code: ${readableUpstream(inner.toString())}", code)
         }
         val usage = inner.optJSONObject("usage")
         val inTok = usage?.optInt("prompt_tokens", 0) ?: 0
@@ -967,24 +1037,48 @@ object QoderApi : BuiltInPlatformApi {
         val rb = Request.Builder().url(url)
         headers.forEach { (k, v) -> rb.header(k, v) }
         rb.post(encoded.toRequestBody("application/json".toMediaType()))
-        com.openminis.app.network.SessionGuard.acquire("qoder")
-        client.newCall(rb.build()).execute().use { resp ->
-            if (resp.code != 200) {
-                val err = resp.body?.string().orEmpty()
-                com.openminis.app.network.SessionGuard.observe("qoder", resp.code, err)
-                val code = runCatching { JSONObject(err).optString("code", "") }.getOrNull().orEmpty()
-                throw QoderChatException("聊天请求失败 HTTP ${resp.code}: ${err.take(300)}", code.ifBlank { null })
-            }
-            val reader = resp.body?.byteStream()?.bufferedReader(Charsets.UTF_8)
-                ?: throw QoderChatException("聊天响应没有 body")
-            reader.useLines { lines ->
-                for (line in lines) {
-                    val trimmed = line.trim()
-                    if (!trimmed.startsWith("data:")) continue
-                    val data = trimmed.removePrefix("data:").trim()
-                    if (data.isEmpty() || data == "[DONE]") continue
-                    parseChatDelta(data)?.let { send(it) }
+        // A 403 with code 10605 is the upstream queue, not a broken account: wait and resend.
+        // Without this the user sees a wall of escaped JSON for something that clears in seconds.
+        var queueWaits = 0
+        var emitted = false
+        while (true) {
+            emitted = false
+            try {
+                com.openminis.app.network.SessionGuard.acquire("qoder")
+                client.newCall(rb.build()).execute().use { resp ->
+                    if (resp.code != 200) {
+                        val err = resp.body?.string().orEmpty()
+                        com.openminis.app.network.SessionGuard.observe("qoder", resp.code, err)
+                        queueDelayMs(err)?.let { throw QoderQueuedException("上游排队中（HTTP ${resp.code}）", it) }
+                        val code = runCatching { JSONObject(err).optString("code", "") }.getOrNull().orEmpty()
+                        throw QoderChatException(
+                            "聊天请求失败 HTTP ${resp.code}: ${readableUpstream(err)}",
+                            code.ifBlank { null },
+                        )
+                    }
+                    val reader = resp.body?.byteStream()?.bufferedReader(Charsets.UTF_8)
+                        ?: throw QoderChatException("聊天响应没有 body")
+                    reader.useLines { lines ->
+                        for (line in lines) {
+                            val trimmed = line.trim()
+                            if (!trimmed.startsWith("data:")) continue
+                            val data = trimmed.removePrefix("data:").trim()
+                            if (data.isEmpty() || data == "[DONE]") continue
+                            parseChatDelta(data)?.let { send(it); emitted = true }
+                        }
+                    }
                 }
+                return@channelFlow
+            } catch (queued: QoderQueuedException) {
+                // Retry only while nothing has been streamed: replaying mid-answer would duplicate text.
+                if (emitted || queueWaits >= MAX_QUEUE_WAITS) {
+                    throw QoderChatException(
+                        "上游一直在排队（已等待 $queueWaits 次）。稍后重试，或换一个模型。",
+                        "10605",
+                    )
+                }
+                queueWaits++
+                delay(queued.retryAfterMs)
             }
         }
     }

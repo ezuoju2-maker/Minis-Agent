@@ -93,4 +93,20 @@ class ToolchainCatalogueTest {
         assertTrue("a bare list hides the gap", script.contains("组已就绪"))
         assertTrue("the summary must say how to finish", script.contains("minis-sandbox bootstrap"))
     }
+
+    @Test
+    fun aLongInstallCanRunInTheBackground() {
+        // The phone report ended with `bootstrap` exiting 124: the caller's shell timed out while
+        // pip was still downloading. A background mode plus a status command is the fix.
+        assertTrue(script.contains("bootstrap-status)"))
+        assertTrue(script.contains("--background|-b"))
+        assertTrue(script.contains("nohup sh -c"))
+        assertTrue(script.contains("BOOTSTRAP_MARKER"))
+    }
+
+    @Test
+    fun pipInstallsAreBoundedAndRetriedOnTheMirror() {
+        assertTrue("a hung pypi must not hang the whole group", script.contains("--timeout 20 --retries 1"))
+        assertTrue("second attempt must force the mirror", script.contains("ensure_pip_index force"))
+    }
 }

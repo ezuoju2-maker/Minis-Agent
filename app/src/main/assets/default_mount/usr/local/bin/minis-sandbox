@@ -7,6 +7,10 @@
 #   apt|<组名>|<说明>|<apt 包，空格分隔>|<检查用的命令，空格分隔>
 #   pip|<组名>|<说明>|<PyPI 包>|<检查用的命令>
 #   npm|<组名>|<说明>|<npm 包>|<检查用的命令>
+#
+# 长装在后台跑，避免调用方超时：
+#   minis-sandbox bootstrap --background   后台装标准集（不含 offsec）
+#   minis-sandbox bootstrap-status         看进度与日志尾部
 set -u
 
 CONF="${MINIS_SANDBOX_CONF:-/etc/minis/sandbox.conf}"
@@ -14,6 +18,8 @@ STAMP_DIR=/var/cache/minis
 # 清单版本：设备上已有的 sandbox.conf 不会自动升级，导致新版本加了组、老用户永远看不到。
 # 每次改 DEFAULT 段就 +1，ensure_conf 用这个标记判断"该重写并备份旧文件"。
 CONF_VERSION=3
+BOOTSTRAP_LOG=/var/minis/workspace/.sandbox-bootstrap.log
+BOOTSTRAP_MARKER="$STAMP_DIR/bootstrap.done"
 APT_STAMP="$STAMP_DIR/apt-updated"
 APT_MAX_AGE=21600   # 6 小时内的 apt 索引直接复用
 
@@ -132,9 +138,10 @@ apt_install() {
 # pypi.org is unreachable on some mobile networks; without this every pip group fails
 # with a bare "安装失败" and the toolchain silently stays incomplete.
 ensure_pip_index() {
-    [ -f /etc/pip.conf ] && return 0
+    force="${1:-}"
+    [ "$force" != force ] && [ -f /etc/pip.conf ] && return 0
     have_cmd curl || return 0
-    if curl -sI -m 5 https://pypi.org/simple/ >/dev/null 2>&1; then return 0; fi
+    if [ "$force" != force ] && curl -sI -m 5 https://pypi.org/simple/ >/dev/null 2>&1; then return 0; fi
     mkdir -p /etc
     cat > /etc/pip.conf <<'PIP'
 [global]
@@ -149,11 +156,16 @@ pip_install() {
     ensure_pip_index
     have_cmd pip3 || apt_install python3 python3-pip || return 1
     mkdir -p "$STAMP_DIR"
-    i=1
-    while [ $i -le 2 ]; do
-        if pip3 install --no-cache-dir --break-system-packages -q "$@"; then return 0; fi
-        warn "pip 安装失败，第 $i 次重试…"; sleep 2; i=$((i+1))
-    done
+    pip_try() {
+        pip3 install --no-cache-dir --break-system-packages -q \
+            --timeout 20 --retries 1 "$@"
+    }
+    if pip_try "$@"; then return 0; fi
+    # A slow or half-blocked pypi.org is the usual cause of a group that "just fails".
+    ensure_pip_index force
+    warn "pip 安装失败，已切镜像重试…"
+    if pip_try "$@"; then return 0; fi
+    warn "pip 仍然失败：$*"
     return 1
 }
 
@@ -406,7 +418,38 @@ case "${1:-status}" in
     status)  shift; cmd_status ;;
     groups)  shift; cmd_groups ;;
     install) shift; cmd_install "$@" ;;
-    bootstrap) shift; cmd_install standard || { warn "标准工具链没全装上，重跑：minis-sandbox bootstrap"; exit 1; }; cmd_status ;;
+    bootstrap)
+        shift
+        case "${1:-}" in
+            --background|-b)
+                # A full install is tens of minutes; the agent's shell call would time out at 124.
+                log="$BOOTSTRAP_LOG"
+                mkdir -p "$(dirname "$log")" "$STAMP_DIR"
+                rm -f "$BOOTSTRAP_MARKER"
+                nohup sh -c "$(command -v minis-sandbox || echo /usr/local/bin/minis-sandbox) bootstrap" \
+                    > "$log" 2>&1 &
+                echo "已在后台安装标准工具链（pid $!）。"
+                echo "日志：$log"
+                echo "进度：minis-sandbox bootstrap-status"
+                ;;
+            *)
+                cmd_install standard || { warn "标准工具链没全装上，重跑：minis-sandbox bootstrap"; exit 1; }
+                date +%s > "$BOOTSTRAP_MARKER" 2>/dev/null || true
+                cmd_status
+                ;;
+        esac
+        ;;
+    bootstrap-status)
+        shift
+        if [ -f "$BOOTSTRAP_MARKER" ]; then
+            echo "状态：已完成（$(date -r "$BOOTSTRAP_MARKER" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo done)）"
+        elif command -v pgrep >/dev/null 2>&1 && pgrep -f "minis-sandbox bootstrap" >/dev/null 2>&1; then
+            echo "状态：正在后台安装"
+        else
+            echo "状态：未完成（没有进程在跑）"
+        fi
+        [ -f "$BOOTSTRAP_LOG" ] && { echo "--- 日志尾部 ---"; tail -15 "$BOOTSTRAP_LOG"; }
+        ;;
     add)     shift; cmd_add "$@" ;;
     switch)  shift; cmd_switch "$@" ;;
     versions|version) shift; cmd_versions "$@" ;;
