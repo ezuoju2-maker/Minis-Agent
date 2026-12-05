@@ -10,10 +10,11 @@ Acts on the external audit's P0 list, verified claim by claim in this tree.
 - **targetSdk 35 → 36** (store requirement), `minSdk` stays 26 so Android 8 still installs.
 - **Cloud backup off** (`allowBackup=false`): chats, the extracted rootfs and logs no
   longer ride along in backup or device transfer. The old rules only excluded prefs.
-- **User-installed CAs no longer anchor release traffic** (they stay trusted in
-  `debug-overrides`). Cleartext stays permitted at the base level on purpose: local
-  model servers and MCP bridges are http on the LAN and blocking them silently would
-  break real users.
+- **Trust policy left as designed**: base-config keeps trusting a user CA because
+  self-hosted endpoints behind one are a supported case (Issue #258); the official API
+  hosts stay pinned to the system store, and `HardeningContractTest` now asserts that
+  instead of asserting a preference. Cleartext likewise stays permitted at the base
+  level: local model servers and MCP bridges are http on the LAN.
 - **Log hygiene**: `ShellExecutor` logs a command *shape* (argv0, arg count, 8-hex id),
   never the command text; crash files redact keys, bearer headers, `export` lines and
   private-key blocks before being written.
