@@ -136,7 +136,7 @@ class SandboxRuntimeContractTest {
 
     private fun defaultCatalogue(): List<List<String>> {
         val script = asset("default_mount/usr/local/bin/minis-sandbox")
-        val block = script.substringAfter("cat > \"$CONF\" <<'DEFAULT'").substringBefore("DEFAULT\n}")
+        val block = script.substringAfter("cat > \"\$CONF\" <<'DEFAULT'").substringBefore("DEFAULT\n}")
         return block.lines()
             .filter { it.isNotBlank() && !it.startsWith("#") }
             .map { it.split("|") }
