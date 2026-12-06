@@ -161,6 +161,7 @@ object Routes {
     const val SYSTEM_PERMISSIONS = "system_permissions"
     const val USAGE_STATS = "usage_stats"
     const val LOGS = "logs"
+    const val COMPATIBILITY = "compatibility"
     const val LOG_DETAIL = "log_detail/{fileName}"
     const val CONFIG_AUDIT_DETAIL = "config_audit_detail/{auditId}"
     const val APPEARANCE = "appearance"
@@ -444,6 +445,7 @@ fun AppNavigation(
                 onLogsClick = { navController.safeNavigate(Routes.LOGS) },
                 onMountedFoldersClick = { navController.safeNavigate(Routes.MOUNTED_FOLDERS) },
                 onSharedFoldersClick = { navController.safeNavigate(Routes.SHARED_FOLDERS) },
+                onCompatibilityClick = { navController.safeNavigate(Routes.COMPATIBILITY) },
             )
         }
 
@@ -1239,6 +1241,12 @@ fun AppNavigation(
                 onConfigAuditEntryClick = { auditId ->
                     navController.safeNavigate(Routes.configAuditDetail(auditId))
                 },
+            )
+        }
+
+        composable(Routes.COMPATIBILITY) {
+            com.openminis.app.ui.settings.CompatibilityScreen(
+                onBack = { navController.safePopBackStack() },
             )
         }
 

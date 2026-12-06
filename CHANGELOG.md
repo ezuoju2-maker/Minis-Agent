@@ -3,6 +3,14 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.17-audit — 2026-12-06 (versionCode 247)
+
+- **新增「兼容性自检」**（设置 → 权限 → 兼容性自检）：一次性检查 Android 版本、CPU ABI、
+  可用存储、通知权限、电池优化、WebView、Linux 根文件系统完整性、设备内存，按
+  “通过 / 建议处理 / 阻塞”三档展示，并提供跳转到对应系统设置页的入口。
+  检测只读本地状态、不上传；规则是纯函数（`diagnostics/EnvironmentCheck.kt`），10 条单测覆盖。
+  目的是把“用起来不对劲但说不清”变成可复现的条目，而不是让用户猜。
+
 ## 2.2.16-audit — 2026-12-06 (versionCode 246)
 
 第五轮收尾：凭据降级、文件分享与供应链。

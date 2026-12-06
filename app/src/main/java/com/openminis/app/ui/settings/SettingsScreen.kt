@@ -108,6 +108,7 @@ fun SettingsScreen(
     onMountedFoldersClick: () -> Unit = {},
     onSharedFoldersClick: () -> Unit = {},
     onBackgroundClick: () -> Unit = {},
+    onCompatibilityClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     Scaffold(
@@ -282,6 +283,13 @@ fun SettingsScreen(
                     title = stringResource(R.string.settings_section_permissions),
                     subtitle = stringResource(R.string.settings_permissions_subtitle),
                     onClick = onPermissionsClick,
+                )
+                SettingsItem(
+                    icon = Icons.Outlined.HealthAndSafety,
+                    iconColor = Color(0xFF34C759),
+                    title = "兼容性自检",
+                    subtitle = "ABI、存储、通知、电池、WebView",
+                    onClick = onCompatibilityClick,
                     showDivider = false,
                 )
             }
