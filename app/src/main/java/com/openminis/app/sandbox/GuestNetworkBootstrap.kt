@@ -112,24 +112,28 @@ rpc:            files
                     .map { it.trim() }
                     .firstOrNull { it.startsWith("options ") }
 
-                val hasOptions = options?.contains("timeout:") == true &&
-                    options.contains("single-request")
-                val hasSearch = current.lineSequence().any { it.trimStart().startsWith("search ") }
-                if (!hasOptions) {
-                    val stripped = current.lineSequence()
-                        .filterNot { it.trimStart().startsWith("options ") }
-                        .joinToString("\n")
-                        .trimEnd()
+                // Always rebuild the file: strip every options line, keep search/nameserver,
+                // then add exactly our line. Appending to the old text without a trailing
+                // newline produced `nameserver 1.1.1.1options timeout:2…` — one malformed
+                // line, no resolver options at all, and glibc fell back to parallel
+                // A/AAAA queries that PRoot answers with EAI_AGAIN in 1–4 ms.
+                val body = current.lineSequence()
+                    .filterNot { it.trimStart().startsWith("options ") }
+                    .joinToString("\n")
+                    .trimEnd()
+                val wanted = RESOLV_OPTIONS.trim()
+                if (options?.trim() != wanted || !current.endsWith("\n")) {
                     resolv.writeText(
                         buildString {
-                            append(stripped)
-                            if (hasSearch) append('\n')
-                            append(RESOLV_OPTIONS)
+                            if (body.isNotEmpty()) {
+                                append(body)
+                                append('\n')
+                            }
+                            append(wanted)
+                            append('\n')
                         },
                     )
                     tuned = true
-                } else if (!hasSearch && current.isNotBlank() && !current.endsWith("\n")) {
-                    resolv.appendText("\n")
                 }
             }
         }.onFailure { Log.w(TAG, "resolv.conf: ${it.message}") }

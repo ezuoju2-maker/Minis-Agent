@@ -11,6 +11,7 @@ minis-dns — container DNS
   minis-dns set IP [IP...]      pin up to 3 servers, e.g. 223.5.5.5 2400:3200::1
   minis-dns test [host]         resolve a host inside the sandbox (default github.com)
   minis-dns doctor              compare getent / curl / python paths and say which one is broken
+  minis-dns tcp on|off          force DNS over TCP (escape hatch when UDP/sendmmsg is filtered)
 
 Sets are applied immediately and recorded in the config audit log.
 EOF
@@ -46,6 +47,23 @@ case "${1:-}" in
       echo "no resolver client available (getent / nslookup)"
       exit 1
     fi
+    ;;
+  tcp)
+    case "${2:-status}" in
+      on)
+        sed -i '/^options /d' /etc/resolv.conf 2>/dev/null || true
+        printf 'options timeout:2 attempts:2 single-request use-vc rotate\n' >> /etc/resolv.conf
+        echo "已改为 TCP DNS（options use-vc）。验证：minis-dns doctor"
+        ;;
+      off)
+        sed -i '/^options /d' /etc/resolv.conf 2>/dev/null || true
+        printf 'options timeout:2 attempts:2 single-request rotate\n' >> /etc/resolv.conf
+        echo "已恢复 UDP DNS。"
+        ;;
+      *)
+        grep '^options' /etc/resolv.conf 2>/dev/null || echo "(no options line)"
+        ;;
+    esac
     ;;
   doctor)
     host=${2:-example.com}

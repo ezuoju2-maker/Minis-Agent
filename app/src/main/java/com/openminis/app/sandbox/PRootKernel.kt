@@ -94,6 +94,10 @@ object PRootKernel {
 
         // /root/.local/bin 进 PATH：pip --user / uv / npm shim 装出来的可执行文件
         // 必须对非登录 shell（shell_execute 走的就是这条）立刻可见。
+        // glibc also honours RES_OPTIONS, so the resolver stays sequential (no parallel
+        // A/AAAA via sendmmsg, which PRoot does not pass through) even if resolv.conf is
+        // replaced by a tool that drops `options`.
+        customEnvironment.putIfAbsent("RES_OPTIONS", "single-request")
         customEnvironment.putIfAbsent(
             "PATH",
             "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/opt/bin:/root/.local/bin",

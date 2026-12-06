@@ -9564,13 +9564,26 @@ class ChatViewModel(
             AppLogger.warning(TAG_STREAM, "[shell-approval] prompt failed: ${e.javaClass.simpleName}")
             null
         }
-        val answer = result?.let {
-            com.openminis.app.agent.userask.UserAskResolver.parseResults(it.output).firstOrNull()?.answer.orEmpty()
-        }.orEmpty()
+        val parsed = result?.let {
+            com.openminis.app.agent.userask.UserAskResolver.parseResults(it.output).firstOrNull()
+        }
+        val answer = parsed?.answer.orEmpty()
+        // A `confirm` card reports status=approved with an empty answer, and some clients send
+        // the option index instead of its label. Both used to fall through to DENY, so tapping
+        // "允许" still produced "Blocked by the user: user denied". Every option except 拒绝 is
+        // an allow, therefore any non-deny answer is treated as approval.
+        val approvedByStatus = parsed?.status == com.openminis.app.agent.userask.UserAskResultStatus.APPROVED
+        val saidNo = answer.any { it.contains("拒绝") || it.contains("deny", ignoreCase = true) }
+        AppLogger.info(
+            TAG_STREAM,
+            "[shell-approval] status=${parsed?.status} answer=${answer.joinToString("|").take(80)}",
+        )
         val mode = when {
             answer.any { it.contains("始终") } -> com.openminis.app.agent.approval.ApprovalMode.ALLOW_ALWAYS
             answer.any { it.contains("全部") } -> com.openminis.app.agent.approval.ApprovalMode.ALLOW_ALL_SESSION
             answer.any { it.contains("允许") } -> com.openminis.app.agent.approval.ApprovalMode.ALLOW_SESSION
+            approvedByStatus -> com.openminis.app.agent.approval.ApprovalMode.ALLOW_SESSION
+            answer.isNotEmpty() && !saidNo -> com.openminis.app.agent.approval.ApprovalMode.ALLOW_SESSION
             else -> com.openminis.app.agent.approval.ApprovalMode.DENY
         }
         val resolution = approvalCoordinator.resolve(pending, mode, System.currentTimeMillis())
