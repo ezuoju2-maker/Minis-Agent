@@ -510,8 +510,11 @@ object PRootKernel {
         cmd.add("-b")
         cmd.add("/sys")
 
+        // Start in the shared workspace, not /root: that is where the Files tab, the apply_patch
+        // tool and the prompt all say the project lives. Landing in /root made `ls` look empty
+        // and left every generated file invisible to the user. HOME stays /root.
         cmd.add("-w")
-        cmd.add("/root")
+        cmd.add("/var/minis/workspace")
 
         for ((linuxPath, hostPath) in bindMounts) {
             cmd.add("-b")

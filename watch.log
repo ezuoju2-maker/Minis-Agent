@@ -1,0 +1,1182 @@
+[2J[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+* audit (ID 145950828598)
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  * Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  * Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  * Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  * Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request less than a minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  * Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 1 minute ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+[0;0H[JRefreshing run status every 3 seconds. Press Ctrl+C to quit.
+
+* fix/audit-2026-12-06 build #2 · 47607967690
+Triggered via pull_request about 2 minutes ago
+
+JOBS
+✓ audit in 10s (ID 145950828598)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Static source audit
+  ✓ Sandbox CLI assets
+  ✓ Run actions/upload-artifact@v4
+  ✓ Post Run actions/checkout@v4
+  ✓ Complete job
+* assemble (ID 145950828758)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Assemble debug
+  * Run actions/upload-artifact@v4
+  * Publish rolling debug build
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* unit-tests (ID 145950828791)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Unit tests
+  * Summarise test results
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
+* evals (ID 145950828809)
+  ✓ Set up job
+  ✓ Run actions/checkout@v4
+  ✓ Run actions/setup-java@v4
+  ✓ Cache Gradle
+  ✓ Install SDK components
+  * Agent behaviour evals
+  * Publish eval scorecard
+  * Run actions/upload-artifact@v4
+  * Post Cache Gradle
+  * Post Run actions/setup-java@v4
+  * Post Run actions/checkout@v4
