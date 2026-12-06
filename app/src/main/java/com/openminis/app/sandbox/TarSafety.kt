@@ -43,6 +43,9 @@ internal object TarSafety {
      * part of the path that already exists, so `a/link-to-etc/passwd` is caught as well.
      */
     fun safeTarget(root: File, entryName: String): File? {
+        // tar names are relative to the extraction root; an absolute name is either an attack
+        // or a malformed archive, and java.io.File would silently reinterpret it as a child.
+        if (entryName.startsWith("/") || entryName.startsWith("\\")) return null
         val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return null
         val candidate = runCatching { File(canonicalRoot, entryName).canonicalFile }.getOrNull() ?: return null
         val rootPath = canonicalRoot.path.trimEnd(File.separatorChar)
