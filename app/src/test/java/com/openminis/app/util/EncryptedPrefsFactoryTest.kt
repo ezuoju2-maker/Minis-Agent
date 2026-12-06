@@ -28,7 +28,6 @@ class EncryptedPrefsFactoryTest {
     ) : EncryptedPrefsFactory.Ops {
         val builds = mutableListOf<String>()
         val discarded = mutableListOf<String>()
-        var masterKeyDeletes = 0
         val adopted = mutableListOf<String>()
 
         override fun build(fileName: String): SharedPreferences {
@@ -42,8 +41,6 @@ class EncryptedPrefsFactoryTest {
         }
         override fun masterKeyWorks() = keyWorks
         override fun discardStore(fileName: String) { discarded += fileName }
-        override fun deleteMasterKey() { masterKeyDeletes++ }
-        override fun plainFallback(fileName: String) = prefs(fileName + EncryptedPrefsFactory.FALLBACK_SUFFIX)
         override fun adoptFallback(fileName: String, into: SharedPreferences) { adopted += fileName }
         override fun log(priority: Int, msg: String, t: Throwable?) {}
     }
@@ -58,7 +55,6 @@ class EncryptedPrefsFactoryTest {
         assertSame(prefs("enc_provider_secrets"), p)
         assertEquals(listOf("provider_secrets"), ops.builds)
         assertTrue(ops.discarded.isEmpty())
-        assertEquals(0, ops.masterKeyDeletes)
     }
 
     @Test
@@ -67,7 +63,6 @@ class EncryptedPrefsFactoryTest {
         EncryptedPrefsFactory.open(ops, "env_var_values")
         assertEquals(2, ops.builds.size)
         assertTrue(ops.discarded.isEmpty())
-        assertEquals(0, ops.masterKeyDeletes)
     }
 
     @Test
@@ -76,7 +71,6 @@ class EncryptedPrefsFactoryTest {
         val p = EncryptedPrefsFactory.open(ops, "backup_rclone_secrets")
         assertSame(prefs("enc_backup_rclone_secrets"), p)
         assertEquals(listOf("backup_rclone_secrets"), ops.discarded)
-        assertEquals("the shared master key must survive", 0, ops.masterKeyDeletes)
     }
 
     @Test
@@ -86,24 +80,36 @@ class EncryptedPrefsFactoryTest {
         EncryptedPrefsFactory.open(ops, "provider_secrets")
         EncryptedPrefsFactory.open(ops, "oauth_prefs")
         assertEquals(listOf("backup_rclone_secrets"), ops.discarded)
-        assertEquals(0, ops.masterKeyDeletes)
     }
 
     @Test
-    fun `a master key that cannot encrypt is recreated`() {
+    fun `a broken master key is left intact and no store is destroyed`() {
         val ops = FakeOps(mutableMapOf("provider_secrets" to 2), keyWorks = false)
         EncryptedPrefsFactory.open(ops, "provider_secrets")
-        assertEquals(1, ops.masterKeyDeletes)
-        assertEquals(listOf("provider_secrets"), ops.discarded)
+        // Destroying the key would wipe every other store on the device.
+        assertTrue(ops.discarded.isEmpty())
     }
 
     @Test
-    fun `rebuild failing falls back to plain prefs and keeps the master key`() {
+    fun `rebuild failing falls back to memory and never writes cleartext`() {
         val ops = FakeOps(mutableMapOf("oauth_prefs" to 3))
         val p = EncryptedPrefsFactory.open(ops, "oauth_prefs")
-        assertSame(prefs("oauth_prefs_plain_fallback"), p)
-        assertEquals(0, ops.masterKeyDeletes)
+        assertTrue("fallback must not be a disk-backed prefs file", p is MemoryPrefs)
+        assertTrue(EncryptedPrefsFactory.degradedFiles.contains("oauth_prefs"))
+        assertFalse(
+            "no plaintext fallback file may be created",
+            File(ctx.applicationInfo.dataDir, "shared_prefs/oauth_prefs${EncryptedPrefsFactory.FALLBACK_SUFFIX}.xml").exists(),
+        )
         assertTrue("a fallback is never adopted into itself", ops.adopted.isEmpty())
+    }
+
+    @Test
+    fun `memory fallback keeps values for the life of the process`() {
+        val ops = FakeOps(mutableMapOf("oauth_prefs" to 3))
+        val p = EncryptedPrefsFactory.open(ops, "oauth_prefs")
+        p.edit().putString("k", "v").commit()
+        assertEquals("v", p.getString("k", null))
+        assertEquals("v", EncryptedPrefsFactory.open(ops, "oauth_prefs").getString("k", null))
     }
 
     @Test
@@ -141,12 +147,11 @@ class EncryptedPrefsFactoryTest {
     }
 
     @Test
-    fun `factory never deletes the master key outside the unusable-key branch`() {
+    fun `factory never deletes the master key and never opens a plaintext store`() {
         val src = ProductionSources.read("util/EncryptedPrefsFactory.kt")
-        val open = src.substringAfter("internal fun open(").substringBefore("internal fun moveEntries")
-        assertEquals(1, Regex("""ops\.deleteMasterKey\(\)""").findAll(open).count())
-        assertTrue(open.substringBefore("ops.deleteMasterKey()").contains("} else {"))
-        assertFalse("File.delete leaves the process prefs cache stale", src.contains("File(dir, \"\$fileName.xml\").delete()"))
+        assertFalse("deleting the master key wipes every account", src.contains("deleteMasterKey"))
+        assertFalse("cleartext credential stores are forbidden", src.contains("plainFallback("))
+        assertTrue("the degraded path must be the in-memory store", src.contains("return memoryFallback(fileName)"))
     }
 
     @Test

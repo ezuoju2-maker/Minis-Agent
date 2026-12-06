@@ -2112,12 +2112,11 @@ private fun filenameFromMdUrl(url: String): String {
 
 private fun openMdMediaExternally(context: Context, file: File, mime: String) {
     android.util.Log.d("MdStream", "openMdMediaExternally file=${file.absolutePath} mime=$mime")
-    val authority = context.packageName + ".fileprovider"
     val uri = try {
-        androidx.core.content.FileProvider.getUriForFile(context, authority, file)
+        com.openminis.app.share.FileSharing.uriFor(context, file)
     } catch (t: Throwable) {
-        android.util.Log.w("MdStream", "FileProvider failed: ${t.message}")
-        Uri.fromFile(file)
+        android.util.Log.w("MdStream", "cannot share ${file.name}: ${t.message}")
+        return
     }
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, mime)

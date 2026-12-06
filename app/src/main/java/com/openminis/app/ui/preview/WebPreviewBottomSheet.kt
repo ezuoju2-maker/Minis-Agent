@@ -384,10 +384,7 @@ internal fun openExternalFromSheet(context: android.content.Context, url: String
             val raw = Uri.parse(url).path ?: return@runCatching null
             val file = java.io.File(java.net.URLDecoder.decode(raw, "UTF-8"))
             if (!file.exists()) return@runCatching null
-            val authority = context.packageName + ".fileprovider"
-            val contentUri = androidx.core.content.FileProvider.getUriForFile(
-                context, authority, file,
-            )
+            val contentUri = com.openminis.app.share.FileSharing.uriFor(context, file)
             val mime = android.webkit.MimeTypeMap.getSingleton()
                 .getMimeTypeFromExtension(file.extension.lowercase())
                 ?: "text/html"

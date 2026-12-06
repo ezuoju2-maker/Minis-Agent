@@ -42,8 +42,6 @@ object EncryptedPrefsFactory {
         fun build(fileName: String): SharedPreferences
         fun masterKeyWorks(): Boolean
         fun discardStore(fileName: String)
-        fun deleteMasterKey()
-        fun plainFallback(fileName: String): SharedPreferences
         fun adoptFallback(fileName: String, into: SharedPreferences)
         fun log(priority: Int, msg: String, t: Throwable? = null)
     }
@@ -64,21 +62,31 @@ object EncryptedPrefsFactory {
         attempt("retry create")?.let { return ready(it) }
 
         if (ops.masterKeyWorks()) {
+            // The file's own keyset is unreadable; only this store is dropped.
             ops.log(Log.WARN, "master key OK - discarding only $fileName (its keyset was wrapped by another key)")
             ops.discardStore(fileName)
         } else {
-            ops.log(Log.ERROR, "master key unusable - recreating it; discarding $fileName")
-            ops.deleteMasterKey()
-            ops.discardStore(fileName)
+            // Never delete the shared master key: it is the only thing that can still
+            // decrypt the other stores, and a transient Keystore failure would turn
+            // "one store broke" into "every account on the device is gone".
+            ops.log(Log.ERROR, "master key unusable - leaving it intact and quarantining $fileName")
         }
 
         attempt("rebuild", Log.ERROR)?.let { return ready(it) }
 
-        ops.log(Log.WARN, "falling back to plain SharedPreferences for $fileName - credentials lost")
+        // No cleartext fallback: a degraded Keystore must not silently downgrade
+        // credentials to a world-readable XML file. Keep them in memory for this
+        // process and let the user re-authenticate.
+        ops.log(Log.WARN, "falling back to in-memory store for $fileName - credentials will not persist")
         degraded.add(fileName)
         runCatching { onDegraded?.invoke(fileName) }
-        return ops.plainFallback(fileName)
+        return memoryFallback(fileName)
     }
+
+    private val memoryStores = HashMap<String, SharedPreferences>()
+
+    private fun memoryFallback(fileName: String): SharedPreferences =
+        synchronized(memoryStores) { memoryStores.getOrPut(fileName) { MemoryPrefs() } }
 
     internal fun moveEntries(plain: SharedPreferences, into: SharedPreferences): Int {
         val all = plain.all
@@ -133,18 +141,6 @@ object EncryptedPrefsFactory {
             runCatching { context.deleteSharedPreferences(fileName) }
                 .onFailure { log(Log.WARN, "discard $fileName failed: ${it.message}") }
         }
-
-        override fun deleteMasterKey() {
-            runCatching {
-                val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-                if (ks.containsAlias(MasterKey.DEFAULT_MASTER_KEY_ALIAS)) {
-                    ks.deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
-                }
-            }.onFailure { log(Log.WARN, "delete master key failed: ${it.message}") }
-        }
-
-        override fun plainFallback(fileName: String): SharedPreferences =
-            context.getSharedPreferences(fileName + FALLBACK_SUFFIX, Context.MODE_PRIVATE)
 
         override fun adoptFallback(fileName: String, into: SharedPreferences) {
             runCatching {

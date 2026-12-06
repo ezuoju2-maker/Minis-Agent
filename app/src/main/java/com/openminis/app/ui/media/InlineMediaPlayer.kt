@@ -581,11 +581,10 @@ private fun findDialogWindow(view: android.view.View): android.view.Window? {
 }
 
 private fun shareMediaFile(context: android.content.Context, file: File, mime: String) {
-    val authority = context.packageName + ".fileprovider"
     val uri = try {
-        androidx.core.content.FileProvider.getUriForFile(context, authority, file)
+        com.openminis.app.share.FileSharing.uriFor(context, file)
     } catch (_: Throwable) {
-        Uri.fromFile(file)
+        return
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = mime

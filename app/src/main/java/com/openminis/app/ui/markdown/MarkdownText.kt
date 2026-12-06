@@ -692,11 +692,12 @@ private fun filenameFromUrl(url: String): String {
 
 private fun openMediaExternally(context: Context, file: File, mime: String) {
     android.util.Log.d("MdMedia", "openMediaExternally file=${file.absolutePath} mime=$mime")
-    val authority = context.packageName + ".fileprovider"
     val uri = try {
-        androidx.core.content.FileProvider.getUriForFile(context, authority, file)
-    } catch (_: Throwable) {
-        Uri.fromFile(file)
+        com.openminis.app.share.FileSharing.uriFor(context, file)
+    } catch (t: Throwable) {
+        // Never fall back to file:// - StrictMode turns that into a crash on Android 7+.
+        android.util.Log.w("MdMedia", "cannot share ${file.name}: ${t.message}")
+        return
     }
     val intent = Intent(Intent.ACTION_VIEW).apply {
         setDataAndType(uri, mime)

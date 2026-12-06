@@ -1071,8 +1071,7 @@ private fun OfficeOpenExternal(item: FileItem) {
 
 private fun openExternally(context: Context, item: FileItem, mime: String) {
     try {
-        val authority = "${context.packageName}.fileprovider"
-        val uri = FileProvider.getUriForFile(context, authority, item.file)
+        val uri = com.openminis.app.share.FileSharing.uriFor(context, item.file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mime)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1168,8 +1167,7 @@ private fun buildFileAttributes(item: FileItem): List<Pair<String, String>> {
 
 internal fun shareFile(context: Context, item: FileItem) {
     try {
-        val authority = "${context.packageName}.fileprovider"
-        val uri = FileProvider.getUriForFile(context, authority, item.file)
+        val uri = com.openminis.app.share.FileSharing.uriFor(context, item.file)
         val mime = MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension(item.file.extension.lowercase())
             ?: "*/*"

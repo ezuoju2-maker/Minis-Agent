@@ -9,5 +9,12 @@
     <files-path name="updates" path="updates/" />
     <files-path name="logs" path="logs/" />
     <files-path name="backups" path="Backups/" />
-    <root-path name="device-storage" path="storage/" />
+    <!-- Never expose all of /storage: only the shared collections the app actually opens.
+         A bug (or prompt-injected path) can still only reach media/documents, not other apps'
+         private directories. -->
+    <external-path name="downloads" path="Download/" />
+    <external-path name="documents" path="Documents/" />
+    <external-path name="pictures" path="Pictures/" />
+    <external-path name="movies" path="Movies/" />
+    <external-path name="dcim" path="DCIM/" />
 </paths>
