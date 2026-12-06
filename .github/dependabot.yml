@@ -1,17 +1,15 @@
 version: 2
 updates:
+  # Only library dependencies are automated. Action-tag bumps are reviewed by hand:
+  # auto-PRs for actions/* re-run the full Android build for every tag and drown the
+  # queue, while the real supply-chain risk is in Maven artifacts.
   - package-ecosystem: gradle
     directory: "/"
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     groups:
       androidx:
         patterns: ["androidx.*"]
       kotlin:
         patterns: ["org.jetbrains.kotlin*", "org.jetbrains.kotlinx*"]
-  - package-ecosystem: github-actions
-    directory: "/"
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
