@@ -196,15 +196,54 @@ class ShareReceiverActivity : ComponentActivity() {
             else -> "shared"
         }
         val name = "$prefix-${shortId()}${if (ext.isNotEmpty()) ".$ext" else ""}"
-        val dest = File(SharedShareStore.sharedFileDirectory(this), name)
+        val dir = SharedShareStore.sharedFileDirectory(this)
+        // Bound what an external app can push into private storage: too many shares, or one huge
+        // file, could otherwise fill the partition. Metadata (SIZE) is advisory only, so the real
+        // limit is enforced while copying.
+        val stagingBytes = dir.listFiles()?.sumOf { it.length() } ?: 0L
+        if (stagingBytes + MIN_FREE_HEADROOM_BYTES > MAX_STAGING_BYTES) {
+            AppLogger.warning(TAG, "staging quota reached (${stagingBytes}B), pruning old shares")
+            pruneOldest(dir, keepBytes = MAX_STAGING_BYTES / 2)
+        }
+        if (dir.usableSpace < MAX_FILE_BYTES + MIN_FREE_HEADROOM_BYTES) {
+            AppLogger.warning(TAG, "not enough free space for a share (${dir.usableSpace}B free)")
+            return null
+        }
+        val part = File(dir, "$name.part")
+        val dest = File(dir, name)
         return try {
+            var copied = 0L
             contentResolver.openInputStream(uri)?.use { input ->
-                dest.outputStream().use { input.copyTo(it) }
-            }
+                part.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        copied += n
+                        if (copied > MAX_FILE_BYTES) {
+                            throw java.io.IOException("share exceeds ${MAX_FILE_BYTES / (1024 * 1024)} MB limit")
+                        }
+                        out.write(buf, 0, n)
+                    }
+                }
+            } ?: throw java.io.IOException("content resolver returned no stream")
+            if (!part.renameTo(dest)) throw java.io.IOException("could not finalise staged file")
             name
         } catch (e: Exception) {
+            runCatching { part.delete() }
+            runCatching { dest.delete() }
             AppLogger.warning(TAG, "copyUriToStaging($uri): ${e.message}")
             null
+        }
+    }
+
+    private fun pruneOldest(dir: File, keepBytes: Long) {
+        val files = dir.listFiles()?.sortedBy { it.lastModified() } ?: return
+        var total = files.sumOf { it.length() }
+        for (f in files) {
+            if (total <= keepBytes) break
+            total -= f.length()
+            runCatching { f.delete() }
         }
     }
 
@@ -216,6 +255,12 @@ class ShareReceiverActivity : ComponentActivity() {
     }
 
     private fun shortId(): String = UUID.randomUUID().toString().take(8)
+
+    private companion object {
+        const val MAX_FILE_BYTES = 256L * 1024 * 1024
+        const val MAX_STAGING_BYTES = 1024L * 1024 * 1024
+        const val MIN_FREE_HEADROOM_BYTES = 64L * 1024 * 1024
+    }
 
     private fun launchMainActivity() {
         val outcome = ShareHandoffPolicy.handOff(

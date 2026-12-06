@@ -97,4 +97,52 @@ class PathAccessPolicyTest {
     fun writableRootsMentionsWorkspace() {
         assertTrue(PathAccessPolicy.writableRoots().contains("/var/minis/workspace"))
     }
+
+    @Test
+    fun readOnlyBlocksEveryWrite() {
+        assertTrue(PathAccessPolicy.evaluate("/var/minis/workspace/a.py", null, SandboxMode.READ_ONLY).blocked)
+        assertTrue(PathAccessPolicy.evaluate("/tmp/x", null, SandboxMode.READ_ONLY).blocked)
+        assertTrue(PathAccessPolicy.evaluate("/root/.bashrc", null, SandboxMode.READ_ONLY).blocked)
+    }
+
+    @Test
+    fun workspaceWriteAllowsOnlyDocumentedRoots() {
+        assertFalse(PathAccessPolicy.evaluate("/var/minis/workspace/a.py", null, SandboxMode.WORKSPACE_WRITE).blocked)
+        assertFalse(PathAccessPolicy.evaluate("/var/minis/uploads/in.csv", null, SandboxMode.WORKSPACE_WRITE).blocked)
+        assertFalse(PathAccessPolicy.evaluate("/var/minis/shared/notes.md", null, SandboxMode.WORKSPACE_WRITE).blocked)
+        assertFalse(PathAccessPolicy.evaluate("/tmp/build.log", null, SandboxMode.WORKSPACE_WRITE).blocked)
+        assertFalse(PathAccessPolicy.evaluate("/root/.bashrc", null, SandboxMode.WORKSPACE_WRITE).blocked)
+    }
+
+    @Test
+    fun workspaceWriteRefusesOtherPaths() {
+        assertTrue(PathAccessPolicy.evaluate("/opt/tool/config", null, SandboxMode.WORKSPACE_WRITE).blocked)
+        assertTrue(PathAccessPolicy.evaluate("/home/user/x", null, SandboxMode.WORKSPACE_WRITE).blocked)
+        assertTrue(PathAccessPolicy.evaluate("/usr/local/lib/my.so", null, SandboxMode.WORKSPACE_WRITE).blocked)
+        assertTrue(PathAccessPolicy.evaluate("/var/lib/dpkg/status", null, SandboxMode.WORKSPACE_WRITE).blocked)
+        assertTrue(
+            PathAccessPolicy.evaluate("/var/minis/workspace/../../etc/passwd", null, SandboxMode.WORKSPACE_WRITE).blocked,
+        )
+    }
+
+    @Test
+    fun fullModeStillBlocksSystemRootsOnly() {
+        assertFalse(PathAccessPolicy.evaluate("/opt/tool/config", null, SandboxMode.FULL).blocked)
+        assertTrue(PathAccessPolicy.evaluate("/etc/passwd", null, SandboxMode.FULL).blocked)
+    }
+
+    @Test
+    fun canonicalEscapeIsDetected() {
+        val root = createTempDirCompat()
+        val inside = java.io.File(root, "inside").apply { mkdirs() }
+        val outside = java.io.File(root, "outside").apply { mkdirs() }
+        val link = java.io.File(inside, "escape")
+        val linked = runCatching { java.nio.file.Files.createSymbolicLink(link.toPath(), outside.toPath()) }.isSuccess
+        if (!linked) return
+        assertTrue(PathAccessPolicy.escapesAllowedHostRoots(java.io.File(link, "x").path, listOf(inside.path)))
+        assertFalse(PathAccessPolicy.escapesAllowedHostRoots(java.io.File(inside, "ok").path, listOf(inside.path)))
+    }
+
+    private fun createTempDirCompat(): java.io.File =
+        java.nio.file.Files.createTempDirectory("pathpolicy").toFile().apply { deleteOnExit() }
 }

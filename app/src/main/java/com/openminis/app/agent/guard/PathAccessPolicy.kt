@@ -74,20 +74,70 @@ object PathAccessPolicy {
         }
     }
 
-    fun evaluate(rawPath: String, rootfsHost: String? = null): Verdict {
+    /**
+     * Sandbox mode -> writable zones. READ_ONLY refuses everything; WORKSPACE_WRITE only lets the
+     * documented set through (/var/minis/*, /tmp, /root); FULL keeps the system-root protection.
+     * The mode used to be enforced only for READ_ONLY, so workspace-write promised a boundary it
+     * did not actually apply.
+     */
+    fun evaluate(
+        rawPath: String,
+        rootfsHost: String? = null,
+        mode: SandboxMode = SandboxMode.FULL,
+    ): Verdict {
         val guest = normalize(rawPath, rootfsHost)
-        if (guest.isEmpty()) return Verdict(Zone.OTHER, blocked = false)
+        if (guest.isEmpty()) {
+            return if (mode == SandboxMode.READ_ONLY) {
+                Verdict(Zone.OTHER, blocked = true, reason = "Refused: the session sandbox mode is read-only.")
+            } else {
+                Verdict(Zone.OTHER, blocked = false)
+            }
+        }
         val zone = classify(guest)
-        return when (zone) {
-            Zone.SYSTEM -> Verdict(
+        if (mode == SandboxMode.READ_ONLY) {
+            return Verdict(
+                zone = zone,
+                blocked = true,
+                reason = "Refused: the session sandbox mode is read-only, so no file can be created or edited. " +
+                    "Report what you found; the user can switch to workspace-write to allow edits.",
+            )
+        }
+        if (zone == Zone.SYSTEM) {
+            return Verdict(
                 zone = zone,
                 blocked = true,
                 reason = "Blocked by the file access guard: $guest is a protected system path inside the " +
                     "sandbox. Write into /var/minis/workspace, /var/minis/shared, /tmp or /root instead; " +
                     "system directories are changed through package managers, not by editing files.",
             )
+        }
+        if (mode == SandboxMode.WORKSPACE_WRITE && zone !in workspaceWriteZones) {
+            return Verdict(
+                zone = zone,
+                blocked = true,
+                reason = "Blocked by workspace-write mode: $guest is outside the writable roots (${
+                    writableRoots()
+                }). Copy it into /var/minis/workspace and edit there, or ask the user to switch to full access.",
+            )
+        }
+        return Verdict(zone, blocked = false)
+    }
 
-            else -> Verdict(zone, blocked = false)
+    private val workspaceWriteZones = setOf(
+        Zone.WORKSPACE, Zone.SHARED, Zone.SKILLS, Zone.MEMORY, Zone.TEMP, Zone.HOME,
+    )
+
+    /**
+     * Second line of defence: the guest path is normalised lexically, but a symlink inside an
+     * allowed directory can still point outside it. Compare the *canonical* host path against
+     * canonical allowed host roots; unknown/unresolvable targets fail closed.
+     */
+    fun escapesAllowedHostRoots(hostPath: String, allowedHostRoots: List<String>): Boolean {
+        if (allowedHostRoots.isEmpty()) return true
+        val canonical = runCatching { java.io.File(hostPath).canonicalPath }.getOrNull() ?: return true
+        return allowedHostRoots.none { root ->
+            val rootPath = runCatching { java.io.File(root).canonicalPath }.getOrNull() ?: return@none false
+            canonical == rootPath || canonical.startsWith(rootPath.trimEnd('/') + "/")
         }
     }
 

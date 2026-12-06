@@ -133,12 +133,15 @@ class AgentForegroundService : Service() {
     /** Typed first, plain second, both logged: a swallowed throw used to kill the process. */
     private fun enterForeground(notification: Notification) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(
                     NOTIFICATION_ID,
                     notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
                 )
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // specialUse only exists from API 34; older releases take the untyped path.
+                startForeground(NOTIFICATION_ID, notification, 0)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }

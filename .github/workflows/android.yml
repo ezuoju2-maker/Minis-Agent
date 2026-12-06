@@ -42,10 +42,20 @@ jobs:
             -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
             assembleDebug
+      # Gate on the actual APK, not on the CMake flags: every shipped 64-bit .so (including the
+      # rclone AAR, onnxruntime and webrtc) must have 16 KB-aligned LOAD segments.
+      - name: Verify native libraries are 16 KB page compatible
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/github/debug/*.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then APK=$(ls app/build/outputs/apk/*/debug/*.apk | head -1); fi
+          python3 scripts/verify_16kb_elf.py "$APK" | tee 16kb-report.txt
       - uses: actions/upload-artifact@v4
         with:
           name: minis-debug-apk
-          path: app/build/outputs/apk/**/*.apk
+          path: |
+            app/build/outputs/apk/**/*.apk
+            16kb-report.txt
           if-no-files-found: warn
       # Artifacts need a signed-in session to download. A rolling prerelease gives every
       # build a plain https link the user (and the phone) can install directly.

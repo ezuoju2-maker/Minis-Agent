@@ -8526,8 +8526,33 @@ class ChatViewModel(
         argsJson: String,
         toolTitle: String,
     ): ToolExecutionResult? {
+        val sandboxMode = com.openminis.app.agent.guard.SandboxMode.get(context)
+        if (name == com.openminis.app.tools.ApplyPatchTool.NAME) {
+            // apply_patch writes, moves and deletes files, so it must obey the same mode boundary
+            // as file_write/file_edit instead of slipping past the guard.
+            if (sandboxMode == com.openminis.app.agent.guard.SandboxMode.FULL) return null
+            val patch = runCatching { JSONObject(argsJson).optString("patch", "") }.getOrDefault("")
+            val rootfsHost = runCatching {
+                com.openminis.app.sandbox.RootfsManager.getInstance(context).rootfsDir.absolutePath
+            }.getOrNull()
+            val targets = Regex("\\*\\*\\* (?:Add|Update|Delete) File: (.+)")
+                .findAll(patch).map { it.groupValues[1].trim() }.toList() +
+                Regex("\\*\\*\\* Move to: (.+)").findAll(patch).map { it.groupValues[1].trim() }.toList()
+            for (target in targets) {
+                if (target.isBlank()) continue
+                val v = com.openminis.app.agent.guard.PathAccessPolicy.evaluate(target, rootfsHost, sandboxMode)
+                if (v.blocked) {
+                    com.openminis.app.observability.TraceLog.record(
+                        kind = "guard", name = name, durationMs = 0, ok = false,
+                        summary = "denied patch target $target (zone=${v.zone.label})",
+                    )
+                    return ToolExecutionResult(v.reason, false, toolTitle = toolTitle)
+                }
+            }
+            return null
+        }
         if (name != FileWriteTool.NAME && name != FileEditTool.NAME) return null
-        if (com.openminis.app.agent.guard.SandboxMode.get(context) == com.openminis.app.agent.guard.SandboxMode.READ_ONLY) {
+        if (sandboxMode == com.openminis.app.agent.guard.SandboxMode.READ_ONLY) {
             com.openminis.app.observability.TraceLog.record(
                 kind = "guard", name = name, durationMs = 0, ok = false,
                 summary = "read-only mode refused $name",
@@ -8565,8 +8590,44 @@ class ChatViewModel(
         } catch (_: Exception) {
             null
         }
-        val verdict = com.openminis.app.agent.guard.PathAccessPolicy.evaluate(path, rootfsHost)
-        if (!verdict.blocked) return null
+        val verdict = com.openminis.app.agent.guard.PathAccessPolicy.evaluate(path, rootfsHost, sandboxMode)
+        if (!verdict.blocked) {
+            // Symlinks and bind mounts can move the real target outside the writable roots even when
+            // the guest path looks fine, so re-check the canonical host path in workspace-write mode.
+            if (sandboxMode == com.openminis.app.agent.guard.SandboxMode.WORKSPACE_WRITE) {
+                val sessionId = activeSessionId
+                val writableGuestRoots = listOf(
+                    "/var/minis/workspace", "/var/minis/uploads", "/var/minis/outputs",
+                    "/var/minis/shared", "/var/minis/skills", "/var/minis/memory", "/tmp", "/root",
+                )
+                val allowedHostRoots = writableGuestRoots.mapNotNull { guest ->
+                    runCatching {
+                        com.openminis.app.sandbox.PRootKernel
+                            .resolveSessionHostPath(sessionId, guest, context)?.absolutePath
+                    }.getOrNull()
+                }
+                val hostPath = runCatching {
+                    com.openminis.app.sandbox.PRootKernel
+                        .resolveSessionHostPath(sessionId, path, context)?.absolutePath
+                }.getOrNull()
+                if (hostPath != null &&
+                    com.openminis.app.agent.guard.PathAccessPolicy
+                        .escapesAllowedHostRoots(hostPath, allowedHostRoots)
+                ) {
+                    com.openminis.app.observability.TraceLog.record(
+                        kind = "guard", name = name, durationMs = 0, ok = false,
+                        summary = "denied write to $path (canonical target left the writable roots)",
+                    )
+                    return ToolExecutionResult(
+                        "Blocked by workspace-write mode: $path resolves (through a symlink or mount) to " +
+                            "a real path outside the writable roots. Write inside /var/minis/workspace instead.",
+                        false,
+                        toolTitle = toolTitle,
+                    )
+                }
+            }
+            return null
+        }
         com.openminis.app.observability.TraceLog.record(
             kind = "guard",
             name = name,

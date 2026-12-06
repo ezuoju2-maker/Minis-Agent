@@ -3,6 +3,25 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.12-audit — 2026-12-06 (versionCode 242)
+
+针对初步静态审计（F-01…F-10）的修复，全部以源码/构建产物证据为准。
+
+- **F-01 沙箱模式真正生效。** `PathAccessPolicy.evaluate()` 现在接收 `SandboxMode`：
+  `READ_ONLY` 拒绝一切写入；`WORKSPACE_WRITE` 只放行 `/var/minis/{workspace,uploads,outputs,shared,skills,memory}`、
+  `/tmp`、`/root`，其余（`/opt`、`/home`、`/usr/local`…）一律拒绝；`FULL` 仅保留系统根保护。
+  `apply_patch` 也纳入同一守卫，不再绕过 `file_write`/`file_edit` 的策略。
+- **F-04 目标路径二次校验。** `WORKSPACE_WRITE` 下解析出宿主真实路径后做 canonical 比较，
+  软链接/挂载点把落点挪出可写根时按 fail-closed 拒绝。
+- **F-02 前台服务类型纠正。** `AgentForegroundService` 由 `mediaPlayback` 改为 `specialUse`
+  （`PROPERTY_SPECIAL_USE_FGS_SUBTYPE=local_agent_session`），API 34+ 用
+  `FOREGROUND_SERVICE_TYPE_SPECIAL_USE`，29–33 走无类型路径；不再为非媒体用途借用媒体类型。
+- **F-08 分享暂存配额。** 单文件 256 MB 上限（边读边计数）、暂存总量 1 GB、空间不足先拒绝、
+  超限时按最旧文件清理，写入 `.part` 后原子改名，失败即删除残留。
+- **F-05 16 KB 证据闭环进 CI。** `scripts/verify_16kb_elf.py` 直接解包 APK，检查每个 64 位 `.so`
+  的 PT_LOAD 对齐（含 rclone `libgojni.so`、onnxruntime、webrtc）；不达标即构建失败并上传报告。
+  当前 APK 13 个 64 位库全部 ≥ 0x4000。
+
 ## 2.2.11-audit — 2026-12-06 (versionCode 241)
 
 2026-12-06 全维度审计（P-02 → P-06）与 Qoder 可用性修复。
