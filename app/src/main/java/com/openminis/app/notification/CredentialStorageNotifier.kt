@@ -6,7 +6,7 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.openminis.app.R
-import com.openminis.app.util.AppLogger
+import com.openminis.app.logging.AppLogger
 
 /**
  * Warns the user when the Keystore failed and credentials fell back to plain-text
