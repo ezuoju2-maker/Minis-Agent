@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Trust model:
-  - Release builds trust SYSTEM CAs only. A user-installed CA must never be able to
-    MITM the skill supply chain or provider API keys; user CAs are trusted only in
-    debug builds (debug-overrides) so proxy debugging still works.
+  - The base config ALSO trusts user CAs, because private/self-hosted endpoints
+    (Ollama, company gateways, self-signed LAN certs — Issue #258) cannot be
+    enumerated in advance and need the user's own CA.
+  - That trust never reaches anything sensitive: every provider that receives a
+    bearer token, and every skill-supply-chain host, is pinned below to SYSTEM
+    anchors only, so a user-installed CA cannot MITM them.
   - Cleartext stays permitted at base level deliberately: users point custom providers
     and MCP servers at LAN endpoints (e.g. http://192.168.x.x:11434). The skill hosts
     and major providers below are pinned to TLS regardless.
@@ -12,6 +15,7 @@
     <base-config cleartextTrafficPermitted="true">
         <trust-anchors>
             <certificates src="system" />
+            <certificates src="user" />
         </trust-anchors>
     </base-config>
 
