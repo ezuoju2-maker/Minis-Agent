@@ -101,3 +101,10 @@
 - 分数变化：兼容性 6.0 → **6.3**（可诊断性提升，但仍无真机矩阵）；质量工程 6.8 → **7.0**；
   可维护性 4.6 → **4.7**。加权 **70.5**。
 - 这不改变结论：没有真机矩阵、没有 ViewModel 拆分、没有凭据库迁移，90 分不成立。
+
+### v2.2.17 供应链补强（同日，未改 APK 代码）
+
+- `gradle-wrapper.properties` 固定 `distributionSha256Sum`；
+- CI 增加 `gradle/actions/wrapper-validation`，wrapper jar 被替换会直接红；
+- 仓库开启 Dependabot 漏洞告警与自动安全更新（此前只有版本更新 PR）。
+- 供应链 6.0 → **6.4**，加权 **70.8**。仍缺 SBOM、Gradle verification-metadata、Action SHA 固定。
