@@ -6342,12 +6342,66 @@ class ChatViewModel(
         var scheduledResumeNudgeOwed = false
         var didStopStaleReadAloud = false
         val turnCap = helperConfig?.maxTurns ?: MAX_AGENT_TURNS
+        // One budget per run: turns, tool-call volume, wall clock and consecutive
+        // failures. Advisory first (a note the model can act on), hard stop last.
+        val turnBudget = com.openminis.app.agent.loop.TurnBudget(
+            maxTurns = turnCap,
+            maxToolCalls = if (helperConfig != null) {
+                com.openminis.app.agent.loop.TurnBudget.SUBAGENT_MAX_TOOL_CALLS
+            } else {
+                com.openminis.app.agent.loop.TurnBudget.DEFAULT_MAX_TOOL_CALLS
+            },
+            maxWallClockMs = if (helperConfig != null) {
+                com.openminis.app.agent.loop.TurnBudget.SUBAGENT_MAX_WALL_CLOCK_MS
+            } else {
+                com.openminis.app.agent.loop.TurnBudget.DEFAULT_MAX_WALL_CLOCK_MS
+            },
+        )
         var helperWrapUpInjected = false
         var helperTurnWarningInjected = false
         var helperClosingNudgeSent = false
         var pendingScriptedTurn: com.openminis.app.scheduled.ScriptedToolTurn? = scriptedTurnFor(prefill)
         for (turn in 0 until turnCap) {
             AppLogger.info(TAG_STREAM, "[stop-diag] turn=$turn START sid=$activeSessionId — requesting the model")
+            val budgetSnap = turnBudget.snapshot(turn)
+            if (budgetSnap.exhausted) {
+                AppLogger.warning(
+                    TAG,
+                    "[loop-budget] exhausted reason=${budgetSnap.reason} turn=$turn " +
+                        "tools=${budgetSnap.toolCalls}/${budgetSnap.maxToolCalls} " +
+                        "elapsedMs=${budgetSnap.elapsedMs} failures=${budgetSnap.consecutiveFailures}",
+                )
+                stopDiagExit = "budget-${budgetSnap.reason}"
+                loopExitedNormally = false
+                break
+            }
+            // The turn ladder is already covered by HelperRunner for sub-agents;
+            // only the main agent needs the wall-clock / tool-volume nudge.
+            val budgetNotice = if (helperConfig == null) turnBudget.takeNotice(budgetSnap) else null
+            if (budgetNotice != null) {
+                val note = com.openminis.app.agent.loop.TurnBudget.noticeText(budgetNotice, budgetSnap)
+                AppLogger.warning(
+                    TAG,
+                    "[loop-budget] notice=${budgetNotice.name} turn=$turn " +
+                        "remainingTurns=${budgetSnap.turnsLeft} remainingTools=${budgetSnap.toolCallsLeft}",
+                )
+                val lastIdx = agentHistory.lastIndex
+                if (lastIdx >= 0 && agentHistory[lastIdx].role == LLMMessage.Role.USER) {
+                    val last = agentHistory[lastIdx]
+                    agentHistory[lastIdx] = last.copy(
+                        content = last.content + "\n\n" + note,
+                        contentParts = last.contentParts + AgentContentPart.Text(note),
+                    )
+                } else {
+                    agentHistory.add(
+                        LLMMessage(
+                            role = LLMMessage.Role.USER,
+                            content = note,
+                            contentParts = listOf(AgentContentPart.Text(note)),
+                        ),
+                    )
+                }
+            }
             if (pendingModelSwitch) {
                 val switched = withContext(Dispatchers.Main) {
                     val c = this@ChatViewModel.currentProvider
@@ -7526,6 +7580,21 @@ class ChatViewModel(
                 }
                 // Auto-title after first exchange
                 if (turn == 0) generateSessionTitleIfNeeded()
+                val exitSnap = turnBudget.snapshot(turn)
+                AppLogger.info(
+                    com.openminis.app.agent.loop.LoopTrace.TAG,
+                    com.openminis.app.agent.loop.LoopTrace.line(
+                        sequence = turn,
+                        turn = turn,
+                        maxTurns = turnCap,
+                        finishReason = turnFinishReason,
+                        toolNames = emptyList(),
+                        outcome = if (isEmptyTurn) "stop:empty-turn" else "stop:no-tool-calls",
+                        pressure = exitSnap.pressure.name,
+                        elapsedMs = exitSnap.elapsedMs,
+                        contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
+                    ),
+                )
                 stopDiagExit = if (isEmptyTurn) "empty-turn" else "no-tool-calls"
                 loopExitedNormally = true
                 break
@@ -7871,6 +7940,26 @@ class ChatViewModel(
             )
 
             agentHistory.add(ToolResultWrap.historyMessage(resultParts, toolResultDbId))
+
+            turnBudget.noteToolCalls(toolCalls.size)
+            turnBudget.noteToolOutcomes(
+                resultParts.filterIsInstance<AgentContentPart.ToolResult>().map { !it.isError },
+            )
+            val afterTools = turnBudget.snapshot(turn)
+            AppLogger.info(
+                com.openminis.app.agent.loop.LoopTrace.TAG,
+                com.openminis.app.agent.loop.LoopTrace.line(
+                    sequence = turn,
+                    turn = turn,
+                    maxTurns = turnCap,
+                    finishReason = turnFinishReason,
+                    toolNames = toolCalls.map { it.second },
+                    outcome = "continue",
+                    pressure = afterTools.pressure.name,
+                    elapsedMs = afterTools.elapsedMs,
+                    contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
+                ),
+            )
 
             if (turn == 0) {
                 generateSessionTitleIfNeeded()

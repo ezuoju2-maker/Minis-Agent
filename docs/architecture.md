@@ -5,6 +5,7 @@
 ```
 ui/            Compose screens + ChatViewModel (orchestration, UI state)
 agent/         loop limits, approvals, loop detector, guards, sub-agent jobs
+agent/loop/    per-run budget (turns/tools/time/failures) + one-line turn trace
 provider/      one adapter per wire protocol (Anthropic, OpenAI-compatible, Gemini, Qoder)
 tools/         tool implementations + MCP bridge + result trimming/caching
 sandbox/       PRoot kernel, rootfs, mounts, checkpoints
