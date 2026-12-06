@@ -3,6 +3,21 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.16-audit — 2026-12-06 (versionCode 246)
+
+第五轮收尾：凭据降级、文件分享与供应链。
+
+- **凭据不再落明文、主密钥不再被删。** Keystore 打不开时，旧实现会把凭据写进
+  `*_plain_fallback.xml`，并在主密钥不可用时直接 `deleteEntry`——一次瞬时故障就会抹掉设备上
+  所有账号。现在：① 永不删除共享主密钥；② 降级只进内存（`MemoryPrefs`），进程结束即失效并
+  弹通知要求重新登录；③ 历史明文 fallback 仍会在加密库恢复后导入并删除。
+- **文件分享不再有 `file://` 回退。** 新增 `FileSharing.uriFor`：provider 拒绝时复制到
+  `cache/share` 再分享，取代 Android 7+ 会抛 `FileUriExposedException` 的 `Uri.fromFile`。
+  `FileProvider` 保持 `storage/` 作用域（挂载文件夹与 SD 卡是既有功能，契约测试
+  `MountedFileProviderRootTest` 锁定不得放宽到 `/`）。
+- **供应链门禁。** 新增 `.github/workflows/secrets.yml`（gitleaks，带开发签名白名单）、
+  `.github/dependabot.yml`（仅 Gradle 依赖，按 androidx/kotlin 分组，避免 actions 版本 PR 淹没 CI）。
+
 ## 2.2.15-audit — 2026-12-06 (versionCode 245)
 
 针对真机体感问题的执行层修复。
