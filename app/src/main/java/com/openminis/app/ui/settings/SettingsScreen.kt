@@ -285,7 +285,7 @@ fun SettingsScreen(
                     onClick = onPermissionsClick,
                 )
                 SettingsItem(
-                    icon = Icons.Outlined.HealthAndSafety,
+                    icon = Icons.Outlined.Shield,
                     iconColor = Color(0xFF34C759),
                     title = "兼容性自检",
                     subtitle = "ABI、存储、通知、电池、WebView",
