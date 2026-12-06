@@ -9,12 +9,8 @@
     <files-path name="updates" path="updates/" />
     <files-path name="logs" path="logs/" />
     <files-path name="backups" path="Backups/" />
-    <!-- Never expose all of /storage: only the shared collections the app actually opens.
-         A bug (or prompt-injected path) can still only reach media/documents, not other apps'
-         private directories. -->
-    <external-path name="downloads" path="Download/" />
-    <external-path name="documents" path="Documents/" />
-    <external-path name="pictures" path="Pictures/" />
-    <external-path name="movies" path="Movies/" />
-    <external-path name="dcim" path="DCIM/" />
+    <!-- Mounted folders (including SD cards) are a first-class feature, so the provider must
+         span external storage. Scoped to storage/ — never root-path "/", which would expose
+         /data and /system too. See MountedFileProviderRootTest. -->
+    <root-path name="device-storage" path="storage/" />
 </paths>

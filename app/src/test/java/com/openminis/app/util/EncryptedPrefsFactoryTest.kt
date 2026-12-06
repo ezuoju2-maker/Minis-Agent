@@ -105,7 +105,7 @@ class EncryptedPrefsFactoryTest {
 
     @Test
     fun `memory fallback keeps values for the life of the process`() {
-        val ops = FakeOps(mutableMapOf("oauth_prefs" to 3))
+        val ops = FakeOps(mutableMapOf("oauth_prefs" to 10))
         val p = EncryptedPrefsFactory.open(ops, "oauth_prefs")
         p.edit().putString("k", "v").commit()
         assertEquals("v", p.getString("k", null))
