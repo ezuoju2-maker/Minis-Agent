@@ -9,7 +9,7 @@ only grow deliberately.
 |---|---|---|
 | INTERNET | model API calls, package installs, web fetch | always |
 | ACCESS_NETWORK_STATE | pick a route / detect offline | always |
-| FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PLAYBACK, FOREGROUND_SERVICE_DATA_SYNC | keep a long agent turn or playback alive | when a task runs |
+| FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, FOREGROUND_SERVICE_DATA_SYNC | keep a user-started agent session or a backup alive (no media playback) | when a task runs |
 | WAKE_LOCK | finish a turn instead of the CPU sleeping mid-tool | when a task runs |
 | POST_NOTIFICATIONS, POST_PROMOTED_NOTIFICATIONS | tell the user a long task finished | user grants at runtime |
 | SCHEDULE_EXACT_ALARM, RECEIVE_BOOT_COMPLETED | scheduled tasks fire on time and survive reboot | user creates a schedule |
