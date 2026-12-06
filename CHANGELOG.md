@@ -3,6 +3,34 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.11-audit — 2026-12-06 (versionCode 241)
+
+2026-12-06 全维度审计（P-02 → P-06）与 Qoder 可用性修复。
+
+- **沙盒 DNS 三件套。** 补写 `/etc/nsswitch.conf`（files dns，去掉 guest 里不存在的
+  mdns/myhostname 模块）、`/etc/hosts` 回环项，并把 `resolv.conf` 固定为
+  `timeout:2 attempts:2 single-request rotate`；无 IPv6 路由时不再把 IPv6 解析器放在前面。
+  `minis-dns doctor` 一次跑 getent / curl / urllib 并给出结论。审计里"getent 能解析、curl 与
+  urllib 报 Could not resolve host"正是这几处缺口的组合。
+- **工具链不再一组失败全盘中止。** `minis-sandbox install` 现在装完其余组、把失败组写进
+  `/var/cache/minis/failed-groups`；`ToolchainBootstrap` 只重试失败的组（最多 3 次），
+  并在网络恢复时再试，不再每次开机重跑 45 分钟全量。
+- **时区跟随设备。** 优先使用 IANA 时区（`Asia/Shanghai`），并同步 `/etc/localtime` 与
+  `/etc/timezone`，不再出现沙盒 UTC、手机 UTC+8。
+- **Qoder 模型不再"消失"。** 两个模型目录都挂掉时回退到内置 5 个模型（仍可对话）；
+  目录返回短列表时不再立刻清空已有条目；内置平台账号首次登录自动进入 agent loop，
+  `minis-model-use list` 不再 0 个。
+- **Qoder 工具调用可用。** `tool_calls` 分片按 index 累积、流末解析，工具不再拿到 `{}`；
+  兼容无信封的 SSE；`max_tokens`/温度/模型元数据真实透传；401/403 给出可操作提示；
+  修正 `Cosy-Clientip`。
+- **安全策略按落点判断。** 普通命令替换与 `eval "ls"` 不再打断；只有替换里藏着下载或
+  破坏性动词才提示。`rm -rf ../../build` 按 cwd 解析后判断：落在 workspace 内放行，
+  落到 `/` 或系统目录才 BLOCK。放开 `/etc/apt`、`/etc/pip.conf`、`/etc/hosts`、
+  `/etc/resolv.conf`、`/etc/nsswitch.conf`、`/etc/profile.d`、`/etc/ssl/certs` 等自愈目标。
+- **shell 从 workspace 起步。** agent 的 fresh / persistent shell 默认 cwd 改为
+  `/var/minis/workspace`（HOME 仍是 `/root`），生成的文件在"文件"页直接可见。
+- **16 KB 页对齐。** native `.so` 加 `-Wl,-z,max-page-size=16384`，Android 15+ 16 KB 页设备可安装。
+
 ## 2.2.10-qoder — 2026-12-05 (versionCode 240)
 
 Qoder 的 `HTTP 403 code 10605` 被当成致命错误，以及第二轮真机报告里剩下的两条。
