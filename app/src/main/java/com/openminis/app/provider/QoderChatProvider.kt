@@ -70,16 +70,12 @@ internal class QoderChatProvider(
 
     private fun upstreamId(): String = QoderApi.upstreamModelId(model.id)
 
-    private fun toolCallsFrom(arr: org.json.JSONArray): List<Triple<String, String, org.json.JSONObject>> {
-        val out = mutableListOf<Triple<String, String, org.json.JSONObject>>()
-        for (i in 0 until arr.length()) {
-            val tc = arr.optJSONObject(i) ?: continue
-            val fn = tc.optJSONObject("function") ?: continue
-            val args = runCatching { org.json.JSONObject(fn.optString("arguments", "{}")) }
-                .getOrDefault(org.json.JSONObject())
-            out.add(Triple(tc.optString("id", ""), fn.optString("name", ""), args))
-        }
-        return out
+    /** One tool call assembled across SSE deltas. */
+    private class ToolAcc {
+        var id: String = ""
+        var name: String = ""
+        val args = StringBuilder()
+        var started: Boolean = false
     }
 
     override fun streamMessageClamped(
@@ -97,22 +93,49 @@ internal class QoderChatProvider(
         val toolsJson = if (tools.isEmpty()) null else org.json.JSONArray().apply {
             tools.forEach { put(it.toOpenAIJson()) }
         }
-        try {
-            var finished = false
+        try {            val calls = LinkedHashMap<Int, ToolAcc>()
+            var stopReason = "stop"
             QoderApi.chatStream(
                 account, upstreamId(), qMessages,
                 tools = toolsJson,
                 systemText = systemPrompt,
                 enableThinking = thinkingLevel != ThinkingLevel.OFF,
                 reasoningEffort = qoderEffort(thinkingLevel),
+                maxTokens = maxTokens,
+                temperature = temperature,
+                displayName = model.displayName,
+                vision = model.inputModalities?.contains("image") == true,
+                reasoning = model.supportsReasoning == true,
+                contextWindow = model.contextWindow,
             ).collect { d ->
                 if (d.content.isNotEmpty()) emit(LLMStreamChunk.Text(d.content))
                 if (d.reasoning.isNotEmpty()) emit(LLMStreamChunk.ReasoningContent(d.reasoning))
+                if (d.finishReason.isNotBlank()) {
+                    stopReason = when (d.finishReason) {
+                        "tool_calls", "function_call" -> "tool_use"
+                        "length", "max_tokens" -> "max_tokens"
+                        else -> "stop"
+                    }
+                }
                 d.toolCalls?.let { arr ->
-                    toolCallsFrom(arr).forEach { (id, name, args) ->
-                        emit(LLMStreamChunk.ToolUseStart(id, name))
-                        emit(LLMStreamChunk.ToolInputDelta(id, args.toString()))
-                        emit(LLMStreamChunk.ToolCallComplete(id, name, args))
+                    // Qoder streams `arguments` as fragments (like OpenAI). Emitting every
+                    // fragment as a finished call handed the executor unparsable JSON, so the
+                    // tool ran with {} and the turn looked like "Qoder cannot use tools".
+                    for (i in 0 until arr.length()) {
+                        val tc = arr.optJSONObject(i) ?: continue
+                        val idx = tc.optInt("index", i)
+                        val acc = calls.getOrPut(idx) { ToolAcc() }
+                        tc.optString("id", "").takeIf { it.isNotBlank() }?.let { acc.id = it }
+                        val fn = tc.optJSONObject("function")
+                        fn?.optString("name", "")?.takeIf { it.isNotBlank() }?.let { acc.name = it }
+                        fn?.optString("arguments", "")?.takeIf { it.isNotEmpty() }?.let { acc.args.append(it) }
+                        if (acc.id.isNotBlank() && acc.name.isNotBlank() && !acc.started) {
+                            acc.started = true
+                            emit(LLMStreamChunk.ToolUseStart(acc.id, acc.name))
+                        }
+                        if (acc.id.isNotBlank() && acc.args.isNotEmpty()) {
+                            emit(LLMStreamChunk.ToolInputDelta(acc.id, acc.args.toString()))
+                        }
                     }
                 }
                 if (d.inputTokens > 0 || d.outputTokens > 0) {
@@ -122,9 +145,22 @@ internal class QoderChatProvider(
                         cacheReadInputTokens = d.cachedTokens,
                     )))
                 }
-                if (d.content.isNotEmpty() || d.reasoning.isNotEmpty()) finished = true
             }
-            emit(LLMStreamChunk.Finished(if (finished) "stop" else "stop"))
+            for (acc in calls.values) {
+                if (acc.id.isBlank() || acc.name.isBlank()) continue
+                val raw = acc.args.toString()
+                val args = runCatching { org.json.JSONObject(raw) }.getOrNull() ?: org.json.JSONObject()
+                val repairs = ToolJsonRepair.repair(acc.name, args, raw, tools)
+                if (repairs.isNotEmpty()) {
+                    com.openminis.app.logging.AppLogger.info(
+                        "QoderProvider",
+                        "tool args repaired for ${acc.name}: ${repairs.joinToString()} (len=${raw.length})",
+                    )
+                }
+                emit(LLMStreamChunk.ToolCallComplete(acc.id, acc.name, args))
+            }
+            if (calls.isNotEmpty() && stopReason == "stop") stopReason = "tool_use"
+            emit(LLMStreamChunk.Finished(stopReason))
         } catch (e: QoderApi.QoderChatException) {
             throw mapError(e)
         }
@@ -161,16 +197,23 @@ internal class QoderChatProvider(
 
     private fun mapError(e: QoderApi.QoderChatException): LLMError {
         val code = e.businessCode
+        val text = e.message.orEmpty()
         return when {
-            code == "105" -> LLMError.InvalidApiKey(e.message ?: "登录态已过期")
+            code == "105" -> LLMError.InvalidApiKey(text.ifBlank { "登录态已过期" })
             code == "110" || code == "113" || code == "115" || code == "116" ||
                 code == "117" || code == "118" || code == "119" || code == "122" ||
-                code == "402" || code == "6004" -> LLMError.ProviderError(e.message ?: "额度不足")
-            code == "406" -> LLMError.ProviderError(e.message ?: "内容审核未通过")
-            code == "429" -> LLMError.RateLimited()
+                code == "402" || code == "6004" -> LLMError.ProviderError(text.ifBlank { "额度不足" })
+            code == "406" -> LLMError.ProviderError(text.ifBlank { "内容审核未通过" })
+            code == "429" || text.contains("HTTP 429") -> LLMError.RateLimited()
             code == "500" || code == "10408" || code == "10500" || code == "10605" ||
-                (e.message?.contains("HTTP 5") == true) -> LLMError.TransientError(e.message ?: "上游临时错误")
-            else -> LLMError.ProviderError(e.message ?: "Qoder 请求失败")
+                text.contains("HTTP 5") -> LLMError.TransientError(text.ifBlank { "上游临时错误" })
+            text.contains("HTTP 401") ->
+                LLMError.InvalidApiKey("Qoder 登录已过期或令牌与站点不匹配，请在 设置 → 内置平台 重新登录")
+            text.contains("HTTP 403") ->
+                LLMError.ProviderError(
+                    "$text\n（多半是登录态失效、账号没有该模型权限，或上游把排队塞进了 403）",
+                )
+            else -> LLMError.ProviderError(text.ifBlank { "Qoder 请求失败" })
         }
     }
 

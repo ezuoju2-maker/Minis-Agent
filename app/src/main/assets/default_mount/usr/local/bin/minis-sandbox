@@ -15,6 +15,7 @@ set -u
 
 CONF="${MINIS_SANDBOX_CONF:-/etc/minis/sandbox.conf}"
 STAMP_DIR=/var/cache/minis
+FAILED_FILE="$STAMP_DIR/failed-groups"
 # 清单版本：设备上已有的 sandbox.conf 不会自动升级，导致新版本加了组、老用户永远看不到。
 # 每次改 DEFAULT 段就 +1，ensure_conf 用这个标记判断"该重写并备份旧文件"。
 CONF_VERSION=3
@@ -222,6 +223,9 @@ cmd_status() {
     printf '汇总：%s/%s 组已就绪' "$ready_g" "$total_g"
     [ "$ready_g" -lt "$total_g" ] && printf '（装全：minis-sandbox bootstrap；看缺什么：minis-sandbox status）'
     echo
+    if [ -f "$FAILED_FILE" ]; then
+        printf '上次失败：%s（重试：minis-sandbox bootstrap）\n' "$(tr '\n' ' ' < "$FAILED_FILE")"
+    fi
     if [ -f /etc/pip.conf ] && grep -q 'index-url' /etc/pip.conf 2>/dev/null; then
         printf 'pip 源：%s\n' "$(grep 'index-url' /etc/pip.conf | head -1 | cut -d= -f2- | tr -d ' ')"
     else
@@ -241,7 +245,21 @@ cmd_install() {
         standard|recommended|full) names=$(grep -v '^#' "$CONF" | cut -d'|' -f2 | grep -v '^offsec') ;;
         *) names="$*" ;;
     esac
-    for n in $names; do group_install "$n" || return 1; done
+    # 一组失败必须继续下一组。旧实现 return 1 直接退出，于是 docs 的 pandoc 一失败，
+    # media/node/build 全部没被尝试，清单永远停在 3/19 —— 这是审计 P-03 的根因。
+    failed=""
+    for n in $names; do
+        group_install "$n" || failed="$failed $n"
+    done
+    mkdir -p "$STAMP_DIR" 2>/dev/null || true
+    if [ -n "$failed" ]; then
+        # shellcheck disable=SC2086
+        printf '%s\n' $failed > "$FAILED_FILE"
+        warn "这些组没装完：$failed（其余组已继续安装）"
+        return 1
+    fi
+    rm -f "$FAILED_FILE"
+    return 0
 }
 
 # 版本由 Agent 按任务决定：这三个命令只负责"照做"，不预设版本。
@@ -448,6 +466,7 @@ case "${1:-status}" in
         else
             echo "状态：未完成（没有进程在跑）"
         fi
+        [ -f "$FAILED_FILE" ] && echo "未装完的组：$(tr '\n' ' ' < "$FAILED_FILE")"
         [ -f "$BOOTSTRAP_LOG" ] && { echo "--- 日志尾部 ---"; tail -15 "$BOOTSTRAP_LOG"; }
         ;;
     add)     shift; cmd_add "$@" ;;

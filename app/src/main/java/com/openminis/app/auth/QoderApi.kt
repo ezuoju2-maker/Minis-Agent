@@ -85,6 +85,27 @@ object QoderApi : BuiltInPlatformApi {
         "minimax-m2.5" to "mmodel",
     )
 
+    /**
+     * The catalog endpoints are the only source of model metadata, and they fail in ways that
+     * have nothing to do with the account: the COSY signature changes, the gateway moves, a
+     * captcha-gated endpoint answers 403. When both catalogs are down the account page used to
+     * show zero models, so a perfectly valid Qoder login looked broken and no model could be
+     * selected at all.
+     *
+     * These five are the aliases the chat endpoint already understands. Metadata stays
+     * conservative (no invented context windows); `tools = true` because the agent loop always
+     * sends tools and a text-only entry would silently get none.
+     */
+    private val FALLBACK_MODELS = listOf(
+        BuiltInModel("qwen3.8-flash", "Qwen3.8 Flash", vendor = "Qwen", tools = true),
+        BuiltInModel("qwen3.7-plus", "Qwen3.7 Plus", vendor = "Qwen", tools = true),
+        BuiltInModel("kimi-k2.7-code", "Kimi K2.7 Code", vendor = "Moonshot", tools = true, reasoning = true),
+        BuiltInModel("deepseek-v4-pro", "DeepSeek V4 Pro", vendor = "DeepSeek", tools = true, reasoning = true),
+        BuiltInModel("minimax-m2.5", "MiniMax M2.5", vendor = "MiniMax", tools = true),
+    )
+
+    internal fun fallbackModels(): List<BuiltInModel> = FALLBACK_MODELS
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -313,7 +334,14 @@ object QoderApi : BuiltInPlatformApi {
                 fromV2.error?.let { "全量目录暂不可用，以下为精简目录。\n$it" },
             )
         }
-        BuiltInModels(emptyList(), fromV2.error ?: fromV3.error ?: "两个模型目录都不可用")
+        // Both catalogs are down. Keep the account usable instead of showing an empty list:
+        // the five aliases below are exactly what chatStream knows how to route, and the
+        // error text says why the official metadata is missing.
+        val why = listOfNotNull(fromV2.error, fromV3.error).joinToString("\n")
+        BuiltInModels(
+            FALLBACK_MODELS,
+            "官方模型目录不可用，已改用内置的 5 个常用模型（仍可直接对话）。\n$why",
+        )
     }
 
     private fun fetchModelsV2(account: BuiltInAccount): BuiltInModels {
@@ -749,6 +777,7 @@ object QoderApi : BuiltInPlatformApi {
         val inputTokens: Int = 0,
         val outputTokens: Int = 0,
         val cachedTokens: Int? = null,
+        val finishReason: String = "",
     )
 
     internal class QoderChatException(message: String, val businessCode: String? = null) : Exception(message)
@@ -862,7 +891,7 @@ object QoderApi : BuiltInPlatformApi {
             "Cosy-Machinetoken" to mid,
             "Cosy-Machinetype" to "5",
             "Cosy-Clienttype" to "10",
-            "Cosy-Clientip" to mid,
+            "Cosy-Clientip" to "127.0.0.1",
             "Cosy-Scene" to "app",
             "Cosy-Business-Product" to "app",
             "Cosy-Business-Type" to "agent",
@@ -892,6 +921,12 @@ object QoderApi : BuiltInPlatformApi {
         systemText: String? = null,
         enableThinking: Boolean = false,
         reasoningEffort: String? = null,
+        maxTokens: Int = 32_000,
+        temperature: Double? = null,
+        displayName: String = modelKey,
+        vision: Boolean = false,
+        reasoning: Boolean = false,
+        contextWindow: Int? = null,
     ): String {
         val sysText = buildString {
             append("You are a Qoder agent. Use the instructions below and the tools available to you to assist the user.")
@@ -928,18 +963,17 @@ object QoderApi : BuiltInPlatformApi {
         val taskId = randId()
         val seedMsg = messages.firstOrNull { it.role == "user" }?.text.orEmpty()
         val sessionId = "s-" + md5Hex(seedMsg).take(32)
-        val maxTokens = 32_000
         val modelConfigObj = JSONObject()
             .put("key", modelKey)
-            .put("display_name", modelKey)
+            .put("display_name", displayName)
             .put("model", "")
             .put("format", "openai")
-            .put("is_vl", false)
-            .put("is_reasoning", false)
+            .put("is_vl", vision)
+            .put("is_reasoning", reasoning)
             .put("api_key", "")
             .put("url", "")
             .put("source", "system")
-            .put("max_input_tokens", 200_000)
+            .put("max_input_tokens", contextWindow ?: 200_000)
         return JSONObject()
             .put("request_id", req)
             .put("request_set_id", taskId)
@@ -947,12 +981,13 @@ object QoderApi : BuiltInPlatformApi {
             .put("session_id", sessionId)
             .put("parameters", JSONObject()
                 .put("enable_thinking", enableThinking)
-                .put("max_tokens", maxTokens)
+                .put("max_tokens", maxTokens.coerceIn(1, 64_000))
                 .apply {
                     // 官方 /effort 支持 low/medium/high/xhigh/max
                     if (enableThinking && !reasoningEffort.isNullOrBlank()) {
                         put("reasoning_effort", reasoningEffort)
                     }
+                    if (temperature != null) put("temperature", temperature)
                 })
             .put("business", JSONObject()
                 .put("product", "app")
@@ -978,7 +1013,11 @@ object QoderApi : BuiltInPlatformApi {
 
     internal fun parseChatDelta(payload: String): QoderChatDelta? {
         val wrapper = runCatching { JSONObject(payload) }.getOrNull() ?: return null
-        val scv = wrapper.optInt("statusCodeValue", 200)
+        // Normally the SSE frame is an envelope: {"statusCodeValue":200,"body":"{...}"}.
+        // Some gateway revisions stream the OpenAI payload directly; treat it as the body
+        // instead of dropping every token on the floor and reporting an empty turn.
+        val plain = wrapper.has("choices") || wrapper.has("usage") || wrapper.has("error")
+        val scv = if (plain) 200 else wrapper.optInt("statusCodeValue", 200)
         if (scv != 200) {
             val detail = wrapper.optString("body", payload)
             queueDelayMs(detail)?.let {
@@ -986,9 +1025,13 @@ object QoderApi : BuiltInPlatformApi {
             }
             throw QoderChatException("上游信封错误 HTTP $scv: ${readableUpstream(detail)}")
         }
-        val innerStr = wrapper.optString("body", "")
-        if (innerStr.isBlank()) return null
-        val inner = runCatching { JSONObject(innerStr) }.getOrNull() ?: return null
+        val inner: JSONObject = if (plain) {
+            wrapper
+        } else {
+            val innerStr = wrapper.optString("body", "")
+            if (innerStr.isBlank()) return null
+            runCatching { JSONObject(innerStr) }.getOrNull() ?: return null
+        }
         val code = inner.optString("code", "")
         if (code.isNotBlank() && code != "0") {
             queueDelayMs(inner.toString())?.let {
@@ -1004,13 +1047,21 @@ object QoderApi : BuiltInPlatformApi {
         val choices = inner.optJSONArray("choices") ?: return if (inTok > 0 || outTok > 0)
             QoderChatDelta(inputTokens = inTok, outputTokens = outTok, cachedTokens = cachedV) else null
         for (i in 0 until choices.length()) {
-            val d = choices.optJSONObject(i)?.optJSONObject("delta") ?: continue
+            val choice = choices.optJSONObject(i) ?: continue
+            val finish = choice.optString("finish_reason", "")
+            val d = choice.optJSONObject("delta")
+            if (d == null) {
+                if (finish.isNotBlank()) return QoderChatDelta(finishReason = finish)
+                continue
+            }
             val role = d.optString("role", "")
             val content = d.optString("content", "")
             val reasoning = d.optString("reasoning_content", "")
             val tools = d.optJSONArray("tool_calls")?.takeIf { it.length() > 0 }
-            if (role.isNotBlank() || content.isNotBlank() || reasoning.isNotBlank() || tools != null) {
-                return QoderChatDelta(role, content, reasoning, tools, inTok, outTok, cachedV)
+            if (role.isNotBlank() || content.isNotBlank() || reasoning.isNotBlank() ||
+                tools != null || finish.isNotBlank()
+            ) {
+                return QoderChatDelta(role, content, reasoning, tools, inTok, outTok, cachedV, finish)
             }
         }
         return null
@@ -1021,7 +1072,13 @@ object QoderApi : BuiltInPlatformApi {
                             tools: JSONArray? = null,
                             systemText: String? = null,
                             enableThinking: Boolean = false,
-                            reasoningEffort: String? = null): Flow<QoderChatDelta> = channelFlow {
+                            reasoningEffort: String? = null,
+                            maxTokens: Int = 32_000,
+                            temperature: Double? = null,
+                            displayName: String = modelKey,
+                            vision: Boolean = false,
+                            reasoning: Boolean = false,
+                            contextWindow: Int? = null): Flow<QoderChatDelta> = channelFlow {
         val uid = resolveUid(account)
         if (uid.isBlank()) throw QoderChatException("无法获取账号 uid，无法进行对话")
         val token = withContext(Dispatchers.IO) { chatToken(account) }
@@ -1033,6 +1090,12 @@ object QoderApi : BuiltInPlatformApi {
             modelKey, messages, stream = true,
             tools = tools, systemText = systemText, enableThinking = enableThinking,
             reasoningEffort = reasoningEffort,
+            maxTokens = maxTokens,
+            temperature = temperature,
+            displayName = displayName,
+            vision = vision,
+            reasoning = reasoning,
+            contextWindow = contextWindow,
         )
         val encoded = cosyEncode(body.toByteArray(Charsets.UTF_8))
         val headers = chatHeaders(url, encoded, token, uid, mid, modelKey, account.nickname.orEmpty())
