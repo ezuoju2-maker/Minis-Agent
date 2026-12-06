@@ -21,9 +21,18 @@ object UntrustedContent {
         return "<external_content tool=\"$safeName\">\n$body\n$CLOSE_TAG"
     }
 
-    /** A payload cannot close the boundary it lives in. */
-    fun sanitize(content: String): String =
-        if (!content.contains(CLOSE_TAG)) content else content.replace(CLOSE_TAG, "<\\/external_content>")
+    /** A payload cannot close (or forge) the boundary it lives in — including tag variants. */
+    fun sanitize(content: String): String {
+        if (!content.contains("external_content", ignoreCase = true)) return content
+        val closed = CLOSE_VARIANTS.replace(content) { "<\\/external_content>" }
+        return OPEN_VARIANTS.replace(closed) { "<\\external_content" }
+    }
+
+    // Model-side tag parsing is lenient: `</external_content >`, upper-case and attribute
+    // variants all close the boundary, so every closing shape must be escaped, not just the
+    // exact literal. Opening shapes are escaped too so data cannot forge a new boundary.
+    private val CLOSE_VARIANTS = Regex("""</\s*external_content[^>]*>""", RegexOption.IGNORE_CASE)
+    private val OPEN_VARIANTS = Regex("""<\s*external_content\b""", RegexOption.IGNORE_CASE)
 
     /** Cheap detector used for the "instructions inside data" warning in the ledger. */
     fun looksLikeInjection(content: String): Boolean {

@@ -24,7 +24,9 @@ class AntigravityOAuthManager(context: Context, instanceId: String) : OAuthManag
     override val authURL = "https://accounts.google.com/o/oauth2/v2/auth"
     override val tokenURL = "https://oauth2.googleapis.com/token"
     override val clientId = "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
-    override val clientSecret = "GOCSPX-xxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    override val clientSecret: String? =
+        com.openminis.app.BuildConfig.ANTIGRAVITY_OAUTH_SECRET.ifBlank { null }
+    override val requiresClientSecret = true
     override val callbackPort = 8086
     override val redirectPath = "/oauth2callback"
     override val scopes = listOf(

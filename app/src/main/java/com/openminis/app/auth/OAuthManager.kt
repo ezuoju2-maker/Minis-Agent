@@ -30,6 +30,11 @@ abstract class OAuthManager(
         private const val TAG = "OAuthManager"
         private const val KEY_MANUAL_BEARER = "manual_bearer_token"
 
+        const val SECRET_MISSING_MESSAGE =
+            "This build ships no Google OAuth client secret, so Google sign-in is unavailable. " +
+                "Use an API key instead, or build with MINIS_GEMINI_OAUTH_SECRET / " +
+                "MINIS_ANTIGRAVITY_OAUTH_SECRET injected (app/provider-customization.properties)."
+
         val DEFAULT_FATAL_REFRESH_CODES = setOf(
             "invalid_grant", "invalid_token", "invalid_request",
             "unauthorized_client", "refresh_token_reused",
@@ -104,6 +109,15 @@ abstract class OAuthManager(
     abstract val tokenURL: String
     abstract val clientId: String
     abstract val clientSecret: String?
+
+    /**
+     * Providers whose token endpoint rejects requests without a client secret. When the
+     * build injects none, OAuth fails fast with [SECRET_MISSING_MESSAGE] instead of sending
+     * a placeholder and collecting an opaque invalid_client at the end of the flow.
+     */
+    open val requiresClientSecret: Boolean = false
+
+    fun oauthCredentialMissing(): Boolean = requiresClientSecret && clientSecret.isNullOrBlank()
     abstract val callbackPort: Int
     abstract val redirectPath: String
     abstract val scopes: String
@@ -194,6 +208,10 @@ abstract class OAuthManager(
 
     suspend fun exchangeCode(code: String): Boolean = withContext(Dispatchers.IO) {
         try {
+            if (oauthCredentialMissing()) {
+                Log.e(TAG, SECRET_MISSING_MESSAGE)
+                return@withContext false
+            }
             val params = buildTokenParams(code)
             val formBody = params.entries.joinToString("&") { "${it.key}=${Uri.encode(it.value)}" }
             val request = Request.Builder()
@@ -236,6 +254,10 @@ abstract class OAuthManager(
     }
 
     open suspend fun refreshToken(): Boolean = withContext(Dispatchers.IO) {
+        if (oauthCredentialMissing()) {
+            Log.e(TAG, SECRET_MISSING_MESSAGE)
+            return@withContext false
+        }
         val stored = loadStoredTokens() ?: return@withContext false
         val refreshToken = stored.optString("refresh_token", "").ifEmpty { return@withContext false }
 

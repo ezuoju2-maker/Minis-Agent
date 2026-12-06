@@ -11,6 +11,8 @@ data class Pending(
     val command: String,
     val risk: CommandRisk,
     val askedAtMs: Long,
+    /** The scope the request was submitted under; the resolution must be remembered there. */
+    val scope: String = "session",
 )
 
 sealed class Resolution {
@@ -32,7 +34,7 @@ class ApprovalCoordinator(
             is ApprovalDecision.Execute -> Submission.Run(command)
             is ApprovalDecision.Refuse -> Submission.Refused(d.reason)
             ApprovalDecision.Ask -> {
-                val p = Pending(nextId++, command, risk, nowMs)
+                val p = Pending(nextId++, command, risk, nowMs, scope)
                 open[p.id] = p
                 Submission.NeedsUser(p)
             }
@@ -45,17 +47,17 @@ class ApprovalCoordinator(
         }
         return when (mode) {
             ApprovalMode.DENY -> {
-                policy.remember(pending.command, ApprovalMode.DENY, nowMs)
+                policy.remember(pending.command, ApprovalMode.DENY, nowMs, pending.scope)
                 Resolution.Denied("user denied: ${policy.fingerprint(pending.command)}")
             }
             ApprovalMode.ASK -> Resolution.Denied("user dismissed the prompt")
             ApprovalMode.ALLOW_SESSION, ApprovalMode.ALLOW_ALWAYS -> {
-                policy.remember(pending.command, mode, nowMs)
+                policy.remember(pending.command, mode, nowMs, pending.scope)
                 Resolution.Approved(pending.command, mode)
             }
             ApprovalMode.ALLOW_ALL_SESSION -> {
-                policy.rememberScopeWide("session", nowMs)
-                policy.remember(pending.command, ApprovalMode.ALLOW_ALL_SESSION, nowMs)
+                policy.rememberScopeWide(pending.scope, nowMs)
+                policy.remember(pending.command, ApprovalMode.ALLOW_ALL_SESSION, nowMs, pending.scope)
                 Resolution.Approved(pending.command, mode)
             }
         }

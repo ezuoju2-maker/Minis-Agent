@@ -172,6 +172,12 @@ class MinisApp : Application(), ImageLoaderFactory {
 
         AppLogger.primeContext(this)
 
+        // A Keystore failure that downgrades credential storage to plain text must be
+        // visible to the user, not just to logcat.
+        com.openminis.app.util.EncryptedPrefsFactory.onDegraded = { fileName ->
+            com.openminis.app.notification.CredentialStorageNotifier.notifyDegraded(this, fileName)
+        }
+
         com.openminis.app.data.FastModePrefs.prime(this)
 
         com.openminis.app.data.AutoCompactPrefs.prime(this)

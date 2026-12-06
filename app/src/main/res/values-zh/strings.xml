@@ -2569,4 +2569,7 @@
     <string name="nav_network">网络</string>
     <string name="network_restore">恢复</string>
     <string name="common_seconds">秒</string>
+    <string name="notif_credential_plain_channel_name">凭据存储</string>
+    <string name="notif_credential_plain_title">凭据当前未加密存储</string>
+    <string name="notif_credential_plain_body">设备密钥库（Keystore）失效，"%1$s" 已降级为明文存储。密钥库恢复后重新打开应用会自动迁移回加密存储；期间请留意设备安全。</string>
 </resources>

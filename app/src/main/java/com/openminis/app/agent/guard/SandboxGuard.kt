@@ -7,8 +7,11 @@ object SandboxGuard {
     }
 
     private val WRITE_WORDS = listOf(
-        Regex("""(^|[^|&;]\s)>\s*[^\s|&;]"""),
-        Regex(""">>\s*[^\s|&;]"""),
+        // Redirection with or without whitespace, including fd prefixes (`x>f`, `1>f`, `2>>f`).
+        // `2>&1` (target starts with &), arrow/comparison glyphs (`->`, `=>`, `>=`) and numeric
+        // comparisons (`awk '$1>5'`) are not writes.
+        Regex("""(?<![|&<>=\-])[0-9]*>{1,2}\|?(?![&>=])\s*(?![0-9]+(?:[\s'"]|$))[^\s|&;]"""),
+        Regex("""&>{1,2}\s*[^\s|&;]"""),
         Regex("""\btee\b"""),
         Regex("""\brm\b"""),
         Regex("""\brmdir\b"""),

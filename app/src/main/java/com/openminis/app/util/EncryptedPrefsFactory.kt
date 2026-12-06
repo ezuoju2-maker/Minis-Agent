@@ -17,6 +17,19 @@ object EncryptedPrefsFactory {
     private val lock = Any()
     private val cache = HashMap<String, SharedPreferences>()
 
+    /**
+     * Files currently running on the plain-text fallback. Observable so the app can warn
+     * the user that credentials are NOT encrypted at rest right now — a silent downgrade
+     * is a security event, not a log line. Cleared when a later open() succeeds and
+     * adoptFallback migrates the entries back into encrypted storage.
+     */
+    private val degraded = java.util.concurrent.CopyOnWriteArraySet<String>()
+    val degradedFiles: Set<String> get() = degraded.toSet()
+
+    /** Set once at app start; invoked whenever a store falls back to plain text. */
+    @Volatile
+    var onDegraded: ((String) -> Unit)? = null
+
     fun safeCreate(context: Context, fileName: String): SharedPreferences =
         cached(fileName) { open(AndroidOps(context.applicationContext), fileName) }
 
@@ -42,7 +55,10 @@ object EncryptedPrefsFactory {
             ops.log(priority, "$label($fileName) failed: ${t.javaClass.simpleName}: ${t.message}", t)
             null
         }
-        fun ready(p: SharedPreferences) = p.also { ops.adoptFallback(fileName, it) }
+        fun ready(p: SharedPreferences) = p.also {
+            ops.adoptFallback(fileName, it)
+            degraded.remove(fileName)
+        }
 
         attempt("first create")?.let { return ready(it) }
         attempt("retry create")?.let { return ready(it) }
@@ -59,6 +75,8 @@ object EncryptedPrefsFactory {
         attempt("rebuild", Log.ERROR)?.let { return ready(it) }
 
         ops.log(Log.WARN, "falling back to plain SharedPreferences for $fileName - credentials lost")
+        degraded.add(fileName)
+        runCatching { onDegraded?.invoke(fileName) }
         return ops.plainFallback(fileName)
     }
 

@@ -9,6 +9,7 @@ generated from.
 | suite | what it protects | where it lives |
 |---|---|---|
 | `agent-behaviour` | retry/back-off decisions, prompt-injection boundary, dangerous-command blocking, MCP hint parsing, secret redaction | `app/src/test/java/com/openminis/app/evals/AgentEvalSuiteTest.kt` |
+| `security-boundary` | real bypasses from the 2026-12-06 audit, pinned: no-space redirection, recursive protected roots, newline fork bomb, structural secret placeholders, tag-variant injection, approval scope isolation, quote-aware timeout split | `app/src/test/java/com/openminis/app/evals/SecurityBoundaryEvalSuiteTest.kt` |
 | `provider-errors` | HTTP status → retryable/terminal classification, Retry-After parsing | `app/src/test/java/com/openminis/app/provider/RetryPolicyTest.kt` |
 | `loop-invariants` | what one turn owes the user: an empty or truncated turn is never silent, recovery nudges once then gives up, an interrupted turn is recognised | `app/src/test/java/com/openminis/app/evals/LoopInvariantEvalSuiteTest.kt` |
 | `tool-output-budget` | huge tool output keeps head, tail and error lines, and tells the model where the full text went | same file |

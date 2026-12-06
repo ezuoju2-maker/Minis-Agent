@@ -3,6 +3,23 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.13-audit — 2026-12-06 (versionCode 243)
+
+应用第二轮深度审查的 20 个修复文件（沙箱守卫 / 密钥扫描 / 命令风险 / 审批 scope / 超时拆段 /
+网络安全配置 / OAuth 构建期注入 / 凭据降级告警），并把 41 项绕过回归固化为
+`SecurityBoundaryEvalSuiteTest`。
+
+- 只读沙箱：无空格与 fd 前缀重定向（`x>f`、`1>f`、`&>`）不再绕过，同时排除 `2>&1`、箭头、`awk` 比较。
+- 危险命令：`/usr/bin`、`/etc/cron.d` 等子目录与 `..` 逃逸纳入保护根；工作区删除保持可用。
+- fork bomb：换行变体被归一化后拦截。
+- 密钥扫描：占位符改为结构化判定，含 "test" 子串的真密钥不再漏放。
+- 审批：`Pending` 携带提交时的 scope，批准/拒绝记回正确 scope。
+- 注入边界：闭合标签的大小写/空格变体与伪造开标签一并转义。
+- 网络安全：用户 CA 仅在 debug-overrides 信任；GitHub 技能下载主机强制 TLS + 系统 CA；保留局域网明文以兼容自建端点。
+- Google OAuth：移除 `GOCSPX-…` 占位符，改为 `MINIS_GEMINI_OAUTH_SECRET` / `MINIS_ANTIGRAVITY_OAUTH_SECRET` 构建期注入，
+  公开构建快速失败并给出明确原因。
+- 凭据：Keystore 降级明文时发高优先级通知（三语）。
+
 ## 2.2.12-audit — 2026-12-06 (versionCode 242)
 
 针对初步静态审计（F-01…F-10）的修复，全部以源码/构建产物证据为准。

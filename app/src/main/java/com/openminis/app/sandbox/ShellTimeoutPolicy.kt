@@ -75,14 +75,43 @@ object ShellTimeoutPolicy {
         return if (widest > 0L) widest else DEFAULT_TIMEOUT_MS
     }
 
-    private fun splitSegments(lower: String): List<String> =
-        lower.replace("&&", "\n")
-            .replace("||", "\n")
-            .replace(";", "\n")
-            .replace("|", "\n")
-            .split("\n")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+    /**
+     * Split on shell separators, but never inside quotes: `grep "a|b" f` is one segment,
+     * not two. Splitting quoted pipes used to misclassify timeouts (a quick grep inherited
+     * the default budget, and `echo "a;b"` became two fake commands).
+     */
+    private fun splitSegments(lower: String): List<String> {
+        val out = ArrayList<String>()
+        val cur = StringBuilder()
+        var quote: Char? = null
+        var i = 0
+        while (i < lower.length) {
+            val c = lower[i]
+            if (quote != null) {
+                cur.append(c)
+                if (c == quote) quote = null
+                i++
+                continue
+            }
+            when {
+                c == '\'' || c == '"' -> { quote = c; cur.append(c) }
+                c == ';' || c == '|' -> {
+                    if (i + 1 < lower.length && lower[i + 1] == c) i++ // || as one separator
+                    if (cur.isNotBlank()) out.add(cur.toString())
+                    cur.setLength(0)
+                }
+                c == '&' && i + 1 < lower.length && lower[i + 1] == '&' -> {
+                    i++
+                    if (cur.isNotBlank()) out.add(cur.toString())
+                    cur.setLength(0)
+                }
+                else -> cur.append(c)
+            }
+            i++
+        }
+        if (cur.isNotBlank()) out.add(cur.toString())
+        return out.map { it.trim() }.filter { it.isNotEmpty() }
+    }
 
     private fun timeoutForSegment(segment: String): Long {
         val firstToken = segment.substringBefore(' ')

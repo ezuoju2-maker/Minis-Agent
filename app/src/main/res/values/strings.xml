@@ -2623,4 +2623,7 @@
     <string name="nav_network">Network</string>
     <string name="network_restore">Restore</string>
     <string name="common_seconds">seconds</string>
+    <string name="notif_credential_plain_channel_name">Credential Storage</string>
+    <string name="notif_credential_plain_title">Credentials are not encrypted</string>
+    <string name="notif_credential_plain_body">The device Keystore failed, so "%1$s" fell back to plain-text storage. Re-enter your API keys after the Keystore recovers; they will be migrated back to encrypted storage automatically.</string>
 </resources>

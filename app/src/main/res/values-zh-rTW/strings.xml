@@ -2492,4 +2492,7 @@
     <string name="settings_builtin_models">內建模型</string>
     <string name="settings_builtin_models_subtitle">內建模型，帳號登入即可使用，無需設定</string>
     <string name="placeholder_coming_soon">即將推出，敬請期待！</string>
+    <string name="notif_credential_plain_channel_name">憑證儲存</string>
+    <string name="notif_credential_plain_title">憑證目前未加密儲存</string>
+    <string name="notif_credential_plain_body">裝置金鑰庫（Keystore）失效，"%1$s" 已降級為明文儲存。金鑰庫恢復後重新開啟應用程式會自動遷移回加密儲存；期間請留意裝置安全。</string>
 </resources>

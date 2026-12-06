@@ -18,9 +18,19 @@ object SecretScan {
         Pattern("private key block", Regex("""-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----""")),
     )
 
-    private val fakeMarkers = listOf(
-        "test", "example", "sample", "dummy", "placeholder", "your", "xxxx", "0000", "fake", "redacted",
+    // Placeholder detection must be structural. A live random key can contain "test" or
+    // "0000" as a substring (sk-abctestdef… is a real-looking key); substring matching let
+    // those through. A token is a placeholder only when it is *shaped* like one: an explicit
+    // fake prefix, a delimited fake word (sk-test-…, …_EXAMPLE_…), or a long character run.
+    private val fakeSegmentWords = setOf(
+        "test", "example", "sample", "dummy", "placeholder", "your", "fake",
+        "redacted", "changeme", "notreal", "xxxx",
     )
+    private val fakePrefix = Regex(
+        """^(?:sk|rk|pk|key)[-_](?:test|dummy|fake|example|sample|placeholder)[-_]""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val longRun = Regex("""x{6,}|0{8,}|(.)\1{9,}""", RegexOption.IGNORE_CASE)
 
     fun scan(text: String): List<Hit> {
         if (text.isEmpty()) return emptyList()
@@ -39,8 +49,9 @@ object SecretScan {
     fun first(text: String): Hit? = scan(text).firstOrNull()
 
     fun isPlaceholder(token: String): Boolean {
-        val lower = token.lowercase()
-        return fakeMarkers.any { lower.contains(it) }
+        if (fakePrefix.containsMatchIn(token)) return true
+        if (longRun.containsMatchIn(token)) return true
+        return token.lowercase().split('-', '_', '.').any { it in fakeSegmentWords }
     }
 
     fun preview(token: String): String = when {

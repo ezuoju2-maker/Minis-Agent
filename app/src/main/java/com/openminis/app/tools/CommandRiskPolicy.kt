@@ -21,6 +21,31 @@ object CommandRiskPolicy {
         "/opt", "/opt/", "/system", "/system/", "/data", "/data/", "/sdcard", "/storage",
     )
 
+    /**
+     * System trees are protected recursively: `rm -rf /usr/bin` is exactly as fatal as
+     * `rm -rf /usr`. Exact-root matching alone left every subdirectory of the environment
+     * unguarded. Working areas (/root/…, /var/minis/workspace/…, /tmp/…) stay deletable.
+     */
+    private val SYSTEM_TREE_PREFIXES = listOf(
+        "/usr/", "/etc/", "/bin/", "/sbin/", "/lib/", "/lib64/", "/opt/",
+        "/system/", "/vendor/", "/data/", "/sdcard/", "/storage/",
+        "/proc/", "/sys/", "/dev/", "/boot/", "/home/",
+        "/var/lib/", "/var/log/", "/var/run/",
+    )
+
+    /** App state under /var/minis that a recursive delete must never reach, subpaths included. */
+    private val STATE_TREE_ROOTS = listOf(
+        "/var/minis/memory", "/var/minis/attachments", "/var/minis/mounts",
+        "/var/minis/shared", "/var/minis/skills",
+    )
+
+    private fun isProtectedTree(path: String): Boolean {
+        val p = path.removeSuffix("/").ifEmpty { "/" }
+        if (p in PROTECTED_ROOTS) return true
+        if (SYSTEM_TREE_PREFIXES.any { p.startsWith(it) || p == it.removeSuffix("/") }) return true
+        return STATE_TREE_ROOTS.any { p == it || p.startsWith("$it/") }
+    }
+
     private const val FORK_BOMB = ":(){ :|:& };:"
     private val CHAIN_TO_SHELL = Regex("""(curl|wget)\s[^|;&]*\|\s*(sudo\s+)?(sh|bash|zsh|dash)\b""")
     // The same "download and run" move dressed up: pipe into an interpreter instead of a shell.
@@ -64,7 +89,7 @@ object CommandRiskPolicy {
         val compact = raw.trim()
         if (compact.isEmpty()) return Assessment(Level.SAFE, emptyList())
 
-        if (compact.replace(" ", "").contains(FORK_BOMB.replace(" ", ""))) {
+        if (compact.replace(Regex("\\s+"), "").contains(FORK_BOMB.replace(" ", ""))) {
             return Assessment(
                 Level.BLOCK,
                 listOf("fork bomb"),
@@ -315,6 +340,14 @@ object CommandRiskPolicy {
                 val norm = normalizeTarget(t)
                 if (norm in PROTECTED_ROOTS || norm.removeSuffix("/") in PROTECTED_ROOTS) return t
                 if (rootCwd && !norm.startsWith("/") && "/$norm" in PROTECTED_ROOTS) return t
+                // Resolve `..` lexically and protect system/state trees recursively, so
+                // `rm -rf /usr/bin` and `rm -rf /var/minis/workspace/../memory` are caught too.
+                val resolved = when {
+                    norm.startsWith("/") -> lexicalResolve("/", norm)
+                    rootCwd -> lexicalResolve("/", norm)
+                    else -> null
+                }
+                if (resolved != null && isProtectedTree(resolved)) return t
             }
         }
         return null

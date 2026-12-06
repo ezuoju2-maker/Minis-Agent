@@ -30,7 +30,11 @@ class GeminiOAuthManager(context: Context, instanceId: String) : OAuthManager(co
     override val authURL = "https://accounts.google.com/o/oauth2/v2/auth"
     override val tokenURL = "https://oauth2.googleapis.com/token"
     override val clientId = "681255809395-oo8ft2oprdrnp9e3aqf6av3hmdib135j.apps.googleusercontent.com"
-    override val clientSecret = "GOCSPX-xxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    // Injected at build time (provider-customization.properties / CI). Public builds ship
+    // no secret; requiresClientSecret then makes the flow fail fast with a clear reason.
+    override val clientSecret: String? =
+        com.openminis.app.BuildConfig.GEMINI_OAUTH_SECRET.ifBlank { null }
+    override val requiresClientSecret = true
     override val callbackPort = 8085
     override val redirectPath = "/oauth2callback"
     override val scopes = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile"
@@ -148,6 +152,10 @@ class GeminiOAuthManager(context: Context, instanceId: String) : OAuthManager(co
         refreshTokenClassified() == RefreshOutcome.SUCCESS
 
     suspend fun refreshTokenClassified(): RefreshOutcome = withContext(Dispatchers.IO) {
+        if (oauthCredentialMissing()) {
+            Log.e(TAG, SECRET_MISSING_MESSAGE)
+            return@withContext RefreshOutcome.INVALID_GRANT
+        }
         val mutex = mutexFor(instanceId)
         mutex.withLock {
             val stored = loadStoredTokens() ?: return@withLock RefreshOutcome.NO_TOKEN

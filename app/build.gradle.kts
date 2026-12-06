@@ -44,8 +44,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 242
-        versionName = "2.2.12-audit-2026-12-06"
+        versionCode = 243
+        versionName = "2.2.13-audit-2026-12-06"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -56,6 +56,21 @@ android {
             "String",
             "ANTHROPIC_OAUTH_IDENTIFIER_PROMPT",
             "\"${customizationValue("ANTHROPIC_OAUTH_IDENTIFIER_PROMPT")}\""
+        )
+
+        // Google OAuth client secrets are build-time injection, same pattern as the
+        // identifier prompt above. Public builds ship no secret: the app then disables
+        // the Google sign-in path with a clear reason instead of sending a placeholder
+        // that fails at the last step of the flow.
+        buildConfigField(
+            "String",
+            "GEMINI_OAUTH_SECRET",
+            "\"${customizationValue("MINIS_GEMINI_OAUTH_SECRET")}\""
+        )
+        buildConfigField(
+            "String",
+            "ANTIGRAVITY_OAUTH_SECRET",
+            "\"${customizationValue("MINIS_ANTIGRAVITY_OAUTH_SECRET")}\""
         )
 
         buildConfigField("String", "RELEASE_REPO", "\"OpenMinis/OpenMinis\"")
