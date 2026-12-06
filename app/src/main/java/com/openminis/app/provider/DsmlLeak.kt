@@ -12,6 +12,18 @@ object DsmlLeak {
         "<｜tool▁calls▁end｜>",
         "tool_calls_begin",
         "tool_call_begin",
+        // Qwen / GLM emit their tool calls as literal XML when the parser misses them.
+        "<tool_call>",
+        "</tool_call>",
+        "<|tool_call|>",
+        "<function_call>",
+        "</function_call>",
+        // Llama's python tag and Mistral's bracket token.
+        "<|python_tag|>",
+        "[TOOL_CALLS]",
+        // Anthropic-style markup leaking through a non-Anthropic path.
+        "antml:tool_use",
+        "<tool▁call>",
     )
 
     const val MAX_RETRIES: Int = 2

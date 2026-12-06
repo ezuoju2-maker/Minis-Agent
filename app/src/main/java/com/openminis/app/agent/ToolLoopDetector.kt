@@ -48,6 +48,12 @@ data class ToolLoopConfig(
     val sameResultStreak: Int = 4,
     /** Consecutive failed tool calls before the model is told to change approach. */
     val failureStreak: Int = 5,
+    /**
+     * The last N calls all returned material the agent had already seen before.
+     * Different calls, different arguments, zero new information — the run is
+     * re-reading a closed world and will not get anywhere by continuing.
+     */
+    val noveltyWindow: Int = 5,
 ) {
     init {
         require(warningThreshold > 0) { "warningThreshold must be positive" }
@@ -55,6 +61,7 @@ data class ToolLoopConfig(
         require(oscillationCycles >= 1) { "oscillationCycles must be at least 1" }
         require(sameResultStreak >= 2) { "sameResultStreak must be at least 2" }
         require(failureStreak >= 2) { "failureStreak must be at least 2" }
+        require(noveltyWindow >= 2) { "noveltyWindow must be at least 2" }
         require(warningThreshold < criticalThreshold) {
             "warningThreshold ($warningThreshold) must be < criticalThreshold ($criticalThreshold)"
         }
@@ -78,11 +85,15 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
 
     private var scheduledFireExemption = 0
 
+    /** History size at the last novelty warning; -1 means none since the last new result. */
+    private var lastNoveltyWarningAt = -1
+
     fun reset() = synchronized(lock) {
         history.clear()
         warningBuckets.clear()
         missingTitleCount = 0
         scheduledFireExemption = 0
+        lastNoveltyWarningAt = -1
     }
 
     fun recordToolTitle(args: JSONObject, titleDeclared: Boolean): String? {
@@ -240,6 +251,7 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
         }
         oscillationVerdict()?.let { return it }
         sameResultVerdict()?.let { return it }
+        noveltyVerdict()?.let { return it }
         return null
     }
 
@@ -317,6 +329,41 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
             "[LOOP WARNING] $n different $tool calls produced identical output. The step is not " +
                 "advancing; inspect why the result never changes before trying a fifth variation.",
             "same:$tool:$result",
+        )
+    }
+
+    /**
+     * The last N results are all repeats of material that predates the window.
+     * Argument variety is required, otherwise this is just the identical-call case
+     * (or polling) that the counters above already own.
+     */
+    private fun noveltyVerdict(): LoopCheckResult? {
+        val n = config.noveltyWindow
+        if (history.size <= n) {
+            lastNoveltyWarningAt = -1
+            return null
+        }
+        val list = history.toList()
+        val prior = list.dropLast(n).mapNotNull { it.resultHash }.toHashSet()
+        val tail = list.takeLast(n)
+        val stale = prior.isNotEmpty() && tail.all { it.resultHash != null && it.resultHash in prior }
+        if (!stale) {
+            lastNoveltyWarningAt = -1
+            return null
+        }
+        val varied = tail.map { it.toolName }.distinct().size >= 2 ||
+            tail.map { it.argsHash }.distinct().size >= 2
+        if (!varied) return null
+        if (lastNoveltyWarningAt >= 0 && history.size - lastNoveltyWarningAt < n) return null
+        lastNoveltyWarningAt = history.size
+        val tools = tail.map { it.toolName }.distinct().take(4).joinToString(", ")
+        AppLogger.warning("ToolLoopDetector", "WARNING novelty drained window=$n tools=$tools")
+        return LoopCheckResult(
+            Level.WARNING,
+            "[LOOP WARNING] Your last $n calls ($tools) all returned material you had already seen. " +
+                "You are re-reading a closed world. Act on what you have, ask the user, or state why " +
+                "the goal cannot be reached with the current tools.",
+            "novelty:${tail.last().resultHash}",
         )
     }
 

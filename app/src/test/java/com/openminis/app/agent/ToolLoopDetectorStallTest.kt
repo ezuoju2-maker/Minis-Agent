@@ -77,6 +77,30 @@ class ToolLoopDetectorStallTest {
     }
 
     @Test
+    fun `different calls that only revisit old material are named`() {
+        val detector = ToolLoopDetector()
+        detector.record("shell_execute", mapOf("command" to "a"), "A")
+        detector.record("shell_execute", mapOf("command" to "b"), "B")
+        detector.record("shell_execute", mapOf("command" to "c"), "C")
+        var last: LoopCheckResult? = null
+        listOf("d" to "A", "e" to "B", "f" to "C", "g" to "A", "h" to "B").forEach { (cmd, out) ->
+            last = detector.record("shell_execute", mapOf("command" to cmd), out)
+        }
+        assertEquals(Level.WARNING, last?.level)
+        assertTrue("message should name the closed world",
+            last?.message?.contains("already seen") == true)
+    }
+
+    @Test
+    fun `seven genuinely new results stay quiet`() {
+        val detector = ToolLoopDetector()
+        repeat(7) { i ->
+            val result = detector.record("shell_execute", mapOf("command" to "step $i"), "fresh-$i")
+            assertEquals("result $i is new information", Level.NONE, result.level)
+        }
+    }
+
+    @Test
     fun `errors that differ are not collapsed into a failure run`() {
         val detector = ToolLoopDetector()
         val first = detector.record("shell_execute", mapOf("command" to "a"), null, "Error: not found")
