@@ -3,6 +3,20 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.15-audit — 2026-12-06 (versionCode 245)
+
+针对真机体感问题的执行层修复。
+
+- **shell 输出不再错位/丢行。** 关闭 stdout 的条件从“状态文件出现 + 150ms”改为
+  “进程已退出并按 quiet 窗口”或“仍存活但空闲 ≥800ms”，drain 上限 2.5s；stderr 追加前强制换行
+  （`Permission denied` 不再粘到上一条命令末尾）；行回调在 EOF/异常时冲刷最后一段无换行输出。
+- **`/tmp` 与 `/root` 跨工具共享。** `PRootKernel.resolveSessionHostPath()` 现在把这两个路径解析到
+  与 shell 相同的会话目录（`minis-sessions/<id>/tmp|home`），`file_edit`/`file_read`/`apply_patch`
+  不再“看不见 shell 写的 /tmp 文件”。
+- **`android-device` 内存字段语义修正。** `total_memory_mb` 改为设备 RAM（ActivityManager），
+  JVM 堆改为 `app_heap_max_mb` / `app_heap_used_mb`，新增 `available_memory_mb`、`low_ram_device`、
+  `memory_class_mb`，不再是 44MB/512MB 这种误导值。
+
 ## 2.2.14-audit — 2026-12-06 (versionCode 244)
 
 第三轮深度审计（P0-1/P0-2/P0-3、P1-2/P1-3/P1-5/P1-6）落地。

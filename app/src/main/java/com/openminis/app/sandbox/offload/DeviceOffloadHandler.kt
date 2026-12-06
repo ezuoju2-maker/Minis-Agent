@@ -59,10 +59,30 @@ class DeviceOffloadHandler(private val context: Context) : NativeOffloadHandler 
             .put("hardware", Build.HARDWARE.orFallback("unknown"))
             .put("supported_abis", runCatching { Build.SUPPORTED_ABIS.joinToString(", ") }.getOrDefault(""))
             .put("available_processors", runtime.availableProcessors())
-            .put("total_memory_mb", runtime.totalMemory() / (1024 * 1024))
-            .put("free_memory_mb", runtime.freeMemory() / (1024 * 1024))
-            .put("max_memory_mb", runtime.maxMemory() / (1024 * 1024))
+            // total_memory_mb used to be the JVM heap size (44 MB on a 12 GB phone), which made
+            // capacity decisions nonsense. Report device RAM, and name the heap fields as heap.
+            .put("total_memory_mb", deviceRamMb())
+            .put("available_memory_mb", availableRamMb())
+            .put("app_heap_max_mb", runtime.maxMemory() / (1024 * 1024))
+            .put("app_heap_used_mb", (runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024))
+            .put("low_ram_device", am().isLowRamDevice)
+            .put("memory_class_mb", am().memoryClass)
     }
+
+    private fun am(): android.app.ActivityManager =
+        context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+
+    private fun deviceRamMb(): Long = runCatching {
+        val info = android.app.ActivityManager.MemoryInfo()
+        am().getMemoryInfo(info)
+        info.totalMem / (1024 * 1024)
+    }.getOrDefault(-1L)
+
+    private fun availableRamMb(): Long = runCatching {
+        val info = android.app.ActivityManager.MemoryInfo()
+        am().getMemoryInfo(info)
+        info.availMem / (1024 * 1024)
+    }.getOrDefault(-1L)
 
     private fun batteryInfo(): JSONObject {
         val json = JSONObject()

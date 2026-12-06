@@ -547,8 +547,24 @@ object PRootKernel {
 
     private val perSessionSubdirs = SessionMounts.SESSION_SUBDIRS.toSet()
 
+    private val SESSION_PRIVATE_MOUNTS = listOf(
+        "/tmp" to SessionMounts.ISOLATED_TMP_SUBDIR,
+        "/root" to SessionMounts.ISOLATED_HOME_SUBDIR,
+    )
+
     fun resolveSessionHostPath(sessionId: String, rawLinuxPath: String, context: Context): File? {
         val linuxPath = normalizeLinuxPath(rawLinuxPath) ?: return null
+        // /tmp and /root are per-session bind mounts too (SessionMounts.ISOLATED_*). They are not
+        // in the global bindMounts table, so the file tools used to resolve them to the rootfs
+        // copy while the shell wrote to the session copy — a file written by `>` was "not found"
+        // by file_edit. Resolve them against the same session directories the shell mounts.
+        for ((guest, subdir) in SESSION_PRIVATE_MOUNTS) {
+            if (linuxPath == guest || linuxPath.startsWith("$guest/")) {
+                val base = SessionMounts.sessionDir(context.filesDir, sessionId, subdir)
+                val tail = linuxPath.removePrefix(guest).removePrefix("/")
+                return if (tail.isEmpty()) base else File(base, tail)
+            }
+        }
         if (!linuxPath.startsWith("/var/minis/")) return resolveHostPath(linuxPath)
         val rest = linuxPath.removePrefix("/var/minis/")
         val slash = rest.indexOf('/')

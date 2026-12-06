@@ -68,7 +68,7 @@ internal class FreshProcessShell(
             val seenAt = System.currentTimeMillis()
             while (!readEof.get()) {
                 val now = System.currentTimeMillis()
-                if (outputSettled(now, seenAt, lastReadAt.get())) {
+                if (canCloseOutput(process.isAlive, now, seenAt, lastReadAt.get())) {
                     closedOnStatus.set(true)
                     runCatching { process.inputStream.close() }
                     Log.i(TAG, "[$sessionId] command exited; proot still tracing a detached process, left running")
@@ -90,9 +90,11 @@ internal class FreshProcessShell(
                 lineCallback?.let { feedLines(text, it) }
             }
             readEof.set(true)
+            flushLineBuffer(lineCallback)
             resolveExitCode(process, statusFile, closedOnStatus.get())
         } catch (e: Exception) {
             readEof.set(true)
+            flushLineBuffer(lineCallback)
             if (!timedOut.get() && !closedOnStatus.get() && !stopped) {
                 Log.w(TAG, "[$sessionId] read failed: ${e.message}")
             }
@@ -107,6 +109,7 @@ internal class FreshProcessShell(
         stderrDrain?.finish(stderrWait)?.takeIf { it.isNotEmpty() }?.let { err ->
             if (output.isNotEmpty() && output.last() != '\n') output.append('\n')
             output.append(err)
+            if (output.isNotEmpty() && output.last() != '\n') output.append('\n')
         }
 
         live = null
@@ -275,6 +278,13 @@ internal class FreshProcessShell(
 
     private var lineBuffer = StringBuilder()
 
+    private fun flushLineBuffer(callback: ((String) -> Unit)?) {
+        if (callback == null || lineBuffer.isEmpty()) return
+        val tail = lineBuffer.toString()
+        lineBuffer.setLength(0)
+        if (tail.isNotEmpty()) callback(tail)
+    }
+
     private fun feedLines(text: String, callback: (String) -> Unit) {
         lineBuffer.append(text)
         var idx = lineBuffer.indexOf("\n")
@@ -317,6 +327,18 @@ internal class FreshProcessShell(
 
         fun outputSettled(now: Long, statusSeenAt: Long, lastReadAt: Long): Boolean {
             if (now - statusSeenAt >= OUTPUT_DRAIN_CAP_MS) return true
+            return now - statusSeenAt >= OUTPUT_QUIET_MS && now - lastReadAt >= OUTPUT_QUIET_MS
+        }
+
+        /**
+         * A status file only means the wrapper finished; the pipe may still hold buffered bytes
+         * (PRoot adds a few hundred ms). Closing on a 150 ms timer truncated short commands, so
+         * wait for the quiet window *and* either process exit or a much longer idle period.
+         */
+        fun canCloseOutput(processAlive: Boolean, now: Long, statusSeenAt: Long, lastReadAt: Long): Boolean {
+            if (now - statusSeenAt >= OUTPUT_DRAIN_CAP_MS) return true
+            if (processAlive) return now - lastReadAt >= OUTPUT_IDLE_BEFORE_CLOSE_MS &&
+                now - statusSeenAt >= OUTPUT_IDLE_BEFORE_CLOSE_MS
             return now - statusSeenAt >= OUTPUT_QUIET_MS && now - lastReadAt >= OUTPUT_QUIET_MS
         }
 
