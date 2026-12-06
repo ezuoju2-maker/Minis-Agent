@@ -76,7 +76,7 @@ object PathAccessPolicy {
 
     /**
      * Sandbox mode -> writable zones. READ_ONLY refuses everything; WORKSPACE_WRITE only lets the
-     * documented set through (/var/minis/*, /tmp, /root); FULL keeps the system-root protection.
+     * documented set through (/var/minis/..., /tmp, /root); FULL keeps the system-root protection.
      * The mode used to be enforced only for READ_ONLY, so workspace-write promised a boundary it
      * did not actually apply.
      */
@@ -115,9 +115,9 @@ object PathAccessPolicy {
             return Verdict(
                 zone = zone,
                 blocked = true,
-                reason = "Blocked by workspace-write mode: $guest is outside the writable roots (${
-                    writableRoots()
-                }). Copy it into /var/minis/workspace and edit there, or ask the user to switch to full access.",
+                reason = "Blocked by workspace-write mode: $guest is outside the writable roots " +
+                    "(${writableRoots()}). Copy it into /var/minis/workspace and edit there, " +
+                    "or ask the user to switch to full access.",
             )
         }
         return Verdict(zone, blocked = false)
