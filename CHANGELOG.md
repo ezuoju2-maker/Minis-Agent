@@ -3,6 +3,26 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.14-audit — 2026-12-06 (versionCode 244)
+
+第三轮深度审计（P0-1/P0-2/P0-3、P1-2/P1-3/P1-5/P1-6）落地。
+
+- **P0-1 发布签名 fail-closed。** release 构建必须注入 `MINIS_STORE_FILE` 等环境变量，缺失时
+  `assemble*Release` 直接失败；仓库内的开发密钥只供 debug/perf，不再可能签出“官方”发布包。
+  密钥轮换需另发一个过渡版本（旧钥签、允许换签），不在本版自动完成。
+- **P0-2 rootfs 解包防穿越。** 新增 `TarSafety`：每个条目先 canonical 判定必须落在 rootfs 内，
+  符号/硬链接目标同样校验，绝对路径与 `..` 一律拒绝；单条目 512 MB、总量 8 GB、20 万条目上限；
+  任一违规中止整包。含 9 个单测（`../`、绝对路径、兄弟前缀、越界软链、链式软链、配额）。
+- **P0-3 JS 桥结果绑定 nonce。** `__minis__.resolve/reject` 必须回传本次求值的一次性 nonce，
+  页面脚本无法抢先伪造工具结果；超时/导航后 nonce 失效。
+- **P1-2 WakeLock 有超时、空闲即释放。** `acquire(10min)`，忙碌时续期，空闲立即释放；
+  完成滞留从 5 分钟降为 60 秒。
+- **P1-3 无障碍订阅收敛。** 事件类型从 `typeAllMask` 收窄为窗口状态/内容变化，通知间隔 250ms，
+  去掉 `flagRequestTouchExplorationMode`（不再与读屏抢触摸）。
+- **P1-5 命令守卫补洞。** `find /etc -type f -delete` 等“非根目录 + 破坏动作”按落点判定拦截；
+  内联解释器写文件（`python -c open(...,'w')`、`node -e writeFileSync`）升为 WARN 并要求确认。
+- **P1-6 凭据主机补全。** `accounts.google.com` 纳入 system-only + 禁明文清单。
+
 ## 2.2.13-audit — 2026-12-06 (versionCode 243)
 
 应用第二轮深度审查的 20 个修复文件（沙箱守卫 / 密钥扫描 / 命令风险 / 审批 scope / 超时拆段 /

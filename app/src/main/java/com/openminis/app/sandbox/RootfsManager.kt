@@ -479,6 +479,7 @@ class RootfsManager private constructor(private val context: Context) {
 
     internal fun extractTar(input: InputStream, targetDir: File) {
         val header = ByteArray(512)
+        val limits = TarSafety.Limits()
 
         while (true) {
             val bytesRead = readFully(input, header)
@@ -499,22 +500,27 @@ class RootfsManager private constructor(private val context: Context) {
             if (fullName.isEmpty()) break
 
             val size = sizeOctal.trim().toLongOrNull(8) ?: 0L
-            val outFile = File(targetDir, fullName)
+            // Fail closed on any entry that escapes the rootfs, on oversized entries and on
+            // archives with too many entries. A half-extracted tree is deleted by the caller.
+            limits.record(size)
+            val outFile = TarSafety.safeTarget(targetDir, fullName)
+                ?: throw java.io.IOException("tar entry escapes rootfs: $fullName")
 
             when (typeFlag) {
                 '5', 'D' -> {
-                    outFile.mkdirs()
+                    if (!outFile.mkdirs() && !outFile.isDirectory) {
+                        throw java.io.IOException("cannot create directory entry: $fullName")
+                    }
                 }
                 '2' -> {
-                    outFile.parentFile?.mkdirs()
-                    try {
-                        java.nio.file.Files.createSymbolicLink(
-                            outFile.toPath(),
-                            java.nio.file.Paths.get(linkName)
-                        )
-                    } catch (_: Exception) {
-                        Log.w(TAG, "Failed to create symlink: $fullName -> $linkName")
+                    if (!TarSafety.safeLinkTarget(targetDir, fullName, linkName)) {
+                        throw java.io.IOException("tar symlink escapes rootfs: $fullName -> $linkName")
                     }
+                    outFile.parentFile?.mkdirs()
+                    java.nio.file.Files.createSymbolicLink(
+                        outFile.toPath(),
+                        java.nio.file.Paths.get(linkName)
+                    )
                 }
                 '0', '\u0000' -> {
                     outFile.parentFile?.mkdirs()
@@ -539,9 +545,12 @@ class RootfsManager private constructor(private val context: Context) {
                     continue
                 }
                 '1' -> {
+                    if (!TarSafety.safeLinkTarget(targetDir, fullName, linkName)) {
+                        throw java.io.IOException("tar hardlink escapes rootfs: $fullName -> $linkName")
+                    }
                     outFile.parentFile?.mkdirs()
-                    val linkTarget = File(targetDir, linkName)
-                    if (linkTarget.exists()) {
+                    val linkTarget = TarSafety.safeTarget(targetDir, linkName)
+                    if (linkTarget != null && linkTarget.exists()) {
                         linkTarget.copyTo(outFile, overwrite = true)
                     }
                 }

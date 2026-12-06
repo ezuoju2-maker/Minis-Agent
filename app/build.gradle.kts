@@ -16,11 +16,11 @@ val appCustomization = Properties().apply {
 fun customizationValue(key: String): String =
     (appCustomization.getProperty(key) ?: "").replace("\"", "\\\"")
 
-// Release signing. Official builds inject their own keystore through the
-// environment (CI secrets); the checked-in key below is a development key so a
-// clone can still produce an installable APK. A dev-key build is upgradeable
-// only by another dev-key build — users who install the official release cannot
-// be upgraded by it, and vice versa.
+// Release signing. Release builds REQUIRE an injected keystore (CI secret); the
+// checked-in key is a development key used only for debug/perf builds so a clone
+// can still produce an installable APK. A dev-key build is upgradeable only by
+// another dev-key build. Without MINIS_STORE_FILE the release build now fails
+// instead of silently signing distribution artifacts with a public key.
 val envStoreFile = System.getenv("MINIS_STORE_FILE")
 val envStorePassword = System.getenv("MINIS_STORE_PASSWORD")
 val envKeyAlias = System.getenv("MINIS_KEY_ALIAS")
@@ -44,8 +44,8 @@ android {
         applicationId = "com.openminis.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 243
-        versionName = "2.2.13-audit-2026-12-06"
+        versionCode = 244
+        versionName = "2.2.14-audit-2026-12-06"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -103,11 +103,26 @@ android {
                 keyAlias = envKeyAlias ?: "minis"
                 keyPassword = envKeyPassword ?: envStorePassword
             } else {
+                // Development-only key: used by debug/perf, never by release.
                 storeFile = stableKeystore
                 storePassword = "minis2026stable"
                 keyAlias = "minis"
                 keyPassword = "minis2026stable"
             }
+        }
+    }
+
+    // Fail closed: a release artifact signed with the public development key would let anyone
+    // build an "official" update. Only injected keys may sign release builds.
+    gradle.taskGraph.whenReady {
+        val releaseTask = allTasks.any {
+            it.name.startsWith("assemble") && it.name.endsWith("Release")
+        }
+        if (releaseTask && !hasReleaseKey) {
+            throw GradleException(
+                "Release signing requires MINIS_STORE_FILE / MINIS_STORE_PASSWORD / MINIS_KEY_ALIAS. " +
+                    "The checked-in development key must never sign a release build.",
+            )
         }
     }
 

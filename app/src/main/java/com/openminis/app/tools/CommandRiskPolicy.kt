@@ -60,6 +60,13 @@ object CommandRiskPolicy {
     private val DD_DEVICE = Regex("""\bdd\b[^\n]*\bof=/dev/""")
     private val MKFS = Regex("""\bmkfs(\.\w+)?\b""")
     private val FIND_DELETE_ROOT = Regex("""\bfind\s+/\s[^\n]*-delete\b""")
+    // `find /etc -type f -delete` never touched the root-specific rules above. Match any find
+    // whose search path is a protected tree and whose action destroys files.
+    private val FIND_DESTRUCTIVE = Regex("""\bfind\s+(\S+)[^\n]*(?:-delete\b|-exec\s+(?:rm|shred|truncate|dd)\b|-ok\s+rm\b|\|\s*xargs\s+(?:sudo\s+)?rm\b)""")
+    // Inline interpreter code that writes. Text regexes cannot see through python/node, so at
+    // least surface it as a confirmation instead of silently treating it as a read.
+    private val INTERPRETER_INLINE = Regex("""\b(?:python3?|perl|ruby|node|php)\s+(?:-c|-e|-r)\b""")
+    private val INTERPRETER_WRITE = Regex("""open\s*\([^)]*['"](?:w|wb|a|ab|r\+)['"]|writeFileSync|appendFileSync|fs\.rm|shutil\.rmtree|os\.remove|unlinkSync|File\.write|IO\.write|rename\(|\.delete""")
     private val FIND_DESTRUCT_ROOT = Regex("""\bfind\s+/\s[^\n]*(?:-delete|-exec\s+(?:rm|shred|truncate|dd)|-ok\s+rm|\|\s*xargs\s+(?:sudo\s+)?rm)""")
     private val REDIRECT_TARGET = Regex(""">>?\s*([^\s;&|]+)""")
     private val WIPE_ALL = setOf("*", "./*", ".", "./")
@@ -120,6 +127,18 @@ object CommandRiskPolicy {
                 "Deleting from `/` recursively destroys the system tree. Target a specific directory " +
                     "under /var/minis/workspace.",
             )
+        }
+
+        for (match in FIND_DESTRUCTIVE.findAll(compact)) {
+            val searchPath = match.groupValues[1].trim().trim('\'', '"')
+            if (searchPath.startsWith("/") && isProtectedTree(searchPath)) {
+                return Assessment(
+                    Level.BLOCK,
+                    listOf("find on a protected tree with a destructive action"),
+                    "`$searchPath` is part of the system or app state; deleting matches rewrites it. " +
+                        "Run the same find under /var/minis/workspace, list the matches first, then delete.",
+                )
+            }
         }
 
         if (FIND_DESTRUCT_ROOT.containsMatchIn(compact)) {
@@ -205,6 +224,9 @@ object CommandRiskPolicy {
         if (RESET_HARD.containsMatchIn(compact)) warnings.add("git reset --hard discards uncommitted work")
         if (GIT_CLEAN.containsMatchIn(compact)) warnings.add("git clean -fdx deletes untracked files")
         if (CHMOD_777.containsMatchIn(compact)) warnings.add("chmod 777 on a root path")
+        if (INTERPRETER_INLINE.containsMatchIn(compact) && INTERPRETER_WRITE.containsMatchIn(compact)) {
+            warnings.add("inline interpreter code writes files, which bypasses the shell-level write guard")
+        }
         if (BROAD_KILL.containsMatchIn(compact)) warnings.add("kills every process in the sandbox")
         if (escape != null && escape.warn) warnings.add("recursive delete one level above the working directory")
         if (wipeAll(compact)) warnings.add("deletes every entry in the current directory; target a specific path")

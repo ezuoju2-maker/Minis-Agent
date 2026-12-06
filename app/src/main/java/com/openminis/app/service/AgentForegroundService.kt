@@ -55,7 +55,14 @@ class AgentForegroundService : Service() {
         private const val OVERLAY_NUDGE_CHANNEL_ID = "overlay_permission_nudge"
         private const val OVERLAY_NUDGE_NOTIFICATION_ID = 9002
 
-        private const val COMPLETION_LINGER_TIMEOUT_MS = 5 * 60 * 1000L
+        private const val COMPLETION_LINGER_TIMEOUT_MS = 60 * 1000L
+
+        /**
+         * The wake lock is always acquired with a deadline. A leaked holder used to keep the
+         * CPU awake until the process died — the classic "phone hot and flat by morning"
+         * symptom. Long turns renew it from applyOverlayState while work is actually running.
+         */
+        private const val WAKE_LOCK_TIMEOUT_MS = 10 * 60 * 1000L
 
         private const val EXTRA_SESSION_COUNT = "session_count"
         private const val EXTRA_TOOL_STATUS = "tool_status"
@@ -389,6 +396,9 @@ class AgentForegroundService : Service() {
             SessionActivityTracker.setOverlayCompletionPending(true)
         }
         wasBusy = isBusy
+        // Idle means no stream and no tool: drop the CPU lock immediately instead of holding it
+        // until the service is destroyed. Busy renews the deadline for long turns.
+        if (isBusy) acquireWakeLock() else releaseWakeLock()
         val shouldShow = state.enabled && hasPerm && !state.isForeground &&
             !state.cameraSuppress &&
             (isBusy || hasCompletionPending)
@@ -578,7 +588,7 @@ class AgentForegroundService : Service() {
     }
 
     private fun acquireWakeLock() {
-        if (wakeLock != null) return
+        if (wakeLock?.isHeld == true) return
         try {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
             wakeLock = pm.newWakeLock(
@@ -586,7 +596,7 @@ class AgentForegroundService : Service() {
                 "minis:inference",
             ).apply {
                 setReferenceCounted(false)
-                acquire()
+                acquire(WAKE_LOCK_TIMEOUT_MS)
             }
             Log.d(TAG, "WakeLock acquired (PARTIAL_WAKE_LOCK)")
         } catch (e: Exception) {

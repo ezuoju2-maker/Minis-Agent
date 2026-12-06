@@ -150,4 +150,31 @@ class CommandRiskPolicyTest {
         """.trimIndent()
         assertEquals(CommandRiskPolicy.Level.WARN, CommandRiskPolicy.assess(destructiveMidScript).level)
     }
+
+    @Test
+    fun `find with destructive action on a subdirectory of the system tree is blocked`() {
+        assertEquals(CommandRiskPolicy.Level.BLOCK, level("find /etc -type f -delete"))
+        assertEquals(CommandRiskPolicy.Level.BLOCK, level("find /usr/bin -name 'python*' -exec rm {} \\;"))
+        assertEquals(CommandRiskPolicy.Level.BLOCK, level("find /var/minis/memory -type f -delete"))
+    }
+
+    @Test
+    fun `find with destructive action inside the workspace stays allowed`() {
+        assertEquals(CommandRiskPolicy.Level.SAFE, level("find /var/minis/workspace/build -name '*.o' -delete"))
+        assertEquals(CommandRiskPolicy.Level.SAFE, level("find /tmp/cache -type f -delete"))
+    }
+
+    @Test
+    fun `inline interpreter writes are surfaced as a warning`() {
+        assertEquals(
+            CommandRiskPolicy.Level.WARN,
+            level("python3 -c \"open('/etc/passwd','w').write('x')\"") ,
+        )
+        assertEquals(
+            CommandRiskPolicy.Level.WARN,
+            level("node -e \"require('fs').writeFileSync('/usr/bin/x','y')\"") ,
+        )
+        // Reading through an interpreter stays safe.
+        assertEquals(CommandRiskPolicy.Level.SAFE, level("python3 -c \"print(open('/etc/hosts').read())\"") )
+    }
 }

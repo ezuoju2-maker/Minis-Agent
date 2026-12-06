@@ -131,27 +131,47 @@ class BrowserUseManager(
         fun armBlob() { blobArmed.set(true) }
         fun disarmBlob() { blobArmed.set(false) }
 
-        fun arm() { armed.set(true) }
-        fun disarm() { armed.set(false) }
+        /**
+         * One nonce per evaluation. The wrapper we inject carries it, so a hostile page that
+         * calls __minis__.resolve() on its own cannot guess it and cannot forge a tool result.
+         */
+        @Volatile private var activeNonce: String? = null
+
+        fun arm(nonce: String) {
+            activeNonce = nonce
+            armed.set(true)
+        }
+
+        fun disarm() {
+            armed.set(false)
+            activeNonce = null
+        }
 
         @JavascriptInterface
-        fun resolve(result: String) {
-            if (!armed.compareAndSet(true, false)) {
-                Log.w(TAG, "ignored unsolicited __minis__.resolve")
+        fun resolve(result: String, nonce: String) {
+            if (!nonceMatches(nonce) || !armed.compareAndSet(true, false)) {
+                Log.w(TAG, "ignored __minis__.resolve with stale/missing nonce")
                 return
             }
             asyncJsDeferred?.complete(result)
             asyncJsDeferred = null
+            activeNonce = null
         }
 
         @JavascriptInterface
-        fun reject(error: String) {
-            if (!armed.compareAndSet(true, false)) {
-                Log.w(TAG, "ignored unsolicited __minis__.reject")
+        fun reject(error: String, nonce: String) {
+            if (!nonceMatches(nonce) || !armed.compareAndSet(true, false)) {
+                Log.w(TAG, "ignored __minis__.reject with stale/missing nonce")
                 return
             }
             asyncJsDeferred?.complete("{\"error\":${JSONObject.quote(error)}}")
             asyncJsDeferred = null
+            activeNonce = null
+        }
+
+        private fun nonceMatches(nonce: String): Boolean {
+            val expected = activeNonce ?: return false
+            return expected == nonce && nonce.length >= 16
         }
 
         @JavascriptInterface
@@ -1012,21 +1032,22 @@ class BrowserUseManager(
         return try {
             val deferred = CompletableDeferred<String>()
             asyncJsDeferred = deferred
-            jsBridge.arm()
+            val nonce = java.util.UUID.randomUUID().toString()
+            jsBridge.arm(nonce)
             val wrapped = """
                 (async function(){
                     try {
                         var __r__ = (async function(){ $script })();
                         var __v__ = await __r__;
                         if (__v__ === undefined || __v__ === null) {
-                            __minis__.resolve(String(__v__));
+                            __minis__.resolve(String(__v__), "$nonce");
                         } else if (typeof __v__ === 'object') {
-                            __minis__.resolve(JSON.stringify(__v__));
+                            __minis__.resolve(JSON.stringify(__v__), "$nonce");
                         } else {
-                            __minis__.resolve(String(__v__));
+                            __minis__.resolve(String(__v__), "$nonce");
                         }
                     } catch(e) {
-                        __minis__.reject(${BrowserUseJS.SCRIPT_THREW_JS});
+                        __minis__.reject(${BrowserUseJS.SCRIPT_THREW_JS}, "$nonce");
                     }
                 })();
             """.trimIndent()
@@ -1138,20 +1159,21 @@ class BrowserUseManager(
     private suspend fun awaitPromiseJs(js: String): String? {
         val deferred = CompletableDeferred<String>()
         asyncJsDeferred = deferred
-        jsBridge.arm()
+        val nonce = java.util.UUID.randomUUID().toString()
+        jsBridge.arm(nonce)
         val wrapped = """
             (async function(){
                 try {
                     var __v__ = await ($js);
                     if (__v__ === undefined || __v__ === null) {
-                        __minis__.resolve('null');
+                        __minis__.resolve('null', "$nonce");
                     } else if (typeof __v__ === 'object') {
-                        __minis__.resolve(JSON.stringify(__v__));
+                        __minis__.resolve(JSON.stringify(__v__), "$nonce");
                     } else {
-                        __minis__.resolve(String(__v__));
+                        __minis__.resolve(String(__v__), "$nonce");
                     }
                 } catch(e) {
-                    __minis__.reject(e && e.message ? e.message : String(e));
+                    __minis__.reject(e && e.message ? e.message : String(e), "$nonce");
                 }
             })();
         """.trimIndent()
