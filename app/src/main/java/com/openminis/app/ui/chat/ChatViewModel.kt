@@ -766,11 +766,18 @@ class ChatViewModel(
     }
 
     private fun logContextDecision(site: String, m: ContextMeasurement, threshold: Int, window: Int, result: String) {
+        // One line answers "full of what": the meter says how much, the ledger says which
+        // segment. Only under pressure — walking the whole history every turn is not free.
+        val ledger = if (threshold > 0 && m.measured >= (threshold * 0.5).toInt()) {
+            " ledger[" + com.openminis.app.data.context.ContextLedger.of(agentHistory, contextFixedTokens, window).line() + "]"
+        } else {
+            ""
+        }
         AppLogger.info(
             TAG,
             "[CtxMeter] decide site=$site model=${currentModel?.id ?: "?"} history=${m.history} fixed=${m.fixed} " +
                 "ratio=${"%.3f".format(m.ratio)}(${m.source}) measured=${m.measured} threshold=$threshold " +
-                "window=$window → $result",
+                "window=$window → $result$ledger",
         )
     }
 
@@ -2306,6 +2313,24 @@ class ChatViewModel(
                     }
                     return@launch
                 }
+                val replacedTokens = com.openminis.app.data.ContextSizeMeter.estimateTokens(toCompact)
+                val summaryTokens = com.openminis.app.data.ContextSizeMeter.estimateTokens(summary)
+                val guardReason = com.openminis.app.data.context.CompactionGuard
+                    .rejectionReason(summaryTokens, replacedTokens)
+                if (guardReason != null) {
+                    AppLogger.warning(
+                        TAG,
+                        "[Compact] rejected summary ($guardReason) summaryTokens=$summaryTokens " +
+                            "replacedTokens=$replacedTokens — keeping the original history",
+                    )
+                    withContext(Dispatchers.Main) {
+                        appendSystemInfo(
+                            "This summary would not have freed enough context — the original history was kept.",
+                            "compact",
+                        )
+                    }
+                    return@launch
+                }
 
                 val sid = realSessionId.ifEmpty { sessionId }
                 val rawDbIds: Set<String> = try {
@@ -3011,6 +3036,10 @@ class ChatViewModel(
     private suspend fun inLoopContextCheck(compactionsSoFar: Int): InLoopContextAction {
         val compactAvailable = currentContextPolicy()?.first?.let { !it.exhaustedOnly } == true &&
             compactionsSoFar < maxInLoopCompactions && !lastInLoopCompactionMadeNoProgress
+        val integrity = com.openminis.app.data.context.ToolPairIntegrity.inspect(agentHistory)
+        if (!integrity.clean) {
+            AppLogger.warning(TAG, "[ctx-integrity] outbound tool pairs are half-open: ${integrity.summary()}")
+        }
         replanTrim("in-loop", allowCollapse = !compactAvailable)
         val escalate = lastTrimPlanEscalates && compactAvailable
         if (!compactAvailable && trimmedOverHard()) {
