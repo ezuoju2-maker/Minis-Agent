@@ -6368,6 +6368,7 @@ class ChatViewModel(
 
         var loopExitedNormally = false
         var stopDiagExit = "turn-cap"
+        var completionVerificationSent = false
         var inLoopCompactions = 0
         lastInLoopCompactionMadeNoProgress = false
         var didInjectEmptyToolReminder = false
@@ -7615,6 +7616,32 @@ class ChatViewModel(
                     _canResume.value = false
                     continue
                 }
+                // "Done" is a claim, not a state: check it against the last tool outcomes before
+                // accepting the final answer. Deterministic, free, and fires at most once per run.
+                if (!completionVerificationSent) {
+                    val recent = recentToolOutcomes()
+                    if (com.openminis.app.agent.loop.CompletionCheck.needsVerification(accumulatedText, recent)) {
+                        completionVerificationSent = true
+                        val note = com.openminis.app.agent.loop.CompletionCheck.nudge(recent)
+                        agentHistory.add(
+                            LLMMessage(
+                                role = LLMMessage.Role.USER,
+                                content = note,
+                                contentParts = listOf(AgentContentPart.Text(note)),
+                            ),
+                        )
+                        AppLogger.warning(
+                            TAG_STREAM,
+                            "[completion-check] answer claimed success over failed tool results " +
+                                "(${recent.takeLast(3).joinToString { "${it.name}:${if (it.failed) "fail" else "ok"}" }}) " +
+                                "— asking for one verification turn",
+                        )
+                        withContext(Dispatchers.Main) {
+                            updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
+                        }
+                        continue
+                    }
+                }
                 // Auto-title after first exchange
                 if (turn == 0) generateSessionTitleIfNeeded()
                 val exitSnap = turnBudget.snapshot(turn)
@@ -8110,6 +8137,20 @@ class ChatViewModel(
         } else {
             AppLogger.info(TAG_STREAM, "runAgentLoop EXIT (loop body ended naturally)")
         }
+    }
+
+    /** 最近几条工具结果，按时间正序；给 CompletionCheck 做收尾交叉核对。 */
+    private fun recentToolOutcomes(limit: Int = 4): List<com.openminis.app.agent.loop.CompletionCheck.ToolOutcome> {
+        val out = ArrayList<com.openminis.app.agent.loop.CompletionCheck.ToolOutcome>()
+        for (m in agentHistory.asReversed()) {
+            for (part in m.contentParts.asReversed()) {
+                if (part is AgentContentPart.ToolResult) {
+                    out.add(com.openminis.app.agent.loop.CompletionCheck.ToolOutcome(part.name, part.isError))
+                    if (out.size >= limit) return out.asReversed()
+                }
+            }
+        }
+        return out.asReversed()
     }
 
     private fun finalizeAtTurnLimit(
