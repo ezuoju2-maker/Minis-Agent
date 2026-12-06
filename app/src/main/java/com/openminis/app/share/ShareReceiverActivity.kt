@@ -13,6 +13,11 @@ class ShareReceiverActivity : ComponentActivity() {
     companion object {
         private const val TAG = "ShareReceiver"
         private const val INLINE_TEXT_LIMIT = 1000
+
+        /** Per-file cap for shared attachments; the real check runs while streaming. */
+        private const val MAX_FILE_BYTES = 256L * 1024 * 1024
+        private const val MAX_STAGING_BYTES = 1024L * 1024 * 1024
+        private const val MIN_FREE_HEADROOM_BYTES = 64L * 1024 * 1024
     }
 
     override fun attachBaseContext(newBase: android.content.Context) {
@@ -255,12 +260,6 @@ class ShareReceiverActivity : ComponentActivity() {
     }
 
     private fun shortId(): String = UUID.randomUUID().toString().take(8)
-
-    private companion object {
-        const val MAX_FILE_BYTES = 256L * 1024 * 1024
-        const val MAX_STAGING_BYTES = 1024L * 1024 * 1024
-        const val MIN_FREE_HEADROOM_BYTES = 64L * 1024 * 1024
-    }
 
     private fun launchMainActivity() {
         val outcome = ShareHandoffPolicy.handOff(
