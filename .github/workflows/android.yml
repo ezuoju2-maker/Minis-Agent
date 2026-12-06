@@ -50,7 +50,7 @@ jobs:
           APK=$(ls app/build/outputs/apk/github/debug/*.apk 2>/dev/null | head -1)
           if [ -z "$APK" ]; then APK=$(ls app/build/outputs/apk/*/debug/*.apk | head -1); fi
           python3 scripts/verify_16kb_elf.py "$APK" | tee 16kb-report.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: minis-debug-apk
           path: |
@@ -108,7 +108,7 @@ jobs:
       - name: Summarise test results
         if: always()
         run: python3 scripts/ci-test-summary.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: unit-test-reports
@@ -167,7 +167,7 @@ jobs:
                   with open(out, "a", encoding="utf-8") as fh:
                       fh.write(text + "\n")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: eval-scorecard
@@ -185,7 +185,7 @@ jobs:
       - name: Sandbox CLI assets
         run: |
           python3 scripts/check-cli-assets.py | tee cli-assets.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: source-audit
