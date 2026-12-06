@@ -87,6 +87,16 @@ class SandboxCatalogueTest {
     }
 
     @Test
+    fun `repository, session and download tooling ship by default`() {
+        val tree = catalogueLines.flatMap { it.split("|")[3].split(" ") }.toSet()
+        // gh 让 Agent 能直接开 issue / 发 release；tmux 让长时间跑的进程活过一条命令；
+        // aria2 处理大文件下载；graphviz 画依赖图和流程图。
+        listOf("gh", "tmux", "aria2", "graphviz", "ncdu", "fzf").forEach {
+            assertTrue("缺少常用工具：$it", it in tree)
+        }
+    }
+
+    @Test
     fun `standard install excludes offensive tooling`() {
         assertTrue(
             "standard 必须排除 offsec 组，否则普通用户一装就是 nmap/sqlmap",

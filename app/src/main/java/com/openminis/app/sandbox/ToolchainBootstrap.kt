@@ -41,7 +41,7 @@ object ToolchainBootstrap {
      * an existing device — the toolchain stayed half-empty and every "install everything"
      * fix shipped in a release nobody could reach.
      */
-    private const val CATALOGUE_VERSION = 5
+    private const val CATALOGUE_VERSION = 6
     private const val LOG = "toolchain-bootstrap.log"
 
     @Volatile

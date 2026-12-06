@@ -66,4 +66,20 @@ class ToolResultCacheTest {
         ToolResultCache.put(key, "x".repeat(300_000))
         assertNull(ToolResultCache.get(key))
     }
+
+    @Test
+    fun `large repeat reads are answered with a pointer, not the body`() {
+        val body = "x".repeat(ToolResultCache.STUB_MIN_CHARS + 500)
+        val stub = ToolResultCache.stub(body, "/var/minis/offloads/tools/file_read_abc.txt", "file_read")
+        assertTrue(stub.contains("/var/minis/offloads/tools/file_read_abc.txt"))
+        assertTrue(stub.contains("NOT repeated"))
+        assertTrue(stub.length < 400)
+    }
+
+    @Test
+    fun `stub without a spill path tells the model how to get the body`() {
+        val stub = ToolResultCache.stub("y".repeat(5_000), "", "repo_map")
+        assertTrue(stub.contains("Re-run"))
+        assertTrue(stub.contains("repo_map"))
+    }
 }

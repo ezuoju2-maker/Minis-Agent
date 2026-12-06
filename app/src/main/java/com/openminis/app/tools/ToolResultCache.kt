@@ -22,6 +22,20 @@ object ToolResultCache {
         " written since. The content above comes from that earlier read; call again only if you suspect an" +
         " edit made outside this session.]"
 
+    /** Above this size a repeat read is answered with a pointer instead of the payload again. */
+    const val STUB_MIN_CHARS = 4_000
+
+    fun stub(hit: String, spillPath: String, toolName: String): String {
+        val where = if (spillPath.isNotEmpty()) {
+            "Full copy: " + spillPath + " (read it with file_read, or slice it with sed -n)."
+        } else {
+            "Re-run the same call if you need the body again."
+        }
+        return "[cache hit: " + toolName + " already returned these exact " + hit.length +
+            " chars earlier in this conversation and nothing has been written since. " +
+            "The body is NOT repeated here to save context. " + where + "]"
+    }
+
     private const val DEFAULT_TTL_MS = 300_000L
     private const val MAX_ENTRIES = 16
     private const val MAX_BYTES = 2_000_000

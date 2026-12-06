@@ -7899,13 +7899,9 @@ class ChatViewModel(
                         } else {
                             outputWithLoopWarning
                         }
-                        val llmLimits = if (name == "shell_execute") {
-                            240 to 40_000
-                        } else {
-                            300 to 28_000
-                        }
+                        val llmLimits = com.openminis.app.tools.ToolResultLimits.forTool(name)
                         val trimmedForModel = com.openminis.app.tools.ToolResultTrim.trim(
-                            outputForLlmBase, maxLines = llmLimits.first, maxChars = llmLimits.second,
+                            outputForLlmBase, maxLines = llmLimits.maxLines, maxChars = llmLimits.maxChars,
                         )
                         val spillPath = if (trimmedForModel.wasTrimmed && outputForLlmBase.length <= 8_000_000) {
                             ContextOffload.offloadContent(
@@ -8678,8 +8674,30 @@ class ChatViewModel(
         if (cacheKey != null) {
             val hit = ToolResultCache.get(cacheKey)
             if (hit != null) {
-                AppLogger.info(TAG_STREAM, "[tool-cache] served $name from cache id=${toolId.take(16)}")
                 val title = try { JSONObject(argsJson).optString("tool_title", "") } catch (_: Exception) { "" }
+                if (hit.length >= ToolResultCache.STUB_MIN_CHARS) {
+                    // The body is already in this conversation. Re-sending it burns context for
+                    // nothing, so hand back a pointer plus a spill path the model can read.
+                    val sid = activeSessionId
+                    val spill = if (sid.isEmpty()) {
+                        ""
+                    } else {
+                        com.openminis.app.data.ContextOffload.offloadContent(
+                            context, sid, hit, toolId = toolId, toolName = name,
+                        )
+                    }
+                    AppLogger.info(
+                        TAG_STREAM,
+                        "[tool-cache] stubbed repeat $name id=${toolId.take(16)} " +
+                            "chars=${hit.length} spill=${spill.ifEmpty { "none" }}",
+                    )
+                    return ToolExecutionResult(
+                        ToolResultCache.stub(hit, spill, name),
+                        true,
+                        toolTitle = title,
+                    )
+                }
+                AppLogger.info(TAG_STREAM, "[tool-cache] served $name from cache id=${toolId.take(16)}")
                 return ToolExecutionResult(hit + ToolResultCache.HIT_NOTE, true, toolTitle = title)
             }
         } else if (!ToolResultCache.isReadOnly(name)) {

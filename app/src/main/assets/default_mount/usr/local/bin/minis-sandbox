@@ -18,7 +18,7 @@ STAMP_DIR=/var/cache/minis
 FAILED_FILE="$STAMP_DIR/failed-groups"
 # 清单版本：设备上已有的 sandbox.conf 不会自动升级，导致新版本加了组、老用户永远看不到。
 # 每次改 DEFAULT 段就 +1，ensure_conf 用这个标记判断"该重写并备份旧文件"。
-CONF_VERSION=5
+CONF_VERSION=6
 BOOTSTRAP_LOG=/var/minis/workspace/.sandbox-bootstrap.log
 BOOTSTRAP_MARKER="$STAMP_DIR/bootstrap.done"
 APT_STAMP="$STAMP_DIR/apt-updated"
@@ -47,14 +47,14 @@ ensure_conf() {
 # nodejs=18.*`。写死版本会让新任务被迫降级，也会让镜像升级后装不上。
 # v4 说明：默认装的是"当前稳定版"——对绝大多数任务兼容面最广（Ubuntu 24.04 / noble 的
 # apt 版本 + PyPI/npm 最新稳定版）。确实需要旧版时用 switch 显式降级，用完可 switch 回来。
-apt|core|基础命令行|curl wget git jq yq unzip zip xz-utils tar less file tree rsync bc dos2unix nano vim-tiny bash-completion procps psmisc ca-certificates openssh-client git-lfs shellcheck bat|curl wget git jq yq batcat
+apt|core|基础命令行|curl wget git gh jq yq unzip zip xz-utils tar less file tree rsync bc dos2unix nano vim-tiny bash-completion procps psmisc ca-certificates openssh-client git-lfs shellcheck bat tmux fzf pv ncdu|curl wget git gh tmux jq yq batcat
 apt|search|搜索与查找|ripgrep fd-find silversearcher-ag plocate|rg fdfind ag
 apt|modern|现代命令行（结构化处理/基准/差异）|miller gron git-delta hyperfine|mlr gron delta hyperfine
 apt|python|Python 运行时|python3 python3-pip python3-venv python3-dev python3-yaml|python3 pip3
-apt|docs|文档与 OCR|poppler-utils qpdf pandoc pdfgrep antiword tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng fonts-noto-cjk|pdftotext pandoc tesseract
+apt|docs|文档、OCR 与图表|poppler-utils qpdf pandoc pdfgrep antiword tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng fonts-noto-cjk graphviz|pdftotext pandoc tesseract dot
 apt|media|音视频与图像|ffmpeg imagemagick ghostscript mediainfo sox libimage-exiftool-perl webp yt-dlp|ffmpeg convert exiftool
 apt|node|Node 运行时|nodejs npm|node npm
-apt|net|网络诊断|dnsutils netcat-openbsd socat iproute2 mtr-tiny httpie telnet whois iputils-ping traceroute|dig nc socat ping
+apt|net|网络诊断与下载|dnsutils netcat-openbsd socat iproute2 mtr-tiny httpie telnet whois iputils-ping traceroute aria2|dig nc socat ping aria2c
 apt|build|编译工具链|build-essential cmake pkg-config autoconf automake libtool make clang lld libssl-dev zlib1g-dev libffi-dev|gcc make cmake clang
 apt|debug|调试与追踪|gdb strace ltrace lsof|gdb strace lsof
 apt|archive|压缩与校验|p7zip-full zstd lz4 libarchive-tools|7z zstd lz4
