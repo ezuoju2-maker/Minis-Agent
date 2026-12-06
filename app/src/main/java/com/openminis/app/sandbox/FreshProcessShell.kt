@@ -317,7 +317,9 @@ internal class FreshProcessShell(
 
         const val OUTPUT_QUIET_MS = 150L
 
-        const val OUTPUT_DRAIN_CAP_MS = 2_000L
+        const val OUTPUT_DRAIN_CAP_MS = 2_500L
+
+        private const val OUTPUT_IDLE_BEFORE_CLOSE_MS = 800L
 
         private const val STDERR_SETTLE_MS = 200L
 
