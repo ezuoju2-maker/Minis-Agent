@@ -32,7 +32,10 @@ class SandboxCatalogueTest {
     @Test
     fun `catalogue version matches the marker appended to the config`() {
         val declared = Regex("CONF_VERSION=(\\d+)").find(script)?.groupValues?.get(1)?.toInt()
-        assertEquals("CONF_VERSION 应为 5（改清单必须 +1，否则老设备不会重写 sandbox.conf）", 5, declared)
+        // 版本号本身会被每次改清单推进，这里只钉住"存在且是递增过的整数"，
+        // 真正的同步约束由 ToolchainCatalogueTest 比较 Kotlin 与 shell 两处版本保证。
+        assertTrue("CONF_VERSION 必须是正整数", declared != null && declared >= 5)
+        assertTrue("配置尾巴必须写回当前版本", script.contains("printf '# catalogue: %s\\n' \"\$CONF_VERSION\""))
     }
 
     @Test
