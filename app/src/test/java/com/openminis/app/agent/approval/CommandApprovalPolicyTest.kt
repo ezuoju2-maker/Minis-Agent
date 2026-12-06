@@ -131,4 +131,41 @@ class CommandApprovalPolicyTest {
         assertTrue(p.decide("git reset --hard", CommandRisk.WARN, now, scope = "s1") is ApprovalDecision.Execute)
         assertTrue(p.decide("git reset --hard", CommandRisk.WARN, now, scope = "s2") is ApprovalDecision.Ask)
     }
+
+    @Test
+    fun `a tainted run suspends the session-wide blanket approval`() {
+        val p = CommandApprovalPolicy()
+        p.rememberScopeWide("session", now)
+        assertTrue(
+            "没有污点时批量放行照常生效",
+            p.decide("rm -rf build", CommandRisk.WARN, now) is ApprovalDecision.Execute,
+        )
+        assertTrue(
+            "读到疑似注入后必须回到逐条确认",
+            p.decide("rm -rf build", CommandRisk.WARN, now, tainted = true) is ApprovalDecision.Ask,
+        )
+    }
+
+    @Test
+    fun `a tainted run does not revoke per-command approvals`() {
+        val p = CommandApprovalPolicy()
+        p.remember("rm -rf build", ApprovalMode.ALLOW_SESSION, now)
+        assertTrue(
+            p.decide("rm -rf build", CommandRisk.WARN, now, tainted = true) is ApprovalDecision.Execute,
+        )
+    }
+
+    @Test
+    fun `blocked commands stay blocked no matter the taint`() {
+        val p = CommandApprovalPolicy()
+        p.remember("rm -rf /", ApprovalMode.ALLOW_ALWAYS, now)
+        assertTrue(p.decide("rm -rf /", CommandRisk.BLOCK, now, tainted = true) is ApprovalDecision.Refuse)
+    }
+
+    @Test
+    fun `a tainted deny still refuses`() {
+        val p = CommandApprovalPolicy()
+        p.remember("rm -rf build", ApprovalMode.DENY, now)
+        assertTrue(p.decide("rm -rf build", CommandRisk.WARN, now, tainted = true) is ApprovalDecision.Refuse)
+    }
 }

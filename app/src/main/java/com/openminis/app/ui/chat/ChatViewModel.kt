@@ -2332,6 +2332,11 @@ class ChatViewModel(
                     return@launch
                 }
 
+                AppLogger.info(
+                    TAG,
+                    "[Compact] summary accepted summaryTokens=$summaryTokens replacedTokens=$replacedTokens " +
+                        "saved=${replacedTokens - summaryTokens}",
+                )
                 val sid = realSessionId.ifEmpty { sessionId }
                 val rawDbIds: Set<String> = try {
                     chatRepository.dao.loadMessages(sid).map { it.id }.toSet()
@@ -6371,6 +6376,9 @@ class ChatViewModel(
         var scheduledResumeNudgeOwed = false
         var didStopStaleReadAloud = false
         val turnCap = helperConfig?.maxTurns ?: MAX_AGENT_TURNS
+        // A new user request starts with a clean taint slate: the previous turn's suspicious
+        // page cannot keep downgrading approvals for the rest of the session.
+        if (helperConfig == null) com.openminis.app.agent.guard.TaintLedger.reset()
         // One budget per run: turns, tool-call volume, wall clock and consecutive
         // failures. Advisory first (a note the model can act on), hard stop last.
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
@@ -8097,7 +8105,7 @@ class ChatViewModel(
                 "runAgentLoop EXIT — reason=$stopDiagExit cap=$turnCap${if (helperConfig != null) " (helper)" else ""}, finalizing as resumable",
             )
             withContext(Dispatchers.Main) {
-                finalizeAtTurnLimit(assistantId, accumulatedText, allToolBlocks)
+                finalizeAtTurnLimit(assistantId, accumulatedText, allToolBlocks, stopReason = stopDiagExit)
             }
         } else {
             AppLogger.info(TAG_STREAM, "runAgentLoop EXIT (loop body ended naturally)")
@@ -8108,6 +8116,7 @@ class ChatViewModel(
         assistantId: String,
         text: String,
         blocks: List<AssistantBlock>,
+        stopReason: String = "turn-cap",
     ) {
         updateAssistantMessage(
             assistantId, text, false, blocks,
@@ -8118,13 +8127,22 @@ class ChatViewModel(
             _streamingById.value = _streamingById.value - assistantId
         }
         val cap = helperConfig?.maxTurns ?: MAX_AGENT_TURNS
+        // 说清是哪道刹车踩的：轮次、工具次数、墙钟、连续失败，用户看到的处置建议不一样。
+        val why = when (stopReason.removePrefix("budget-")) {
+            "tool-call-cap" -> "Stopped after ${
+                com.openminis.app.agent.loop.TurnBudget.DEFAULT_MAX_TOOL_CALLS
+            } tool calls in one run to prevent a runaway loop"
+            "wall-clock-cap" -> "Stopped after the run's time budget ran out"
+            "failure-cap" -> "Stopped after several tool calls failed in a row"
+            "context-full" -> "Stopped because the conversation no longer fits the model's context window"
+            else -> "Stopped after $cap agent turns to prevent runaway tool use"
+        }
         setInlineError(
             if (helperConfig != null)
                 "The agent stopped after its $cap tool rounds without a final answer."
             else
-                "Stopped after $cap agent turns to prevent runaway " +
-                    "tool use. The model kept calling tools without finishing — tap " +
-                    "Resume to continue from here, or send a new message to start over.",
+                "$why. The task is not finished — tap Resume to continue from here, " +
+                    "or send a new message to change direction.",
         )
         markLiveInterruption()
         _canResume.value = true
@@ -8910,7 +8928,19 @@ class ChatViewModel(
                         )
                     },
                 )
-            else -> ToolExecutionResult("Unknown tool: $name", false)
+            else -> {
+                val known = runCatching { agentTools.map { it.name } }.getOrDefault(emptyList())
+                val guess = com.openminis.app.tools.ToolNameRepair.suggest(name, known)
+                val text = if (guess != null) {
+                    "Unknown tool: `$name`. Did you mean `$guess`? Call `$guess` with the same intent " +
+                        "instead of retrying the misspelled name."
+                } else {
+                    "Unknown tool: `$name`. No close match among the tools available in this run — " +
+                        "check the tool list before calling again."
+                }
+                AppLogger.warning(TAG_STREAM, "[tool-dispatch] unknown name=$name suggestion=${guess ?: "none"}")
+                ToolExecutionResult(text, false)
+            }
         }
     }
 
@@ -9702,10 +9732,12 @@ class ChatViewModel(
         reasons: List<String>,
         toolId: String,
     ): String? {
+        val tainted = com.openminis.app.agent.guard.TaintLedger.isTainted()
         val submission = approvalCoordinator.submit(
             command = command,
             risk = com.openminis.app.agent.approval.CommandRisk.WARN,
             nowMs = System.currentTimeMillis(),
+            tainted = tainted,
         )
         when (submission) {
             is com.openminis.app.agent.approval.Submission.Run -> return null
@@ -9719,17 +9751,28 @@ class ChatViewModel(
         val deny = "拒绝"
         val options = org.json.JSONArray()
             .put(JSONObject().put("label", allowOnce).put("description", "本会话内同一类命令不再询问"))
-            .put(
+        // 读到注入时不给"全部放行"这个选项：策略会把作用域放行降级回逐条确认，
+        // 给了也是假装生效，不如直接不出现。
+        if (!tainted) {
+            options.put(
                 JSONObject().put("label", allowSessionAll)
                     .put("description", "本会话内所有需确认的命令都不再询问；危险命令仍会被拦截"),
             )
+        }
+        options
             .put(JSONObject().put("label", allowAlways).put("description", "永久允许这一类命令"))
             .put(JSONObject().put("label", deny).put("description", "不执行，并让模型换更安全的做法"))
         val question = JSONObject()
             .put("type", "options")
             .put("question", "需要你确认这条命令：\n`" + command.take(160) + "`")
             .put("options", options)
-        if (reasons.isNotEmpty()) question.put("header", reasons.joinToString("; ").take(80))
+        val taintNote = if (tainted) {
+            "上一份工具结果里出现疑似指令注入（" +
+                (com.openminis.app.agent.guard.TaintLedger.lastTool ?: "未知来源") +
+                "），本会话的批量放行已暂停，这条需要你亲自确认。"
+        } else null
+        val header = (listOfNotNull(taintNote) + reasons).joinToString("; ")
+        if (header.isNotEmpty()) question.put("header", header.take(160))
         val argsJson = JSONObject().put("questions", org.json.JSONArray().put(question)).toString()
         val result = try {
             com.openminis.app.agent.userask.UserAskToolRunner.execute(
@@ -9766,6 +9809,15 @@ class ChatViewModel(
             else -> com.openminis.app.agent.approval.ApprovalMode.DENY
         }
         val resolution = approvalCoordinator.resolve(pending, mode, System.currentTimeMillis())
+        // 审计：谁在什么情况下放行了哪条命令。指纹而不是原文，避免把命令里的密钥写进事件流。
+        com.openminis.app.observability.TraceLog.record(
+            kind = "approval",
+            name = "shell_execute",
+            durationMs = 0,
+            ok = resolution is com.openminis.app.agent.approval.Resolution.Approved,
+            summary = "mode=$mode tainted=$tainted risk=WARN fp=" +
+                approvalCoordinator.fingerprint(command).take(120),
+        )
         return when (resolution) {
             is com.openminis.app.agent.approval.Resolution.Approved -> null
             is com.openminis.app.agent.approval.Resolution.Denied ->
@@ -13265,8 +13317,15 @@ internal object BrowserArtifacts {
 }
 
 internal object ToolResultWrap {
-    fun part(id: String, name: String, content: String, result: ToolExecutionResult): AgentContentPart.ToolResult =
-        AgentContentPart.ToolResult(
+    fun part(id: String, name: String, content: String, result: ToolExecutionResult): AgentContentPart.ToolResult {
+        // 记一笔污点：这份数据里如果有"忽略之前的指令"之类的话，后面的批量放行要降级。
+        if (com.openminis.app.agent.guard.TaintLedger.observe(name, content)) {
+            AppLogger.warning(
+                "TaintLedger",
+                "tool result looks like an instruction injection: tool=$name chars=${content.length}",
+            )
+        }
+        return AgentContentPart.ToolResult(
                             id = id,
                             name = name,
                             content = com.openminis.app.agent.guard.UntrustedContent.wrap(name, content),
@@ -13275,6 +13334,7 @@ internal object ToolResultWrap {
                             imageMimeType = result.imageMimeType,
                             imageLinuxPath = result.imageLinuxPath,
                         )
+    }
 
     fun historyMessage(resultParts: List<AgentContentPart>, dbMessageId: String?): LLMMessage =
             LLMMessage(

@@ -30,7 +30,7 @@ object SandboxToolchain {
     private val BASE_GROUPS = listOf("core", "search", "python", "uv")
     private val FULL_GROUPS = listOf(
         "science", "data", "docs", "media", "net", "db", "crypto",
-        "archive", "node", "build", "ts", "dev", "web", "offsec", "offsec-py",
+        "archive", "node", "build", "ts", "dev", "web", "modern", "code", "offsec", "offsec-py",
     )
 
     /**

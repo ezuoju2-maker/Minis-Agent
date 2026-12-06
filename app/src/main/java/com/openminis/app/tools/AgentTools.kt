@@ -135,7 +135,8 @@ object AgentTools {
             "in /var/minis/workspace (the folder the user sees); HOME is /root. " +
             "Timeout is chosen automatically by command type (quick commands 1 min, network 3 min, " +
             "package installs 10 min, builds 20 min) unless you set the timeout parameter explicitly. " +
-            "PREINSTALLED TOOLCHAIN (already in the image, do not install again): curl wget git jq yq rg fd tree rsync 7z zstd sqlite3 openssl gpg age; python3 with pip + uv, numpy pandas matplotlib scipy polars duckdb openpyxl beautifulsoup4 lxml pypdf pdfplumber requests httpx pydantic pytest ruff; pandoc poppler(pdftotext) tesseract ffmpeg imagemagick exiftool yt-dlp; node/npm/tsc/tsx; gcc clang cmake make; gdb strace. " +
+            "PREINSTALLED TOOLCHAIN (already in the image, do not install again): curl wget git jq yq rg fd tree rsync 7z zstd sqlite3 openssl gpg age; python3 with pip + uv, numpy pandas matplotlib scipy polars duckdb openpyxl beautifulsoup4 lxml pypdf pdfplumber requests httpx pydantic pytest ruff; pandoc poppler(pdftotext) tesseract ffmpeg imagemagick exiftool yt-dlp; node/npm/tsc/tsx; gcc clang cmake make; gdb strace; " +
+            "structural helpers: miller(mlr) gron delta hyperfine ast-grep(sg) csvkit. " +
             "Check with `minis-sandbox ready` (exit 0 = usable now) or `minis-sandbox status` (per group). " +
             "Add a missing package with `minis-sandbox add <apt-pkg | pip:pkg | npm:pkg>` (constraints allowed, e.g. 'numpy<2'); " +
             "list versions with `minis-sandbox versions <pkg>`; change version with `minis-sandbox switch <pkg=ver | pip:pkg==ver | npm:pkg@ver>` " +

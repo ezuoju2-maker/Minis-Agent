@@ -51,7 +51,13 @@ class CommandApprovalPolicy(
         return sb.toString().replace(Regex("\\s+"), " ").trim()
     }
 
-    fun decide(command: String, risk: CommandRisk, nowMs: Long, scope: String = "session"): ApprovalDecision {
+    fun decide(
+        command: String,
+        risk: CommandRisk,
+        nowMs: Long,
+        scope: String = "session",
+        tainted: Boolean = false,
+    ): ApprovalDecision {
         val key = scopedKey(scope, command)
         expire(nowMs)
         // "always allow" is the one mode the user chose without a session in mind.
@@ -63,6 +69,9 @@ class CommandApprovalPolicy(
             CommandRisk.SAFE -> return ApprovalDecision.Execute
             CommandRisk.WARN -> {
                 if (mem == null) return ApprovalDecision.Ask
+                // 用户给的是"这个会话别再问"，不是"让网页替我决定"。读到疑似指令注入后，
+                // 作用域级放行必须降级回逐条确认；逐条批准过的同一条命令不受影响。
+                if (tainted && mem.mode == ApprovalMode.ALLOW_ALL_SESSION) return ApprovalDecision.Ask
                 return when (mem.mode) {
                     ApprovalMode.ALLOW_SESSION,
                     ApprovalMode.ALLOW_ALL_SESSION,

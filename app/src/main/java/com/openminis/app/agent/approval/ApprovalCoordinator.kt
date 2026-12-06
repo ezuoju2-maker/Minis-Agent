@@ -28,9 +28,15 @@ class ApprovalCoordinator(
     private var nextId = 1L
     private val open = HashMap<Long, Pending>()
 
-    fun submit(command: String, risk: CommandRisk, nowMs: Long, scope: String = "session"): Submission {
+    fun submit(
+        command: String,
+        risk: CommandRisk,
+        nowMs: Long,
+        scope: String = "session",
+        tainted: Boolean = false,
+    ): Submission {
         expireOutstanding(nowMs)
-        return when (val d = policy.decide(command, risk, nowMs, scope)) {
+        return when (val d = policy.decide(command, risk, nowMs, scope, tainted)) {
             is ApprovalDecision.Execute -> Submission.Run(command)
             is ApprovalDecision.Refuse -> Submission.Refused(d.reason)
             ApprovalDecision.Ask -> {
@@ -70,6 +76,9 @@ class ApprovalCoordinator(
     }
 
     fun openCount(): Int = open.size
+
+    /** 审计用：命令指纹（不含引号差异），不要拿它当授权凭据。 */
+    fun fingerprint(command: String): String = policy.fingerprint(command)
 
     fun feedback(resolution: Resolution, risk: CommandRisk): String = when (resolution) {
         is Resolution.Approved -> "User approved the command. It ran once and the choice was remembered as ${

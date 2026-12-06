@@ -26,13 +26,14 @@ Agent 在 PRoot 里跑命令，rootfs 是一个精简 Ubuntu 24.04（noble），
 | docs | poppler、qpdf、pandoc、pdfgrep、tesseract（中英）、思源字体 |
 | media | ffmpeg、ImageMagick、ghostscript、mediainfo、sox、exiftool、webp、yt-dlp |
 | net | dig、nc、socat、iproute2、mtr、httpie、ping、traceroute、whois |
+| modern | miller（mlr，CSV/JSON 结构化处理）、gron（JSON 拍平）、delta（结构化 diff）、hyperfine（基准） |
 | build | build-essential、cmake、clang、lld、ssl/zlib/ffi 头文件 |
 | debug | gdb、strace、ltrace、lsof |
 | archive | 7z、zstd、lz4、bsdtar |
 | db | sqlite3、redis-tools、postgresql-client、mariadb-client |
 | crypto | gnupg、openssl、age |
-| node / ts / web | node+npm；typescript+tsx；prettier/eslint/pnpm |
-| science / data | numpy pandas matplotlib scipy pillow openpyxl bs4 lxml pyyaml requests pypdf pdfplumber tabulate sympy；duckdb polars pyarrow xlsxwriter |
+| node / ts / web / code | node+npm；typescript+tsx；prettier/eslint/pnpm；ast-grep（`sg`，结构化代码搜索/改写） |
+| science / data | numpy pandas matplotlib scipy pillow openpyxl bs4 lxml pyyaml requests pypdf pdfplumber tabulate sympy；duckdb polars pyarrow xlsxwriter csvkit |
 | agent / dev | httpx rich tqdm tenacity pydantic jsonschema jinja2 dotenv；pytest ruff black mypy ipython |
 | uv | uv |
 | offsec / offsec-py | 授权靶场用；**standard/full 别名会排除它们**，只有显式 `install offsec` 才装 |

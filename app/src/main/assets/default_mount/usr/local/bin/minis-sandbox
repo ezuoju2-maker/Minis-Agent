@@ -18,7 +18,7 @@ STAMP_DIR=/var/cache/minis
 FAILED_FILE="$STAMP_DIR/failed-groups"
 # 清单版本：设备上已有的 sandbox.conf 不会自动升级，导致新版本加了组、老用户永远看不到。
 # 每次改 DEFAULT 段就 +1，ensure_conf 用这个标记判断"该重写并备份旧文件"。
-CONF_VERSION=4
+CONF_VERSION=5
 BOOTSTRAP_LOG=/var/minis/workspace/.sandbox-bootstrap.log
 BOOTSTRAP_MARKER="$STAMP_DIR/bootstrap.done"
 APT_STAMP="$STAMP_DIR/apt-updated"
@@ -49,6 +49,7 @@ ensure_conf() {
 # apt 版本 + PyPI/npm 最新稳定版）。确实需要旧版时用 switch 显式降级，用完可 switch 回来。
 apt|core|基础命令行|curl wget git jq yq unzip zip xz-utils tar less file tree rsync bc dos2unix nano vim-tiny bash-completion procps psmisc ca-certificates openssh-client git-lfs shellcheck bat|curl wget git jq yq batcat
 apt|search|搜索与查找|ripgrep fd-find silversearcher-ag plocate|rg fdfind ag
+apt|modern|现代命令行（结构化处理/基准/差异）|miller gron git-delta hyperfine|mlr gron delta hyperfine
 apt|python|Python 运行时|python3 python3-pip python3-venv python3-dev python3-yaml|python3 pip3
 apt|docs|文档与 OCR|poppler-utils qpdf pandoc pdfgrep antiword tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng fonts-noto-cjk|pdftotext pandoc tesseract
 apt|media|音视频与图像|ffmpeg imagemagick ghostscript mediainfo sox libimage-exiftool-perl webp yt-dlp|ffmpeg convert exiftool
@@ -60,12 +61,13 @@ apt|archive|压缩与校验|p7zip-full zstd lz4 libarchive-tools|7z zstd lz4
 apt|db|数据库客户端|sqlite3 redis-tools postgresql-client mariadb-client|sqlite3 mariadb
 apt|crypto|加密与证书|gnupg openssl age|gpg openssl
 pip|science|科学计算|numpy pandas matplotlib scipy pillow openpyxl beautifulsoup4 lxml pyyaml requests pypdf pdfplumber tabulate sympy regex|py:numpy py:pandas py:matplotlib
-pip|data|数据分析加速|duckdb polars pyarrow xlsxwriter|py:duckdb
+pip|data|数据分析加速|duckdb polars pyarrow xlsxwriter csvkit|py:duckdb
 pip|agent|Agent 常用库|httpx rich tqdm tenacity pydantic jsonschema jinja2 python-dotenv|py:httpx py:rich
 pip|dev|Python 开发工具|pytest ruff black mypy ipython|py:pytest py:ruff
 pip|uv|Python 包管理器|uv|uv
 npm|ts|TypeScript 与 tsx|typescript tsx|npm:typescript
 npm|web|前端工具|prettier eslint pnpm|npm:prettier
+npm|code|结构化代码搜索|@ast-grep/cli|npm:@ast-grep/cli
 apt|offsec|安全测试（授权靶场）|nmap sqlmap nikto hydra john hashcat gobuster ffuf whatweb proxychains4 netcat-openbsd dnsutils|nmap sqlmap ffuf
 pip|offsec-py|渗透 Python 库|impacket mitmproxy pycryptodome|py:impacket
 DEFAULT

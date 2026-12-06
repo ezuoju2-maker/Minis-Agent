@@ -32,7 +32,7 @@ class SandboxCatalogueTest {
     @Test
     fun `catalogue version matches the marker appended to the config`() {
         val declared = Regex("CONF_VERSION=(\\d+)").find(script)?.groupValues?.get(1)?.toInt()
-        assertEquals("CONF_VERSION 应为 4（改清单必须 +1，否则老设备不会重写 sandbox.conf）", 4, declared)
+        assertEquals("CONF_VERSION 应为 5（改清单必须 +1，否则老设备不会重写 sandbox.conf）", 5, declared)
     }
 
     @Test
@@ -69,12 +69,13 @@ class SandboxCatalogueTest {
         listOf(
             "core", "search", "python", "uv", "docs", "media", "node", "net",
             "build", "debug", "archive", "db", "crypto", "science", "data", "agent", "dev", "web", "ts",
+            "modern", "code",
         ).forEach { assertTrue("缺少组：$it", it in groups) }
 
         val tree = catalogueLines.flatMap { it.split("|")[3].split(" ") }.toSet()
         listOf(
             "ripgrep", "jq", "yq", "bat", "python3", "sqlite3", "pandoc", "ffmpeg",
-            "nodejs", "clang", "cmake", "openssl",
+            "nodejs", "clang", "cmake", "openssl", "miller", "gron", "hyperfine",
         ).forEach { assertTrue("缺少关键包：$it", it in tree) }
 
         val pipPkgs = catalogueLines.filter { it.startsWith("pip|") }
