@@ -24,3 +24,6 @@ __pycache__/
 # local CI artifact downloads
 /repo/dl*/
 /dl*/
+
+# local build logs
+*.log
