@@ -34,9 +34,12 @@ class SandboxScriptBehaviourTest {
 
     private fun catalogue(dir: File): File {
         val conf = File(dir, "sandbox.conf")
+        // 版本号必须和脚本里的 CONF_VERSION 一致，否则脚本会认为这是老清单并重写它。
+        val version = Regex("CONF_VERSION=(\\d+)").find(script.readText())?.groupValues?.get(1)
+            ?: error("CONF_VERSION missing")
         conf.writeText(
             """
-            # catalogue: 4
+            # catalogue: $version
             apt|core|t|true|minis-fake-a
             apt|search|t|true|minis-fake-b
             apt|python|t|true|minis-fake-c

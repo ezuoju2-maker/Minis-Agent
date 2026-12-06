@@ -72,9 +72,11 @@ class ToolchainCatalogueTest {
         for (line in lines) {
             val packages = line.split('|').getOrNull(3).orEmpty()
             for (pkg in packages.split(' ').filter { it.isNotBlank() }) {
-                assertFalse("no pinned version in $pkg", pkg.contains("=="))
-                assertFalse("no pinned version in $pkg", Regex(".+=\\d").containsMatchIn(pkg))
-                assertFalse("no pinned version in $pkg", pkg.contains("@"))
+                // npm scope 的 `@scope/name` 是包名的一部分，不是版本；版本后缀才是要拦的。
+                val body = pkg.removePrefix("@")
+                assertFalse("no pinned version in $pkg", body.contains("="))
+                assertFalse("no pinned version in $pkg", body.contains("@"))
+                assertFalse("no pinned version in $pkg", Regex("@\\d").containsMatchIn(pkg))
             }
         }
     }

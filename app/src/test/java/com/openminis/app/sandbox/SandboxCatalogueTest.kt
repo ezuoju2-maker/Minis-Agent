@@ -55,9 +55,11 @@ class SandboxCatalogueTest {
         for (line in catalogueLines) {
             val packages = line.split("|")[3].split(" ")
             for (p in packages) {
+                // `@scope/name` 的 @ 是 npm 包名的一部分；版本后缀（`=1.2`、`@1.2`）才禁止。
+                val body = p.removePrefix("@")
                 assertTrue(
                     "包名不应带版本号（用 switch 决定版本）：$p in $line",
-                    !p.contains("=") && !p.contains("==") && !p.contains("@"),
+                    !body.contains("=") && !body.contains("@"),
                 )
             }
         }
