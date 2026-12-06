@@ -20,7 +20,7 @@ class SandboxCatalogueTest {
 
     private val script: String by lazy {
         val root = ProductionSources.mainRoot() ?: error("main source root not found")
-        File(root, "../../../assets/default_mount/usr/local/bin/minis-sandbox").canonicalFile.readText()
+        File(root, "../../../../assets/default_mount/usr/local/bin/minis-sandbox").canonicalFile.readText()
     }
 
     private val catalogueLines: List<String> by lazy {

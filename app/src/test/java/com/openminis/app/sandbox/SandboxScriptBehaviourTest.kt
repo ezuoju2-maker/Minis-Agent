@@ -19,7 +19,7 @@ class SandboxScriptBehaviourTest {
 
     private val script: File by lazy {
         val root = ProductionSources.mainRoot() ?: error("main source root not found")
-        File(root, "../../../assets/default_mount/usr/local/bin/minis-sandbox").canonicalFile
+        File(root, "../../../../assets/default_mount/usr/local/bin/minis-sandbox").canonicalFile
     }
 
     private fun runReady(conf: File, path: String): Pair<Int, String> {
