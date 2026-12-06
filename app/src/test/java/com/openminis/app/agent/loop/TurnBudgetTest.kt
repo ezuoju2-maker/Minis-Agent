@@ -40,16 +40,15 @@ class TurnBudgetTest {
 
     @Test
     fun `eighty percent of the turn allowance asks the model to wrap up`() {
-        val snap = budget().snapshot(8)
+        val snap = budget(turns = 20).snapshot(16)
         assertEquals(BudgetPressure.WRAP_UP, snap.pressure)
-        assertEquals(2, snap.turnsLeft)
+        assertEquals(4, snap.turnsLeft)
     }
 
     @Test
     fun `two turns left is critical, not wrap-up`() {
-        val snap = budget().snapshot(8)
-        assertEquals(BudgetPressure.WRAP_UP, snap.pressure)
-        assertEquals(BudgetPressure.CRITICAL, budget().snapshot(9).pressure)
+        assertEquals(BudgetPressure.WRAP_UP, budget(turns = 20).snapshot(16).pressure)
+        assertEquals(BudgetPressure.CRITICAL, budget(turns = 20).snapshot(18).pressure)
     }
 
     @Test
@@ -118,16 +117,16 @@ class TurnBudgetTest {
 
     @Test
     fun `notices escalate once per level and never repeat`() {
-        val b = budget()
-        val wrap = b.snapshot(8)
+        val b = budget(turns = 20)
+        val wrap = b.snapshot(16)
         assertEquals(BudgetPressure.WRAP_UP, b.takeNotice(wrap))
         assertNull(b.takeNotice(wrap))
 
-        val critical = b.snapshot(9)
+        val critical = b.snapshot(18)
         assertEquals(BudgetPressure.CRITICAL, b.takeNotice(critical))
         assertNull(b.takeNotice(critical))
 
-        assertNull(b.takeNotice(b.snapshot(10)))
+        assertNull(b.takeNotice(b.snapshot(20)))
     }
 
     @Test
@@ -142,9 +141,9 @@ class TurnBudgetTest {
     fun `notice text states what is left, in numbers`() {
         val b = budget()
         b.noteToolCalls(7)
-        val snap = b.snapshot(8)
+        val snap = b.snapshot(1)
         val wrap = TurnBudget.noticeText(BudgetPressure.WRAP_UP, snap)
-        assertTrue(wrap.contains("2 turns"))
+        assertTrue(wrap.contains("9 turns"))
         assertTrue(wrap.contains("3 tool calls"))
         assertTrue(wrap.contains("wrap", ignoreCase = true) || wrap.contains("Finish", ignoreCase = true))
 

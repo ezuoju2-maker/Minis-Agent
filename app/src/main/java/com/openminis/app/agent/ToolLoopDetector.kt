@@ -270,10 +270,7 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
                     a.argsHash == b.argsHash &&
                     a.resultHash != null &&
                     a.resultHash == b.resultHash
-                // A repeat of the *same* call is not an oscillation; the identical-argument
-                // counters above already own that case and warn at their own threshold.
-                val differs = a.argsHash != b.argsHash || a.toolName != b.toolName
-                if (!same || !differs) break
+                if (!same) break
                 matched++
                 i--
             }
@@ -281,6 +278,10 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
             val complete = matched % period == 0
             // Speak once, at the first complete cycle; later cycles would repeat it.
             if (!complete || cycles != config.oscillationCycles) continue
+            // A repeat of the *same* call is not an oscillation; the identical-argument
+            // counters above own that case and warn at their own threshold.
+            val cycleEntries = list.takeLast(matched).take(period)
+            if (cycleEntries.map { it.toolName to it.argsHash }.distinct().size < 2) continue
             val names = list.takeLast(matched).take(period).map { it.toolName }.distinct()
             AppLogger.warning(
                 "ToolLoopDetector",
