@@ -11,6 +11,7 @@ data class ToolCallRecord(
     val resultHash: String? = null,
     val unknownToolName: String? = null,
     val toolCallId: String? = null,
+    val failed: Boolean = false,
     val timestamp: Long = System.currentTimeMillis(),
 )
 
@@ -33,10 +34,27 @@ data class ToolLoopConfig(
     val criticalThreshold: Int = 20,
     val globalCircuitBreakerThreshold: Int = 30,
     val toolTitleReminderEvery: Int = 10,
+    /**
+     * A/B/A/B with identical arguments and identical results is a loop even though
+     * no single call repeats back-to-back, which is what the streak counters miss.
+     * Two full cycles is the earliest point where it is unambiguous.
+     */
+    val oscillationCycles: Int = 2,
+    /**
+     * Different arguments, byte-identical result: the agent is rewording the same
+     * doomed action (a grep that keeps missing, an edit that keeps failing to apply).
+     * Four distinct attempts is enough to call it no-new-information.
+     */
+    val sameResultStreak: Int = 4,
+    /** Consecutive failed tool calls before the model is told to change approach. */
+    val failureStreak: Int = 5,
 ) {
     init {
         require(warningThreshold > 0) { "warningThreshold must be positive" }
         require(toolTitleReminderEvery > 0) { "toolTitleReminderEvery must be positive" }
+        require(oscillationCycles >= 1) { "oscillationCycles must be at least 1" }
+        require(sameResultStreak >= 2) { "sameResultStreak must be at least 2" }
+        require(failureStreak >= 2) { "failureStreak must be at least 2" }
         require(warningThreshold < criticalThreshold) {
             "warningThreshold ($warningThreshold) must be < criticalThreshold ($criticalThreshold)"
         }
@@ -159,6 +177,7 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
         val argsHash = argsHashFor(toolName, params)
         val resultHash = resultHashFor(result, errorMessage)
         val unknownToolName = extractUnknownToolName(errorMessage)
+        val failed = errorMessage != null
 
         history.addLast(ToolCallRecord(
             toolName = toolName,
@@ -166,8 +185,13 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
             resultHash = resultHash,
             unknownToolName = unknownToolName,
             toolCallId = toolCallId,
+            failed = failed,
         ))
         while (history.size > config.historySize) history.removeFirst()
+
+        // Stalls that the per-call counters above cannot see: a failure run, an
+        // A/B/A/B alternation, and different commands returning the same bytes.
+        stallVerdict(toolName, failed)?.let { return@synchronized it }
 
         if (isPollTool(toolName, params)) {
             val streak = getNoProgressStreak(toolName, argsHash)
@@ -196,6 +220,104 @@ class ToolLoopDetector(private val config: ToolLoopConfig = ToolLoopConfig()) {
         return LoopCheckResult.NONE
     }
 
+
+    private fun stallVerdict(toolName: String, failed: Boolean): LoopCheckResult? {
+        if (failed) {
+            val streak = trailingFailureStreak()
+            if (streak == config.failureStreak || streak == config.failureStreak * 2) {
+                AppLogger.warning(
+                    "ToolLoopDetector",
+                    "WARNING failure_streak tool=$toolName streak=$streak",
+                )
+                return LoopCheckResult(
+                    Level.WARNING,
+                    "[LOOP WARNING] The last $streak tool calls failed. Do not repeat the same " +
+                        "approach. Read the last error, change one concrete thing (path, permission, " +
+                        "argument), or report the blocker instead of retrying.",
+                    "fail:$streak",
+                )
+            }
+        }
+        oscillationVerdict()?.let { return it }
+        sameResultVerdict()?.let { return it }
+        return null
+    }
+
+    private fun trailingFailureStreak(): Int {
+        var streak = 0
+        for (rec in history.reversed()) {
+            if (!rec.failed) break
+            streak++
+        }
+        return streak
+    }
+
+    /**
+     * A,B,A,B,(A,B) with the same arguments and the same results. Each call differs
+     * from its immediate predecessor, so the "identical arguments" counter never
+     * fires, yet the run is going nowhere.
+     */
+    private fun oscillationVerdict(): LoopCheckResult? {
+        for (period in 2..3) {
+            if (history.size < period * 2) continue
+            val list = history.toList()
+            var matched = period
+            var i = list.size - 1 - period
+            while (i >= 0) {
+                val a = list[i]
+                val b = list[i + period]
+                val same = a.toolName == b.toolName &&
+                    a.argsHash == b.argsHash &&
+                    a.resultHash != null &&
+                    a.resultHash == b.resultHash
+                // A repeat of the *same* call is not an oscillation; the identical-argument
+                // counters above already own that case and warn at their own threshold.
+                val differs = a.argsHash != b.argsHash || a.toolName != b.toolName
+                if (!same || !differs) break
+                matched++
+                i--
+            }
+            val cycles = matched / period
+            val complete = matched % period == 0
+            // Speak once, at the first complete cycle; later cycles would repeat it.
+            if (!complete || cycles != config.oscillationCycles) continue
+            val names = list.takeLast(matched).take(period).map { it.toolName }.distinct()
+            AppLogger.warning(
+                "ToolLoopDetector",
+                "WARNING oscillation period=$period cycles=$cycles tools=$names",
+            )
+            return LoopCheckResult(
+                Level.WARNING,
+                "[LOOP WARNING] You are alternating between ${names.joinToString(" and ")} " +
+                    "with no new information for $cycles cycles. Pick one, finish it, or change " +
+                    "the plan instead of going back and forth.",
+                "osc:$period:${list.last().argsHash}",
+            )
+        }
+        return null
+    }
+
+    /**
+     * Same tool, different arguments, byte-identical result. Rewording a command
+     * that keeps producing the same answer is still one step, not four.
+     */
+    private fun sameResultVerdict(): LoopCheckResult? {
+        val n = config.sameResultStreak
+        if (history.size < n) return null
+        val tail = history.toList().takeLast(n)
+        if (tail.map { it.toolName }.distinct().size != 1) return null
+        if (tail.map { it.argsHash }.distinct().size != n) return null
+        val result = tail.first().resultHash ?: return null
+        if (tail.any { it.resultHash != result }) return null
+        val tool = tail.first().toolName
+        AppLogger.warning("ToolLoopDetector", "WARNING same_result tool=$tool attempts=$n")
+        return LoopCheckResult(
+            Level.WARNING,
+            "[LOOP WARNING] $n different $tool calls produced identical output. The step is not " +
+                "advancing; inspect why the result never changes before trying a fifth variation.",
+            "same:$tool:$result",
+        )
+    }
 
     private fun countUnknownStreakFromTail(toolName: String): Int {
         var streak = 0
