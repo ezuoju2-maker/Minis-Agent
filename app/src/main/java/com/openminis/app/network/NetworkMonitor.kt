@@ -135,6 +135,10 @@ class NetworkMonitor {
             try {
                 RootfsManager.getInstance(ctx).refreshDns()
                 Log.d(TAG, "[DNS] sandbox resolv.conf refreshed ($reason)")
+                // A bootstrap that failed while the network was down should get another chance
+                // as soon as Wi-Fi/validated connectivity comes back.
+                runCatching { com.openminis.app.sandbox.ToolchainBootstrap.maybeStart(ctx) }
+                    .onFailure { Log.w(TAG, "[Toolchain] retry skipped: ${it.message}") }
             } catch (t: Throwable) {
                 Log.w(TAG, "[DNS] refresh failed ($reason): ${t.message}")
             }

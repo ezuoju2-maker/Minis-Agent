@@ -10,6 +10,7 @@ minis-dns — container DNS
   minis-dns auto                follow the system resolver (default)
   minis-dns set IP [IP...]      pin up to 3 servers, e.g. 223.5.5.5 2400:3200::1
   minis-dns test [host]         resolve a host inside the sandbox (default github.com)
+  minis-dns doctor              compare getent / curl / python paths and say which one is broken
 
 Sets are applied immediately and recorded in the config audit log.
 EOF
@@ -45,6 +46,48 @@ case "${1:-}" in
       echo "no resolver client available (getent / nslookup)"
       exit 1
     fi
+    ;;
+  doctor)
+    host=${2:-example.com}
+    fail=0
+    echo "== getent"
+    if command -v getent >/dev/null 2>&1; then
+      if getent hosts "$host"; then echo "  OK"; else echo "  FAIL"; fail=$((fail+1)); fi
+    else
+      echo "  SKIP (no getent)"
+    fi
+    echo "== curl"
+    if command -v curl >/dev/null 2>&1; then
+      if curl -sS -m 8 -o /dev/null -w '  HTTP %{http_code} in %{time_total}s\n' "https://$host/"; then
+        echo "  OK"
+      else
+        echo "  FAIL"
+        fail=$((fail+1))
+        echo "  hint: 试 curl --resolve，若直连成功而域名失败，基本是 resolver 或代理问题"
+      fi
+    else
+      echo "  SKIP (no curl)"
+    fi
+    echo "== python urllib"
+    if command -v python3 >/dev/null 2>&1; then
+      if python3 - "$host" <<'PY'
+import sys, urllib.request
+urllib.request.urlopen("https://" + sys.argv[1], timeout=8).read(1)
+PY
+      then echo "  OK"; else echo "  FAIL"; fail=$((fail+1)); fi
+    else
+      echo "  SKIP (no python3)"
+    fi
+    echo "== env"
+    env | grep -iE '^(http|https|all|no)_proxy=' || echo "  (no proxy variables)"
+    echo "== resolv.conf"
+    grep -v '^#' /etc/resolv.conf 2>/dev/null || echo "  (unreadable)"
+    if [ "$fail" -eq 0 ]; then
+      echo "结论：三条解析路径都可用"
+      exit 0
+    fi
+    echo "结论：$fail 条路径失败。minis-dns auto 重写解析器；仍失败时把上面输出交给 agent。"
+    exit 1
     ;;
   -h|--help|help)
     usage

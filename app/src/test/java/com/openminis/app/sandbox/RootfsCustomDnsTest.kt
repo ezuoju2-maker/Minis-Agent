@@ -128,7 +128,8 @@ class RootfsCustomDnsTest {
         assertTrue(planAt in 0 until systemAt)
         assertTrue(body.contains("writeResolvConf(ContainerDns.customResolvConf(plan.servers))"))
         assertTrue(body.contains("linkProps.dnsServers"))
-        assertTrue(body.contains("nameserver 8.8.8.8"))
+        assertTrue(body.contains("223.5.5.5"))
+        assertTrue(body.contains("8.8.8.8"))
         assertEquals(1, Regex("""File\(rootfsDir, "etc/resolv\.conf"\)""").findAll(src).count())
     }
 

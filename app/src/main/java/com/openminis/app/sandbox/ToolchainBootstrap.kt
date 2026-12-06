@@ -21,12 +21,19 @@ import kotlinx.coroutines.launch
  * Versions are never pinned here: `minis-sandbox bootstrap` installs whatever the distro/mirror
  * currently provides, and the agent can move any single tool to another version later with
  * `minis-sandbox switch pkg=ver` / `add`.
+ *
+ * Since 2.2.11 a partial install is no longer treated as "nothing happened": `minis-sandbox`
+ * keeps going after a failing group and writes the names of the failed groups to
+ * `/var/cache/minis/failed-groups`. The marker records them, and the next pass retries only
+ * those groups instead of re-running a 45-minute full install (or, worse, retrying it on every
+ * boot because the exit code never reached zero).
  */
 object ToolchainBootstrap {
 
     private const val TAG = "ToolchainBootstrap"
     private const val TIMEOUT_MS = 45 * 60 * 1000L
     private const val MARKER = "toolchain-bootstrap.done"
+    private const val MAX_PARTIAL_ATTEMPTS = 3
 
     /**
      * Must match `CONF_VERSION` in assets/default_mount/usr/local/bin/minis-sandbox.
@@ -37,39 +44,86 @@ object ToolchainBootstrap {
     private const val CATALOGUE_VERSION = 3
     private const val LOG = "toolchain-bootstrap.log"
 
+    @Volatile
+    private var running = false
+
     fun maybeStart(context: Context) {
+        if (running) return
+        if (!PRootKernel.isBooted) {
+            Log.i(TAG, "skipping bootstrap: sandbox not booted yet")
+            return
+        }
         val app = context.applicationContext
         val filesDir = app.filesDir
         val marker = File(filesDir, MARKER)
-        if (marker.isFile && marker.readText().contains("catalogue=$CATALOGUE_VERSION")) return
+        val state = readMarker(marker)
+        if (state.catalogue == CATALOGUE_VERSION && state.failed.isEmpty()) return
+        if (state.catalogue == CATALOGUE_VERSION &&
+            state.attempts >= MAX_PARTIAL_ATTEMPTS &&
+            state.failed.isNotEmpty()
+        ) {
+            Log.i(TAG, "skipping bootstrap: ${state.failed.size} group(s) already failed ${state.attempts} times")
+            return
+        }
         if (!isUnmetered(app)) {
             Log.i(TAG, "skipping bootstrap: active network is metered or absent")
             return
         }
+        running = true
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             val log = File(filesDir, LOG)
-            runCatching {
-                // Own process, not ShellExecutor: that one is shared with the user's commands and
-                // a 45-minute install must never cancel or be cancelled by one.
+            try {
                 val started = System.currentTimeMillis()
-                val exit = runBootstrap(app, log)
+                val retryOnly = state.catalogue == CATALOGUE_VERSION && state.failed.isNotEmpty()
+                val failedNow = runBootstrap(app, log, retryOnly.takeIf { it }?.let { state.failed })
                 val elapsed = (System.currentTimeMillis() - started) / 1000
-                log.appendText("[bootstrap] exit=$exit in ${elapsed}s\n")
-                if (exit == 0) {
-                    marker.writeText("done ${System.currentTimeMillis()} catalogue=$CATALOGUE_VERSION\n")
+                val attempts = if (retryOnly) state.attempts + 1 else 1
+                log.appendText(
+                    "[bootstrap] ${if (retryOnly) "retry ${state.failed.joinToString(",")}" else "full"} " +
+                        "failed=${failedNow.joinToString(",").ifEmpty { "none" }} in ${elapsed}s\n",
+                )
+                marker.writeText(
+                    "done ${System.currentTimeMillis()} catalogue=$CATALOGUE_VERSION " +
+                        "attempts=$attempts failed=${failedNow.joinToString(",")}\n",
+                )
+                if (failedNow.isEmpty()) {
                     Log.i(TAG, "toolchain bootstrap finished in ${elapsed}s")
                 } else {
-                    Log.w(TAG, "toolchain bootstrap exited $exit; see ${log.absolutePath}")
+                    Log.w(TAG, "toolchain incomplete (${failedNow.joinToString(",")}); see ${log.absolutePath}")
                 }
-            }.onFailure { t ->
+            } catch (t: Throwable) {
                 Log.w(TAG, "toolchain bootstrap failed: ${t.message}", t)
                 runCatching { log.appendText("[bootstrap] failed: ${t.message}\n") }
+            } finally {
+                running = false
             }
         }
     }
 
-    private fun runBootstrap(context: Context, log: File): Int {
-        val cmd = PRootKernel.buildProotCommand("/usr/local/bin/minis-sandbox bootstrap")
+    private data class Marker(
+        val catalogue: Int,
+        val attempts: Int,
+        val failed: List<String>,
+    )
+
+    private fun readMarker(file: File): Marker {
+        if (!file.isFile) return Marker(0, 0, emptyList())
+        val text = runCatching { file.readText() }.getOrDefault("")
+        if (!text.contains("catalogue=$CATALOGUE_VERSION")) return Marker(0, 0, emptyList())
+        val attempts = Regex("""attempts=(\d+)""").find(text)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val failed = Regex("""failed=([^\s]*)""").find(text)?.groupValues?.get(1)
+            ?.split(',')?.filter { it.isNotBlank() } ?: emptyList()
+        return Marker(CATALOGUE_VERSION, attempts, failed)
+    }
+
+    /** Installs the standard set (or retries only [groups]) and returns the groups that failed. */
+    private fun runBootstrap(context: Context, log: File, groups: List<String>?): List<String> {
+        val command = if (groups.isNullOrEmpty()) {
+            "/usr/local/bin/minis-sandbox bootstrap"
+        } else {
+            "/usr/local/bin/minis-sandbox install " + groups.joinToString(" ")
+        }
+        val cmd = PRootKernel.buildProotCommand(command)
         val pb = ProcessBuilder(cmd)
         pb.redirectErrorStream(true)
         pb.redirectOutput(ProcessBuilder.Redirect.appendTo(log))
@@ -85,9 +139,19 @@ object ToolchainBootstrap {
         if (!finished) {
             runCatching { process.destroy() }
             log.appendText("[bootstrap] timed out after ${TIMEOUT_MS / 1000}s\n")
-            return 124
+            return groups ?: listOf("timeout")
         }
-        return process.exitValue()
+        // The guest writes the authoritative list; the exit code alone cannot say *which* group
+        // is missing.
+        val failedFile = File(
+            RootfsManager.getInstance(context).rootfsDir,
+            "var/cache/minis/failed-groups",
+        )
+        val failed = runCatching {
+            failedFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }
+        }.getOrDefault(emptyList())
+        if (failed.isNotEmpty()) return failed
+        return if (process.exitValue() == 0) emptyList() else (groups ?: listOf("unknown"))
     }
 
     private fun isUnmetered(context: Context): Boolean {
@@ -103,7 +167,8 @@ object ToolchainBootstrap {
     /** True when nothing from the core group is present — the signal a rootfs is still bare. */
     internal fun needsBootstrap(context: Context): Boolean {
         val marker = File(context.filesDir, MARKER)
-        if (marker.isFile) return false
-        return true
+        if (!marker.isFile) return true
+        val state = readMarker(marker)
+        return state.catalogue != CATALOGUE_VERSION || state.failed.isNotEmpty()
     }
 }

@@ -129,16 +129,18 @@ fun BuiltInAccountScreen(
                             LLMModel(
                                 id = m.id,
                                 displayName = m.name,
-                                provider = ProviderType.workBuddy.displayName,
+                                provider = platformName,
                                 contextWindow = m.contextWindow,
                                 maxOutputTokens = m.maxOutputTokens,
-                                limitsReportedByEndpoint = true,
+                                limitsReportedByEndpoint = m.contextWindow != null,
                                 supportsReasoning = m.reasoning,
                                 inputModalities = if (m.vision) listOf("text", "image") else listOf("text"),
+                                outputModalities = listOf("text"),
                                 priceFactor = m.priceFactor,
                                 reasoningEffortValues = m.reasoningLevels.ifEmpty { null },
                             )
                         },
+                        autoExposeWhenUnset = true,
                     )
                 }
             }

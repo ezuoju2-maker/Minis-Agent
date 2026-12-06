@@ -70,7 +70,7 @@ class TurnPipelineEval {
     fun `danger blocks stay blocked and scoped cleanup stays allowed`() {
         assertEquals(CommandRiskPolicy.Level.BLOCK, CommandRiskPolicy.assess("find / -exec rm -rf {} \\;").level)
         assertEquals(CommandRiskPolicy.Level.BLOCK, CommandRiskPolicy.assess("rm -rf ../..").level)
-        assertEquals(CommandRiskPolicy.Level.BLOCK, CommandRiskPolicy.assess("echo x > /etc/hosts").level)
+        assertEquals(CommandRiskPolicy.Level.BLOCK, CommandRiskPolicy.assess("echo x > /etc/shadow").level)
         assertEquals(CommandRiskPolicy.Level.SAFE, CommandRiskPolicy.assess("rm -rf build/cache").level)
     }
 }

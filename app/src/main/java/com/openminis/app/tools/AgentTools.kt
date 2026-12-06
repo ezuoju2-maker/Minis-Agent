@@ -131,7 +131,8 @@ object AgentTools {
         description = "Execute a command in an isolated Linux process (Ubuntu 24.04 via PRoot). " +
             "The command runs via /bin/bash -c with stdout and stderr merged, so bash syntax " +
             "(arrays, [[ ]], pipes, process substitution) works directly. " +
-            "Each invocation spawns a fresh process — there is no shared terminal session. " +
+            "Each invocation spawns a fresh process — there is no shared terminal session, and it starts " +
+            "in /var/minis/workspace (the folder the user sees); HOME is /root. " +
             "Timeout is chosen automatically by command type (quick commands 1 min, network 3 min, " +
             "package installs 10 min, builds 20 min) unless you set the timeout parameter explicitly.",
         parameters = mapOf(

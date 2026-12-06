@@ -744,7 +744,17 @@ class ProviderRepository(private val context: Context) {
         return instance.isEnabled
     }
 
-    fun replaceEntries(instanceId: String, models: List<LLMModel>) = synchronized(configLock) {
+    fun replaceEntries(
+        instanceId: String,
+        models: List<LLMModel>,
+        /**
+         * Built-in platform catalogs (Qoder / MiniMax Code / WorkBuddy) are the only way those
+         * providers ever get entries, and they are created automatically on login. Unless the
+         * user has already curated an agent-loop list, seed it with this catalog so
+         * `minis-model-use list` is not empty on a fresh account.
+         */
+        autoExposeWhenUnset: Boolean = false,
+    ) = synchronized(configLock) {
         ensureConfigLoaded()
         android.util.Log.i(
             "ProviderRepo",
@@ -844,8 +854,11 @@ class ProviderRepository(private val context: Context) {
         // 内置平台（WorkBuddy / Qoder / MiniMax Code / Copilot）的目录就是官方口径，
         // 上游没给的模型说明用不了，立刻下掉；普通服务商仍保留宽限期，防止一次请求抖动把用户模型删光。
         val instanceType = config.instances.firstOrNull { it.id == instanceId }?.providerType
+        // Qoder used to be strict too, but its catalog endpoints are the least reliable of the
+        // four (COSY signature changes, 403 queue pages). Dropping every model the moment one
+        // fetch returns a shorter list is how an account ends up with no usable model; the
+        // grace window is the safer default for it.
         val strictCatalog = instanceType == ProviderType.workBuddy ||
-            instanceType == ProviderType.qoder ||
             instanceType == ProviderType.minimaxCode ||
             instanceType == ProviderType.githubCopilot
         val keptAbsent = mutableListOf<ModelEntry>()
@@ -893,6 +906,16 @@ class ProviderRepository(private val context: Context) {
             android.util.Log.i("ProviderRepo", "[ModelList] replaceEntries preserved ${preservedVoice.size} voice-template seed entries: ${preservedVoice.map { it.baseModel.id }.take(10)}")
         }
         val finalForInstance = config.modelEntries.filter { it.providerInstanceId == instanceId }
+        if (autoExposeWhenUnset &&
+            config.agentLoopModelEntryIds.isEmpty() &&
+            config.agentLoopGroupIds.isEmpty()
+        ) {
+            config.agentLoopModelEntryIds.addAll(finalForInstance.map { it.id })
+            android.util.Log.i(
+                "ProviderRepo",
+                "[ModelList] seeded agent loop with ${finalForInstance.size} entr(ies) from $instanceId",
+            )
+        }
         android.util.Log.i(
             "ProviderRepo",
             "[Restore][DIAG] replaceEntries FINAL instanceId=$instanceId count=${finalForInstance.size}: " +

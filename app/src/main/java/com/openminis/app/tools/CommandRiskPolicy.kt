@@ -36,12 +36,30 @@ object CommandRiskPolicy {
     private val MKFS = Regex("""\bmkfs(\.\w+)?\b""")
     private val FIND_DELETE_ROOT = Regex("""\bfind\s+/\s[^\n]*-delete\b""")
     private val FIND_DESTRUCT_ROOT = Regex("""\bfind\s+/\s[^\n]*(?:-delete|-exec\s+(?:rm|shred|truncate|dd)|-ok\s+rm|\|\s*xargs\s+(?:sudo\s+)?rm)""")
-    private val REDIRECT_PROTECTED = Regex(""">>?\s*(?:/etc/|/proc/|/sys/|/system/|/bin/|/sbin/|/usr/|/lib/|/lib64/|/root|/data/|/var/minis/(?:memory|attachments|mounts|shared))""")
+    private val REDIRECT_TARGET = Regex(""">>?\s*([^\s;&|]+)""")
     private val WIPE_ALL = setOf("*", "./*", ".", "./")
     private val COMMAND_SUBSTITUTION = Regex("""\$\(|`[^`]+`""")
     private val EVAL_OR_EXEC = Regex("""(?:^|[\s;&|])(?:eval|exec)\s+""")
 
-    fun assess(command: String): Assessment {
+    /**
+     * Files a normal agent workflow has to be able to write: package mirrors, resolver state,
+     * certificates, shell profile. Writing these is how the sandbox repairs itself
+     * (`minis-sandbox mirror cn`, `minis-dns`, pip index fallback); blocking them turned every
+     * network fix into an approval prompt. Everything else under /etc stays protected.
+     */
+    private val WRITABLE_ETC_PREFIXES = listOf(
+        "/etc/apt/", "/etc/pip.conf", "/etc/npmrc", "/etc/hosts", "/etc/resolv.conf",
+        "/etc/nsswitch.conf", "/etc/gai.conf", "/etc/environment", "/etc/profile",
+        "/etc/profile.d/", "/etc/bash.bashrc", "/etc/timezone", "/etc/localtime",
+        "/etc/ssl/certs/", "/etc/ca-certificates/", "/etc/minis/",
+    )
+
+    /** Downloads and destructive verbs make command substitution worth a question. */
+    private val RISKY_IN_SUBSTITUTION = Regex(
+        """\b(curl|wget|nc|ssh|scp|rm|dd|mkfs|shred|chmod|chown|kill|pkill)\b""",
+    )
+
+    fun assess(command: String, cwd: String = "/root"): Assessment {
         val raw = command.replace("\r\n", "\n")
         val compact = raw.trim()
         if (compact.isEmpty()) return Assessment(Level.SAFE, emptyList())
@@ -111,19 +129,21 @@ object CommandRiskPolicy {
                     "read it, then run the file.",
             )
         }
-        if (REDIRECT_PROTECTED.containsMatchIn(compact)) {
+        protectedRedirect(compact)?.let { target ->
             return Assessment(
                 Level.BLOCK,
-                listOf("redirects output into a protected path"),
-                "Writing over /etc, /usr, /bin or /var/minis state files breaks the environment. " +
-                    "Write into /var/minis/workspace instead.",
+                listOf("redirects output into a protected path: $target"),
+                "Writing over the system tree breaks the environment. /etc/apt, /etc/pip.conf, " +
+                    "/etc/hosts, /etc/resolv.conf, /etc/nsswitch.conf, /etc/profile.d, /etc/ssl/certs " +
+                    "and /etc/minis are writable; everything else under /etc, /usr, /bin and " +
+                    "/var/minis state files is not. Write into /var/minis/workspace for everything else.",
             )
         }
-        val rmEscape = relativeEscapeDepth(compact)
-        if (rmEscape != null && rmEscape >= 2) {
+        val escape = escapeInfo(compact, cwd)
+        if (escape != null && escape.blocked) {
             return Assessment(
                 Level.BLOCK,
-                listOf("recursive delete $rmEscape levels above the working directory"),
+                listOf("recursive delete leaves the sandbox: ${escape.resolved}"),
                 "Climbing that far up leaves the workspace and removes parts of the sandbox itself. " +
                     "Delete specific paths inside /var/minis/workspace instead.",
             )
@@ -144,10 +164,16 @@ object CommandRiskPolicy {
         if (CHAIN_TO_SHELL.containsMatchIn(compact)) {
             warnings.add("pipes a downloaded script straight into a shell")
         }
-        if (COMMAND_SUBSTITUTION.containsMatchIn(compact)) {
-            warnings.add("uses command substitution, so the command that actually runs is not the one shown")
+        // Command substitution is how ordinary shell scripting works — `$(pwd)`, `$(git rev-parse
+        // HEAD)`, `$(date +%F)`. Asking about every one of those stopped long autonomous runs for
+        // no safety gain; only substitution that hides a download or a destructive verb still
+        // needs a decision.
+        if (COMMAND_SUBSTITUTION.containsMatchIn(compact) && RISKY_IN_SUBSTITUTION.containsMatchIn(compact)) {
+            warnings.add("runs a download or destructive verb inside command substitution")
         }
-        if (EVAL_OR_EXEC.containsMatchIn(compact)) warnings.add("uses eval/exec, which hides the real command")
+        if (EVAL_OR_EXEC.containsMatchIn(compact) && RISKY_IN_SUBSTITUTION.containsMatchIn(compact)) {
+            warnings.add("eval/exec wraps a download or destructive verb")
+        }
         // A multi-line script is not itself a risk: every destructive or obfuscated shape
         // below is matched per line by the rules above, so asking the user to approve every
         // heredoc only stopped long autonomous work without making anything safer.
@@ -155,7 +181,7 @@ object CommandRiskPolicy {
         if (GIT_CLEAN.containsMatchIn(compact)) warnings.add("git clean -fdx deletes untracked files")
         if (CHMOD_777.containsMatchIn(compact)) warnings.add("chmod 777 on a root path")
         if (BROAD_KILL.containsMatchIn(compact)) warnings.add("kills every process in the sandbox")
-        if (rmEscape != null && rmEscape == 1) warnings.add("recursive delete one level above the working directory")
+        if (escape != null && escape.warn) warnings.add("recursive delete one level above the working directory")
         if (wipeAll(compact)) warnings.add("deletes every entry in the current directory; target a specific path")
         if (warnings.isEmpty()) return Assessment(Level.SAFE, emptyList())
 
@@ -167,8 +193,99 @@ object CommandRiskPolicy {
         )
     }
 
-    internal fun rmAgainstProtectedRoot(command: String): String? {
-        var rootCwd = false
+    private val ALLOWED_WRITE_ROOTS = listOf(
+        "/var/minis/workspace", "/var/minis/sessions", "/var/minis/uploads",
+        "/var/minis/outputs", "/tmp", "/var/tmp", "/root", "/dev/shm",
+    )
+
+    private val PROTECTED_REDIRECT_PREFIXES = listOf(
+        "/etc/", "/proc/", "/sys/", "/system/", "/bin/", "/sbin/", "/usr/", "/lib/",
+        "/lib64/", "/data/", "/var/minis/memory", "/var/minis/attachments",
+        "/var/minis/mounts", "/var/minis/shared",
+    )
+
+    private val SAFE_DEVICE_SINKS = setOf("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty")
+
+    /** A redirect target that must not be written. Null when every target is acceptable. */
+    internal fun protectedRedirect(command: String): String? {
+        for (match in REDIRECT_TARGET.findAll(command)) {
+            val raw = match.groupValues[1].trim().trim('\'', '"')
+            if (raw.isEmpty() || raw.startsWith("&")) continue
+            val target = lexicalResolve("/root", raw)
+            if (target in SAFE_DEVICE_SINKS) continue
+            if (target == "/root" || target.startsWith("/root/")) continue
+            if (WRITABLE_ETC_PREFIXES.any { target == it.removeSuffix("/") || target.startsWith(it) }) continue
+            if (PROTECTED_REDIRECT_PREFIXES.any { target.startsWith(it) || target == it.removeSuffix("/") }) {
+                return raw
+            }
+        }
+        return null
+    }
+
+    internal data class Escape(val depth: Int, val resolved: String, val blocked: Boolean, val warn: Boolean)
+
+    /**
+     * How far a `rm -rf ../..` climbs, and — the part that matters — where it lands. Two levels
+     * up from a project directory is usually still inside the workspace; two levels up from
+     * `/root` is `/`. Only the landed path decides.
+     */
+    internal fun escapeInfo(command: String, cwd: String = "/root"): Escape? {
+        var depth: Int? = null
+        var target: String? = null
+        for (segment in command.split(Regex("[;&|\\n]+"))) {
+            val tokens = tokenize(segment)
+            val rmIdx = tokens.indexOfFirst { it == "rm" || it.endsWith("/rm") }
+            if (rmIdx < 0) continue
+            var recursive = false
+            var force = false
+            val targets = ArrayList<String>()
+            for (t in tokens.drop(rmIdx + 1)) {
+                when {
+                    t == "--recursive" -> recursive = true
+                    t == "--force" -> force = true
+                    t.startsWith("--") -> Unit
+                    t.startsWith("-") && t.length > 1 -> {
+                        if (t.contains('r') || t.contains('R')) recursive = true
+                        if (t.contains('f')) force = true
+                    }
+                    else -> targets.add(t)
+                }
+            }
+            if (!recursive || !force) continue
+            for (t in targets) {
+                val norm = t.trim().trim('\'', '"')
+                if (!norm.startsWith("..")) continue
+                var d = 0
+                for (part in norm.split('/')) {
+                    if (part == "..") d++ else break
+                }
+                if (d > 0 && (depth == null || d > depth!!)) {
+                    depth = d
+                    target = norm
+                }
+            }
+        }
+        val d = depth ?: return null
+        val resolved = lexicalResolve(cwd, target.orEmpty())
+        val inside = ALLOWED_WRITE_ROOTS.any { resolved == it || resolved.startsWith("$it/") }
+        val blocked = !inside || resolved == "/" || resolved in PROTECTED_ROOTS
+        return Escape(depth = d, resolved = resolved, blocked = blocked && d >= 2, warn = d == 1 && !inside)
+    }
+
+    private fun lexicalResolve(cwd: String, path: String): String {
+        val base = if (path.startsWith("/")) "" else cwd.trimEnd('/')
+        val out = ArrayList<String>()
+        for (seg in (base + "/" + path).split('/')) {
+            when (seg) {
+                "", "." -> Unit
+                ".." -> if (out.isNotEmpty()) out.removeAt(out.size - 1)
+                else -> out.add(seg)
+            }
+        }
+        return "/" + out.joinToString("/")
+    }
+
+    internal fun rmAgainstProtectedRoot(command: String): String? {        var rootCwd = false
         for (segment in command.split(Regex("[;&|\\n]+"))) {
             val tokens = tokenize(segment)
             val cdIdx = tokens.indexOfFirst { it == "cd" }

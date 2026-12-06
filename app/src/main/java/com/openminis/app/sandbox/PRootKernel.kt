@@ -12,6 +12,8 @@ import kotlinx.coroutines.sync.withLock
 import com.openminis.app.data.FileMentionIndex
 import com.openminis.app.data.MountedFoldersStore
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.Paths
 import java.util.TimeZone
 import kotlin.math.abs
 
@@ -385,7 +387,22 @@ object PRootKernel {
         return null
     }
 
+    /**
+     * The value for `TZ`. An IANA id is preferred whenever the rootfs actually ships that
+     * zoneinfo file: `TZ=Asia/Shanghai` is understood by every tool, and it keeps `date`,
+     * Python and Node agreeing. The POSIX `LCL-8` fallback stays for a rootfs without
+     * tzdata (the slim image has no `/usr/share/zoneinfo`).
+     *
+     * The 2026-12-06 audit reported a UTC sandbox on an Asia/Shanghai device; a POSIX string
+     * looks correct in glibc but is opaque to clients that ignore TZ and read /etc/localtime,
+     * so [updateTimezone] now writes both.
+     */
     fun posixTz(): String {
+        val id = runCatching { TimeZone.getDefault().id }.getOrDefault("UTC")
+        if (id.isNotBlank() && id != "GMT" && id != "UTC") {
+            val zoneInfo = File(rootfsManager.rootfsDir, "usr/share/zoneinfo/$id")
+            if (zoneInfo.isFile) return id
+        }
         val offsetMs = TimeZone.getDefault().getOffset(System.currentTimeMillis())
         val secs = offsetMs / 1000L
         val hrs = (secs / 3600).toInt()
@@ -402,8 +419,31 @@ object PRootKernel {
     fun updateTimezone(): String {
         val tz = posixTz()
         customEnvironment["TZ"] = tz
+        runCatching { syncGuestTimezone(tz) }
+            .onFailure { Log.w(TAG, "timezone files not written: ${it.message}") }
         Log.i(TAG, "Updated TZ=$tz")
         return tz
+    }
+
+    /** Make `/etc/localtime` and `/etc/timezone` agree with TZ, for tools that ignore the env. */
+    private fun syncGuestTimezone(tz: String) {
+        val etc = File(rootfsManager.rootfsDir, "etc").also { it.mkdirs() }
+        File(etc, "timezone").writeText("$tz\n")
+        val zoneFile = File(rootfsManager.rootfsDir, "usr/share/zoneinfo/$tz")
+        if (!zoneFile.isFile) return
+        val localtime = File(etc, "localtime")
+        val localtimePath = localtime.toPath()
+        // A symlink is what distros ship; a copy is what survives a rootfs without symlink
+        // support (PRoot is started with --link2symlink, but older installs are not).
+        runCatching {
+            if (Files.exists(localtimePath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                Files.delete(localtimePath)
+            }
+            Files.createSymbolicLink(localtimePath, Paths.get("/usr/share/zoneinfo/$tz"))
+        }.onFailure {
+            runCatching { zoneFile.copyTo(localtime, overwrite = true) }
+                .onFailure { e -> Log.w(TAG, "localtime copy failed: ${e.message}") }
+        }
     }
 
     private val PROXY_KEYS = listOf(
@@ -429,16 +469,19 @@ object PRootKernel {
         }
 
         val out = linkedMapOf<String, String>()
+        if (proxyUri.isEmpty()) return out
         for (key in PROXY_KEYS) {
-            out[key] = when (key) {
-                "no_proxy", "NO_PROXY" -> if (proxyUri.isNotEmpty()) PROXY_NO_PROXY else ""
-                else -> proxyUri
-            }
+            out[key] = if (key == "no_proxy" || key == "NO_PROXY") PROXY_NO_PROXY else proxyUri
         }
         return out
     }
 
     fun updateProxy(context: Context): Map<String, String> {
+        // An empty value is not the same as an absent one: Python's urllib treats
+        // `http_proxy=""` as "use no proxy" but some clients hand the empty string to the
+        // resolver, and the two disagree about whether DNS is even attempted. Remove the
+        // keys instead of exporting emptiness.
+        for (key in PROXY_KEYS) customEnvironment.remove(key)
         val env = systemProxyEnv(context)
         customEnvironment.putAll(env)
         val hasProxy = env["http_proxy"].orEmpty().isNotEmpty()
@@ -467,8 +510,11 @@ object PRootKernel {
         cmd.add("-b")
         cmd.add("/sys")
 
+        // Start in the shared workspace, not /root: that is where the Files tab, the apply_patch
+        // tool and the prompt all say the project lives. Landing in /root made `ls` look empty
+        // and left every generated file invisible to the user. HOME stays /root.
         cmd.add("-w")
-        cmd.add("/root")
+        cmd.add("/var/minis/workspace")
 
         for ((linuxPath, hostPath) in bindMounts) {
             cmd.add("-b")

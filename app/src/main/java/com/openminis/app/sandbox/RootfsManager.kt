@@ -182,7 +182,8 @@ class RootfsManager private constructor(private val context: Context) {
             return
         }
 
-        val resolvConf = StringBuilder()
+        val domains = StringBuilder()
+        val servers = ArrayList<String>()
 
         try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -190,30 +191,49 @@ class RootfsManager private constructor(private val context: Context) {
             val linkProps: LinkProperties? = if (network != null) cm.getLinkProperties(network) else null
 
             if (linkProps != null) {
-                val domains = linkProps.domains
-                if (!domains.isNullOrBlank()) {
-                    resolvConf.append("search $domains\n")
-                    Log.i(TAG, "[DNS] search domains: $domains")
+                // DNS search domains are optional; a bogus one (some ROMs hand back the Wi-Fi
+                // SSID) makes every single-label lookup try "<name>.<ssid>" first. Keep only
+                // values that look like a domain suffix.
+                val rawDomains = linkProps.domains.orEmpty()
+                    .split(',', ' ')
+                    .map { it.trim().trimEnd('.') }
+                    .filter { it.isNotEmpty() && (it.contains('.') || it.all { c -> c.isLetterOrDigit() || c == '-' }) }
+                    .distinct()
+                if (rawDomains.isNotEmpty()) {
+                    domains.append("search ").append(rawDomains.joinToString(" ")).append('\n')
+                    Log.i(TAG, "[DNS] search domains: ${rawDomains.joinToString(" ")}")
                 }
 
-                val dnsServers = linkProps.dnsServers
-                if (dnsServers.isNotEmpty()) {
-                    for (server in dnsServers) {
-                        val addr = server.hostAddress ?: continue
-                        resolvConf.append("nameserver $addr\n")
-                        Log.i(TAG, "[DNS] system server: $addr")
-                    }
+                for (server in linkProps.dnsServers) {
+                    val addr = server.hostAddress ?: continue
+                    if (ContainerDns.isValidServer(addr) && addr !in servers) servers += addr
                 }
             }
         } catch (e: Exception) {
             Log.w(TAG, "[DNS] Failed to read system DNS: ${e.message}")
         }
 
-        if (!resolvConf.contains("nameserver")) {
-            Log.i(TAG, "[DNS] no system DNS — using fallback: 8.8.8.8, 8.8.4.4")
-            resolvConf.append("nameserver 8.8.8.8\n")
-            resolvConf.append("nameserver 8.8.4.4\n")
+        if (servers.isEmpty()) {
+            Log.i(TAG, "[DNS] no system DNS — using fallback: 223.5.5.5, 8.8.8.8")
+            servers += "223.5.5.5"
+            servers += "8.8.8.8"
         }
+
+        // A guest without an IPv6 route (the common PRoot case) must not list an IPv6 resolver
+        // first: glibc waits out the timeout on every query before falling through to IPv4.
+        val hasIpv6 = runCatching { File("/proc/net/if_inet6").let { it.exists() && it.length() > 0 } }
+            .getOrDefault(false)
+        val ordered = if (hasIpv6) servers else servers.filterNot { it.contains(':') }.ifEmpty { servers }
+
+        val resolvConf = StringBuilder()
+        if (domains.isNotEmpty()) resolvConf.append(domains)
+        for (addr in ordered.take(ContainerDns.RESOLVER_MAX_SERVERS)) {
+            resolvConf.append("nameserver ").append(addr).append('\n')
+            Log.i(TAG, "[DNS] system server: $addr")
+        }
+        // single-request keeps A and AAAA in one packet; parallel questions are exactly what a
+        // ptrace-based sandbox drops. timeout/attempts keep a dead resolver from stalling curl.
+        resolvConf.append("options timeout:2 attempts:2 single-request rotate\n")
 
         writeResolvConf(resolvConf.toString())
     }
@@ -223,6 +243,9 @@ class RootfsManager private constructor(private val context: Context) {
             val file = File(rootfsDir, "etc/resolv.conf")
             file.parentFile?.mkdirs()
             file.writeText(content)
+            // nsswitch/hosts/resolver options are what separates "getent works" from
+            // "curl works". Keep them in lockstep with every resolv.conf rewrite.
+            GuestNetworkBootstrap.ensure(rootfsDir)
             Log.i(TAG, "[DNS] resolv.conf updated:\n$content")
         } catch (e: Exception) {
             Log.e(TAG, "[DNS] Failed to write resolv.conf: ${e.message}")
@@ -240,6 +263,7 @@ class RootfsManager private constructor(private val context: Context) {
         silenceGroupLookups()
         ensureGuestRuntimeDirs()
         installSystemCaBundle()
+        GuestNetworkBootstrap.ensure(rootfsDir)
 
         val rootEntries = try {
             context.assets.list(DEFAULT_MOUNT_ASSET)
