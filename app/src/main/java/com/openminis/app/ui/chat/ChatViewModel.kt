@@ -8088,13 +8088,13 @@ class ChatViewModel(
         }
         AppLogger.info(
             TAG_STREAM,
-            "[stop-diag] runAgentLoop EXIT reason=${if (loopExitedNormally) stopDiagExit else "turn-cap"} " +
+            "[stop-diag] runAgentLoop EXIT reason=$stopDiagExit " +
                 "sid=$activeSessionId muted=${com.openminis.app.agent.jobs.AgentJobRegistry.mutedSnapshot().contains(activeSessionId)}",
         )
         if (!loopExitedNormally) {
             AppLogger.warning(
                 TAG_STREAM,
-                "runAgentLoop EXIT — hit turn cap=$turnCap${if (helperConfig != null) " (helper)" else ""}, finalizing as resumable",
+                "runAgentLoop EXIT — reason=$stopDiagExit cap=$turnCap${if (helperConfig != null) " (helper)" else ""}, finalizing as resumable",
             )
             withContext(Dispatchers.Main) {
                 finalizeAtTurnLimit(assistantId, accumulatedText, allToolBlocks)

@@ -134,7 +134,12 @@ object AgentTools {
             "Each invocation spawns a fresh process — there is no shared terminal session, and it starts " +
             "in /var/minis/workspace (the folder the user sees); HOME is /root. " +
             "Timeout is chosen automatically by command type (quick commands 1 min, network 3 min, " +
-            "package installs 10 min, builds 20 min) unless you set the timeout parameter explicitly.",
+            "package installs 10 min, builds 20 min) unless you set the timeout parameter explicitly. " +
+            "PREINSTALLED TOOLCHAIN (already in the image, do not install again): curl wget git jq yq rg fd tree rsync 7z zstd sqlite3 openssl gpg age; python3 with pip + uv, numpy pandas matplotlib scipy polars duckdb openpyxl beautifulsoup4 lxml pypdf pdfplumber requests httpx pydantic pytest ruff; pandoc poppler(pdftotext) tesseract ffmpeg imagemagick exiftool yt-dlp; node/npm/tsc/tsx; gcc clang cmake make; gdb strace. " +
+            "Check with `minis-sandbox ready` (exit 0 = usable now) or `minis-sandbox status` (per group). " +
+            "Add a missing package with `minis-sandbox add <apt-pkg | pip:pkg | npm:pkg>` (constraints allowed, e.g. 'numpy<2'); " +
+            "list versions with `minis-sandbox versions <pkg>`; change version with `minis-sandbox switch <pkg=ver | pip:pkg==ver | npm:pkg@ver>` " +
+            "(apt switch allows downgrade). Catalog: /etc/minis/sandbox.conf.",
         parameters = mapOf(
             "tool_title" to AgentToolParam("string", "A concise 5-10 word summary of what this tool call does, shown to the user (e.g. 'Install Python data analysis packages', 'List files in home directory'). Use the same language as the user."),
             "command" to AgentToolParam("string", "The shell command to execute. Supports multi-line commands directly — no special escaping needed. Keep under 1000 chars; for longer scripts, write to a file with file_write first, then run it."),

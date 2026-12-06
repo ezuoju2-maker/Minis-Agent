@@ -80,12 +80,25 @@ class LoopExitBranchOrderTest {
     }
 
     @Test
-    fun `a leaked reasoning turn is removed from history, not answered`() {
-        val start = at("DsmlLeak.marker(dsmlReasoning)")
+    fun `a leaked reasoning turn is removed from history, not answered`() {        val start = at("DsmlLeak.marker(dsmlReasoning)")
         val end = at("val deferredAskShown", start)
         val block = vm.substring(start, end)
         assertTrue(block.contains("agentHistory.removeAt(agentHistory.size - 1)"))
         assertTrue(block.contains("loopExitedNormally = true"))
         assertTrue("a leaked turn is a max-tokens stop", block.contains("stopDiagExit = \"max-tokens\""))
+    }
+
+    @Test
+    fun `budget exhaustion keeps its own reason in the exit log`() {
+        assertTrue(
+            "预算耗尽的分支必须把原因写进 stopDiagExit",
+            at("stopDiagExit = \"budget-\${budgetSnap.reason}\"") > 0,
+        )
+        val exitLog = at("[stop-diag] runAgentLoop EXIT reason=")
+        val block = vm.substring(exitLog, minOf(exitLog + 240, vm.length))
+        assertTrue(
+            "退出日志不能把预算耗尽改写回 turn-cap：两个原因在日志里必须可区分",
+            !block.contains("else \"turn-cap\""),
+        )
     }
 }

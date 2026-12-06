@@ -8,11 +8,22 @@ package com.openminis.app.data.context
  * The check is deliberately blunt: a summary must be non-trivial (or the model returned
  * an apology) and must actually shrink the context (or the whole exercise is theatre).
  * It is not a quality judgement; quality is the model's job.
+ *
+ * 纯比例判据在大块上会误伤：30 000 token 的历史压到 22 600（省 7 400）被判成 theatre，
+ * 可这 7 400 token 已经是好几轮对话的空间，压缩本身有收益。所以判据是比例 **或** 绝对
+ * 节省：比例低于 0.75 直接过；0.75–0.95 之间时只要绝对省下至少
+ * [MIN_ABSOLUTE_SAVING] 个 token 也放行；0.95 以上一律拒绝（那才是真没省）。
  */
 object CompactionGuard {
 
     /** The summary must be at most this share of the history it replaces. */
     const val MAX_SHRINK_RATIO = 0.75
+
+    /** Above this share the compaction frees almost nothing, whatever the absolute size. */
+    const val HARD_RATIO = 0.95
+
+    /** Absolute floor that makes an above-threshold compaction worth the model call. */
+    const val MIN_ABSOLUTE_SAVING = 4_000
 
     sealed class Verdict {
         object Accept : Verdict()
@@ -22,9 +33,11 @@ object CompactionGuard {
     fun judge(summaryTokens: Int, replacedTokens: Int): Verdict = when {
         summaryTokens <= 0 -> Verdict.Reject("empty-summary")
         replacedTokens <= 0 -> Verdict.Reject("nothing-replaced")
-        summaryTokens >= (replacedTokens * MAX_SHRINK_RATIO).toInt() ->
+        summaryTokens < (replacedTokens * MAX_SHRINK_RATIO).toInt() -> Verdict.Accept
+        summaryTokens >= (replacedTokens * HARD_RATIO).toInt() ->
             Verdict.Reject("no-shrink:$summaryTokens/$replacedTokens")
-        else -> Verdict.Accept
+        replacedTokens - summaryTokens >= MIN_ABSOLUTE_SAVING -> Verdict.Accept
+        else -> Verdict.Reject("no-shrink:$summaryTokens/$replacedTokens")
     }
 
     /** Null when acceptable, otherwise a short machine-readable reason. */
