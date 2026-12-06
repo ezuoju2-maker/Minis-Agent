@@ -71,8 +71,7 @@ class SandboxCatalogueTest {
             "build", "debug", "archive", "db", "crypto", "science", "data", "agent", "dev", "web", "ts",
         ).forEach { assertTrue("缺少组：$it", it in groups) }
 
-        val tree = catalogueLines.joinToString("\n") { it.split("|")[3] }
-            .split(" ").toSet()
+        val tree = catalogueLines.flatMap { it.split("|")[3].split(" ") }.toSet()
         listOf(
             "ripgrep", "jq", "yq", "bat", "python3", "sqlite3", "pandoc", "ffmpeg",
             "nodejs", "clang", "cmake", "openssl",
