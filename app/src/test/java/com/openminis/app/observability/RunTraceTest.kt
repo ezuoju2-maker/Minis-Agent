@@ -122,7 +122,7 @@ class RunTraceTest {
     fun `concurrent spans keep unique ids`() {
         val t = trace(maxSpans = 10_000)
         val threads = (0 until 8).map { n ->
-            Thread { repeat(50) { i -> t.startSpan("s$n-$i", SpanKind.TOOL, atEpochMs = 1_000 + i) } }
+            Thread { repeat(50) { i -> t.startSpan("s$n-$i", SpanKind.TOOL, atEpochMs = 1_000L + i) } }
         }
         threads.forEach { it.start() }
         threads.forEach { it.join() }

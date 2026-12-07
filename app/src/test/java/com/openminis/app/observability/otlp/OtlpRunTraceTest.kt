@@ -1,5 +1,6 @@
 package com.openminis.app.observability.otlp
 
+import com.openminis.app.observability.RunSpan
 import com.openminis.app.observability.RunTrace
 import com.openminis.app.observability.SpanKind
 import com.openminis.app.observability.TraceIds
@@ -77,7 +78,7 @@ class OtlpRunTraceTest {
 
     @Test
     fun `an empty trace still produces a valid envelope`() {
-        val json = OtlpTrace.toOtlpJson(emptyList())
+        val json = OtlpTrace.toOtlpJson(emptyList<RunSpan>())
         assertTrue(JSONObject(json).has("resourceSpans"))
         assertEquals(0, spans(json).size)
     }

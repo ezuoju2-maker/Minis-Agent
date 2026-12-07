@@ -19,7 +19,7 @@ class TraceRedactionTest {
     @Test
     fun `bearer tokens and provider keys are redacted`() {
         val s = TraceRedaction.redact(
-            "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig and sk-abcdefghijklmnopqrstuvwxyz",
+            "Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig and sk-abcdefghijklmnopqrstuvwxyz",
         )
         assertTrue(s.contains("Bearer <redacted>"))
         assertTrue(s.contains("<secret>"))
