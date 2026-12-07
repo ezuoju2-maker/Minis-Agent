@@ -133,9 +133,6 @@ class MinisApp : Application(), ImageLoaderFactory {
                 .withBuildConfigClass(BuildConfig::class.java)
                 .withReportFormat(StringFormat.JSON)
                 .withLogcatArguments(listOf("-t", "200", "-v", "time"))
-                // 不注册 sender，ACRA 只会把报告交给没人接收的队列：Java 崩溃不会落盘，
-                // 而"列出崩溃报告"只找得到原生崩溃。
-                .withReportSenderFactoryClasses(com.openminis.app.crash.CrashFileSenderFactory::class.java)
                 .withReportContent(
                     ReportField.APP_VERSION_NAME,
                     ReportField.APP_VERSION_CODE,
@@ -151,6 +148,8 @@ class MinisApp : Application(), ImageLoaderFactory {
 
     @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
     override fun onCreate() {
+        // ACRA 的 builder 没带 sender，崩溃只会进内存队列；这条处理器负责真正落盘。
+        com.openminis.app.crash.CrashFileWriter.install(this)
         super.onCreate()
         runCatching { com.openminis.app.i18n.AppLocale.ensureApplied(this) }
             .onFailure { android.util.Log.w("MinisApp", "AppLocale init failed: ${it.message}") }
