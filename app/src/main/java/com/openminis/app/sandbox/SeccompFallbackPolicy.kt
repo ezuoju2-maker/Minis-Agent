@@ -7,7 +7,8 @@ object SeccompFallbackPolicy {
 
     const val EARLY_DEATH_MS = 1_500L
 
-    val RETRYABLE_EXIT_CODES = setOf(132, 135, 139, 159)
+    /** Single source: the four early fatal signals in [ShellTermination]. */
+    val RETRYABLE_EXIT_CODES: Set<Int> = ShellTermination.SECCOMP_FATAL_SIGNALS.keys
 
     fun shouldRetryWithoutSeccomp(
         exitCode: Int?,
@@ -21,13 +22,8 @@ object SeccompFallbackPolicy {
         return durationMs < EARLY_DEATH_MS
     }
 
-    fun signalName(exitCode: Int?): String? = when (exitCode) {
-        132 -> "SIGILL"
-        135 -> "SIGBUS"
-        139 -> "SIGSEGV"
-        159 -> "SIGSYS"
-        else -> null
-    }
+    /** Only the four retryable crashes have a name here; 137/143 stay anonymous. */
+    fun signalName(exitCode: Int?): String? = ShellTermination.seccompSignalName(exitCode)
 
     fun retryLogLine(exitCode: Int?, durationMs: Long, what: String): String {
         val sig = signalName(exitCode) ?: "signal"

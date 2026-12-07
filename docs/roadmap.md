@@ -26,6 +26,14 @@ What is still worth doing, ordered by value per unit of risk.
 8. **Translation gaps** — 15 locales are 20–25% behind English; the rest fall back to
    English at runtime. See [`i18n.md`](i18n.md) for the per-locale numbers.
 
+## Sandbox execution (board 8)
+
+Partly done: [`sandbox-execution.md`](sandbox-execution.md) defines one budget,
+one termination vocabulary, bounded stderr capture and a redacted audit line.
+Still missing: bounding stdout **while it is captured** (only stderr is wired),
+threading `ExecutionBudget` through `ExecutionCoordinator` →
+`FreshProcessShell`, and emitting `SandboxAuditLine` into `RunTrace`.
+
 ## Explicitly not planned
 
 - Cloud execution / hosted sandbox: the phone is the execution environment.

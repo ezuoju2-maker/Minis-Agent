@@ -12,21 +12,24 @@ provider/      one adapter per wire protocol (Anthropic, OpenAI-compatible, Gemi
 observability/ TraceLog (flat event ring), RunTrace (span tree), TraceContext
                (W3C propagation), TraceRedaction, OtlpTrace exporter
 tools/         tool implementations, registry, deferred search, health rollup + MCP bridge
-sandbox/       PRoot kernel, rootfs, mounts, checkpoints
+sandbox/       PRoot kernel, rootfs, mounts, checkpoints, execution budget
+               (ExecutionBudget), bounded capture, ShellTermination, audit line
 data/          repositories, models, ContextPolicy (token estimation & compaction)
 memory/        retrieval: three-way recall scoring, hybrid index, golden-set eval
 docs/context-engineering.md describes the pressure ladder, cache-prefix rules and memory recall
 docs/providers.md describes the four wire dialects, usage normalisation and the error taxonomy
 docs/observability.md describes the run span tree, redaction boundary and OTLP export
+docs/sandbox-execution.md describes the execution budget, termination taxonomy and PRoot limits
 docs/tools.md describes the registry, deferred search and per-tool health rollup
 ```
 
 The rule that keeps this maintainable: **policy lives in small objects, the
 ViewModel only wires them together**. `RetryPolicy`, `UntrustedContent`,
 `CommandRiskPolicy`, `PathAccessPolicy`, `ToolLoopDetector`, `ContextPolicy`,
-`McpToolCatalog`, `MemoryRetrieval`, `HybridMemoryIndex` and
-`HttpErrorClassifier`, `RunTrace`, `TraceContext` and `TraceRedaction` are all
-pure enough to unit-test without Android.
+`McpToolCatalog`, `MemoryRetrieval`, `HybridMemoryIndex`,
+`HttpErrorClassifier`, `RunTrace`, `TraceContext`, `TraceRedaction`,
+`ExecutionBudget`, `BoundedOutputAccumulator`, `ShellTermination` and
+`SandboxAuditLine` are all pure enough to unit-test without Android.
 
 ## Known debt: `ChatViewModel`
 
@@ -67,3 +70,5 @@ whether to wait (and how long), then falls back to the next model in the group
 if the failure is terminal for that model. Qoder is the one exception — see
 `docs/providers.md`. Every decision is a candidate span; see
 `docs/observability.md` for the run trace contract and the wiring matrix.
+Shell execution adds one structured audit line per command; see
+`docs/sandbox-execution.md`.
