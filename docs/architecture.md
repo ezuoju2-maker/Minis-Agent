@@ -5,7 +5,7 @@
 ```
 ui/            Compose screens + ChatViewModel (orchestration, UI state)
 agent/         loop limits, approvals, loop detector, guards, sub-agent jobs
-agent/loop/    per-run budget (turns/tools/time/failures) + one-line turn trace
+agent/loop/    per-run budget, exit ladder, completion contract + one-line turn trace
 provider/      one adapter per wire protocol (Anthropic, OpenAI-compatible, Gemini, Qoder)
 tools/         tool implementations + MCP bridge + result trimming/caching
 sandbox/       PRoot kernel, rootfs, mounts, checkpoints
@@ -25,9 +25,12 @@ extraction plan, in order of value per unit of risk:
 
 1. **Retry decisions** — done: `provider/RetryPolicy` owns classification, hints and
    back-off; the ViewModel only renders the countdown.
-2. **Loop engine** — move the turn loop into `agent/loop/TurnRunner` with an explicit
-   `TurnState` (history, pending tool calls, accumulated text, budget). The loop stays
-   a bare `while` — no framework — but becomes testable without a ViewModel.
+2. **Loop engine** — partly done: `agent/loop/TurnDecision` owns the exit ladder and
+   `CompletionContract` owns the completion gate, both behavioural-tested and wired into
+   the no-tool-call exit. Still to do: move the turn loop itself into
+   `agent/loop/TurnRunner` with an explicit `TurnState` (history, pending tool calls,
+   accumulated text, budget). The loop stays a bare `while` — no framework — but becomes
+   testable without a ViewModel.
 3. **Tool dispatch** — `executeTool`'s `when(name)` becomes a registry of
    `ToolHandler`s; each handler gets its own file and its own test.
 4. **Persistence glue** — `persistAssistantTurn` / `persistToolResultMessage` move to a

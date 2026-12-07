@@ -81,7 +81,8 @@ pins the order today (as a source contract, because the body is still inline).
 | 6 | Sub-agent closing request due | one-shot closing nudge, tools withdrawn, continue |
 | 7 | Scheduled fire owed a resume | resume nudge, continue |
 | 8 | Steer arrived at loop end | continue for another turn |
-| 9 | Otherwise | normal completion |
+| 9 | Completion contract pending (active goal, or success claimed over failed tools) | one verification turn, tools still available |
+| 10 | Otherwise | normal completion |
 
 Notes:
 
@@ -89,8 +90,12 @@ Notes:
   be refused again.
 - Max tokens is resumable, because the truncated text is already persisted.
 - The empty-turn branch is the only one that can *fall through*: after giving up it
-  still runs 6–9, which is deliberate so a sub-agent can still receive its closing
+  still runs 6–10, which is deliberate so a sub-agent can still receive its closing
   request.
+- Branch 9 is a completion contract, not a model judgement. It fires at most once
+  per run (`completionVerificationSent`): the thread goal from `SessionGoals` must be
+  cleared, or a success claim over failed tool results must be checked, before the
+  answer is accepted.
 
 ---
 
@@ -143,11 +148,14 @@ the question that used to require reading 13k lines of ViewModel logs.
 | Trace is one parseable line, escaping | `agent/loop/LoopTraceTest` | behavioural |
 | Failure run / oscillation / same-result | `agent/ToolLoopDetectorStallTest` | behavioural |
 | Pre-existing detector contracts | `ToolLoopDetectorTest`, `…ConcurrencyTest`, `…ProgressDetectionTest` | behavioural |
-| Exit precedence | `ui/chat/LoopExitBranchOrderTest` | source contract (temporary) |
+| Exit precedence | `agent/loop/TurnDecisionEngineTest` | behavioural |
+| Completion contract | `agent/loop/CompletionContractTest` | behavioural |
+| Source order guard | `ui/chat/LoopExitBranchOrderTest` | source contract |
 
-The exit ladder is the last piece still tested by reading source text. It moves to a
-behavioural test when the turn loop is extracted into `agent/loop/TurnRunner` (next
-step in `architecture.md`), which is also what removes the 1,748-line function.
+The exit ladder is now a pure object (`agent/loop/TurnDecision`) with behavioural
+tests; the source-order guard stays as a second check. The loop body is still inline
+in `ChatViewModel` — extracting it into `agent/loop/TurnRunner` remains the next step
+in `architecture.md`.
 
 ---
 
@@ -155,7 +163,8 @@ step in `architecture.md`), which is also what removes the 1,748-line function.
 
 1. Decide whether it is a **continue** or a **stop**. If it continues, it must not
    consume a tool call.
-2. Put the predicate in a small object under `agent/` — not another `if` in the body.
+2. Put the predicate in `TurnDecisionEngine` and add its case to
+   `TurnDecisionEngineTest` — not another `if` in the body.
 3. Add the case to the exit ladder table above and to `LoopExitBranchOrderTest` (today)
    or to the decision-engine test (after the extraction).
 4. If it can stop a run, set `_canResume` if the work is resumable, and make sure the
