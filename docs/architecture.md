@@ -8,19 +8,21 @@ agent/         loop limits, approvals, loop detector, guards, sub-agent jobs
 agent/loop/    per-run budget, exit ladder, completion contract + one-line turn trace
 data/context/  context ledger, compaction guard, deterministic tool ordering + prefix trace
 provider/      one adapter per wire protocol (Anthropic, OpenAI-compatible, Gemini, Qoder)
+               + HttpErrorClassifier (shared HTTP taxonomy) and RetryPolicy
 tools/         tool implementations, registry, deferred search, health rollup + MCP bridge
 sandbox/       PRoot kernel, rootfs, mounts, checkpoints
 data/          repositories, models, ContextPolicy (token estimation & compaction)
 memory/        retrieval: three-way recall scoring, hybrid index, golden-set eval
 docs/context-engineering.md describes the pressure ladder, cache-prefix rules and memory recall
+docs/providers.md describes the four wire dialects, usage normalisation and the error taxonomy
 docs/tools.md describes the registry, deferred search and per-tool health rollup
 ```
 
 The rule that keeps this maintainable: **policy lives in small objects, the
 ViewModel only wires them together**. `RetryPolicy`, `UntrustedContent`,
 `CommandRiskPolicy`, `PathAccessPolicy`, `ToolLoopDetector`, `ContextPolicy`,
-`McpToolCatalog`, `MemoryRetrieval` and `HybridMemoryIndex` are all pure enough
-to unit-test without Android.
+`McpToolCatalog`, `MemoryRetrieval`, `HybridMemoryIndex` and
+`HttpErrorClassifier` are all pure enough to unit-test without Android.
 
 ## Known debt: `ChatViewModel`
 
@@ -55,6 +57,8 @@ user message
   → ToolResultWrap.part (wraps untrusted content) → next turn
 ```
 
-Failure handling at each hop: providers map HTTP status into `LLMError`, the loop asks
-`RetryPolicy` whether to wait (and how long), then falls back to the next model in the
-group if the failure is terminal for that model.
+Failure handling at each hop: providers call `HttpErrorClassifier` (the single
+HTTP taxonomy) to map status into `LLMError`, the loop asks `RetryPolicy`
+whether to wait (and how long), then falls back to the next model in the group
+if the failure is terminal for that model. Qoder is the one exception — see
+`docs/providers.md`.

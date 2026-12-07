@@ -2328,12 +2328,12 @@ class OpenAIProvider private constructor(
     private fun parseResponsesAPIUsage(usage: JSONObject): LLMUsage =
         com.openminis.app.usage.ProviderUsageParser.openAIResponses(usage).toLLMUsage()
 
-    private fun mapHttpError(statusCode: Int, body: String, headers: okhttp3.Headers? = null): LLMError {
-        val retryAfter = com.openminis.app.provider.RetryPolicy.retryAfterOf(headers, body)
-        if (statusCode == 401 || statusCode == 403) return LLMError.InvalidApiKey()
-        if (statusCode == 429) return LLMError.RateLimited(retryAfter)
-
-        val message = try {
+    /**
+     * Message shape is wire-specific and must stay here: ContextOverflowGuard
+     * reads the leading `[status]` prefix. Classification is shared.
+     */
+    private fun httpErrorMessage(statusCode: Int, body: String): String {
+        return try {
             val json = JSONObject(body)
             val error = json.optJSONObject("error")
             val errorMessage = error?.safeOptString("message", "") ?: body
@@ -2341,16 +2341,17 @@ class OpenAIProvider private constructor(
         } catch (_: Exception) {
             "HTTP $statusCode: ${body.take(500)}"
         }
-
-        val transientCodes = setOf(500, 502, 503, 504, 529)
-        if (statusCode in transientCodes) {
-            if (statusCode == 503 && (body.contains("no_available_providers") || body.contains("model_not_found"))) {
-                return LLMError.ProviderError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
-            }
-            return LLMError.TransientError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
-        }
-        return LLMError.ProviderError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
     }
+
+    private fun mapHttpError(statusCode: Int, body: String, headers: okhttp3.Headers? = null): LLMError =
+        HttpErrorClassifier.classify(
+            status = statusCode,
+            body = body,
+            headers = headers,
+            wire = HttpErrorClassifier.Wire.OPENAI,
+            detail = httpErrorMessage(statusCode, body),
+        )
+
 
     private fun mapError(error: Throwable): LLMError {
         if (error is LLMError) return error

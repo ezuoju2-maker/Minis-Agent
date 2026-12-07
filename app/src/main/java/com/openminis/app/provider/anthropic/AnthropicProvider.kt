@@ -801,12 +801,13 @@ class AnthropicProvider(
     private fun parseUsage(json: JSONObject): LLMUsage =
         com.openminis.app.usage.ProviderUsageParser.anthropic(json).toLLMUsage()
 
-    private fun mapHttpError(statusCode: Int, body: String, headers: okhttp3.Headers? = null): LLMError {
-        val retryAfter = com.openminis.app.provider.RetryPolicy.retryAfterOf(headers, body)
-        if (statusCode == 401 || statusCode == 403) return LLMError.InvalidApiKey()
-        if (statusCode == 429) return LLMError.RateLimited(retryAfter)
-
-        val message = try {
+    /**
+     * Anthropic's error envelope carries a `type` (`overloaded_error`,
+     * `invalid_request_error`, …) that overflow detection and the UI read.
+     * Keep the format, delegate the taxonomy.
+     */
+    private fun httpErrorMessage(statusCode: Int, body: String): String {
+        return try {
             val json = JSONObject(body)
             val error = json.optJSONObject("error")
             val errorType = error?.safeOptString("type", "") ?: "error"
@@ -815,13 +816,17 @@ class AnthropicProvider(
         } catch (_: Exception) {
             "HTTP $statusCode: ${body.take(500)}"
         }
-
-        val transientCodes = setOf(500, 502, 503, 504, 529)
-        if (statusCode in transientCodes) {
-            return LLMError.TransientError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
-        }
-        return LLMError.ProviderError(message, httpStatus = statusCode, retryAfterMs = retryAfter)
     }
+
+    private fun mapHttpError(statusCode: Int, body: String, headers: okhttp3.Headers? = null): LLMError =
+        HttpErrorClassifier.classify(
+            status = statusCode,
+            body = body,
+            headers = headers,
+            wire = HttpErrorClassifier.Wire.ANTHROPIC,
+            detail = httpErrorMessage(statusCode, body),
+        )
+
 
     private fun mapError(error: Throwable): LLMError {
         if (error is LLMError) return error
