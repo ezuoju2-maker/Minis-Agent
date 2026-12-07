@@ -42,7 +42,7 @@ object ToolSearchTool {
                 toolTitle = title,
             )
         }
-        val found = ToolCatalog.search(query, limit)
+        val found = ToolCatalog.searchRanked(query, limit)
         if (found.isEmpty()) {
             return ToolExecutionResult(
                 buildString {
@@ -60,8 +60,12 @@ object ToolSearchTool {
             buildString {
                 append(found.size).append(" matching capabilit")
                 append(if (found.size == 1) "y" else "ies").append(" for \"").append(query.take(120)).append("\":\n")
-                for (e in found) {
-                    append("- ").append(e.oneLiner()).append('\n')
+                for (hit in found) {
+                    append("- ").append(hit.entry.oneLiner())
+                        .append(" [tier=").append(
+                            ToolCallPolicy.resolve(hit.entry.name).tier.name.lowercase(),
+                        )
+                        .append(" relevance=").append(hit.score).append("]\n")
                 }
                 append("Call the named tool directly. For sandbox commands, run them through shell_execute.")
             }.trimEnd(),

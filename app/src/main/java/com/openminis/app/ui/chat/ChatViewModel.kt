@@ -7903,6 +7903,21 @@ class ChatViewModel(
                             }
                             val uiMessage = "Blocked invalid tool call"
                             val modelMessage = "Error: Tool call rejected before execution. $preflightError The arguments your client sent were empty or missing required fields — re-issue the call with all required parameters filled in. Do not retry with the same empty arguments."
+                            com.openminis.app.tools.ToolHealth.shared.record(name, false, 0L)
+                            com.openminis.app.observability.TraceLog.record(
+                                kind = "tool", name = name, durationMs = 0L, ok = false,
+                                summary = "preflight-rejected",
+                            )
+                            val preflightVerdict = com.openminis.app.tools.ToolErrorTaxonomy.classify(
+                                name, timedOut = false, output = modelMessage,
+                                preflightError = preflightError,
+                            )
+                            AppLogger.info(
+                                com.openminis.app.tools.ToolErrorTaxonomy.TAG,
+                                com.openminis.app.tools.ToolErrorTaxonomy.line(
+                                    turn, name, preflightVerdict, modelMessage.length,
+                                ),
+                            )
                             val blockIdxPre = allToolBlocks.indexOfFirst { it.id == id }
                             if (blockIdxPre >= 0) {
                                 val elapsedPre = System.currentTimeMillis() - allToolBlocks[blockIdxPre].startTimeMs
@@ -7963,6 +7978,23 @@ class ChatViewModel(
                         if (toolInterrupted) AppLogger.info(TAG_STREAM, "[stop-tool] turn=$turn $name ${id.take(16)} stopped by the user (tool only)")
                         android.util.Log.d("ToolChain[VM]", "[turn=$turn] executeTool END name=$name success=${result.success} title=${result.toolTitle} outputLen=${result.output.length} output=${result.output.take(200)}")
 
+                        val toolPolicy = com.openminis.app.tools.ToolCallPolicy.resolve(name)
+                        AppLogger.info(
+                            com.openminis.app.tools.ToolCallPolicy.TAG,
+                            com.openminis.app.tools.ToolCallPolicy.line(turn, toolPolicy),
+                        )
+                        val toolError = if (!result.success) {
+                            val verdict = com.openminis.app.tools.ToolErrorTaxonomy.classify(
+                                name, timedOut = result.timedOut, output = result.output,
+                            )
+                            AppLogger.info(
+                                com.openminis.app.tools.ToolErrorTaxonomy.TAG,
+                                com.openminis.app.tools.ToolErrorTaxonomy.line(
+                                    turn, name, verdict, result.output.length,
+                                ),
+                            )
+                            verdict
+                        } else null
                         val errMsgForDetector = if (!result.success) result.output else null
                         val postRecord = toolLoopDetector.record(
                             toolName = name,
@@ -7984,6 +8016,9 @@ class ChatViewModel(
                         } else {
                             outputWithLoopWarning
                         }
+                        val outputForLlmWithRecovery = toolError?.let {
+                            outputForLlmBase + "\n\n[recovery: " + it.kind.name.lowercase() + "] " + it.modelHint
+                        } ?: outputForLlmBase
                         val llmLimits = com.openminis.app.tools.ToolResultLimits.forTool(name)
                         val ctxWindow = effectiveContextWindowTokens() ?: 0
                         val ctxFillRatio = if (ctxWindow > 0 && lastContextTokens > 0) {
@@ -7997,12 +8032,12 @@ class ChatViewModel(
                             isError = !result.success,
                         )
                         val trimmedForModel = com.openminis.app.tools.ToolResultTrim.trim(
-                            outputForLlmBase,
+                            outputForLlmWithRecovery,
                             maxLines = pressureLimits.maxLines, maxChars = pressureLimits.maxChars,
                         )
-                        val spillPath = if (trimmedForModel.wasTrimmed && outputForLlmBase.length <= 8_000_000) {
+                        val spillPath = if (trimmedForModel.wasTrimmed && outputForLlmWithRecovery.length <= 8_000_000) {
                             ContextOffload.offloadContent(
-                                context, activeSessionId, outputForLlmBase, id, name,
+                                context, activeSessionId, outputForLlmWithRecovery, id, name,
                             )
                         } else {
                             ""
@@ -8807,6 +8842,11 @@ class ChatViewModel(
                         "[tool-cache] stubbed repeat $name id=${toolId.take(16)} " +
                             "chars=${hit.length} spill=${spill.ifEmpty { "none" }}",
                     )
+                    com.openminis.app.tools.ToolHealth.shared.record(name, true, 0L, cached = true)
+                    com.openminis.app.observability.TraceLog.record(
+                        kind = "tool", name = name, durationMs = 0L, ok = true,
+                        summary = "cache-hit stub",
+                    )
                     return ToolExecutionResult(
                         ToolResultCache.stub(hit, spill, name),
                         true,
@@ -8814,6 +8854,11 @@ class ChatViewModel(
                     )
                 }
                 AppLogger.info(TAG_STREAM, "[tool-cache] served $name from cache id=${toolId.take(16)}")
+                com.openminis.app.tools.ToolHealth.shared.record(name, true, 0L, cached = true)
+                com.openminis.app.observability.TraceLog.record(
+                    kind = "tool", name = name, durationMs = 0L, ok = true,
+                    summary = "cache-hit",
+                )
                 return ToolExecutionResult(hit + ToolResultCache.HIT_NOTE, true, toolTitle = title)
             }
         } else if (!ToolResultCache.isReadOnly(name)) {
@@ -8821,10 +8866,12 @@ class ChatViewModel(
         }
         val startedAt = System.currentTimeMillis()
         val fresh = executeTool(name, argsJson, toolId, toolBlocks, assistantId, currentText)
+        val freshMs = System.currentTimeMillis() - startedAt
+        com.openminis.app.tools.ToolHealth.shared.record(name, fresh.success, freshMs)
         com.openminis.app.observability.TraceLog.record(
             kind = "tool",
             name = name,
-            durationMs = System.currentTimeMillis() - startedAt,
+            durationMs = freshMs,
             ok = fresh.success,
             summary = fresh.output,
         )

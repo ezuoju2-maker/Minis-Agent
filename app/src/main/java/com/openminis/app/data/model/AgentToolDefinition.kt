@@ -10,6 +10,16 @@ data class AgentToolDefinition(
     val required: List<String> = emptyList(),
     val propertyOrdering: List<String>? = null,
 ) {
+    /**
+     * Wire order of the parameter names. A tool schema is part of the cached
+     * prefix: an insertion-ordered map or a non-deterministic JSON object can
+     * change the first differing byte between two identical turns and discard
+     * the whole cached state. Names are sorted; dispatch is by name, so order
+     * carries no behaviour. `propertyOrdering` is kept for Gemini's explicit
+     * ordering hint and is unaffected.
+     */
+    fun canonicalPropertyNames(): List<String> = parameters.keys.sorted()
+
     fun coerceNestedJsonStrings(args: JSONObject): JSONObject {
         var out: JSONObject? = null
         for ((key, p) in parameters) {
@@ -27,8 +37,8 @@ data class AgentToolDefinition(
 
     fun toAnthropicJson(): JSONObject {
         val props = JSONObject()
-        for ((key, param) in parameters) {
-            props.put(key, param.toJson())
+        for (key in canonicalPropertyNames()) {
+            props.put(key, parameters.getValue(key).toJson())
         }
         val schema = JSONObject().apply {
             put("type", "object")
@@ -44,8 +54,8 @@ data class AgentToolDefinition(
 
     fun toGeminiJson(): JSONObject {
         val props = JSONObject()
-        for ((key, param) in parameters) {
-            props.put(key, param.toGeminiJson())
+        for (key in canonicalPropertyNames()) {
+            props.put(key, parameters.getValue(key).toGeminiJson())
         }
         val params = JSONObject().apply {
             put("type", "OBJECT")
@@ -62,8 +72,8 @@ data class AgentToolDefinition(
 
     fun toOpenAIJson(): JSONObject {
         val props = JSONObject()
-        for ((key, param) in parameters) {
-            props.put(key, param.toJson())
+        for (key in canonicalPropertyNames()) {
+            props.put(key, parameters.getValue(key).toJson())
         }
         val params = JSONObject().apply {
             put("type", "object")
@@ -158,7 +168,9 @@ sealed class AgentSchemaNode {
                 o.put("type", t("object"))
                 description?.let { o.put("description", it) }
                 val props = JSONObject()
-                for ((name, node) in properties) props.put(name, node.toJsonSchema(gemini))
+                for ((name, node) in properties.sortedBy { it.first }) {
+                    props.put(name, node.toJsonSchema(gemini))
+                }
                 o.put("properties", props)
                 if (required.isNotEmpty()) o.put("required", JSONArray(required))
             }

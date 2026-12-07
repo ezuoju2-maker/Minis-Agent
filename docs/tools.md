@@ -22,7 +22,15 @@ flag combination and fails if any shipped name is missing.
 Tool definitions always travel in the request, so the catalogue does not.
 `tool_search` is the deferred entry point: the model describes what it wants to
 do, gets the exact tool names and arguments back, then calls one directly. That
-keeps a large inventory from inflating the cached prefix.
+keeps a large inventory from inflating the cached prefix. Queries are matched
+against name / tags / summary / domain with filler words removed and a stable
+relevance score, so "how do i extract pdf" resolves instead of failing on an
+AND match. Each hit also carries the normalised approval tier.
+
+Definitions are still sent in full every turn. MCP recommends switching to
+threshold-based deferred loading once tool schemas reach 1–5% of the window
+(`auto:5`); measuring that share and deferring the cold tail is the next step,
+not something this file claims is done.
 
 ## Health
 
@@ -30,10 +38,28 @@ keeps a large inventory from inflating the cached prefix.
 tool, including p95. `TraceLog` keeps the individual events; the rollup answers
 which tool is called most and which fails often. High-use, low-success tools are
 the ones whose description or behaviour needs fixing first. `worst()` returns
-them in that order.
+them in that order. The rollup is now fed from `executeToolCached` (fresh calls,
+cache hits) and from the preflight rejection branch; before that it was only
+exercised by its own unit test.
+
+## Errors
+
+`tools/ToolErrorTaxonomy.kt` turns a failed result into one of eight classes —
+argument contract, business rejection, permission denial, transient, rate
+limit, timeout, format, unknown — with a retryable flag, a recovery action and
+one short hint appended to the result the model sees. A timeout on a write is
+marked `unknown_execution`: the tool may already have changed state. Each
+failure writes one `tool-error` NDJSON line, giving the trace an `error_type`
+instead of a bare failure counter.
 
 ## Approval
 
-Risk is declared at registration, not inside the tool. `CommandRiskPolicy` and
-the approval coordinator read the tier to decide whether a call runs, shows a
-card, or is refused. MCP tools pass through the same boundary as built-in ones.
+Risk is declared at registration, not inside the tool. `CommandRiskPolicy`
+assesses shell *command text* and the approval coordinator holds the user's
+decision for those commands; `ToolCatalog.Risk` was previously only metadata.
+`tools/ToolCallPolicy.kt` now reconciles the two vocabularies into one tier
+(`AUTO` / `ASK` / `REFUSE`), applies the MCP spec's pessimistic defaults to
+undeclared annotations, and writes one `tool-policy` line per call so the
+applied policy is auditable. `audit()` proves every shipped tool resolves to a
+tier. Generalising the shell approval boundary to every built-in tool is still
+open; the tier is observable today, not yet a second gate.

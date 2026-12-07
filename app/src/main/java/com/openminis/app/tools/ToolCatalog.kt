@@ -125,15 +125,65 @@ object ToolCatalog {
 
     fun categoriesCovered(): Set<Category> = BUILT_IN.map { it.category }.toSet()
 
-    /** Keyword search over name, category, summary and tags. All terms must match. */
-    fun search(query: String, limit: Int = 8): List<Entry> {
-        val terms = query.lowercase().split(Regex("\\s+")).filter { it.length >= 2 }
-        if (terms.isEmpty()) return emptyList()
-        return BUILT_IN.filter { e ->
-            val hay = (e.name + " " + e.category.name + " " + e.summary + " " + e.tags).lowercase()
-            terms.all { hay.contains(it) }
-        }.take(limit.coerceIn(1, 20))
+    data class Scored(val entry: Entry, val score: Int)
+
+    /**
+     * Filler words in a natural-language request ("how do i extract pdf") used to
+     * make the all-terms search fail on a capability that clearly matched. They are
+     * filtered before matching; a single-character term is still ignored so "a"
+     * cannot match half the catalogue.
+     */
+    private val STOP_WORDS = setOf(
+        "a", "an", "the", "of", "to", "for", "in", "on", "with", "and", "or",
+        "is", "are", "be", "do", "does", "how", "can", "i", "me", "my",
+        "please", "use", "using", "from", "by", "it", "this", "that",
+        "into", "about", "not", "get", "give", "show", "want",
+    )
+
+    fun terms(query: String): List<String> = query.lowercase()
+        .split(Regex("\\s+"))
+        .map { it.trim(',', '.', ':', ';', '?', '!', '(', ')', '"') }
+        .filter { it.length >= 2 && it !in STOP_WORDS }
+
+    /** All terms must match; the score says which match is the better answer. */
+    private fun score(e: Entry, ts: List<String>): Int {
+        val name = e.name.lowercase()
+        val tags = e.tags.lowercase()
+        val summary = e.summary.lowercase()
+        val category = e.category.name.lowercase()
+        var total = 0
+        for (t in ts) {
+            var s = 0
+            if (name.contains(t)) s += 8
+            if (tags.contains(t)) s += 4
+            if (summary.contains(t)) s += 2
+            if (category.contains(t)) s += 1
+            if (s == 0) return -1
+            total += s
+        }
+        return total
     }
+
+    /**
+     * Progressive-discovery catalog layer. Registration order is not relevance:
+     * a tool whose *name* matches is a better answer than one that happens to
+     * mention the word in a long tag list. Stable sort keeps the output identical
+     * between turns, which also keeps it out of the way of prefix caching.
+     */
+    fun searchRanked(query: String, limit: Int = 8): List<Scored> {
+        val ts = terms(query)
+        if (ts.isEmpty()) return emptyList()
+        return BUILT_IN.mapNotNull { e ->
+            val s = score(e, ts)
+            if (s < 0) null else Scored(e, s)
+        }
+            .sortedWith(compareByDescending<Scored> { it.score }.thenBy { it.entry.name })
+            .take(limit.coerceIn(1, 20))
+    }
+
+    /** Keyword search over name, category, summary and tags. All terms must match. */
+    fun search(query: String, limit: Int = 8): List<Entry> =
+        searchRanked(query, limit).map { it.entry }
 
     /** Compact index for a prompt or a settings screen. Stable text, no runtime values. */
     fun promptIndex(): String = buildString(600) {
