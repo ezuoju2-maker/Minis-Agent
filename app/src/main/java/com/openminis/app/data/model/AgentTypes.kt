@@ -29,19 +29,6 @@ data class ToolCallMetadata(
     val thoughtSignature: String? = null,
 )
 
-data class AgentMessage(
-    val role: Role,
-    var parts: List<AgentContentPart>,
-    var isInterrupted: Boolean = false,
-    var reasoningContent: String? = null,
-    var dbMessageId: String? = null,
-) {
-    enum class Role(val value: String) {
-        USER("user"),
-        ASSISTANT("assistant"),
-    }
-}
-
 fun sanitizeToolId(id: String): String = buildString(id.length) {
     for (ch in id) {
         append(if (ch.isLetterOrDigit() || ch == '_' || ch == '-') ch else '-')

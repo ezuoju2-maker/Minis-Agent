@@ -200,6 +200,3 @@ internal fun FadeFrameDriver(controller: FadeController) {
     }
 }
 
-internal data class FadeColorHolder(var color: Color = Color.Unspecified) {
-    val state = mutableStateOf(color)
-}
