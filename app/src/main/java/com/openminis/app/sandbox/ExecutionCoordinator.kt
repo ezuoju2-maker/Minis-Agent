@@ -158,7 +158,7 @@ object ExecutionCoordinator {
     ): CommandResult {
         // Board 13: D = startedAt + ExecutionBudget.totalMs. The same deadline
         // is passed down to both strategies, so queue time is not free.
-        val budget = ExecutionBudget.forCommand(command)
+        val budget = ExecutionBudget.DEFAULT.forCommand(command)
         val startedAt = System.currentTimeMillis()
         val epoch = stopEpoch ?: stopEpoch(sessionId)
         if (stoppedSince(sessionId, epoch)) return notStarted(sessionId, "before it was queued")

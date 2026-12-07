@@ -37,7 +37,7 @@ class SandboxRuntimeWiringTest {
     fun `the coordinator consumes the shared budget`() {
         val s = ProductionSources.read("sandbox/ExecutionCoordinator.kt")
         for (marker in listOf(
-            "ExecutionBudget.forCommand(command)",
+            "ExecutionBudget.DEFAULT.forCommand(command)",
             "val startedAt = System.currentTimeMillis()",
             "budget.clampStepMs(timeout, startedAt, startTime)",
             "timeout = effectiveTimeout",

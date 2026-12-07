@@ -102,10 +102,24 @@ jobs:
       - name: Unit tests
         run: |
           chmod +x gradlew
+          set -o pipefail
           ./gradlew --no-daemon --stacktrace \
             -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
-            testDebugUnitTest
+            testDebugUnitTest 2>&1 | tee /tmp/gradle-unit.log
+      - name: Surface Kotlin compile errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import re
+          try:
+              lines = open('/tmp/gradle-unit.log', encoding='utf-8', errors='replace').read().splitlines()
+          except OSError:
+              lines = []
+          for line in lines:
+              if re.match(r'^\s*e: ', line) or 'FAILURE: Build failed' in line or 'Compilation error' in line:
+                  print('::error::' + line.strip()[:900])
+          PY
       - name: Summarise test results
         if: always()
         run: python3 scripts/ci-test-summary.py
