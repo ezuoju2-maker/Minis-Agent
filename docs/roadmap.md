@@ -12,11 +12,11 @@ What is still worth doing, ordered by value per unit of risk.
    Kotlin 2.1), which must be validated together with the Compose compiler plugin.
 3. **R8 full mode + Baseline Profile** — release builds still disable shrinking; the
    dependency graph (reflection-heavy plugins) needs a keep-rule pass before this is safe.
-4. **OpenTelemetry traces** — mostly done: [`observability.md`](observability.md)
-   defines a real span tree (`RunTrace`), W3C `TraceContext`, redaction, a
-   parent-aware OTLP exporter and a `TraceLog.toRunTrace()` bridge. Board 11
-   wired live instrumentation at the 21 `TraceLog.record()` call sites through
-   an `addSink()` observer chain that does not evict the JSONL file sink, added
+4. **OpenTelemetry traces** — partly done: `docs/observability.md` defines a
+   real span tree (`RunTrace`), W3C `TraceContext`, redaction, a parent-aware
+   OTLP exporter and a `TraceLog.toRunTrace()` bridge. Board 11 wired live instrumentation
+   at the 21 `TraceLog.record()` call sites through an
+   `addSink()` observer chain that does not evict the JSONL file sink, added
    deterministic per-trace `SamplingPolicy`, a local in-memory opt-in
    `RunTraceCollector`, and token `CostAttribution` on MODEL spans. Still
    missing: an opt-in OTLP/HTTP receiver with background flush, cross-process
