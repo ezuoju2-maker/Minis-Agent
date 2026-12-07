@@ -32,7 +32,7 @@ object ToolCatalog {
 
     val BUILT_IN: List<Entry> = listOf(
         Entry("shell_execute", Category.SHELL, Risk.WARN, false,
-            "Run a command in the Ubuntu 24.04 PRoot sandbox; preinstalled toolchain covers files, data, PDF, OCR, media, compilers", "bash python pdf ocr convert build grep"),
+            "Run a command in the Ubuntu 24.04 PRoot sandbox; preinstalled toolchain covers files, data, PDF, OCR, media, compilers", "bash python pdf ocr convert build grep extract text"),
         Entry("tool_search", Category.META, Risk.SAFE, true,
             "Find a built-in or sandbox capability by what you want to do", "discover find capability how do i"),
         Entry("file_read", Category.FILE, Risk.SAFE, true,
@@ -88,7 +88,7 @@ object ToolCatalog {
         Entry("user_ask", Category.META, Risk.WARN, true,
             "Ask the user a question and wait for the answer", "ask clarify confirm human"),
         Entry("minis-sandbox", Category.SHELL, Risk.WARN, true,
-            "Inspect and extend the preinstalled sandbox toolchain", "install package version toolchain"),
+            "Inspect and extend the preinstalled sandbox toolchain", "install package version toolchain pdf ocr extract"),
         Entry("minis-config", Category.CONFIG, Risk.WARN, true,
             "Read or change app configuration programmatically", "settings config"),
         Entry("minis-sessions-cli", Category.DIAG, Risk.SAFE, true,
