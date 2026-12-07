@@ -20,11 +20,6 @@ object ExecutionCoordinator {
         val exitCode: Int,
         val durationMs: Long,
         val queueNote: String? = null,
-        /** Board 13: facts for the live sandbox audit line / SANDBOX span. */
-        val strategy: String = "",
-        val stdoutStats: com.openminis.app.sandbox.StreamStats? = null,
-        val stderrStats: com.openminis.app.sandbox.StreamStats? = null,
-        val seccompFallback: Boolean = false,
     )
 
     @Volatile
@@ -38,20 +33,13 @@ object ExecutionCoordinator {
         fsSessionId: String?,
         stopEpoch: Long,
         spawned: java.util.concurrent.atomic.AtomicBoolean,
-        budget: ExecutionBudget,
-        startedAt: Long,
+        budgetClock: SandboxBudgetClock,
     ): CommandResult {
         val startTime = System.currentTimeMillis()
-        // Board 13: queue wait and start retries already consumed the shared
-        // deadline, so the command gets only the remaining slice — never a
-        // fresh full timeout.
-        val effectiveTimeout = budget.clampStepMs(timeout, startedAt, startTime)
-        var lastStdout: com.openminis.app.sandbox.StreamStats? = null
-        var lastStderr: com.openminis.app.sandbox.StreamStats? = null
         val bindMounts = buildSessionBindMounts(fsSessionId ?: sessionId)
         val envVars = envVarRepository?.allAsDict() ?: emptyMap()
 
-        suspend fun attempt(noSeccomp: Boolean): Pair<String, Int> {
+        suspend fun attempt(stepTimeout: Long, noSeccomp: Boolean): Pair<String, Int> {
             val shell = FreshProcessShell(
                 context = appContext,
                 sessionId = sessionId,
@@ -70,15 +58,15 @@ object ExecutionCoordinator {
             }
             spawned.set(true)
             return try {
-                val result = shell.execute(
+                val pair = shell.execute(
                     command = command,
-                    timeout = effectiveTimeout,
+                    timeout = stepTimeout,
                     envVars = envVars,
                     lineCallback = lineCallback,
                 )
-                lastStdout = shell.stdoutStats()
-                lastStderr = shell.stderrStats()
-                result
+                lastStdoutStats = shell.stdoutStats()
+                lastStderrStats = shell.stderrStats()
+                pair
             } finally {
                 freshShells.computeIfPresent(sessionId) { _, set ->
                     set.remove(shell)
@@ -87,8 +75,14 @@ object ExecutionCoordinator {
             }
         }
 
-        var (rawOutput, exitCode) = attempt(noSeccomp = false)
         var seccompFallback = false
+        // Board 13: FreshProcessShell bounds both streams WHILE they are read.
+        // Publish the exact byte stats into the audit line after each attempt.
+        var lastStdoutStats: StreamStats? = null
+        var lastStderrStats: StreamStats? = null
+        var (rawOutput, exitCode) = attempt(
+            budgetClock.clampStepMs(timeout), noSeccomp = false,
+        )
         val firstDurationMs = System.currentTimeMillis() - startTime
         if (SeccompFallbackPolicy.shouldRetryWithoutSeccomp(
                 exitCode = exitCode,
@@ -101,10 +95,13 @@ object ExecutionCoordinator {
                 TAG,
                 SeccompFallbackPolicy.retryLogLine(exitCode, firstDurationMs, "fresh shell command"),
             )
-            val retried = attempt(noSeccomp = true)
-            rawOutput = retried.first
-            exitCode = retried.second
-            seccompFallback = true
+            val retryTimeout = budgetClock.clampStepMs(timeout)
+            if (retryTimeout > 0L) {
+                val retried = attempt(retryTimeout, noSeccomp = true)
+                rawOutput = retried.first
+                exitCode = retried.second
+                seccompFallback = true
+            }
         }
         val durationMs = System.currentTimeMillis() - startTime
         val sanitized = TerminalSanitizer.sanitize(rawOutput)
@@ -114,15 +111,20 @@ object ExecutionCoordinator {
         } else {
             truncated
         }
-        return CommandResult(
-            output = output,
+        emitAudit(
+            sessionId = sessionId,
+            command = command,
+            strategy = SandboxRunAudit.STRATEGY_FRESH,
             exitCode = exitCode,
             durationMs = durationMs,
-            strategy = SandboxRunAudit.FRESH,
-            stdoutStats = lastStdout,
-            stderrStats = lastStderr,
+            queuedMs = (budgetClock.elapsedMs() - durationMs).coerceAtLeast(0L),
             seccompFallback = seccompFallback,
+            stdout = lastStdoutStats,
+            stderr = lastStderrStats,
+            timedOut = exitCode == ShellTermination.TIMEOUT_EXIT,
+            cancelled = exitCode == FreshProcessShell.CANCELLED_EXIT,
         )
+        return CommandResult(output = output, exitCode = exitCode, durationMs = durationMs)
     }
 
     private lateinit var appContext: Context
@@ -156,12 +158,8 @@ object ExecutionCoordinator {
         fsSessionId: String? = null,
         stopEpoch: Long? = null,
     ): CommandResult {
-        // Board 13: D = startedAt + ExecutionBudget.totalMs. The same deadline
-        // is passed down to both strategies, so queue time is not free.
-        val budget = ExecutionBudget.DEFAULT.forCommand(command)
-        val startedAt = System.currentTimeMillis()
         val epoch = stopEpoch ?: stopEpoch(sessionId)
-        if (stoppedSince(sessionId, epoch)) return notStarted(sessionId, "before it was queued")
+        if (stoppedSince(sessionId, epoch)) return notStarted(sessionId, "before it was queued", command)
         if (!PRootKernel.isBooted) {
             Log.i(TAG, "[$sessionId] Auto-booting PRootKernel")
             PRootKernel.boot(appContext)
@@ -171,6 +169,9 @@ object ExecutionCoordinator {
             mountedSessionIds[sessionId] = fsSessionId
         }
 
+        // Board 13: one runtime deadline for the whole call. Queue wait and a
+        // seccomp retry now consume the same clock instead of restarting it.
+        val budgetClock = SandboxBudgetClock.forTimeout(timeout)
         val spawned = java.util.concurrent.atomic.AtomicBoolean(false)
         val outcome = try {
             kotlinx.coroutines.coroutineScope {
@@ -182,16 +183,10 @@ object ExecutionCoordinator {
                         if (stoppedSince(sessionId, epoch)) {
                             CommandResult(output = NOT_STARTED_OUTPUT, exitCode = FreshProcessShell.CANCELLED_EXIT, durationMs = 0L)
                         } else if (executionStrategy == ShellExecutionStrategy.FRESH_PROCESS) {
-                            executeFresh(
-                                sessionId, command, timeout, lineCallback, fsSessionId, epoch,
-                                spawned, budget, startedAt,
-                            )
+                            executeFresh(sessionId, command, timeout, lineCallback, fsSessionId, epoch, spawned, budgetClock)
                         } else {
                             spawned.set(true)
-                            executeWarm(
-                                sessionId, command, timeout, lineCallback, fsSessionId,
-                                budget, startedAt,
-                            )
+                            executeWarm(sessionId, command, timeout, lineCallback, fsSessionId, budgetClock)
                         }
                     }
                 }
@@ -207,98 +202,38 @@ object ExecutionCoordinator {
                 try { work.await() } finally { watcher.cancel() }
             }
         } catch (e: StoppedBeforeStart) {
-            return notStarted(sessionId, "while waiting to start")
+            return notStarted(sessionId, "while waiting to start", command)
         } catch (e: kotlinx.coroutines.CancellationException) {
             if (e.cause is StoppedBeforeStart && kotlinx.coroutines.currentCoroutineContext().isActive) {
-                return notStarted(sessionId, "while waiting to start")
+                return notStarted(sessionId, "while waiting to start", command)
             }
             throw e
         }
         if (outcome is GlobalShellThrottle.Outcome.Ran && outcome.value.output == NOT_STARTED_OUTPUT) {
-            return notStarted(sessionId, "when it was admitted")
+            return notStarted(sessionId, "when it was admitted", command)
         }
         return when (outcome) {
             is GlobalShellThrottle.Outcome.Ran -> {
-                val result = if (!outcome.queued) outcome.value
+                if (!outcome.queued) outcome.value
                 else outcome.value.copy(queueNote = queueNote(outcome.queuedMs, outcome.startRetries))
+            }
+            is GlobalShellThrottle.Outcome.QueueTimedOut -> {
                 emitAudit(
                     sessionId = sessionId,
                     command = command,
-                    result = result,
-                    queuedMs = outcome.queuedMs,
-                    startedAt = startedAt,
-                    budget = budget,
+                    strategy = strategyWire(),
+                    exitCode = ShellTermination.TIMEOUT_EXIT,
+                    durationMs = outcome.waitedMs,
+                    queuedMs = outcome.waitedMs,
+                    timedOut = true,
                 )
-                result
-            }
-            is GlobalShellThrottle.Outcome.QueueTimedOut -> {
-                val result = CommandResult(
+                CommandResult(
                     output = "Not run: waited ${outcome.waitedMs / 1000}s for Android's per-app process limit to " +
                         "free up (${outcome.lastLiveCount} Minis processes running, budget " +
                         "${GlobalShellThrottle.PROCESS_BUDGET}), or for the shell to start. Nothing was executed; " +
                         "retry once other commands or background processes have finished.",
                     exitCode = 124,
                     durationMs = outcome.waitedMs,
-                    strategy = if (executionStrategy == ShellExecutionStrategy.FRESH_PROCESS)
-                        SandboxRunAudit.FRESH else SandboxRunAudit.WARM,
-                )
-                emitAudit(
-                    sessionId = sessionId,
-                    command = command,
-                    result = result,
-                    queuedMs = outcome.waitedMs,
-                    startedAt = startedAt,
-                    budget = budget,
-                    startRejected = true,
-                )
-                result
-            }
-        }
-    }
-
-    /**
-     * Board 13: exactly one redacted `sandbox_exec` line per execution, plus
-     * one SANDBOX span through the board-11 live collector. No command text,
-     * arguments, environment values or output content ever enter this path.
-     */
-    private fun emitAudit(
-        sessionId: String,
-        command: String,
-        result: CommandResult,
-        queuedMs: Long,
-        startedAt: Long,
-        budget: ExecutionBudget,
-        startRejected: Boolean = false,
-    ) {
-        runCatching {
-            val collector = com.openminis.app.observability.TraceLog.liveCollector()
-            val facts = SandboxRunAudit.Facts(
-                sessionId = sessionId,
-                strategy = result.strategy.ifBlank {
-                    if (executionStrategy == ShellExecutionStrategy.FRESH_PROCESS)
-                        SandboxRunAudit.FRESH else SandboxRunAudit.WARM
-                },
-                executable = SandboxRunAudit.executableOf(command),
-                exitCode = result.exitCode,
-                durationMs = result.durationMs,
-                queuedMs = queuedMs,
-                seccompFallback = result.seccompFallback,
-                stdout = result.stdoutStats,
-                stderr = result.stderrStats,
-                timedOut = !startRejected && result.exitCode == ShellTermination.TIMEOUT_EXIT,
-                cancelled = result.exitCode == ShellTermination.CANCELLED_EXIT,
-                startRejected = startRejected,
-                outputLimitHit = result.stdoutStats?.truncated == true ||
-                    result.stderrStats?.truncated == true,
-                traceId = collector?.traceId,
-            )
-            val line = SandboxRunAudit.emit(facts)
-            com.openminis.app.logging.AppLogger.info(SandboxAuditLine.EVENT, line)
-            if (budget.expired(startedAt, System.currentTimeMillis())) {
-                com.openminis.app.logging.AppLogger.warning(
-                    TAG,
-                    "[$sessionId] execution reached the shared deadline; " +
-                        "remaining=${budget.remainingMs(startedAt, System.currentTimeMillis())}ms",
                 )
             }
         }
@@ -321,14 +256,12 @@ object ExecutionCoordinator {
         timeout: Long,
         lineCallback: ((String) -> Unit)?,
         fsSessionId: String?,
-        budget: ExecutionBudget,
-        startedAt: Long,
+        budgetClock: SandboxBudgetClock,
     ): CommandResult {
         val lease = acquireShellLease(sessionId, fsSessionId ?: sessionId)
 
         return try {
             val startTime = System.currentTimeMillis()
-            val effectiveTimeout = budget.clampStepMs(timeout, startedAt, startTime)
 
             Log.w(TAG, "[diag] execute sessionId=$sessionId cmd=${command.take(120).replace('\n', ' ')}")
 
@@ -343,7 +276,7 @@ object ExecutionCoordinator {
 
             val (rawOutput, exitCode) = shell.executeCommand(
                 command = command,
-                timeout = effectiveTimeout,
+                timeout = budgetClock.clampStepMs(timeout),
                 lineCallback = lineCallback,
             )
 
@@ -356,12 +289,17 @@ object ExecutionCoordinator {
                 truncated
             }
 
-            CommandResult(
-                output = output,
+            emitAudit(
+                sessionId = sessionId,
+                command = command,
+                strategy = SandboxRunAudit.STRATEGY_WARM,
                 exitCode = exitCode,
                 durationMs = durationMs,
-                strategy = SandboxRunAudit.WARM,
+                queuedMs = (budgetClock.elapsedMs() - durationMs).coerceAtLeast(0L),
+                timedOut = exitCode == ShellTermination.TIMEOUT_EXIT,
+                cancelled = exitCode == FreshProcessShell.CANCELLED_EXIT,
             )
+            CommandResult(output = output, exitCode = exitCode, durationMs = durationMs)
         } finally {
             lease.mutex.unlock()
         }
@@ -508,8 +446,63 @@ object ExecutionCoordinator {
 
     private class StoppedBeforeStart : kotlinx.coroutines.CancellationException("stopped by the user before the command started")
 
-    private fun notStarted(sessionId: String, phase: String): CommandResult {
+    private fun strategyWire(): String = when (executionStrategy) {
+        ShellExecutionStrategy.FRESH_PROCESS -> SandboxRunAudit.STRATEGY_FRESH
+        ShellExecutionStrategy.WARM_SHELL -> SandboxRunAudit.STRATEGY_WARM
+    }
+
+    /**
+     * One live, redacted audit record per executed (or rejected) command.
+     * Board 13: the line is written to AppLogger and one `sandbox` event is
+     * emitted into TraceLog, which board 11's live collector lifts into a
+     * SANDBOX span. No command text, argv, env values or output is passed.
+     */
+    private fun emitAudit(
+        sessionId: String,
+        command: String,
+        strategy: String,
+        exitCode: Int,
+        durationMs: Long,
+        queuedMs: Long = 0L,
+        seccompFallback: Boolean = false,
+        timedOut: Boolean = false,
+        cancelled: Boolean = false,
+        startRejected: Boolean = false,
+        stdout: StreamStats? = null,
+        stderr: StreamStats? = null,
+    ) {
+        val (traceId, spanId) = SandboxRunAudit.correlate()
+        val report = SandboxRunAudit.emit(
+            SandboxRunAudit.Facts(
+                executable = SandboxRunAudit.executableNameOf(command),
+                strategy = strategy,
+                exitCode = exitCode,
+                durationMs = durationMs,
+                queuedMs = queuedMs,
+                seccompFallback = seccompFallback,
+                timedOut = timedOut,
+                cancelled = cancelled,
+                startRejected = startRejected,
+                stdout = stdout,
+                stderr = stderr,
+                traceId = traceId,
+                spanId = spanId,
+                sessionId = sessionId,
+            ),
+        )
+        com.openminis.app.logging.AppLogger.info(SandboxRunAudit.TAG, report.auditLine)
+    }
+
+    private fun notStarted(sessionId: String, phase: String, command: String): CommandResult {
         com.openminis.app.logging.AppLogger.info(TAG, "[stop-tool] [$sessionId] command stopped $phase - not run")
+        emitAudit(
+            sessionId = sessionId,
+            command = command,
+            strategy = strategyWire(),
+            exitCode = FreshProcessShell.CANCELLED_EXIT,
+            durationMs = 0L,
+            cancelled = true,
+        )
         return CommandResult(output = NOT_STARTED_OUTPUT, exitCode = FreshProcessShell.CANCELLED_EXIT, durationMs = 0L)
     }
 

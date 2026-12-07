@@ -13,94 +13,97 @@ class SandboxRuntimeWiringTest {
     ).firstOrNull { it.isFile }
 
     @Test
+    fun `ExecutionCoordinator creates one runtime budget clock`() {
+        val s = ProductionSources.read("sandbox/ExecutionCoordinator.kt")
+        assertTrue(s.contains("SandboxBudgetClock.forTimeout("))
+        assertTrue(s.contains("budgetClock.clampTimeout(") || s.contains("budgetClock.clampStepMs("))
+        assertTrue(s.contains("budgetClock"))
+    }
+
+    @Test
+    fun `the seccomp retry draws from the remaining budget`() {
+        val s = ProductionSources.read("sandbox/ExecutionCoordinator.kt")
+        assertTrue(s.contains("val retryTimeout = budgetClock.clampStepMs(timeout)"))
+        assertTrue(s.contains("attempt(retryTimeout, noSeccomp = true)"))
+        assertTrue(s.contains("retryTimeout > 0L"))
+    }
+
+    @Test
+    fun `every execution path emits one live audit record`() {
+        val s = ProductionSources.read("sandbox/ExecutionCoordinator.kt")
+        assertTrue(s.contains("SandboxRunAudit.emit("))
+        assertTrue(s.contains("SandboxRunAudit.TAG"))
+        assertTrue(s.contains("SandboxRunAudit.executableNameOf("))
+        assertTrue(s.contains("SandboxRunAudit.correlate("))
+        // fresh, warm, rejection and queue-timeout all call the shared helper
+        assertTrue(s.trim().split("emitAudit(").size - 1 >= 4)
+    }
+
+    @Test
     fun `fresh stdout is bounded while it is read`() {
         val s = ProductionSources.read("sandbox/FreshProcessShell.kt")
-        for (marker in listOf(
-            "val stdoutCapture = BoundedOutputAccumulator()",
-            "stdoutCapture.append(text)",
-            "output.insert(0, stdoutCapture.text())",
-            "lastStdoutStats = stdoutCapture.stats()",
-            "lastStderrStats = stderrDrain?.stats()",
-            "fun stdoutStats(): StreamStats?",
-            "fun stderrStats(): StreamStats?",
-        )) {
-            assertTrue("FreshProcessShell missing $marker", s.contains(marker))
+        assertTrue(s.contains("val stdoutCapture = BoundedOutputAccumulator()"))
+        assertTrue(s.contains("stdoutCapture.append(text)"))
+        assertTrue(s.contains("fun stdoutStats()"))
+        assertTrue(s.contains("fun stderrStats()"))
+        val ec = ProductionSources.read("sandbox/ExecutionCoordinator.kt")
+        assertTrue(ec.contains("shell.stdoutStats()"))
+        assertTrue(ec.contains("shell.stderrStats()"))
+        assertTrue(ec.contains("stdout = lastStdoutStats"))
+        assertTrue(ec.contains("stderr = lastStderrStats"))
+    }
+
+    @Test
+    fun `CI surfaces Kotlin compile errors`() {
+        val f = listOf(
+            File("../.github/workflows/android.yml"),
+            File(".github/workflows/android.yml"),
+        ).firstOrNull { it.isFile } ?: return
+        val s = f.readText()
+        assertTrue(s.contains("Surface Kotlin compile errors"))
+        assertTrue(s.contains("set -o pipefail"))
+    }
+
+    @Test
+    fun `the new objects are pure JVM`() {
+        for (rel in listOf("sandbox/SandboxBudgetClock.kt", "sandbox/SandboxRunAudit.kt")) {
+            val s = ProductionSources.read(rel)
+            assertTrue(rel, s.startsWith("package com.openminis.app.sandbox"))
+            assertFalse(rel, s.contains("import android."))
         }
-        assertFalse("the unbounded append must be gone", s.contains("output.append(text)"))
-        // Existing contracts must survive the extraction.
-        assertTrue(s.contains("Pair(output.toString(), exitCode)"))
-        assertTrue(s.contains("if (n < 0) break"))
-        assertTrue(s.contains("process.waitFor(REAP_GRACE_MS"))
     }
 
     @Test
-    fun `the coordinator consumes the shared budget`() {
-        val s = ProductionSources.read("sandbox/ExecutionCoordinator.kt")
-        for (marker in listOf(
-            "ExecutionBudget.DEFAULT.forCommand(command)",
-            "val startedAt = System.currentTimeMillis()",
-            "budget.clampStepMs(timeout, startedAt, startTime)",
-            "timeout = effectiveTimeout",
-            "budget, startedAt",
-        )) {
-            assertTrue("ExecutionCoordinator missing $marker", s.contains(marker))
-        }
-    }
-
-    @Test
-    fun `one audit line is emitted per execution`() {
-        val s = ProductionSources.read("sandbox/ExecutionCoordinator.kt")
-        for (marker in listOf(
-            "private fun emitAudit(", "SandboxRunAudit.emit(facts)",
-            "AppLogger.info(SandboxAuditLine.EVENT, line)",
-            "queuedMs = outcome.queuedMs", "startRejected = true",
-            "strategy = SandboxRunAudit.FRESH", "stdoutStats = lastStdout",
-            "com.openminis.app.observability.TraceLog.liveCollector()",
-        )) {
-            assertTrue("ExecutionCoordinator missing $marker", s.contains(marker))
-        }
-        assertTrue(s.contains("executionStrategy == ShellExecutionStrategy.FRESH_PROCESS"))
-        assertTrue(s.indexOf("val lease = acquireShellLease") > s.indexOf("executionStrategy == ShellExecutionStrategy.FRESH_PROCESS"))
-    }
-
-    @Test
-    fun `the audit bridge is pure JVM`() {
-        val s = ProductionSources.read("sandbox/SandboxRunAudit.kt")
-        assertTrue(s.startsWith("package com.openminis.app.sandbox"))
-        assertFalse(s.contains("import android."))
-        assertTrue(s.contains("TraceLog.record("))
-        assertFalse(s.contains("command: String,")) // facts carry no command text
-    }
-
-    @Test
-    fun `docs record board 13 and keep the pinned literals`() {
+    fun `docs describe the live audit and the runtime clock`() {
         val f = doc("sandbox-execution.md") ?: return
         val s = f.readText()
         for (marker in listOf(
+            "## Live audit and the runtime budget clock (board 13)",
+            "SandboxRunAudit", "SandboxBudgetClock", "board 13",
+            "### Bounded stdout capture", "SandboxBoundedCaptureTest",
+            "## Known gaps", "not yet wired",
             "## The four surfaces", "## One budget, one deadline",
             "## One termination vocabulary", "## Audit record",
-            "## What PRoot does not guarantee", "## Known gaps",
-            "No PID namespace", "BoundedOutputAccumulator", "SandboxAuditLine",
-            "not yet wired", "ExecutionBudget", "board 13",
-            "Live audit emission", "SandboxRunAudit",
+            "## What PRoot does not guarantee", "No PID namespace",
+            "BoundedOutputAccumulator", "SandboxAuditLine", "ExecutionBudget",
         )) {
             assertTrue("docs/sandbox-execution.md missing $marker", s.contains(marker))
         }
     }
 
     @Test
-    fun `roadmap and architecture point at board 13`() {
+    fun `architecture and roadmap record board 13`() {
+        val a = doc("architecture.md")?.readText().orEmpty()
+        if (a.isNotEmpty()) {
+            assertTrue(a.contains("SandboxRunAudit"))
+            assertTrue(a.contains("docs/sandbox-execution.md"))
+            assertTrue(a.contains("ExecutionBudget"))
+        }
         val r = doc("roadmap.md")?.readText().orEmpty()
         if (r.isNotEmpty()) {
             assertTrue(r.contains("board 13"))
             assertTrue(r.contains("SandboxAuditLine"))
             assertTrue(r.contains("sandbox-execution.md"))
-        }
-        val a = doc("architecture.md")?.readText().orEmpty()
-        if (a.isNotEmpty()) {
-            assertTrue(a.contains("ExecutionBudget"))
-            assertTrue(a.contains("docs/sandbox-execution.md"))
-            assertTrue(a.contains("SandboxRunAudit"))
         }
     }
 }

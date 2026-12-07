@@ -19,14 +19,17 @@ web/          outbound URL policy, redacted fetch audit line, content boundary
               (mirrors the guest webguard.py layer)
 tools/         tool implementations, registry, deferred search, health rollup + MCP bridge
 sandbox/       PRoot kernel, rootfs, mounts, checkpoints, execution budget
-               (ExecutionBudget), bounded capture, ShellTermination, audit line
+               (ExecutionBudget), bounded stdout/stderr capture (board 13),
+               ShellTermination, live SandboxRunAudit + SandboxBudgetClock
 data/          repositories, models, ContextPolicy (token estimation & compaction)
 memory/        retrieval: three-way recall scoring, hybrid index, golden-set eval
 docs/context-engineering.md describes the pressure ladder, cache-prefix rules and memory recall
 docs/providers.md describes the four wire dialects, usage normalisation and the error taxonomy
 docs/observability.md describes the run span tree, live instrumentation (board 11),
               redaction boundary and OTLP export
-docs/sandbox-execution.md describes the execution budget, termination taxonomy and PRoot limits
+docs/sandbox-execution.md describes the execution budget, termination taxonomy,
+               bounded capture, live audit emission, the runtime clock (board 13)
+               and PRoot limits
 docs/mcp.md describes the two MCP eras, capability negotiation, the feature
               gates and cross-server isolation
 docs/web-toolchain.md describes the three web surfaces, the four-layer SSRF
@@ -39,8 +42,9 @@ ViewModel only wires them together**. `RetryPolicy`, `UntrustedContent`,
 `CommandRiskPolicy`, `PathAccessPolicy`, `ToolLoopDetector`, `ContextPolicy`,
 `McpToolCatalog`, `MemoryRetrieval`, `HybridMemoryIndex`,
 `HttpErrorClassifier`, `RunTrace`, `TraceContext`, `TraceRedaction`,
-`ExecutionBudget`, `BoundedOutputAccumulator`, `ShellTermination`,
-`SandboxAuditLine`, `SandboxRunAudit`, `SamplingPolicy`, `CostAttribution`, `RunTraceCollector`,
+`ExecutionBudget`, `SandboxBudgetClock`, `SandboxRunAudit`,
+              `BoundedOutputAccumulator`, `ShellTermination` and
+`SandboxAuditLine`, `SamplingPolicy`, `CostAttribution`, `RunTraceCollector`,
 `McpCapabilitySet`, `McpFeatureGate`, `McpIsolationPolicy`, `McpElicitation`,
 `McpSamplingGuard`, `McpTaskLedger` and `McpResourceWatcher`, `WebUrlPolicy`,
 `WebFetchAuditLine` and `WebContentBoundary` are all pure enough to unit-test

@@ -38,15 +38,24 @@ What is still worth doing, ordered by value per unit of risk.
 8. **Translation gaps** — 15 locales are 20–25% behind English; the rest fall back to
    English at runtime. See [`i18n.md`](i18n.md) for the per-locale numbers.
 
-## Sandbox execution (board 8 + board 13)
+## Sandbox execution (boards 8 and 13)
 
-Mostly done: [`sandbox-execution.md`](sandbox-execution.md) defines one budget,
-one termination vocabulary, bounded capture and a redacted audit line. Board 13
-wired all three former gaps: fresh stdout is bounded **while it is captured**,
-`ExecutionBudget` is the runtime clock from `ExecutionCoordinator` down to both
-shell strategies, and `SandboxRunAudit` emits one `SandboxAuditLine` plus one
-live SANDBOX span per execution. Still missing: a capture-time bound on the
-warm rollback path, CPU/RSS attribution and an OTLP receiver.
+Done: [`sandbox-execution.md`](sandbox-execution.md) defines one budget, one
+termination vocabulary, bounded capture and the redacted audit line. Board 13
+made `ExecutionBudget` a real runtime clock (`SandboxBudgetClock`: queue wait
+and a seccomp retry consume one deadline), bounded fresh stdout **while it is
+read** with `BoundedOutputAccumulator`, and wired live audit emission
+(`SandboxRunAudit` → `SandboxAuditLine` + a `sandbox` span in the live
+`RunTrace`) at four `ExecutionCoordinator` paths. Still missing: a monotonic
+clock, CPU/RSS/file-byte attribution, and a real `rlimit` pass.
+
+## Sandbox runtime audit (board 13)
+
+Done: `SandboxBudgetClock`, `SandboxRunAudit`, bounded stdout/stderr capture
+with real `StreamStats`, four call-site paths, one redacted NDJSON line per
+command, and CI surfacing of Kotlin compile errors. The remaining limits are in
+[`sandbox-execution.md`](sandbox-execution.md#known-gaps): wall-clock jump, no
+`rlimit` accounting.
 
 ## Live run tracing (board 11)
 
@@ -61,14 +70,6 @@ Done: `McpIsolationPolicy` with 3 JVM test classes, full call-site wiring and
 a redacted NDJSON decision line. Remaining limits are in
 [`mcp.md`](mcp.md#known-gaps): verbatim correlation only, no server-side
 `roots` / audience enforcement.
-
-## Sandbox runtime (board 13)
-
-Done: `BoundedOutputAccumulator` on fresh stdout, one shared deadline across
-queue wait and command, `SandboxRunAudit` -> `SandboxAuditLine` + `TraceLog`
-SANDBOX span, 3 JVM test classes. Remaining limits are in
-[`sandbox-execution.md`](sandbox-execution.md#known-gaps): warm path still
-unbounded at capture time, no rlimit/cost attribution, no OTLP receiver.
 
 ## Web toolchain (board 10)
 

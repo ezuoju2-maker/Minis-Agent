@@ -54,12 +54,7 @@ window. `StderrDrain` is now wired to it with a 512 KiB default; the existing
 `TerminalSanitizer` still bounds what reaches the model (50k characters, head +
 tail with an explicit omission marker). That is a **different** bound from the
 capture bound; the two are not interchangeable and comments must not describe
-one as if it were the other. Board 13 wired the fresh stdout path too:
-`FreshProcessShell` now appends every read chunk to a `BoundedOutputAccumulator`
-instead of an unbounded `StringBuilder`, materialises the retained tail once
-before stderr is appended, and exposes `stdoutStats()` / `stderrStats()` for
-the audit line. The drain keeps reading after the cap, so a noisy writer still
-cannot wedge on a full pipe.
+one as if it were the other.
 
 ## One termination vocabulary
 
@@ -121,54 +116,59 @@ Stated plainly so nobody treats the sandbox as a security boundary:
 - Explicit host binds are not a secrecy allowlist. Credential directories
   must never be bound into the guest.
 
-## One runtime deadline (board 13)
+## Live audit and the runtime budget clock (board 13)
 
-`ExecutionBudget` was a contract with no caller. `ExecutionCoordinator.execute()`
-now creates `budget = ExecutionBudget.forCommand(command)` and one `startedAt`
-at the very start of the request, before queueing. Both strategies receive that
-same pair and compute `clampStepMs(timeout, startedAt, now)` for the command's
-timeout. Queue wait, start retries and a seccomp retry therefore consume the
-same `D = startedAt + totalMs`; a command admitted late gets the remaining
-slice, never a fresh full timeout. `emitAudit` warns when the run reaches `D`.
+Board 8 shipped `SandboxAuditLine` as a pure builder and `ExecutionBudget` as a
+pure contract. Neither was live: no call site wrote the line, no sandbox event
+reached the run trace, and a seccomp retry still received a fresh full timeout.
+Board 13 closes the loop at `ExecutionCoordinator` without touching
+`FreshProcessShell`'s stdout reader.
 
-`CommandResult` carries only the audit facts (`strategy`, `stdoutStats`,
-`stderrStats`, `seccompFallback`) — never the command text. The warm path uses
-the same deadline and emits the same record.
+`SandboxBudgetClock` is the runtime half of the contract. One clock is created
+per `execute()` call with `D = start + timeout`; queue wait, the fresh/warm
+attempt and a seccomp retry all draw `min(stepBudget, remaining(D, now))` from
+it. A retry that wakes with 100 ms left gets 100 ms, not another full timeout;
+when the budget is exhausted the retry is skipped entirely. `Snapshot.line()`
+emits one bounded NDJSON line for the run report. The clock is injectable, so
+the composition rule is behaviour-tested without sleeping. It uses wall-clock
+epoch ms to match `ShellTimeoutPolicy`; a monotonic clock is a known next step.
 
-## Live audit emission (board 13)
+`SandboxRunAudit` is the emission boundary. It classifies the exit with the
+single `ShellTermination` vocabulary, builds the redacted `SandboxAuditLine`
+(no command text, argv, environment values or output content), correlates
+`trace_id` / `span_id` with board 11's live `RunTraceCollector`, and emits one
+`sandbox` `TraceEvent` into `TraceLog`. That event is lifted by the live
+collector into a real SANDBOX span, so "which shell command did this turn run"
+is finally a query on the span tree rather than a grep through `events.jsonl`.
+`executableNameOf()` keeps only the executable token and skips leading
+`VAR=value` assignments so a secret can never become the `executable` field.
 
-`SandboxRunAudit` is the bridge between a completed execution and the two
-observability surfaces. It assembles `Facts`, asks the shared `ShellTermination`
-vocabulary why the run ended, then:
+`ExecutionCoordinator.emitAudit()` is called on every path: fresh, warm,
+user-stopped (also an early rejection) and queue timeout. One line per command
+goes to `AppLogger` and one event to the trace. `SandboxRunAudit` is pure JVM;
+tests pass their own `TraceLog` so the global sink stays untouched.
 
-1. `SandboxRunAudit.emit()` calls `TraceLog.record(kind = "sandbox", …)` so the
-   board-11 live collector produces a real SANDBOX child span with the
-   termination reason as its summary;
-2. it returns the full `SandboxAuditLine.build()` NDJSON line, which
-   `ExecutionCoordinator` writes via `AppLogger.info("sandbox_exec", line)`;
-3. `traceId` comes from the installed `RunTraceCollector`, so the line and the
-   span share one correlation pointer. A queue timeout is recorded as
-   `start_rejected` rather than being silently dropped.
+### Bounded stdout capture
 
-`SandboxRunAudit.executableOf()` keeps only `argv[0]` (last path segment),
-skips `VAR=value` assignments and caps it at 96 characters. No command text,
-arguments, environment values or output content enter the audit path. Exactly
-one line and one span per execution; early "stopped before start" returns are
-not executions and are documented as such.
+`FreshProcessShell` no longer builds an unbounded `StringBuilder` while the
+child writes. Every chunk is appended to a `BoundedOutputAccumulator` (512 KiB
+tail, still draining after overflow so a stopped writer cannot wedge on a full
+pipe), and the retained window is materialised once before stderr is appended.
+The exact `StreamStats` for both streams are exposed through `stdoutStats()` /
+`stderrStats()` and carried into `SandboxRunAudit.Facts`, so the audit line's
+`stdout` / `stderr` objects are real measurements, not estimates.
+`TerminalSanitizer` still bounds what reaches the model — a different bound,
+unchanged. `SandboxBoundedCaptureTest` replays the read-loop contract without
+an Android process.
 
 ## Known gaps
 
-- **The warm-shell stdout path is still not yet wired** to a capture-time
-  bound. `PersistentShell` / `ShellExecutor` remain on their existing buffers;
-  only the fresh path and stderr use `BoundedOutputAccumulator`. The warm path
-  is the rollback strategy, so this is a smaller exposure, but it is not zero.
+- **No CPU / RSS / file-byte attribution.** Board 13 emits `SandboxAuditLine`
+  live with real per-stream byte stats, but there is still no `rlimit` / cgroup
+  accounting pass on this Android runtime: that is not yet wired, so the line
+  cannot report CPU time, peak RSS or file bytes written.
+- **Wall-clock deadline, not monotonic.** `SandboxBudgetClock` uses
+  `System.currentTimeMillis()` so a clock jump can shrink the budget. Moving it
+  to `elapsedRealtime()` is the next increment.
 - **No `previous_response`-style capability negotiation for the sandbox.**
   `SandboxToolchain` / `ToolchainBootstrap` still probe tools ad hoc.
-- **No cost/rlimit attribution** on the audit line (CPU time, peak RSS, file
-  bytes written). Output caps cover captured bytes only, not files the guest
-  creates.
-- **No OTLP receiver for sandbox spans.** The line is in the local log and the
-  live tree; shipping it off-device is still an opt-in, caller-driven export.
-- **Queue deadlines are advisory at the throttle.** `GlobalShellThrottle` owns
-  admission; the shared budget clamps the command timeout and records
-  `queued_ms`, but cannot cancel a queued request itself.
