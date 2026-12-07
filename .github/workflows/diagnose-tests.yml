@@ -33,8 +33,9 @@ jobs:
                       for fail in tc.findall(tag):
                           seen += 1
                           name = tc.get('classname', '') + '::' + tc.get('name', '')
-                          msg = (fail.get('message') or fail.text or '').replace('\r', ' ').replace('\n', ' ')[:500]
-                          print('::error title=FAILED::' + name + ' | ' + msg)
+                          detail = (fail.get('message') or '') + '\n' + (fail.text or '')
+                          detail = detail.replace('\r', ' ').replace('\n', ' | ')[:1800]
+                          print('::error title=FAILED::' + name + ' | ' + detail)
               print('SCANNED', f, 'cases', len(cases))
           print('TOTAL_FAILURES', seen)
           PY
