@@ -69,8 +69,9 @@ object ShellTermination {
 
     /** General 128+N name, used for classification and the audit line. */
     fun genericSignalName(exitCode: Int?): String? {
-        if (exitCode == null || exitCode <= SIGNAL_BASE) return null
-        val n = exitCode - SIGNAL_BASE
+        val code = exitCode ?: return null
+        if (code <= SIGNAL_BASE) return null
+        val n = code - SIGNAL_BASE
         return COMMON_SIGNALS[n] ?: "SIG$n"
     }
 
@@ -92,20 +93,27 @@ object ShellTermination {
         cancelled: Boolean = false,
         startRejected: Boolean = false,
         outputLimitHit: Boolean = false,
-    ): Termination = when {
-        startRejected -> Termination(TerminationReason.START_REJECTED, exitCode, null, true)
-        cancelled -> Termination(TerminationReason.CANCELLED, exitCode, genericSignalName(exitCode), true)
-        timedOut -> Termination(TerminationReason.TIMEOUT, exitCode ?: TIMEOUT_EXIT, null, true)
-        outputLimitHit -> Termination(TerminationReason.OUTPUT_LIMIT, exitCode ?: OUTPUT_LIMIT_EXIT, null, true)
-        exitCode == null -> Termination(TerminationReason.UNKNOWN, null, null, false)
-        exitCode == 0 -> Termination(TerminationReason.SUCCESS, 0, null, false)
-        exitCode == TIMEOUT_EXIT -> Termination(TerminationReason.TIMEOUT, TIMEOUT_EXIT, null, true)
-        exitCode == OUTPUT_LIMIT_EXIT -> Termination(TerminationReason.OUTPUT_LIMIT, OUTPUT_LIMIT_EXIT, null, true)
-        exitCode > SIGNAL_BASE && isSeccompFatalSignal(exitCode) ->
-            Termination(TerminationReason.SECCOMP_CRASH, exitCode, seccompSignalName(exitCode), false)
-        exitCode > SIGNAL_BASE ->
-            Termination(TerminationReason.SIGNAL, exitCode, genericSignalName(exitCode), false)
-        exitCode < 0 -> Termination(TerminationReason.UNKNOWN, exitCode, null, false)
-        else -> Termination(TerminationReason.EXIT_NONZERO, exitCode, null, false)
+    ): Termination {
+        if (startRejected) return Termination(TerminationReason.START_REJECTED, exitCode, null, true)
+        if (cancelled) {
+            return Termination(TerminationReason.CANCELLED, exitCode, genericSignalName(exitCode), true)
+        }
+        if (timedOut) return Termination(TerminationReason.TIMEOUT, exitCode ?: TIMEOUT_EXIT, null, true)
+        if (outputLimitHit) {
+            return Termination(TerminationReason.OUTPUT_LIMIT, exitCode ?: OUTPUT_LIMIT_EXIT, null, true)
+        }
+        val code = exitCode ?: return Termination(TerminationReason.UNKNOWN, null, null, false)
+        return when {
+            code == 0 -> Termination(TerminationReason.SUCCESS, 0, null, false)
+            code == TIMEOUT_EXIT -> Termination(TerminationReason.TIMEOUT, TIMEOUT_EXIT, null, true)
+            code == OUTPUT_LIMIT_EXIT -> Termination(TerminationReason.OUTPUT_LIMIT, OUTPUT_LIMIT_EXIT, null, true)
+            code > SIGNAL_BASE && isSeccompFatalSignal(code) ->
+                Termination(TerminationReason.SECCOMP_CRASH, code, seccompSignalName(code), false)
+            code > SIGNAL_BASE ->
+                Termination(TerminationReason.SIGNAL, code, genericSignalName(code), false)
+            code < 0 -> Termination(TerminationReason.UNKNOWN, code, null, false)
+            else -> Termination(TerminationReason.EXIT_NONZERO, code, null, false)
+        }
     }
+
 }
