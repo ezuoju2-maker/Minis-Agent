@@ -3,6 +3,23 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.19-security-2026-12-07 (versionCode 250)
+
+本轮是 24 个板块的收口：把"安全边界、沙盒、浏览器、设备控制、MCP、技能、配置、诊断、分发"
+逐块读过并修掉读出来的问题。
+
+- **安全边界**：每次判定带稳定规则 id（`fork_bomb` / `protected_redirect` / `warn:git_clean_force` …），
+  日志可统计；`git clean -n`、`dd of=/dev/null`、整行注释不再触发确认——预览不是执行。
+- **沙盒运行时**：`shell_execute` 补 `LANG/LC_ALL=C.UTF-8`，中文输出不再触发 Python 的 UnicodeEncodeError。
+- **浏览器**：`browser_use` 的 `fetch` 上限 24MB（更大改用 `curl -o`），base64 改分块编码；
+  抓取结果同时回 `linux_path`，不必再抓一次才能处理。
+- **MCP**：工具参数里的单引号不再把命令行截断。
+- **技能 / 配置**：描述与项目规则按"字符"截断，中文与 emoji 不会被切成半个字符。
+- **设备控制**：无障碍提示里的应用名改回 Minis（原来写着旧名，用户照着找不到开关）。
+- **更新**：自更新指向本项目仓库，"全部版本"链接由同一常量拼出；安装前比对签名证书，
+  不一致时应用内直接拒绝，而不是让系统报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。
+- **可观测性**：单个日志文件上限从 500MB 收到 64MB。
+
 ## 2.2.17-audit — 2026-12-06 (versionCode 247)
 
 - **新增「兼容性自检」**（设置 → 权限 → 兼容性自检）：一次性检查 Android 版本、CPU ABI、
