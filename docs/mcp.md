@@ -78,6 +78,43 @@ subscriptions and notifications, invalidate fingerprints on `listChanged`, and
 stay bounded. `resources/subscribe` is legacy; the modern era uses
 `subscriptions/listen`. Both are refused without the subscription capability.
 
+## Cross-server isolation (board 12)
+
+`McpIsolationPolicy` closes the gap the spec leaves implicit: one server
+must not be able to influence a tool call on another. Capability negotiation
+answers "may this method run", not "where did this argument come from".
+
+It is mechanical, not a content classifier. Only results that the existing
+`TaintLedger` judgement already called injection-shaped contribute provenance
+fragments (URL, host, absolute path, mixed alphanumeric token), scoped to the
+server that produced them. A fragment must appear **verbatim** in the
+arguments of a call to a different server before the call is refused — a
+paraphrased injection leaves no fragment behind and is explicitly not claimed
+as detected. A benign page mentioning a host does not poison a later call.
+
+Destinations the user named in their own message are trusted, so an explicit
+"send this to notion" still works; trust is cleared on every new user turn and
+can never be widened by a tool result. Two rules are absolute: another
+server's registered credential/root values are never forwardable even to a
+trusted target, and a forged `minis-mcp-origin:` tag in arguments is always
+refused. An unregistered target is refused (fail-closed); `executeMcpCall`
+registers lazily so gateway and shell-discovered servers stay reachable
+without a bypass.
+
+Wiring, one decision line per call:
+
+| Call site | Responsibility |
+|---|---|
+| `McpToolRegistry.ingestEnvelope` / `clear()` | register / drop server scopes |
+| `ChatViewModel.beginUserTurn` | reset the trusted set from the user's own text |
+| `ToolResultWrap.part` | observe injection-shaped MCP results by server |
+| `ChatViewModel.executeMcpCall` | check `tools/call` before spawning the CLI, log NDJSON, refuse with an actionable error |
+
+`McpIsolationPolicy` is pure JVM, bounded (32 servers, 24 fragments each),
+synchronised and emits one redacted NDJSON decision line. It complements
+`DataFlowGuard`: that guard covers shell/browser egress, this one covers
+MCP-to-MCP egress. Both are bypass-immune — approval mode is never consulted.
+
 ## Verification
 
 - `.github/workflows/mcp-protocol.yml` compiles every shipped guest Python
@@ -96,7 +133,11 @@ stay bounded. `resources/subscribe` is legacy; the modern era uses
   worse than not declaring it.
 - **No live `tasks/*` or `subscriptions/listen` calls.** The state machine and
   watcher exist and are tested, but the CLI does not issue those RPCs yet.
-- **No multi-server isolation policy.** The spec leaves cross-server trust
-  implicit; a compromised server can still influence tool calls on another.
+- **Isolation is verbatim-correlation only.** Board 12 refuses a fragment that
+  appears word-for-word in another server's arguments; a paraphrase, an
+  encoding change or a base64-wrapped payload leaves no marker. The agent can
+  still be socially engineered into retyping the destination. A real
+  cross-server trust boundary needs the server-side `roots` / audience
+  enforcement from the spec, not just a client guard.
 - **No real-device validation** of the modern HTTP path (`_meta` on every
   request, no `Mcp-Session-Id`) against a 2026-07-28 server.

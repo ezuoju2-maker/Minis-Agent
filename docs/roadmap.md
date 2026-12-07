@@ -23,9 +23,14 @@ What is still worth doing, ordered by value per unit of risk.
    W3C propagation, currency pricing and an eval dataset back-fill.
 5. **MCP capability UI** — the CLI now negotiates both protocol eras, declares
    sampling / elicitation / roots / tasks and gates every method on what the
-   server actually negotiated; see [`mcp.md`](mcp.md). Still missing: the
-   dialogs for mid-call elicitation and sampling approval, live `tasks/*` and
-   `subscriptions/listen` calls, and a cross-server isolation policy.
+   server actually negotiated; see [`mcp.md`](mcp.md). Board 12 shipped the
+   cross-server isolation policy (`McpIsolationPolicy`): provenance
+   correlation, user-named trusted destinations, credential/root scoping and
+   fail-closed registration, wired at `McpToolRegistry`, `executeMcpCall`,
+   `beginUserTurn` and `ToolResultWrap.part`. Still missing: the dialogs for
+   mid-call elicitation and sampling approval, live `tasks/*` and
+   `subscriptions/listen` calls, and real-device validation of the modern
+   HTTP path.
 6. **APK size** — rclone's `libgojni.so` is ~46 MB and dominates the download; a split
    APK (or on-demand module) is the obvious fix, but it changes the install flow.
 7. **Semantic memory** — retrieval is BM25 + hashed-vector + recency decay; a small
@@ -47,6 +52,13 @@ Done: observer chain, live span collection, sampling, token attribution and
 opt-in local export. Remaining gaps are listed in
 [`observability.md`](observability.md#known-gaps): no network receiver, no
 background flush, turn-less `record()` sites, no cross-process propagation.
+
+## Cross-server MCP isolation (board 12)
+
+Done: `McpIsolationPolicy` with 3 JVM test classes, full call-site wiring and
+a redacted NDJSON decision line. Remaining limits are in
+[`mcp.md`](mcp.md#known-gaps): verbatim correlation only, no server-side
+`roots` / audience enforcement.
 
 ## Web toolchain (board 10)
 

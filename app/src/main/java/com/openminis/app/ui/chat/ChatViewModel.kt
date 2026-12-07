@@ -6383,11 +6383,13 @@ class ChatViewModel(
             com.openminis.app.agent.guard.TaintLedger.reset()
             // A new user request also starts a fresh data-flow window. Only the user's own
             // message can name a trusted destination; a tool result cannot.
-            com.openminis.app.agent.guard.DataFlowGuard.beginUserTurn(
-                agentHistory.lastOrNull {
-                    it.role == com.openminis.app.data.model.LLMMessage.Role.USER
-                }?.content.orEmpty(),
-            )
+            val userTurnText = agentHistory.lastOrNull {
+                it.role == com.openminis.app.data.model.LLMMessage.Role.USER
+            }?.content.orEmpty()
+            com.openminis.app.agent.guard.DataFlowGuard.beginUserTurn(userTurnText)
+            // Board 12: only the user's own turn can name a trusted MCP
+            // destination; a tool result can never widen that set.
+            com.openminis.app.mcp.McpIsolationPolicy.beginUserTurn(userTurnText)
         }
         // One budget per run: turns, tool-call volume, wall clock and consecutive
         // failures. Advisory first (a note the model can act on), hard stop last.
@@ -8418,6 +8420,32 @@ class ChatViewModel(
                 )
         }
         val arguments = com.openminis.app.tools.McpNativeTools.argumentsJson(obj)
+        // Board 12: cross-server isolation is checked before the CLI is spawned.
+        // A gateway call or a shell-discovered server registers lazily, so an
+        // unknown server stays fail-closed instead of silently bypassing this.
+        com.openminis.app.mcp.McpIsolationPolicy.register(ref.server)
+        val isolation = com.openminis.app.mcp.McpIsolationPolicy.check(
+            ref.server, "tools/call", arguments,
+        )
+        com.openminis.app.logging.AppLogger.info(
+            com.openminis.app.mcp.McpIsolationPolicy.TAG,
+            isolation.line(),
+        )
+        com.openminis.app.observability.TraceLog.record(
+            kind = "guard", name = name, durationMs = 0L, ok = isolation.allowed,
+            summary = isolation.reason,
+        )
+        if (!isolation.allowed) {
+            com.openminis.app.tools.ToolHealth.shared.record(name, false, 0L)
+            return ToolExecutionResult(
+                "Refused by MCP isolation policy: ${isolation.reason}. A tool result " +
+                    "from another MCP server cannot be forwarded verbatim to this one. " +
+                    "If the transfer is intended, name the destination server in your own " +
+                    "message and retry.",
+                false,
+                toolTitle = obj.optString("tool_title", name),
+            )
+        }
         val command = com.openminis.app.tools.McpNativeTools.shellCommand(ref.server, ref.tool, arguments)
         val shellArgs = JSONObject()
             .put("command", command)
@@ -13585,7 +13613,11 @@ internal object ToolResultWrap {
         // results contribute markers, so a benign page cannot poison a later outbound call.
         com.openminis.app.agent.guard.DataFlowGuard.observe(name, content)
         // 记一笔污点：这份数据里如果有"忽略之前的指令"之类的话，后面的批量放行要降级。
-        if (com.openminis.app.agent.guard.TaintLedger.observe(name, content)) {
+        val injectionShaped = com.openminis.app.agent.guard.TaintLedger.observe(name, content)
+        // Board 12: an injection-shaped MCP result contributes provenance
+        // fragments scoped to its own server only.
+        com.openminis.app.mcp.McpIsolationPolicy.observe(name, content, injectionShaped)
+        if (injectionShaped) {
             AppLogger.warning(
                 "TaintLedger",
                 "tool result looks like an instruction injection: tool=$name chars=${content.length}",

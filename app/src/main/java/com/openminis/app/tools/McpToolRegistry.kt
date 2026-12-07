@@ -26,6 +26,8 @@ object McpToolRegistry {
             snapshot = emptyList()
             generation++
         }
+        // Board 12: the isolation scope belongs to the same server roster.
+        com.openminis.app.mcp.McpIsolationPolicy.clear()
     }
 
     @Synchronized
@@ -59,6 +61,9 @@ object McpToolRegistry {
         val decision = McpFeatureGate.check(envelope.capabilities, server, "tools/list")
         lastGateLine = decision.line()
         if (!decision.allowed) return 0
+        // Board 12: a server that negotiated tools joins the isolation scope
+        // before any of its tools can be published or called.
+        com.openminis.app.mcp.McpIsolationPolicy.register(server)
         return ingest(server, json)
     }
 

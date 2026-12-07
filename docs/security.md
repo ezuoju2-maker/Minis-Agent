@@ -177,3 +177,27 @@ Content-Type 白名单、RFC 9309 robots（5xx/超时视为「权限未定义」
 用户点击的 `loadURL` 不拦（本地开发服务器是合法目标），`shell_execute` 里的
 `curl`/`wget` 也不在本策略内——词法层无法可靠归类 shell 里的 URL 参数，且
 loopback 是沙箱内部的正常目标。这两处是写在文档里的缺口，不是静默放行。
+
+## MCP cross-server isolation (board 12)
+
+`DataFlowGuard` covers shell and browser egress: a private read plus an
+untrusted result plus an outbound call. MCP adds a second egress surface that
+it did not scope — every `mcp__<server>__<tool>` call and the `mcp_call`
+gateway. A compromised server can put an instruction in a tool result and have
+the agent forward it verbatim to a different server.
+
+`McpIsolationPolicy` is the MCP-internal form of the same boundary:
+
+- provenance fragments come only from injection-shaped results and are scoped
+  to the server that produced them;
+- a verbatim fragment from server A inside an outbound call to server B is
+  refused, unless the user named B in their own message that turn;
+- another server's registered credential/root values are never forwardable,
+  even to a named destination;
+- an unregistered target and a forged `minis-mcp-origin:` tag are refused;
+- every decision is one redacted NDJSON line (`mcp-isolation`).
+
+It is deliberately not an intent classifier: a paraphrased injection leaves
+no fragment, and the guard says so. Like `DataFlowGuard`, it does not consult
+the approval mode; "allow everything for this session" is a decision about
+prompts, not about data leaving the device. See [`mcp.md`](mcp.md).

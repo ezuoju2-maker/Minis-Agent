@@ -13,6 +13,7 @@ observability/ TraceLog (flat event ring + observer chain), RunTrace (span tree)
                live RunTraceCollector, SamplingPolicy, CostAttribution,
                TraceContext (W3C propagation), TraceRedaction, OtlpTrace exporter
 mcp/          protocol eras, capability set + gate, elicitation/sampling guards,
+              cross-server isolation policy (board 12),
               task ledger, resource watcher (mirrors the guest Python layer)
 web/          outbound URL policy, redacted fetch audit line, content boundary
               (mirrors the guest webguard.py layer)
@@ -26,7 +27,8 @@ docs/providers.md describes the four wire dialects, usage normalisation and the 
 docs/observability.md describes the run span tree, live instrumentation (board 11),
               redaction boundary and OTLP export
 docs/sandbox-execution.md describes the execution budget, termination taxonomy and PRoot limits
-docs/mcp.md describes the two MCP eras, capability negotiation and the feature gates
+docs/mcp.md describes the two MCP eras, capability negotiation, the feature
+              gates and cross-server isolation
 docs/web-toolchain.md describes the three web surfaces, the four-layer SSRF
               policy, robots/pacing and the remaining gaps
 docs/tools.md describes the registry, deferred search and per-tool health rollup
@@ -39,7 +41,7 @@ ViewModel only wires them together**. `RetryPolicy`, `UntrustedContent`,
 `HttpErrorClassifier`, `RunTrace`, `TraceContext`, `TraceRedaction`,
 `ExecutionBudget`, `BoundedOutputAccumulator`, `ShellTermination` and
 `SandboxAuditLine`, `SamplingPolicy`, `CostAttribution`, `RunTraceCollector`,
-`McpCapabilitySet`, `McpFeatureGate`, `McpElicitation`,
+`McpCapabilitySet`, `McpFeatureGate`, `McpIsolationPolicy`, `McpElicitation`,
 `McpSamplingGuard`, `McpTaskLedger` and `McpResourceWatcher`, `WebUrlPolicy`,
 `WebFetchAuditLine` and `WebContentBoundary` are all pure enough to unit-test
 without Android.
