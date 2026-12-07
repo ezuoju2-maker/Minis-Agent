@@ -28,6 +28,9 @@ existing event or caller.
 | `RunTrace` | span tree, retry semantics, status/error type, bounded NDJSON |
 | `OtlpTrace.toOtlpJson(List<RunSpan>)` | OTLP JSON with real parents and real timestamps |
 | `TraceLog.toRunTrace()` | migration bridge: flat events → turn → event span tree |
+| `SamplingPolicy` | deterministic per-trace sampling with a stable FNV-1a + splitmix64 hash |
+| `CostAttribution` | `LLMUsage` → redaction-safe token attributes; caller-supplied pricing |
+| `RunTraceCollector` | live event → span tree, in-memory, bounded, opt-in export |
 
 A run is one `traceId`. The root is a TURN span; model calls, tool calls,
 retrieval, sandbox executions, guards, approvals and compactions are children.
@@ -92,7 +95,45 @@ redacted summary.
 `LogManagementScreen` and all existing tests keep working while exporters
 move to parent-aware traces.
 
-## Wiring matrix (boards 1–6)
+## Live instrumentation (board 11)
+
+`TraceLog.setSink()` was already taken by `ChatViewModel.installEventSink()`
+for `events.jsonl`, so a live observer would have evicted the file sink.
+`TraceLog.addSink()` adds independent observers that survive a later
+`setSink()` — important because a second session's ViewModel reinstalls that
+slot. `installEventSink()` now chains `installLiveCollector()` after the file
+sink; the observer is added to `TraceLog.shared` exactly once and the session
+collector reference can be replaced without re-adding it.
+
+`RunTraceCollector` turns each completed `TraceEvent` into a child of a TURN
+root immediately (no open-span bookkeeping, nothing to leak). Failed events
+become `ERROR` spans with `TraceLog.errorTypeOf()`. Every attribute goes
+through `TraceRedaction.attributes()`, the tree is capped at 4,096 spans, and
+`flush()` / `TraceLog.exportLiveOtlpJson()` produce the OTLP blob **only when
+asked**. Nothing opens a socket: collection is local, export is opt-in.
+
+`SamplingPolicy` decides once per `traceId`, not per event, so a sampled run
+never loses its parent. FNV-1a alone avalanches poorly for short sequential
+ids (`trace-0`, `trace-1`…), so a splitmix64 finalizer is applied before the
+top 53 bits are mapped to `[0, 1)`; a 25% ratio really keeps ~25% of sessions.
+`sampledFlag` feeds the W3C flag from the same policy.
+
+### Cost attribution (board 11)
+
+`LLMStreamChunk.Usage` now calls `TraceLog.noteLiveUsage(CostAttribution.from(…))`.
+The merged token counts become a `MODEL` span with `input_tokens`,
+`output_tokens`, `cache_read_tokens`, `cache_write_tokens`, `reasoning_tokens`,
+`context_tokens` and `total_tokens`. Repeated streaming chunks that carry the
+same merged total collapse into one span. There is deliberately **no built-in
+price table**: `TokenPricing` computes micros only when a caller supplies
+current rates, because a stale dollar figure is worse than none.
+
+`TraceLog.record()` sites do not carry a turn number (they all emit `turn=0`),
+so live events from those sites share one TURN root; the instance-level
+`emit(turn, …)` path still groups by turn. This is recorded as a limitation,
+not hidden.
+
+## Wiring matrix (boards 1–6, live board 11)
 
 These policy objects now exist and each should emit a span when a decision is
 made. This board ships the contract and the bridge; wiring the call sites is
@@ -107,21 +148,26 @@ never edited in bulk.
 | 4 | `DataFlowCapabilityAudit` | GUARD, `error_type=untrusted_content` |
 | 5 | `MemoryRetrieval` / `HybridMemoryIndex` | RETRIEVAL, index version, recalled ids |
 | 6 | `HttpErrorClassifier` / `RetryPolicy` | RETRY, FALLBACK, `wire`, `http_status`, `retry_after_ms` |
+| 11 | `RunTraceCollector` / `SamplingPolicy` / `CostAttribution` | live TURN/TOOL/GUARD/MODEL spans, token attributes |
 
 `HttpErrorClassifier.line()` already emits one NDJSON classification line;
-`RunTrace` is where those lines get a parent.
+`RunTrace` is where those lines get a parent. Board 11 wires the 21
+`TraceLog.record()` sites through the observer chain without touching a
+single call site.
 
 ## Known gaps
 
-- **Call sites are not yet wired.** `ChatViewModel` still calls
-  `TraceLog.record()` (20 sites) and `ApplyPatchTool` one. The span tree is
-  produced by the bridge, not by live instrumentation.
-- **No local collector.** Export is an explicit JSON blob from the log screen;
-  there is no opt-in OTLP/HTTP receiver, sampling policy or background flush.
-- **No cost attribution.** `LLMUsage` is normalised in `usage/ProviderUsage.kt`
-  but not yet attached to MODEL spans as `input_tokens` / `output_tokens` /
-  `cache_read_tokens`.
-- **No eval dataset back-fill.** Redacted traces are ready to be turned into golden /
-  negative / edge-case sets, but no pipeline does it yet.
+- **No OTLP/HTTP receiver.** The collector is local and in-memory; there is no
+  opt-in network receiver, background flush or retry queue. Export is an
+  explicit JSON blob from the log screen / debug RPC.
+- **No currency cost.** Token counts are attributed to MODEL spans, but no
+  price table ships. `TokenPricing` needs caller-supplied current rates.
+- **`record()` sites are turn-less.** All 21 `TraceLog.record()` calls emit
+  `turn=0`, so their live spans share one TURN root. Giving each site a real
+  turn number is a separate increment.
+- **No cross-process W3C propagation.** `TraceContext` parses/format
+  `traceparent` but the sandbox guest and MCP servers do not receive it yet.
+- **No eval dataset back-fill.** Redacted traces could become golden / negative
+  / edge-case sets, but no pipeline does it yet.
 - **Legacy exporter remains.** `OtlpTrace.toOtlpJson(events, ...)` still has
-  synthetic parents; it is kept for compatibility, not for new integrations.
+  synthetic parents; kept for compatibility, not for new integrations.

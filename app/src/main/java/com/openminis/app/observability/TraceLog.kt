@@ -19,11 +19,27 @@ class TraceLog(
     private val events = ArrayList<TraceEvent>()
     private var nextSeq = 1L
 
-    /** 落盘钩子：每条事件同步交给调用方（写 JSONL），异常不得影响主流程。 */
+    /** 主落盘钩子：每条事件同步交给调用方（写 JSONL），异常不得影响主流程。 */
     @Volatile
     private var sink: ((TraceEvent) -> Unit)? = null
 
+    /**
+     * Independent observers. `setSink` is a single replaceable slot (the
+     * events.jsonl writer owns it), but live instrumentation must not be
+     * evicted when a second ViewModel reinstalls that slot. Board 11.
+     */
+    private var observers: List<(TraceEvent) -> Unit> = emptyList()
+
     fun setSink(f: ((TraceEvent) -> Unit)?) { sink = f }
+
+    fun addSink(f: (TraceEvent) -> Unit) = synchronized(lock) {
+        observers = observers + f
+    }
+
+    private fun dispatch(e: TraceEvent) {
+        runCatching { sink?.invoke(e) }
+        for (observer in observers) runCatching { observer(e) }
+    }
 
     val size: Int get() = synchronized(lock) { events.size }
     val lastSeq: Long get() = synchronized(lock) { nextSeq - 1 }
@@ -47,7 +63,7 @@ class TraceLog(
         )
         events.add(e)
         while (events.size > maxEvents) events.removeAt(0)
-        runCatching { sink?.invoke(e) }
+        dispatch(e)
         e
     }
 
@@ -181,6 +197,36 @@ class TraceLog(
         }
 
         val shared = TraceLog()
+
+        private val liveLock = Any()
+
+        @Volatile
+        private var liveCollector: RunTraceCollector? = null
+        private var liveSinkInstalled = false
+
+        /**
+         * Install (or replace) the session's live collector. The observer is
+         * added to `shared` exactly once, so reinstalling the JSONL sink with
+         * `setSink()` cannot detach it.
+         */
+        fun installLiveCollector(collector: RunTraceCollector): RunTraceCollector =
+            synchronized(liveLock) {
+                liveCollector = collector
+                if (!liveSinkInstalled) {
+                    liveSinkInstalled = true
+                    shared.addSink { e -> liveCollector?.onEvent(e) }
+                }
+                collector
+            }
+
+        fun liveCollector(): RunTraceCollector? = liveCollector
+
+        fun noteLiveUsage(tokens: TokenUsage) {
+            liveCollector?.onUsage(tokens)
+        }
+
+        /** Opt-in export of the live tree; null when no collector is installed. */
+        fun exportLiveOtlpJson(): String? = liveCollector?.otlpJson()
 
         fun record(kind: String, name: String, durationMs: Long, ok: Boolean, summary: String = ""): TraceEvent =
             shared.emit(0, kind, name, durationMs, ok, summary)

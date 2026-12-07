@@ -7023,6 +7023,11 @@ class ChatViewModel(
                     is LLMStreamChunk.Usage -> {
                         attemptUsage = com.openminis.app.usage.UsageChunkMerger.merge(attemptUsage, chunk.usage)
                         lastUsage = attemptUsage
+                        // Board 11: attach the merged token counts to a live MODEL span.
+                        // CostAttribution owns no price table; only tokens are recorded.
+                        com.openminis.app.observability.TraceLog.noteLiveUsage(
+                            com.openminis.app.observability.CostAttribution.from(attemptUsage),
+                        )
                         if (chunk.usage.latestContextTokens > 0) {
                             lastContextTokens = chunk.usage.latestContextTokens
                         } else if (chunk.usage.inputTokens > 0) {
@@ -10115,6 +10120,13 @@ class ChatViewModel(
                     }
                 }
             }
+            // Board 11: live run-trace instrumentation. addSink() chains with the
+            // JSONL writer above and survives a later setSink() from another
+            // session's ViewModel. The collector is local, bounded, redacted and
+            // never opens a socket; export only happens when explicitly requested.
+            com.openminis.app.observability.TraceLog.installLiveCollector(
+                com.openminis.app.observability.RunTraceCollector.forSession(sessionId),
+            )
         }
     }
 

@@ -9,8 +9,9 @@ agent/loop/    per-run budget, exit ladder, completion contract + one-line turn 
 data/context/  context ledger, compaction guard, deterministic tool ordering + prefix trace
 provider/      one adapter per wire protocol (Anthropic, OpenAI-compatible, Gemini, Qoder)
                + HttpErrorClassifier (shared HTTP taxonomy) and RetryPolicy
-observability/ TraceLog (flat event ring), RunTrace (span tree), TraceContext
-               (W3C propagation), TraceRedaction, OtlpTrace exporter
+observability/ TraceLog (flat event ring + observer chain), RunTrace (span tree),
+               live RunTraceCollector, SamplingPolicy, CostAttribution,
+               TraceContext (W3C propagation), TraceRedaction, OtlpTrace exporter
 mcp/          protocol eras, capability set + gate, elicitation/sampling guards,
               task ledger, resource watcher (mirrors the guest Python layer)
 web/          outbound URL policy, redacted fetch audit line, content boundary
@@ -22,7 +23,8 @@ data/          repositories, models, ContextPolicy (token estimation & compactio
 memory/        retrieval: three-way recall scoring, hybrid index, golden-set eval
 docs/context-engineering.md describes the pressure ladder, cache-prefix rules and memory recall
 docs/providers.md describes the four wire dialects, usage normalisation and the error taxonomy
-docs/observability.md describes the run span tree, redaction boundary and OTLP export
+docs/observability.md describes the run span tree, live instrumentation (board 11),
+              redaction boundary and OTLP export
 docs/sandbox-execution.md describes the execution budget, termination taxonomy and PRoot limits
 docs/mcp.md describes the two MCP eras, capability negotiation and the feature gates
 docs/web-toolchain.md describes the three web surfaces, the four-layer SSRF
@@ -36,7 +38,8 @@ ViewModel only wires them together**. `RetryPolicy`, `UntrustedContent`,
 `McpToolCatalog`, `MemoryRetrieval`, `HybridMemoryIndex`,
 `HttpErrorClassifier`, `RunTrace`, `TraceContext`, `TraceRedaction`,
 `ExecutionBudget`, `BoundedOutputAccumulator`, `ShellTermination` and
-`SandboxAuditLine`, `McpCapabilitySet`, `McpFeatureGate`, `McpElicitation`,
+`SandboxAuditLine`, `SamplingPolicy`, `CostAttribution`, `RunTraceCollector`,
+`McpCapabilitySet`, `McpFeatureGate`, `McpElicitation`,
 `McpSamplingGuard`, `McpTaskLedger` and `McpResourceWatcher`, `WebUrlPolicy`,
 `WebFetchAuditLine` and `WebContentBoundary` are all pure enough to unit-test
 without Android.
@@ -79,6 +82,7 @@ HTTP taxonomy) to map status into `LLMError`, the loop asks `RetryPolicy`
 whether to wait (and how long), then falls back to the next model in the group
 if the failure is terminal for that model. Qoder is the one exception — see
 `docs/providers.md`. Every decision is a candidate span; see
-`docs/observability.md` for the run trace contract and the wiring matrix.
+`docs/observability.md` for the run trace contract, the live collector
+and the wiring matrix.
 Shell execution adds one structured audit line per command; see
 `docs/sandbox-execution.md`.

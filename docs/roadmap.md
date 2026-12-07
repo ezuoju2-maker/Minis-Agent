@@ -12,11 +12,15 @@ What is still worth doing, ordered by value per unit of risk.
    Kotlin 2.1), which must be validated together with the Compose compiler plugin.
 3. **R8 full mode + Baseline Profile** — release builds still disable shrinking; the
    dependency graph (reflection-heavy plugins) needs a keep-rule pass before this is safe.
-4. **OpenTelemetry traces** — partly done: `docs/observability.md` defines a real
-   span tree (`RunTrace`), W3C `TraceContext`, redaction and a parent-aware OTLP
-   exporter, plus a `TraceLog.toRunTrace()` bridge. Still missing: live
-   instrumentation at the 21 `TraceLog.record()` call sites, opt-in local
-   collector, sampling, and cost attribution on MODEL spans.
+4. **OpenTelemetry traces** — mostly done: [`observability.md`](observability.md)
+   defines a real span tree (`RunTrace`), W3C `TraceContext`, redaction, a
+   parent-aware OTLP exporter and a `TraceLog.toRunTrace()` bridge. Board 11
+   wired live instrumentation at the 21 `TraceLog.record()` call sites through
+   an `addSink()` observer chain that does not evict the JSONL file sink, added
+   deterministic per-trace `SamplingPolicy`, a local in-memory opt-in
+   `RunTraceCollector`, and token `CostAttribution` on MODEL spans. Still
+   missing: an opt-in OTLP/HTTP receiver with background flush, cross-process
+   W3C propagation, currency pricing and an eval dataset back-fill.
 5. **MCP capability UI** — the CLI now negotiates both protocol eras, declares
    sampling / elicitation / roots / tasks and gates every method on what the
    server actually negotiated; see [`mcp.md`](mcp.md). Still missing: the
@@ -36,6 +40,13 @@ one termination vocabulary, bounded stderr capture and a redacted audit line.
 Still missing: bounding stdout **while it is captured** (only stderr is wired),
 threading `ExecutionBudget` through `ExecutionCoordinator` →
 `FreshProcessShell`, and emitting `SandboxAuditLine` into `RunTrace`.
+
+## Live run tracing (board 11)
+
+Done: observer chain, live span collection, sampling, token attribution and
+opt-in local export. Remaining gaps are listed in
+[`observability.md`](observability.md#known-gaps): no network receiver, no
+background flush, turn-less `record()` sites, no cross-process propagation.
 
 ## Web toolchain (board 10)
 
