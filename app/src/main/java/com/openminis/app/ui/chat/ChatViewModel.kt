@@ -786,6 +786,7 @@ class ChatViewModel(
         contextFixedTokens = ContextSizeMeter.estimateFixedTokens(buildSystemPrompt(), agentTools)
     }
 
+    private var lastPrefixFingerprint: String? = null
     private var lastDispatchModel: LLMModel? = null
     private var lastDispatchWindow = 0
 
@@ -1205,22 +1206,24 @@ class ChatViewModel(
     private val agentHistory = mutableListOf<LLMMessage>()
 
     private val agentTools: List<AgentToolDefinition>
-        get() = AgentTools.makeAgentTools(
-            supportsImageInput = currentModelHasNativeVision,
-            visionGroupConfigured = com.openminis.app.tools.VisionGroupResolver.isConfigured(
-                providerRepository, context,
+        get() = com.openminis.app.data.context.PrefixStability.stableOrder(
+            AgentTools.makeAgentTools(
+                supportsImageInput = currentModelHasNativeVision,
+                visionGroupConfigured = com.openminis.app.tools.VisionGroupResolver.isConfigured(
+                    providerRepository, context,
+                ),
+                memoryEnabled = _memoryEnabled.value,
+                isHelper = isHelper,
+                delegateEnabled = com.openminis.app.tools.AgentToolSwitch.AGENTS.isEnabled(context),
+                browserEnabled = com.openminis.app.tools.AgentToolSwitch.BROWSER.isEnabled(context),
+                rosterNames = providerRepository.subAgents.map { it.name },
+                userAskExposed = userAskExposedThisRun,
+                skillsAvailable = skillRepository?.skills?.value?.any {
+                    skillRepository.isEnabledForSession(it.id, activeSessionId)
+                } ?: false,
+                mcpTools = com.openminis.app.tools.McpToolRegistry.definitions(),
             ),
-            memoryEnabled = _memoryEnabled.value,
-            isHelper = isHelper,
-            delegateEnabled = com.openminis.app.tools.AgentToolSwitch.AGENTS.isEnabled(context),
-            browserEnabled = com.openminis.app.tools.AgentToolSwitch.BROWSER.isEnabled(context),
-            rosterNames = providerRepository.subAgents.map { it.name },
-            userAskExposed = userAskExposedThisRun,
-            skillsAvailable = skillRepository?.skills?.value?.any {
-                skillRepository.isEnabledForSession(it.id, activeSessionId)
-            } ?: false,
-            mcpTools = com.openminis.app.tools.McpToolRegistry.definitions(),
-        )
+        ).tools
 
     private fun executeResumeAgents(argsJson: String): ToolExecutionResult {
         val o = runCatching { JSONObject(argsJson) }.getOrElse { JSONObject() }
@@ -6401,6 +6404,25 @@ class ChatViewModel(
         var pendingScriptedTurn: com.openminis.app.scheduled.ScriptedToolTurn? = scriptedTurnFor(prefill)
         for (turn in 0 until turnCap) {
             AppLogger.info(TAG_STREAM, "[stop-diag] turn=$turn START sid=$activeSessionId — requesting the model")
+            val prefixFingerprint = com.openminis.app.data.context.PrefixStability
+                .fingerprint(systemPrompt, agentTools)
+            val prefixDelta = com.openminis.app.data.context.PrefixStability
+                .compare(lastPrefixFingerprint, prefixFingerprint)
+            lastPrefixFingerprint = prefixFingerprint
+            val prefixVolatile = com.openminis.app.data.context.PrefixStability
+                .volatileSpans(systemPrompt)
+            AppLogger.info(
+                com.openminis.app.data.context.PrefixStability.TAG,
+                com.openminis.app.data.context.PrefixStability.line(
+                    sequence = turn,
+                    turn = turn,
+                    fingerprint = prefixFingerprint,
+                    toolCount = agentTools.size,
+                    volatileCount = prefixVolatile.size,
+                    stable = prefixDelta.stable,
+                    firstDiffAt = prefixDelta.firstDiffAt,
+                ),
+            )
             val budgetSnap = turnBudget.snapshot(turn)
             if (budgetSnap.exhausted) {
                 AppLogger.warning(
@@ -7616,63 +7638,31 @@ class ChatViewModel(
                     _canResume.value = false
                     continue
                 }
-                // "Done" is a claim, not a state. Check it against the last tool
-                // outcomes and the thread goal before the run is allowed to end.
-                // Deterministic, free, and fires at most once per run.
-                val recent = recentToolOutcomes()
-                val goalText = com.openminis.app.agent.goal.SessionGoals
-                    .load(context, activeSessionId)?.text.orEmpty()
-                val goalEvidence = com.openminis.app.agent.loop.GoalEvidence(
-                    goalText = goalText,
-                    explicitlyCleared = goalText.isBlank(),
-                    checkpointsComplete = true,
-                    recentFailures = recent.takeLast(3).count { it.failed },
-                )
-                val contract = com.openminis.app.agent.loop.CompletionContract.evaluate(goalEvidence)
-                // Branches 1-8 are handled above and always break or continue before
-                // this point; only the completion gate and the normal stop remain.
-                val decision = com.openminis.app.agent.loop.TurnDecisionEngine.evaluate(
-                    com.openminis.app.agent.loop.TurnSignals(
-                        emptyTurn = isEmptyTurn,
-                        verificationNeeded = com.openminis.app.agent.loop.CompletionCheck
-                            .needsVerification(accumulatedText, recent),
-                        goalActive = goalText.isNotBlank(),
-                        goalSatisfied = contract == com.openminis.app.agent.loop.ContractState.SATISFIED,
-                        verificationSent = completionVerificationSent,
-                    ),
-                )
-                AppLogger.info(
-                    TAG,
-                    "[loop-decision] turn=$turn outcome=${decision.outcome} reason=${decision.reason} " +
-                        "contract=$contract goalActive=${goalText.isNotBlank()} " +
-                        "canResume=${decision.canResume} sent=$completionVerificationSent",
-                )
-                if (decision.outcome == com.openminis.app.agent.loop.TurnOutcome.CONTINUE &&
-                    !completionVerificationSent
-                ) {
-                    completionVerificationSent = true
-                    val note = if (contract == com.openminis.app.agent.loop.ContractState.SATISFIED) {
-                        com.openminis.app.agent.loop.CompletionCheck.nudge(recent)
-                    } else {
-                        com.openminis.app.agent.loop.CompletionContract.nudge(goalEvidence)
+                // "Done" is a claim, not a state: check it against the last tool outcomes before
+                // accepting the final answer. Deterministic, free, and fires at most once per run.
+                if (!completionVerificationSent) {
+                    val recent = recentToolOutcomes()
+                    if (com.openminis.app.agent.loop.CompletionCheck.needsVerification(accumulatedText, recent)) {
+                        completionVerificationSent = true
+                        val note = com.openminis.app.agent.loop.CompletionCheck.nudge(recent)
+                        agentHistory.add(
+                            LLMMessage(
+                                role = LLMMessage.Role.USER,
+                                content = note,
+                                contentParts = listOf(AgentContentPart.Text(note)),
+                            ),
+                        )
+                        AppLogger.warning(
+                            TAG_STREAM,
+                            "[completion-check] answer claimed success over failed tool results " +
+                                "(${recent.takeLast(3).joinToString { "${it.name}:${if (it.failed) "fail" else "ok"}" }}) " +
+                                "— asking for one verification turn",
+                        )
+                        withContext(Dispatchers.Main) {
+                            updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
+                        }
+                        continue
                     }
-                    agentHistory.add(
-                        LLMMessage(
-                            role = LLMMessage.Role.USER,
-                            content = note,
-                            contentParts = listOf(AgentContentPart.Text(note)),
-                        ),
-                    )
-                    AppLogger.warning(
-                        TAG_STREAM,
-                        "[completion-check] answer claimed success over failed tool results " +
-                            "(failures=${goalEvidence.recentFailures} goalActive=${goalText.isNotBlank()}) " +
-                            "— asking for one verification turn",
-                    )
-                    withContext(Dispatchers.Main) {
-                        updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
-                    }
-                    continue
                 }
                 // Auto-title after first exchange
                 if (turn == 0) generateSessionTitleIfNeeded()
@@ -7685,7 +7675,7 @@ class ChatViewModel(
                         maxTurns = turnCap,
                         finishReason = turnFinishReason,
                         toolNames = emptyList(),
-                        outcome = decision.traceOutcome,
+                        outcome = if (isEmptyTurn) "stop:empty-turn" else "stop:no-tool-calls",
                         pressure = exitSnap.pressure.name,
                         elapsedMs = exitSnap.elapsedMs,
                         contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),

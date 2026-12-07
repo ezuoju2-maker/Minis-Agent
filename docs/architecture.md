@@ -6,10 +6,12 @@
 ui/            Compose screens + ChatViewModel (orchestration, UI state)
 agent/         loop limits, approvals, loop detector, guards, sub-agent jobs
 agent/loop/    per-run budget, exit ladder, completion contract + one-line turn trace
+data/context/  context ledger, compaction guard, deterministic tool ordering + prefix trace
 provider/      one adapter per wire protocol (Anthropic, OpenAI-compatible, Gemini, Qoder)
 tools/         tool implementations + MCP bridge + result trimming/caching
 sandbox/       PRoot kernel, rootfs, mounts, checkpoints
 data/          repositories, models, ContextPolicy (token estimation & compaction)
+docs/context-engineering.md describes the pressure ladder and the cache-prefix rules
 ```
 
 The rule that keeps this maintainable: **policy lives in small objects, the
