@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets
 internal class StderrDrain(
     private val stream: InputStream,
     private val log: (String) -> Unit,
-    private val capBytes: Int = BoundedOutputAccumulator.DEFAULT_CAP_BYTES,
 ) {
     /**
      * Bounded while draining. The old unbounded buffer kept every line a child
@@ -14,9 +13,18 @@ internal class StderrDrain(
      * TerminalSanitizer would later trim the *result*. Overflow keeps draining
      * and discards the oldest bytes: stopping the read would wedge the writer
      * on a full pipe and turn a noisy command into a hung one.
+     *
+     * The primary constructor keeps its original two-argument shape: existing
+     * call sites use a trailing lambda for `log`, and adding a third parameter
+     * after it makes Kotlin bind that lambda to the wrong slot. A cap is opted
+     * into through the secondary constructor, before [start].
      */
-    private val kept = BoundedOutputAccumulator(capBytes)
+    private var kept = BoundedOutputAccumulator(BoundedOutputAccumulator.DEFAULT_CAP_BYTES)
     private val thread = Thread({ drain() }, "FreshProcessShell-stderr").apply { isDaemon = true }
+
+    constructor(stream: InputStream, log: (String) -> Unit, capBytes: Int) : this(stream, log) {
+        kept = BoundedOutputAccumulator(capBytes)
+    }
 
     fun start(): StderrDrain = apply { thread.start() }
 

@@ -22,7 +22,7 @@ class StderrDrainBoundsTest {
     fun `an oversized stderr stream still reaches EOF while the tail is bounded`() {
         val total = 900_000
         val p = noisy(total)
-        val drain = StderrDrain(p.errorStream, {}, capBytes = 4_096).start()
+        val drain = StderrDrain(p.errorStream, {}, 4_096).start()
         val stdout = p.inputStream.bufferedReader().readText()
         assertTrue("the writer must not wedge on a full pipe", p.waitFor(10, TimeUnit.SECONDS))
         val kept = drain.finish(3_000)
@@ -39,7 +39,7 @@ class StderrDrainBoundsTest {
     @Test
     fun `a small cap keeps exactly the last bytes plus a newline`() {
         val input = "0123456789\n".byteInputStream()
-        val d = StderrDrain(input, {}, capBytes = 4).start()
+        val d = StderrDrain(input, {}, 4).start()
         val kept = d.finish(2_000)
         assertEquals("789\n", kept)
         assertEquals(11L, d.stats().totalBytes)
@@ -51,7 +51,7 @@ class StderrDrainBoundsTest {
     fun `proot debug lines are logged and excluded from the captured bytes`() {
         val logged = mutableListOf<String>()
         val input = "[native_offload] handler\nreal error\n".byteInputStream()
-        val d = StderrDrain(input, logged::add, capBytes = 64).start()
+        val d = StderrDrain(input, logged::add, 64).start()
         val kept = d.finish(2_000)
         assertEquals(listOf("[native_offload] handler"), logged)
         assertEquals("real error\n", kept)
@@ -63,7 +63,7 @@ class StderrDrainBoundsTest {
     fun `finish stays bounded on a writer that never closes`() {
         val p = ProcessBuilder("sh", "-c", "echo early >&2; sleep 30").redirectErrorStream(false).start()
         try {
-            val d = StderrDrain(p.errorStream, {}, capBytes = 128).start()
+            val d = StderrDrain(p.errorStream, {}, 128).start()
             val t0 = System.nanoTime()
             val kept = d.finish(400)
             val ms = (System.nanoTime() - t0) / 1_000_000
