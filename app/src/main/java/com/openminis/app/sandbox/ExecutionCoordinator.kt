@@ -39,6 +39,11 @@ object ExecutionCoordinator {
         val bindMounts = buildSessionBindMounts(fsSessionId ?: sessionId)
         val envVars = envVarRepository?.allAsDict() ?: emptyMap()
 
+        // Board 13: declared before the local attempt() so its body can capture
+        // the byte stats that FreshProcessShell measures WHILE reading.
+        var lastStdoutStats: StreamStats? = null
+        var lastStderrStats: StreamStats? = null
+
         suspend fun attempt(stepTimeout: Long, noSeccomp: Boolean): Pair<String, Int> {
             val shell = FreshProcessShell(
                 context = appContext,
@@ -76,10 +81,6 @@ object ExecutionCoordinator {
         }
 
         var seccompFallback = false
-        // Board 13: FreshProcessShell bounds both streams WHILE they are read.
-        // Publish the exact byte stats into the audit line after each attempt.
-        var lastStdoutStats: StreamStats? = null
-        var lastStderrStats: StreamStats? = null
         var (rawOutput, exitCode) = attempt(
             budgetClock.clampStepMs(timeout), noSeccomp = false,
         )
