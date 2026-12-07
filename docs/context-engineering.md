@@ -14,10 +14,18 @@ reuse, not only by the number of tokens in the box.
 | Result cache | `tools/ToolResultCache.kt` | answers repeated read-only calls with a short pointer; writes invalidate |
 | Compaction guard | `data/context/CompactionGuard.kt` | refuses a summary that does not actually shrink the history |
 | Prefix stability | `data/context/PrefixStability.kt` | orders tools deterministically, fingerprints the request prefix, logs drift |
+| Pressure-aware trim | `data/context/ContextPressure.kt` | tightens the per-tool cap as the window fills; never tightens error results |
+| Cache hit ledger | `data/context/CacheHitLedger.kt` | per-turn hit rate, rolling average and a prefix diagnosis |
 
 Pressure is applied in that order. A large result is trimmed, then offloaded;
 repeated reads are stubbed; compaction is last. Compaction rewrites the prefix,
 so it is deliberately the most expensive option.
+
+The trim cap is not fixed. At 55% / 70% / 85% fill it goes to 75% / 55% /
+40% of the per-tool limit, with a floor of 24 lines and 3,000 characters. An
+error result keeps its full cap: a stack trace is the one output a long run
+cannot afford to lose. Scaling happens before the result enters the history,
+so no cached prefix is rewritten.
 
 ## Prefix stability
 
@@ -35,16 +43,25 @@ Two rules hold here:
   memory fragments, skills, MCP descriptions, the todo list, the thread goal and
   runtime context are appended after it.
 
-Each turn writes one `ctx-prefix` line:
+Each turn writes one `ctx-prefix` line and one `ctx-cache` line:
 
 ```json
 {"seq":12,"turn":12,"prefix":"9e3c...","tools":42,"volatile":0,"stable":true,"first_diff_at":-1}
+{"seq":12,"turn":12,"input":2100,"cache_read":17400,"cache_write":0,"hit_rate":0.892,"rolling_hit_rate":0.861,"low_streak":0,"diagnosis":"healthy"}
 ```
 
 `volatile` counts timestamp, clock, UUID and long-id fragments found in the
 system prompt. `stable:false` with a low `first_diff_at` means the prefix was
 split early; that is the signal to check what moved into the front of the
-prompt or changed in the tool set.
+prompt or changed in the tool set. The tool list passed to the provider is the
+name-sorted list from `PrefixStability.stableOrder`, so registration order
+cannot silently break the cache.
+
+`hit_rate` is `cache_read / (input + cache_read + cache_write)`, the common
+shape behind Anthropic, OpenAI and DeepSeek usage fields. Three consecutive
+turns below 0.50 produce `sustained-low-hit-check-prefix`; a provider that
+reports no cache at all produces `cache-not-reported`, so a missing metric is
+never mistaken for a broken prefix.
 
 ## What is deliberately not done
 

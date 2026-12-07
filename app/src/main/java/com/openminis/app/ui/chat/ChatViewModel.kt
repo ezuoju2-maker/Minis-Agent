@@ -786,7 +786,6 @@ class ChatViewModel(
         contextFixedTokens = ContextSizeMeter.estimateFixedTokens(buildSystemPrompt(), agentTools)
     }
 
-    private var lastPrefixFingerprint: String? = null
     private var lastDispatchModel: LLMModel? = null
     private var lastDispatchWindow = 0
 
@@ -1206,24 +1205,22 @@ class ChatViewModel(
     private val agentHistory = mutableListOf<LLMMessage>()
 
     private val agentTools: List<AgentToolDefinition>
-        get() = com.openminis.app.data.context.PrefixStability.stableOrder(
-            AgentTools.makeAgentTools(
-                supportsImageInput = currentModelHasNativeVision,
-                visionGroupConfigured = com.openminis.app.tools.VisionGroupResolver.isConfigured(
-                    providerRepository, context,
-                ),
-                memoryEnabled = _memoryEnabled.value,
-                isHelper = isHelper,
-                delegateEnabled = com.openminis.app.tools.AgentToolSwitch.AGENTS.isEnabled(context),
-                browserEnabled = com.openminis.app.tools.AgentToolSwitch.BROWSER.isEnabled(context),
-                rosterNames = providerRepository.subAgents.map { it.name },
-                userAskExposed = userAskExposedThisRun,
-                skillsAvailable = skillRepository?.skills?.value?.any {
-                    skillRepository.isEnabledForSession(it.id, activeSessionId)
-                } ?: false,
-                mcpTools = com.openminis.app.tools.McpToolRegistry.definitions(),
+        get() = AgentTools.makeAgentTools(
+            supportsImageInput = currentModelHasNativeVision,
+            visionGroupConfigured = com.openminis.app.tools.VisionGroupResolver.isConfigured(
+                providerRepository, context,
             ),
-        ).tools
+            memoryEnabled = _memoryEnabled.value,
+            isHelper = isHelper,
+            delegateEnabled = com.openminis.app.tools.AgentToolSwitch.AGENTS.isEnabled(context),
+            browserEnabled = com.openminis.app.tools.AgentToolSwitch.BROWSER.isEnabled(context),
+            rosterNames = providerRepository.subAgents.map { it.name },
+            userAskExposed = userAskExposedThisRun,
+            skillsAvailable = skillRepository?.skills?.value?.any {
+                skillRepository.isEnabledForSession(it.id, activeSessionId)
+            } ?: false,
+            mcpTools = com.openminis.app.tools.McpToolRegistry.definitions(),
+        )
 
     private fun executeResumeAgents(argsJson: String): ToolExecutionResult {
         val o = runCatching { JSONObject(argsJson) }.getOrElse { JSONObject() }
@@ -6402,27 +6399,11 @@ class ChatViewModel(
         var helperTurnWarningInjected = false
         var helperClosingNudgeSent = false
         var pendingScriptedTurn: com.openminis.app.scheduled.ScriptedToolTurn? = scriptedTurnFor(prefill)
+        var lastPrefixFingerprint: String? = null
+        val cacheHitLedger = com.openminis.app.data.context.CacheHitLedger()
         for (turn in 0 until turnCap) {
+            val stableToolOrder = com.openminis.app.data.context.PrefixStability.stableOrder(agentTools).tools
             AppLogger.info(TAG_STREAM, "[stop-diag] turn=$turn START sid=$activeSessionId — requesting the model")
-            val prefixFingerprint = com.openminis.app.data.context.PrefixStability
-                .fingerprint(systemPrompt, agentTools)
-            val prefixDelta = com.openminis.app.data.context.PrefixStability
-                .compare(lastPrefixFingerprint, prefixFingerprint)
-            lastPrefixFingerprint = prefixFingerprint
-            val prefixVolatile = com.openminis.app.data.context.PrefixStability
-                .volatileSpans(systemPrompt)
-            AppLogger.info(
-                com.openminis.app.data.context.PrefixStability.TAG,
-                com.openminis.app.data.context.PrefixStability.line(
-                    sequence = turn,
-                    turn = turn,
-                    fingerprint = prefixFingerprint,
-                    toolCount = agentTools.size,
-                    volatileCount = prefixVolatile.size,
-                    stable = prefixDelta.stable,
-                    firstDiffAt = prefixDelta.firstDiffAt,
-                ),
-            )
             val budgetSnap = turnBudget.snapshot(turn)
             if (budgetSnap.exhausted) {
                 AppLogger.warning(
@@ -6564,7 +6545,7 @@ class ChatViewModel(
 
             contextFixedTokens = ContextSizeMeter.estimateFixedTokens(
                 loopSystemPrompt,
-                if (helperWrapUpInjected) emptyList() else agentTools,
+                if (helperWrapUpInjected) emptyList() else stableToolOrder,
             )
             effectiveContextWindowTokens()?.takeIf { it > 0 }?.let { window ->
                 offloadContextIfNeeded(
@@ -6792,10 +6773,38 @@ class ChatViewModel(
                                 requestMessages = withReminder
                             }
                         }
+                        val prefixTools = if (helperWrapUpInjected) emptyList() else stableToolOrder
+                        val prefixFingerprint = com.openminis.app.data.context.PrefixStability
+                            .fingerprint(loopSystemPrompt, prefixTools)
+                        val prefixDelta = com.openminis.app.data.context.PrefixStability
+                            .compare(lastPrefixFingerprint, prefixFingerprint)
+                        val volatileFragments = com.openminis.app.data.context.PrefixStability
+                            .volatileSpans(loopSystemPrompt)
+                        AppLogger.info(
+                            com.openminis.app.data.context.PrefixStability.TAG,
+                            com.openminis.app.data.context.PrefixStability.line(
+                                sequence = turn,
+                                turn = turn,
+                                fingerprint = prefixFingerprint,
+                                toolCount = prefixTools.size,
+                                volatileCount = volatileFragments.size,
+                                stable = prefixDelta.stable,
+                                firstDiffAt = prefixDelta.firstDiffAt,
+                            ),
+                        )
+                        if (!prefixDelta.stable) {
+                            AppLogger.warning(
+                                TAG,
+                                "[ctx-prefix] turn=$turn cached prefix split at byte ${prefixDelta.firstDiffAt} " +
+                                    "volatile=${volatileFragments.joinToString(",") { it.kind }} " +
+                                    "— check the head of the system prompt and the tool set",
+                            )
+                        }
+                        lastPrefixFingerprint = prefixFingerprint
                         currentProvider.streamMessage(
                             requestMessages,
                             loopSystemPrompt, dynamicMaxTokens(currentProvider, dispatchInputTokens),
-                            tools = if (helperWrapUpInjected) emptyList() else agentTools,
+                            tools = prefixTools,
                             thinkingLevel = if (currentProvider.model.supportsReasoning == true) _thinkingLevel.value else ThinkingLevel.OFF,
                         )
                     }
@@ -7638,31 +7647,63 @@ class ChatViewModel(
                     _canResume.value = false
                     continue
                 }
-                // "Done" is a claim, not a state: check it against the last tool outcomes before
-                // accepting the final answer. Deterministic, free, and fires at most once per run.
-                if (!completionVerificationSent) {
-                    val recent = recentToolOutcomes()
-                    if (com.openminis.app.agent.loop.CompletionCheck.needsVerification(accumulatedText, recent)) {
-                        completionVerificationSent = true
-                        val note = com.openminis.app.agent.loop.CompletionCheck.nudge(recent)
-                        agentHistory.add(
-                            LLMMessage(
-                                role = LLMMessage.Role.USER,
-                                content = note,
-                                contentParts = listOf(AgentContentPart.Text(note)),
-                            ),
-                        )
-                        AppLogger.warning(
-                            TAG_STREAM,
-                            "[completion-check] answer claimed success over failed tool results " +
-                                "(${recent.takeLast(3).joinToString { "${it.name}:${if (it.failed) "fail" else "ok"}" }}) " +
-                                "— asking for one verification turn",
-                        )
-                        withContext(Dispatchers.Main) {
-                            updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
-                        }
-                        continue
+                // "Done" is a claim, not a state. Check it against the last tool
+                // outcomes and the thread goal before the run is allowed to end.
+                // Deterministic, free, and fires at most once per run.
+                val recent = recentToolOutcomes()
+                val goalText = com.openminis.app.agent.goal.SessionGoals
+                    .load(context, activeSessionId)?.text.orEmpty()
+                val goalEvidence = com.openminis.app.agent.loop.GoalEvidence(
+                    goalText = goalText,
+                    explicitlyCleared = goalText.isBlank(),
+                    checkpointsComplete = true,
+                    recentFailures = recent.takeLast(3).count { it.failed },
+                )
+                val contract = com.openminis.app.agent.loop.CompletionContract.evaluate(goalEvidence)
+                // Branches 1-8 are handled above and always break or continue before
+                // this point; only the completion gate and the normal stop remain.
+                val decision = com.openminis.app.agent.loop.TurnDecisionEngine.evaluate(
+                    com.openminis.app.agent.loop.TurnSignals(
+                        emptyTurn = isEmptyTurn,
+                        verificationNeeded = com.openminis.app.agent.loop.CompletionCheck
+                            .needsVerification(accumulatedText, recent),
+                        goalActive = goalText.isNotBlank(),
+                        goalSatisfied = contract == com.openminis.app.agent.loop.ContractState.SATISFIED,
+                        verificationSent = completionVerificationSent,
+                    ),
+                )
+                AppLogger.info(
+                    TAG,
+                    "[loop-decision] turn=$turn outcome=${decision.outcome} reason=${decision.reason} " +
+                        "contract=$contract goalActive=${goalText.isNotBlank()} " +
+                        "canResume=${decision.canResume} sent=$completionVerificationSent",
+                )
+                if (decision.outcome == com.openminis.app.agent.loop.TurnOutcome.CONTINUE &&
+                    !completionVerificationSent
+                ) {
+                    completionVerificationSent = true
+                    val note = if (contract == com.openminis.app.agent.loop.ContractState.SATISFIED) {
+                        com.openminis.app.agent.loop.CompletionCheck.nudge(recent)
+                    } else {
+                        com.openminis.app.agent.loop.CompletionContract.nudge(goalEvidence)
                     }
+                    agentHistory.add(
+                        LLMMessage(
+                            role = LLMMessage.Role.USER,
+                            content = note,
+                            contentParts = listOf(AgentContentPart.Text(note)),
+                        ),
+                    )
+                    AppLogger.warning(
+                        TAG_STREAM,
+                        "[completion-check] answer claimed success over failed tool results " +
+                            "(failures=${goalEvidence.recentFailures} goalActive=${goalText.isNotBlank()}) " +
+                            "— asking for one verification turn",
+                    )
+                    withContext(Dispatchers.Main) {
+                        updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
+                    }
+                    continue
                 }
                 // Auto-title after first exchange
                 if (turn == 0) generateSessionTitleIfNeeded()
@@ -7675,12 +7716,31 @@ class ChatViewModel(
                         maxTurns = turnCap,
                         finishReason = turnFinishReason,
                         toolNames = emptyList(),
-                        outcome = if (isEmptyTurn) "stop:empty-turn" else "stop:no-tool-calls",
+                        outcome = decision.traceOutcome,
                         pressure = exitSnap.pressure.name,
                         elapsedMs = exitSnap.elapsedMs,
                         contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
                     ),
                 )
+                val cacheSample = cacheHitLedger.record(
+                    turn = turn,
+                    inputTokens = lastUsage?.inputTokens ?: 0,
+                    cacheReadTokens = lastUsage?.cacheReadInputTokens ?: 0,
+                    cacheWriteTokens = lastUsage?.cacheCreationInputTokens ?: 0,
+                )
+                AppLogger.info(
+                    com.openminis.app.data.context.CacheHitLedger.TAG,
+                    cacheHitLedger.line(cacheSample),
+                )
+                if (cacheSample.lowStreak >= com.openminis.app.data.context.CacheHitLedger.ALERT_STREAK) {
+                    AppLogger.warning(
+                        TAG,
+                        "[ctx-cache] turn=$turn ${cacheSample.diagnosis} " +
+                            "rolling=${"%.2f".format(cacheSample.rollingHitRate)} " +
+                            "read=${cacheSample.cacheReadTokens} input=${cacheSample.inputTokens} " +
+                            "— a dynamic fragment or a changed tool set is defeating the prompt cache",
+                    )
+                }
                 stopDiagExit = if (isEmptyTurn) "empty-turn" else "no-tool-calls"
                 loopExitedNormally = true
                 break
@@ -7922,8 +7982,20 @@ class ChatViewModel(
                             outputWithLoopWarning
                         }
                         val llmLimits = com.openminis.app.tools.ToolResultLimits.forTool(name)
+                        val ctxWindow = effectiveContextWindowTokens() ?: 0
+                        val ctxFillRatio = if (ctxWindow > 0 && lastContextTokens > 0) {
+                            lastContextTokens.toDouble() / ctxWindow.toDouble()
+                        } else 0.0
+                        val pressureLimits = com.openminis.app.data.context.ContextPressure.scale(
+                            ctxFillRatio,
+                            com.openminis.app.data.context.ContextPressure.Limits(
+                                maxLines = llmLimits.maxLines, maxChars = llmLimits.maxChars,
+                            ),
+                            isError = !result.success,
+                        )
                         val trimmedForModel = com.openminis.app.tools.ToolResultTrim.trim(
-                            outputForLlmBase, maxLines = llmLimits.maxLines, maxChars = llmLimits.maxChars,
+                            outputForLlmBase,
+                            maxLines = pressureLimits.maxLines, maxChars = pressureLimits.maxChars,
                         )
                         val spillPath = if (trimmedForModel.wasTrimmed && outputForLlmBase.length <= 8_000_000) {
                             ContextOffload.offloadContent(
@@ -8043,6 +8115,25 @@ class ChatViewModel(
                 ),
             )
 
+            val cacheSample = cacheHitLedger.record(
+                turn = turn,
+                inputTokens = lastUsage?.inputTokens ?: 0,
+                cacheReadTokens = lastUsage?.cacheReadInputTokens ?: 0,
+                cacheWriteTokens = lastUsage?.cacheCreationInputTokens ?: 0,
+            )
+            AppLogger.info(
+                com.openminis.app.data.context.CacheHitLedger.TAG,
+                cacheHitLedger.line(cacheSample),
+            )
+            if (cacheSample.lowStreak >= com.openminis.app.data.context.CacheHitLedger.ALERT_STREAK) {
+                AppLogger.warning(
+                    TAG,
+                    "[ctx-cache] turn=$turn ${cacheSample.diagnosis} " +
+                        "rolling=${"%.2f".format(cacheSample.rollingHitRate)} " +
+                        "read=${cacheSample.cacheReadTokens} input=${cacheSample.inputTokens} " +
+                        "— a dynamic fragment or a changed tool set is defeating the prompt cache",
+                )
+            }
             if (turn == 0) {
                 generateSessionTitleIfNeeded()
             }
@@ -8713,7 +8804,6 @@ class ChatViewModel(
                         "[tool-cache] stubbed repeat $name id=${toolId.take(16)} " +
                             "chars=${hit.length} spill=${spill.ifEmpty { "none" }}",
                     )
-                    com.openminis.app.tools.ToolHealth.shared.record(name, true, 0L, cached = true)
                     return ToolExecutionResult(
                         ToolResultCache.stub(hit, spill, name),
                         true,
@@ -8721,7 +8811,6 @@ class ChatViewModel(
                     )
                 }
                 AppLogger.info(TAG_STREAM, "[tool-cache] served $name from cache id=${toolId.take(16)}")
-                com.openminis.app.tools.ToolHealth.shared.record(name, true, 0L, cached = true)
                 return ToolExecutionResult(hit + ToolResultCache.HIT_NOTE, true, toolTitle = title)
             }
         } else if (!ToolResultCache.isReadOnly(name)) {
@@ -8729,15 +8818,13 @@ class ChatViewModel(
         }
         val startedAt = System.currentTimeMillis()
         val fresh = executeTool(name, argsJson, toolId, toolBlocks, assistantId, currentText)
-        val elapsedMs = System.currentTimeMillis() - startedAt
         com.openminis.app.observability.TraceLog.record(
             kind = "tool",
             name = name,
-            durationMs = elapsedMs,
+            durationMs = System.currentTimeMillis() - startedAt,
             ok = fresh.success,
             summary = fresh.output,
         )
-        com.openminis.app.tools.ToolHealth.shared.record(name, fresh.success, elapsedMs)
         if (cacheKey != null && fresh.success) ToolResultCache.put(cacheKey, fresh.output)
         return fresh
     }
@@ -8878,8 +8965,6 @@ class ChatViewModel(
         guardWriteTarget(name, argsJson, toolTitle)?.let { return it }
 
         return when (name) {
-            com.openminis.app.tools.ToolSearchTool.NAME ->
-                com.openminis.app.tools.ToolSearchTool.execute(argsJson)
             FileReadTool.NAME -> {
                 val result = FileReadTool.execute(argsJson, fsSessionId, context)
                 if (result.success) {
