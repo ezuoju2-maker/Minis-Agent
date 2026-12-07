@@ -60,7 +60,6 @@ internal object ConfigBuiltins {
         registerAgentTools(r, context)
         registerSpeech(r, context)
         registerScheduled(r, context)
-        registerUpdates(r, context)
         registerBackup(r, context)
         registerFiles(r, context)
     }
@@ -189,58 +188,6 @@ internal object ConfigBuiltins {
                     store.setShowHomeBadge(b)
                 },
             )
-        )
-    }
-
-    private fun registerUpdates(r: ConfigRegistry, context: Context) {
-        val app = context.applicationContext
-        val store = com.openminis.app.data.UpdateStateStore
-        val channels = com.openminis.app.data.UpdatePolicy.Channel.entries
-        r.register(
-            ClosureField(
-                path = "updates.channel",
-                displayName = "Update channel",
-                description = "Which releases the in-app updater offers: stable (tested releases, recommended) or beta (earlier builds with new features; may be less stable). Switching back to stable keeps the installed beta until a newer stable release exists. Changing it only changes what is OFFERED - installing an update is always the user's own tap.",
-                valueSchema = ConfigSchema.StrEnum(channels.map { it.id }),
-                risk = ConfigRisk.SENSITIVE,
-                revertable = true,
-                readable = ConfigReadable(ConfigValueFormatter.EnumLabels(mapOf("stable" to "Stable", "beta" to "Beta"))),
-                reader = {
-                    store.init(app)
-                    ConfigValue.Str(store.channel.value.id)
-                },
-                writer = { v ->
-                    val s = (v as? ConfigValue.Str)?.value ?: throw ConfigError.TypeMismatch("string")
-                    val ch = channels.firstOrNull { it.id == s }
-                        ?: throw ConfigError.InvalidValue("must be one of: ${channels.joinToString(", ") { it.id }}")
-                    store.setChannel(app, ch)
-                    runCatching { com.openminis.app.data.UpdateAutoChecker.maybeCheck(app, "channel") }
-                },
-            )
-        )
-        val autoCheck = ClosureField(
-            path = "updates.autoCheck",
-            displayName = "Check for updates automatically",
-            description = "Whether Minis looks for a new version by itself when it comes to the foreground (at most once a day on stable, every 6 hours on beta). false stops those requests and hides the update badges; Check for Updates in Settings still works.",
-            valueSchema = ConfigSchema.Bool,
-            risk = ConfigRisk.NORMAL,
-            revertable = true,
-            readable = ConfigReadable(ConfigValueFormatter.Bool()),
-            reader = {
-                store.init(app)
-                ConfigValue.Bool(store.autoEnabled.value)
-            },
-            writer = { v ->
-                val b = (v as? ConfigValue.Bool)?.value ?: throw ConfigError.TypeMismatch("bool")
-                store.setAutoEnabled(app, b)
-            },
-        )
-        r.register(
-            if (com.openminis.app.BuildConfig.AUTO_UPDATE_CHECK) {
-                autoCheck
-            } else {
-                UnavailableField(autoCheck, "This build of Minis does not check for updates by itself.")
-            }
         )
     }
 

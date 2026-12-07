@@ -74,10 +74,7 @@ class ConfigCoverageBindingTest {
     fun `store-backed fields write through their store, not a private key`() {
         assertBinds("speech.volume", "state.setVolume(", "ConfigSchema.Double(min = 0.0, max = 2.0)")
         assertBinds("scheduled.showHomeBadge", "store.showHomeBadge()", "store.setShowHomeBadge(")
-        assertBinds("updates.channel", "store.setChannel(", "ConfigRisk.SENSITIVE")
-        assertBinds("updates.autoCheck", "store.setAutoEnabled(")
         assertBinds("backup.deviceName", "identity.setCustomName(", "identity.customName(")
-        assertTrue(builtins.contains("UnavailableField(autoCheck"))
     }
 
     @Test
@@ -105,7 +102,7 @@ class ConfigCoverageBindingTest {
             "agentTools.userAsk.enabled", "agentTools.userAsk.timeoutMinutes", "agentTools.userAsk.notifyInBackground",
             "chat.tools.browserUse", "chat.tools.subAgents", "chat.autoExpandThinking", "appearance.appFontSize",
             "chat.autoGrouping", "chat.speedTier", "files.showHidden",
-            "speech.volume", "scheduled.showHomeBadge", "updates.channel", "updates.autoCheck", "backup.deviceName",
+            "speech.volume", "scheduled.showHomeBadge", "backup.deviceName",
         )
         for (p in added) {
             val reg = registration(p).lowercase()

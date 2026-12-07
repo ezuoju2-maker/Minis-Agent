@@ -209,7 +209,11 @@ object SessionExporter {
                                     if (output.isNotEmpty()) {
                                         put(
                                             "output",
-                                            if (output.length > TOOL_OUTPUT_MAX) output.take(TOOL_OUTPUT_MAX) + "\n…[truncated]" else output,
+                                            // 导出的 JSON 里塞半个中文/emoji 会让下游 JSON 解析器看到孤立代理项。
+                                            if (output.length > TOOL_OUTPUT_MAX) {
+                                                com.openminis.app.data.SafeText.takeCodePoints(output, TOOL_OUTPUT_MAX) +
+                                                    "\n…[truncated]"
+                                            } else output,
                                         )
                                     }
                                 },

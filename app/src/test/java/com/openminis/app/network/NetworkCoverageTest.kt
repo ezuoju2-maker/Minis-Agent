@@ -127,7 +127,6 @@ class NetworkCoverageTest {
 
     @Test
     fun appRequestsFollowTheDefaultRoute() {
-        assertHas("data/UpdateChecker.kt", "NetworkHttp.DEFAULT_TAG, baseClient)")
         assertHas("data/repository/SkillRepository.kt", "NetworkHttp.DEFAULT_TAG, baseHttpClient)")
         assertHas("offload/WeatherManager.kt", "NetworkHttp.DEFAULT_TAG, baseClient)")
         assertHas("provider/ModelsDevApi.kt", "NetworkHttp.DEFAULT_TAG, client)")
@@ -167,7 +166,7 @@ class NetworkCoverageTest {
         val routed = setOf(
             "MinisApp.kt", "auth/OAuthManager.kt", "auth/OpenAIOAuthManager.kt", "auth/OpenRouterOAuthManager.kt",
             "auth/WorkBuddyApi.kt", "auth/QoderApi.kt", "auth/MiniMaxCodeApi.kt",
-            "data/UpdateChecker.kt", "data/repository/SkillRepository.kt", "offload/WeatherManager.kt",
+            "data/repository/SkillRepository.kt", "offload/WeatherManager.kt",
             "provider/ModelsDevApi.kt", "provider/anthropic/AnthropicModelsApi.kt", "provider/anthropic/AnthropicProvider.kt",
             "provider/antigravity/AntigravityModelsApi.kt", "provider/gemini/GeminiModelsApi.kt", "provider/gemini/GeminiProvider.kt",
             "provider/openai/CodexModelsApi.kt", "provider/openai/OpenAIModelsApi.kt", "provider/openai/OpenAIProvider.kt",

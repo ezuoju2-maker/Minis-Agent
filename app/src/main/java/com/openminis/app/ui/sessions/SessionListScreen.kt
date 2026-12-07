@@ -645,15 +645,9 @@ fun SessionListScreen(
                             Text(stringResource(R.string.cancel))
                         }
                     } else {
-                        val updateBadge by com.openminis.app.data.UpdateStateStore.hasUpdateBadge.collectAsState()
-                        val updateChannel by com.openminis.app.data.UpdateStateStore.channel.collectAsState()
                         com.openminis.app.ui.components.BadgedIconButton(
                             onClick = onSettingsClick,
-                            badge = if (com.openminis.app.data.UpdatePolicy.hasHomeBadge(updateBadge, updateChannel)) {
-                                { Badge() }
-                            } else {
-                                null
-                            },
+                            badge = null,
                         ) {
                             Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.sessionlist_settings))
                         }

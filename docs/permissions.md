@@ -15,7 +15,6 @@ only grow deliberately.
 | SCHEDULE_EXACT_ALARM, RECEIVE_BOOT_COMPLETED | scheduled tasks fire on time and survive reboot | user creates a schedule |
 | REQUEST_IGNORE_BATTERY_OPTIMIZATIONS | long tasks are not killed by Doze | user taps the prompt |
 | SYSTEM_ALERT_WINDOW | floating agent bubble / overlay during automation | user enables the overlay |
-| REQUEST_INSTALL_PACKAGES | in-app update of the GitHub build | user taps "update" |
 | RECORD_AUDIO | voice input, recording transcription | user starts recording |
 | CAMERA | scan a QR code / photo capture for the agent | user takes a photo |
 | READ_MEDIA_IMAGES, READ_MEDIA_VISUAL_USER_SELECTED, ACCESS_MEDIA_LOCATION | attach photos; read EXIF location only for a chosen photo | user attaches an image |

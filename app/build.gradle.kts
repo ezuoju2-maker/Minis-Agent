@@ -72,10 +72,6 @@ android {
             "ANTIGRAVITY_OAUTH_SECRET",
             "\"${customizationValue("MINIS_ANTIGRAVITY_OAUTH_SECRET")}\""
         )
-
-        // 自更新从这里取 release。必须指向真正发布本 APK 的仓库：指错上游会下载到
-        // 别人签名、别人版本号的安装包，签名校验必然失败，用户只看到"更新失败"。
-        buildConfigField("String", "RELEASE_REPO", "\"ezuoju2-maker/Minis-Agent\"")
         buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
 
         ndk {
@@ -156,25 +152,12 @@ android {
 
     flavorDimensions += "distribution"
     productFlavors {
+        // Single distribution target: the GitHub APK. No store listing, no self-update.
         create("github") {
             dimension = "distribution"
             isDefault = true
-            buildConfigField("boolean", "SELF_UPDATE", "true")
-            buildConfigField("boolean", "AUTO_UPDATE_CHECK", "true")
-            buildConfigField("boolean", "IN_APP_INSTALL", "true")
-            // Downloaded at runtime (SHA-256 pinned). Allowed here, refused in
-            // store builds — see docs/distribution.md.
-            buildConfigField("boolean", "ALLOW_ENGINE_DOWNLOAD", "true")
-        }
-        create("store") {
-            dimension = "distribution"
-            buildConfigField("boolean", "SELF_UPDATE", "true")
-            buildConfigField("boolean", "AUTO_UPDATE_CHECK", "false")
-            buildConfigField("boolean", "IN_APP_INSTALL", "true")
-            buildConfigField("boolean", "ALLOW_ENGINE_DOWNLOAD", "false")
         }
     }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -224,12 +207,6 @@ android {
     }
 }
 
-val storeDevVariants = providers.gradleProperty("minis.storeDev").map { it.toBoolean() }.getOrElse(false)
-androidComponents {
-    beforeVariants(selector().withFlavor("distribution" to "store")) { variant ->
-        if (variant.buildType != "release" && !storeDevVariants) variant.enable = false
-    }
-}
 for (buildType in listOf("debug", "release", "perf")) {
     val cap = buildType.replaceFirstChar { it.uppercase() }
     val copyLegacy = tasks.register<Copy>("copyGithub${cap}ApkToLegacyPath") {

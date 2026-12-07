@@ -304,8 +304,6 @@ class MinisApp : Application(), ImageLoaderFactory {
         webAppShortcutRepository = WebAppShortcutRepository(database.webAppShortcutDao())
 
         subsystemsInitialized = true
-        runCatching { com.openminis.app.data.UpdateAutoChecker.install(this) }
-            .onFailure { Log.w("MinisApp", "update auto-check install failed: ${it.message}") }
         } catch (t: Throwable) {
             Log.e("MinisApp", "subsystem init failed — app will start in degraded mode", t)
             return
