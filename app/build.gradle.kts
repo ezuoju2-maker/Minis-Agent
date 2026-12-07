@@ -73,7 +73,9 @@ android {
             "\"${customizationValue("MINIS_ANTIGRAVITY_OAUTH_SECRET")}\""
         )
 
-        buildConfigField("String", "RELEASE_REPO", "\"OpenMinis/OpenMinis\"")
+        // 自更新从这里取 release。必须指向真正发布本 APK 的仓库：指错上游会下载到
+        // 别人签名、别人版本号的安装包，签名校验必然失败，用户只看到"更新失败"。
+        buildConfigField("String", "RELEASE_REPO", "\"ezuoju2-maker/Minis-Agent\"")
         buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
 
         ndk {

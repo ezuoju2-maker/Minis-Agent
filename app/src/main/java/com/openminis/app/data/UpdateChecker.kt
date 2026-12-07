@@ -231,7 +231,11 @@ object UpdateChecker {
         return CheckResult.UpToDate
     }
 
-    const val RELEASES_URL: String = "https://github.com/OpenMinis/OpenMinis/releases"
+    /**
+     * 发布页跟着 [BuildConfig.RELEASE_REPO] 走。写死另一个仓库时，检查用的是 A 仓库、
+     * "查看全部版本"打开的是 B 仓库，用户点进去看到的是别人的版本号。
+     */
+    const val RELEASES_URL: String = "https://github.com/" + BuildConfig.RELEASE_REPO + "/releases"
 
     suspend fun download(
         context: Context,
