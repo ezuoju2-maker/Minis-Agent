@@ -50,7 +50,6 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "DEV_TOOLS", "false")
-        buildConfigField("boolean", "OFFICIAL_SIGNING", hasReleaseKey.toString())
 
         buildConfigField(
             "String",

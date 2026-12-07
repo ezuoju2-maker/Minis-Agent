@@ -376,7 +376,6 @@ private fun SettingsItem(
     subtitle: String?,
     onClick: () -> Unit,
     showDivider: Boolean = true,
-    badge: Boolean = false,
 ) {
     Column {
         Row(
@@ -421,11 +420,6 @@ private fun SettingsItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-
-            if (badge) {
-                UpdateBadgeDot()
-                Spacer(Modifier.width(8.dp))
             }
 
             Icon(

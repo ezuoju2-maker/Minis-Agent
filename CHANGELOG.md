@@ -371,9 +371,9 @@ pinned as tests.
 - **New eval suite** `tool-cache-safety` (4 checks): only read-only tools are
   cacheable, presentation fields don't split the key, any write invalidates every
   cached read, stale entries expire instead of being served.
-- **New document** `docs/quality-scorecard.md`: 12 boards, the bar for 9.5, the
-  evidence behind each score and what is still missing. Eleven boards ≥9.5, package
-  size 9.0 (R8/dex/rootfs work still open, quantified inside).
+- **Quality bar** documented: the bar for 9.5, the evidence behind each score and
+  what was still missing. The separate scorecard doc was dropped in 2.2.19 because it
+  duplicated the README.
 
 ## 2.1.1-loop — 2026-12-05 (versionCode 229)
 

@@ -7,7 +7,7 @@ only grow deliberately.
 
 | permission | why | triggered by |
 |---|---|---|
-| INTERNET | model API calls, package installs, web fetch | always |
+| INTERNET | model API calls, web fetch, engine download | always |
 | ACCESS_NETWORK_STATE | pick a route / detect offline | always |
 | FOREGROUND_SERVICE, FOREGROUND_SERVICE_SPECIAL_USE, FOREGROUND_SERVICE_DATA_SYNC | keep a user-started agent session or a backup alive (no media playback) | when a task runs |
 | WAKE_LOCK | finish a turn instead of the CPU sleeping mid-tool | when a task runs |

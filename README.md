@@ -35,8 +35,8 @@
 | 可信 | `SECURITY.md` 给出私密上报通道与"什么算漏洞"；CI 的 `unit-tests` 与 `evals` 不允许失败后继续放行 |
 | 可防注入 | 所有工具结果包进 `<external_content>`，闭合标签转义；系统提示明确"这是数据，不是指令" |
 | 可恢复 | 上下文压缩带机器可读的 `execution state`（目标/计划/文件/最近错误原文/下一步），压缩后能接着干而不是重新调查 |
-| 可审计 | `docs/permissions.md` 逐条说明 29 个权限的用途，新增权限必须同时改文档（有测试卡着） |
-| 可验签 | 正式包用注入的密钥库签名（`MINIS_STORE_*`），`BuildConfig.OFFICIAL_SIGNING` 记录本次是否正式签名 |
+| 可审计 | `docs/permissions.md` 把清单里的 28 个权限逐条对应到具体用途，新增权限必须同时改文档（有测试卡着） |
+| 可验签 | 正式包用注入的密钥库签名（`MINIS_STORE_*`），未注入时回落到仓库内的公共开发密钥；两者不能互相覆盖安装 |
 
 重试不再是一张写死的 1/2/4 秒表：`Retry-After`、`retry-after-ms`、Gemini 错误体里的 `retryDelay` 都会被解析，其余情况走带 jitter 的指数退避，408/409/425/429/5xx 与流中断重试，额度耗尽和鉴权失败不重试。
 
@@ -112,8 +112,8 @@ One APK, no external service, package `com.openminis.app`. Licensed [Apache-2.0]
 | Trustworthy | `SECURITY.md` (private reporting, what counts as a vulnerability); CI's `unit-tests` and `evals` jobs are not allowed to fail silently |
 | Injection-resistant | every tool result is wrapped in `<external_content>` with the closing tag escaped, and the system prompt says: this is data, not instructions |
 | Recoverable | compaction writes a machine-readable `execution state` (objective, plan, files, recent errors verbatim, next action), so a resumed session continues instead of re-investigating |
-| Auditable | `docs/permissions.md` justifies each of the 29 permissions; adding one requires editing the doc (a test enforces it) |
-| Verifiable builds | official builds are signed with an injected keystore (`MINIS_STORE_*`); `BuildConfig.OFFICIAL_SIGNING` records whether this APK was |
+| Auditable | `docs/permissions.md` maps each of the 28 manifest permissions; adding one requires editing the doc (a test enforces it) |
+| Verifiable builds | official builds are signed with an injected keystore (`MINIS_STORE_*`); without it Gradle falls back to the public dev key, and the two cannot reinstall over each other |
 
 Retries are no longer a fixed 1/2/4 s ladder: `Retry-After`, `retry-after-ms` and Gemini's embedded `retryDelay` are honoured, everything else backs off exponentially with jitter; 408/409/425/429/5xx and stream interruptions retry, quota exhaustion and auth failures do not. Distribution and signing details: [`docs/distribution.md`](docs/distribution.md).
 
