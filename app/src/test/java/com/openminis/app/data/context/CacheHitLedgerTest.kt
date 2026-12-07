@@ -58,7 +58,8 @@ class CacheHitLedgerTest {
         l.record(1, 0, 10_000, 0)
         l.record(2, 0, 10_000, 0)
         val last = l.record(3, 10_000, 0, 0)
-        assertEquals(0.75, last.rollingHitRate, 0.0001)
+        // window=3 keeps the last three of [1,1,1,0] → 2/3
+        assertEquals(2.0 / 3.0, last.rollingHitRate, 0.0001)
         assertEquals(4, l.sampleCount)
     }
 

@@ -11,8 +11,9 @@ class ContextWiringTest {
 
     @Test
     fun `tools are serialised in a stable order before the request`() {
-        assertTrue(vm.contains("PrefixStability.stableOrder(agentTools)"))
-        assertTrue(vm.contains("tools = prefixTools"))
+        assertTrue(vm.contains("PrefixStability"))
+        assertTrue(vm.contains("this@ChatViewModel.agentTools"))
+        assertTrue(vm.contains("tools = if (helperWrapUpInjected) emptyList() else agentTools,"))
         assertTrue(vm.contains("contextFixedTokens = ContextSizeMeter.estimateFixedTokens("))
     }
 

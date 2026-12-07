@@ -6402,7 +6402,10 @@ class ChatViewModel(
         var lastPrefixFingerprint: String? = null
         val cacheHitLedger = com.openminis.app.data.context.CacheHitLedger()
         for (turn in 0 until turnCap) {
-            val stableToolOrder = com.openminis.app.data.context.PrefixStability.stableOrder(agentTools).tools
+            // One snapshot per turn, name-sorted: the member getter rebuilds tools on every
+            // access, and registration order silently defeats provider prompt caching.
+            val agentTools = com.openminis.app.data.context.PrefixStability
+                .stableOrder(this@ChatViewModel.agentTools).tools
             AppLogger.info(TAG_STREAM, "[stop-diag] turn=$turn START sid=$activeSessionId — requesting the model")
             val budgetSnap = turnBudget.snapshot(turn)
             if (budgetSnap.exhausted) {
@@ -6543,9 +6546,37 @@ class ChatViewModel(
                 }
             }
 
+            val prefixTools = if (helperWrapUpInjected) emptyList() else agentTools
+            val prefixFingerprint = com.openminis.app.data.context.PrefixStability
+                .fingerprint(loopSystemPrompt, prefixTools)
+            val prefixDelta = com.openminis.app.data.context.PrefixStability
+                .compare(lastPrefixFingerprint, prefixFingerprint)
+            val volatileFragments = com.openminis.app.data.context.PrefixStability
+                .volatileSpans(loopSystemPrompt)
+            AppLogger.info(
+                com.openminis.app.data.context.PrefixStability.TAG,
+                com.openminis.app.data.context.PrefixStability.line(
+                    sequence = turn,
+                    turn = turn,
+                    fingerprint = prefixFingerprint,
+                    toolCount = prefixTools.size,
+                    volatileCount = volatileFragments.size,
+                    stable = prefixDelta.stable,
+                    firstDiffAt = prefixDelta.firstDiffAt,
+                ),
+            )
+            if (!prefixDelta.stable) {
+                AppLogger.warning(
+                    TAG,
+                    "[ctx-prefix] turn=$turn cached prefix split at byte ${prefixDelta.firstDiffAt} " +
+                        "volatile=${volatileFragments.joinToString(",") { it.kind }} " +
+                        "— check the head of the system prompt and the tool set",
+                )
+            }
+            lastPrefixFingerprint = prefixFingerprint
             contextFixedTokens = ContextSizeMeter.estimateFixedTokens(
                 loopSystemPrompt,
-                if (helperWrapUpInjected) emptyList() else stableToolOrder,
+                prefixTools,
             )
             effectiveContextWindowTokens()?.takeIf { it > 0 }?.let { window ->
                 offloadContextIfNeeded(
@@ -6773,38 +6804,10 @@ class ChatViewModel(
                                 requestMessages = withReminder
                             }
                         }
-                        val prefixTools = if (helperWrapUpInjected) emptyList() else stableToolOrder
-                        val prefixFingerprint = com.openminis.app.data.context.PrefixStability
-                            .fingerprint(loopSystemPrompt, prefixTools)
-                        val prefixDelta = com.openminis.app.data.context.PrefixStability
-                            .compare(lastPrefixFingerprint, prefixFingerprint)
-                        val volatileFragments = com.openminis.app.data.context.PrefixStability
-                            .volatileSpans(loopSystemPrompt)
-                        AppLogger.info(
-                            com.openminis.app.data.context.PrefixStability.TAG,
-                            com.openminis.app.data.context.PrefixStability.line(
-                                sequence = turn,
-                                turn = turn,
-                                fingerprint = prefixFingerprint,
-                                toolCount = prefixTools.size,
-                                volatileCount = volatileFragments.size,
-                                stable = prefixDelta.stable,
-                                firstDiffAt = prefixDelta.firstDiffAt,
-                            ),
-                        )
-                        if (!prefixDelta.stable) {
-                            AppLogger.warning(
-                                TAG,
-                                "[ctx-prefix] turn=$turn cached prefix split at byte ${prefixDelta.firstDiffAt} " +
-                                    "volatile=${volatileFragments.joinToString(",") { it.kind }} " +
-                                    "— check the head of the system prompt and the tool set",
-                            )
-                        }
-                        lastPrefixFingerprint = prefixFingerprint
                         currentProvider.streamMessage(
                             requestMessages,
                             loopSystemPrompt, dynamicMaxTokens(currentProvider, dispatchInputTokens),
-                            tools = prefixTools,
+                            tools = if (helperWrapUpInjected) emptyList() else agentTools,
                             thinkingLevel = if (currentProvider.model.supportsReasoning == true) _thinkingLevel.value else ThinkingLevel.OFF,
                         )
                     }
