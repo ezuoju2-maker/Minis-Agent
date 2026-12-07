@@ -198,11 +198,6 @@ android {
     lint {
         checkReleaseBuilds = false
         disable += "NonNullableMutableLiveData"
-        // AGP 8.7's Compose detector reads the Kotlin analysis API the 2.1 compiler no
-        // longer exposes (KaSimpleVariableAccessCall), so the whole lint run aborts on
-        // the first composable file. Dropping this one detector keeps the remaining
-        // checks usable; the rule only flags @Composable parameters read on every recomposition.
-        disable += "FrequentlyChangingValue"
     }
 }
 
