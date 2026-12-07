@@ -361,8 +361,49 @@ object UpdateChecker {
         return refusal
     }
 
+    /**
+     * 签名指纹（证书 SHA-256），用于"下载到的包确实来自同一个签名者"的判断。
+     * 系统安装器本身会拒绝签名不一致的覆盖安装，但那时的报错是
+     * INSTALL_FAILED_UPDATE_INCOMPATIBLE，用户看到的是"更新失败"，看不出原因；
+     * 在交出 APK 之前先比一次，能把这句话换成"这个包不是官方签名"。
+     */
+    internal fun signerDigests(certs: List<ByteArray>): Set<String> {
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        return certs.map { cert ->
+            md.reset()
+            md.digest(cert).joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
+
+    /** true / false 是确定结论；null 表示读不出来，交给系统安装器去判。 */
+    internal fun signatureMatches(context: Context, apk: File): Boolean? {
+        return try {
+            val pm = context.packageManager
+            @Suppress("DEPRECATION")
+            val archive = pm.getPackageArchiveInfo(apk.absolutePath, android.content.pm.PackageManager.GET_SIGNATURES)
+                ?: return null
+            @Suppress("DEPRECATION")
+            val installed = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNATURES)
+            @Suppress("DEPRECATION")
+            val a = archive.signatures?.map { it.toByteArray() } ?: emptyList()
+            @Suppress("DEPRECATION")
+            val b = installed.signatures?.map { it.toByteArray() } ?: emptyList()
+            if (a.isEmpty() || b.isEmpty()) return null
+            signerDigests(a) == signerDigests(b)
+        } catch (e: Exception) {
+            AppLogger.warning(TAG, "signature probe failed: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+
     fun installApk(context: Context, apk: File): Boolean {
         if (archiveRefusal(context, apk) != null) {
+            PendingUpdateStore.clearPending(context)
+            apk.delete()
+            return false
+        }
+        if (signatureMatches(context, apk) == false) {
+            AppLogger.warning(TAG, "refusing update: signer differs from the installed app")
             PendingUpdateStore.clearPending(context)
             apk.delete()
             return false

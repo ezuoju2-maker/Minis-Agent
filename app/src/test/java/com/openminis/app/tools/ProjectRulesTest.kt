@@ -53,4 +53,17 @@ class ProjectRulesTest {
         val section = ProjectRules.section(child)
         assertTrue(section.contains("root convention"))
     }
+
+    @Test
+    fun `a chinese rules file is clipped between characters, not inside one`() {
+        val dir = tempDir()
+        // 3000 个 emoji 远超 2000 字符的单文件预算。
+        File(dir, "AGENTS.md").writeText("😀".repeat(3000))
+        val section = ProjectRules.section(dir)
+        assertTrue(section.contains("truncated"))
+        assertFalse(
+            "clipping must not leave a lone surrogate",
+            section.any { it.isHighSurrogate() } || section.any { it.isLowSurrogate() },
+        )
+    }
 }

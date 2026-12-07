@@ -36,8 +36,10 @@ object AppLogger {
     @Volatile
     private var verbose: Boolean = false
 
+    // 日志默认关闭，但用户一旦打开排障就会一直写着。手机上留 500MB 等于给一次长跑任务
+    // 埋一颗"存储不足"的雷，而截断时还要把半个文件复制一遍。64MB 足够回溯一整天。
     @androidx.annotation.VisibleForTesting
-    internal var MAX_LOG_FILE_BYTES = 500L * 1024 * 1024
+    internal var MAX_LOG_FILE_BYTES = 64L * 1024 * 1024
     @androidx.annotation.VisibleForTesting
     internal var SIZE_CHECK_EVERY_BYTES = 1L * 1024 * 1024
     private var bytesSinceSizeCheck = 0L

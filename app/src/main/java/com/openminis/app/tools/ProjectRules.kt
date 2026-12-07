@@ -1,6 +1,7 @@
 package com.openminis.app.tools
 
 import com.openminis.app.agent.SystemPromptBuilder
+import com.openminis.app.data.SafeText
 import java.io.File
 
 object ProjectRules {
@@ -30,7 +31,9 @@ object ProjectRules {
             if (remaining <= 0) break
             val body = cachedBody(f) ?: continue
             val budget = minOf(MAX_CHARS_PER_FILE, remaining)
-            val clipped = if (body.length <= budget) body else body.take(budget).trimEnd() + "\n… (truncated)"
+            // 按字符切，不按 UTF-16 单元：中文的 AGENTS.md 很常见，切半个字会变成乱码。
+            val clipped = if (body.length <= budget) body
+            else SafeText.takeCodePoints(body, budget).trimEnd() + "\n… (truncated)"
             sb.append("\n### ").append(f.name).append(" (").append(relativeLabel(f)).append(")\n")
             sb.append(clipped).append('\n')
             remaining -= clipped.length
@@ -44,11 +47,7 @@ object ProjectRules {
         var level = 0
         while (dir != null && level < MAX_LEVELS) {
             for (name in FILE_NAMES) {
-                val f = if (name.contains('/')) {
-                    File(dir, name)
-                } else {
-                    File(dir, name)
-                }
+                val f = File(dir, name)
                 if (f.isFile && f.length() > 0 && f.length() < 256_000) {
                     if (out.none { it.absolutePath == f.absolutePath }) out.add(f)
                 }

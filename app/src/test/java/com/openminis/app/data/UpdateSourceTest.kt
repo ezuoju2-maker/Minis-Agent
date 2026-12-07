@@ -4,6 +4,7 @@ import com.openminis.app.BuildConfig
 import com.openminis.app.ProductionSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,5 +31,18 @@ class UpdateSourceTest {
         val source = ProductionSources.read("data/UpdateChecker.kt")
         assertFalse(source.contains("const val RELEASES_URL: String = \"https://github.com/OpenMinis"))
         assertFalse(source.contains("repos/OpenMinis/OpenMinis"))
+    }
+
+    @Test
+    fun `signer digests are stable and order independent`() {
+        val a = byteArrayOf(1, 2, 3)
+        val b = byteArrayOf(9, 9)
+        val one = UpdateChecker.signerDigests(listOf(a))
+        assertEquals(one, UpdateChecker.signerDigests(listOf(a)))
+        // 同一组证书换个顺序仍是同一组签名者。
+        assertEquals(UpdateChecker.signerDigests(listOf(a, b)), UpdateChecker.signerDigests(listOf(b, a)))
+        // 不同证书必然不同指纹。
+        assertNotEquals(UpdateChecker.signerDigests(listOf(a)), UpdateChecker.signerDigests(listOf(b)))
+        assertEquals(64, one.first().length)
     }
 }

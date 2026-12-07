@@ -117,4 +117,10 @@ class LogRetentionAndLevelTest {
             cache.deleteRecursively()
         }
     }
+
+    @Test
+    fun `the shipped log cap fits a phone`() {
+        // 默认值不是测试里改的那个临时值：手机上留几百 MB 日志会把存储吃光。
+        assertTrue(AppLogger.MAX_LOG_FILE_BYTES <= 64L * 1024 * 1024)
+    }
 }

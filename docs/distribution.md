@@ -36,9 +36,17 @@ is `true` only for builds signed with the injected key; the About screen and upd
 checker read it.
 
 Android 14+ blocks installing packages that target an SDK below 23, and from 2026
-sideloading on stock Android requires the installer to be a registered developer —
-this is why the in-app updater verifies the downloaded APK's signature against the
-installed app before handing it to the package installer.
+sideloading on stock Android requires the installer to be a registered developer.
+Before handing a downloaded APK to the package installer the updater checks three
+things: the archive's package name, its `versionCode` (must be greater than the
+installed one), and its signer — the SHA-256 of each signing certificate is compared
+against the installed app's. A different signer is refused in-app with a plain
+"this build is not signed by the same key" message instead of the system's
+`INSTALL_FAILED_UPDATE_INCOMPATIBLE` after the fact.
+
+`BuildConfig.RELEASE_REPO` decides which repository the check reads, and
+`UpdateChecker.RELEASES_URL` is derived from it so the "all versions" link can never
+point somewhere else. Both are pinned by `UpdateSourceTest`.
 
 ## Release checklist
 
