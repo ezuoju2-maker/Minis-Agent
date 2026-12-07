@@ -57,6 +57,7 @@ object AgentTools {
         mcpTools: List<AgentToolDefinition>,
     ): List<AgentToolDefinition> = buildList {
         add(shellExecuteDefinition())
+        add(ToolSearchTool.definition())
         add(FileReadTool.definition())
         add(FileWriteTool.definition())
         add(FileEditTool.definition())

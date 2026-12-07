@@ -8713,6 +8713,7 @@ class ChatViewModel(
                         "[tool-cache] stubbed repeat $name id=${toolId.take(16)} " +
                             "chars=${hit.length} spill=${spill.ifEmpty { "none" }}",
                     )
+                    com.openminis.app.tools.ToolHealth.shared.record(name, true, 0L, cached = true)
                     return ToolExecutionResult(
                         ToolResultCache.stub(hit, spill, name),
                         true,
@@ -8720,6 +8721,7 @@ class ChatViewModel(
                     )
                 }
                 AppLogger.info(TAG_STREAM, "[tool-cache] served $name from cache id=${toolId.take(16)}")
+                com.openminis.app.tools.ToolHealth.shared.record(name, true, 0L, cached = true)
                 return ToolExecutionResult(hit + ToolResultCache.HIT_NOTE, true, toolTitle = title)
             }
         } else if (!ToolResultCache.isReadOnly(name)) {
@@ -8727,13 +8729,15 @@ class ChatViewModel(
         }
         val startedAt = System.currentTimeMillis()
         val fresh = executeTool(name, argsJson, toolId, toolBlocks, assistantId, currentText)
+        val elapsedMs = System.currentTimeMillis() - startedAt
         com.openminis.app.observability.TraceLog.record(
             kind = "tool",
             name = name,
-            durationMs = System.currentTimeMillis() - startedAt,
+            durationMs = elapsedMs,
             ok = fresh.success,
             summary = fresh.output,
         )
+        com.openminis.app.tools.ToolHealth.shared.record(name, fresh.success, elapsedMs)
         if (cacheKey != null && fresh.success) ToolResultCache.put(cacheKey, fresh.output)
         return fresh
     }
@@ -8874,6 +8878,8 @@ class ChatViewModel(
         guardWriteTarget(name, argsJson, toolTitle)?.let { return it }
 
         return when (name) {
+            com.openminis.app.tools.ToolSearchTool.NAME ->
+                com.openminis.app.tools.ToolSearchTool.execute(argsJson)
             FileReadTool.NAME -> {
                 val result = FileReadTool.execute(argsJson, fsSessionId, context)
                 if (result.success) {
