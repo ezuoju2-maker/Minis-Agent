@@ -48,15 +48,27 @@ object PowerOptimizationManager {
         ;
 
         companion object {
-            fun current(): Vendor {
-                val m = Build.MANUFACTURER.lowercase()
-                val b = Build.BRAND.lowercase()
+            fun current(): Vendor = of(Build.MANUFACTURER, Build.BRAND)
+
+            /**
+             * 厂商判定拆成纯函数，才测得了。子品牌情况各异：一加的 MANUFACTURER 是 OnePlus、
+             * 品牌却是 OnePlus；realme 的 MANUFACTURER 常写 realme；iQOO 的 MANUFACTURER 是 vivo；
+             * 荣耀 2020 年后 MANUFACTURER 就是 HONOR，不再属于华为——但它的自启页仍在
+             * huawei.systemmanager 那一套里，所以仍归到华为分支。
+             */
+            fun of(manufacturer: String, brand: String): Vendor {
+                val m = manufacturer.lowercase()
+                val b = brand.lowercase()
                 return when {
-                    m.contains("xiaomi") || m.contains("redmi") || b.contains("xiaomi") -> XIAOMI
-                    m.contains("huawei") || m.contains("honor") || b.contains("huawei") -> HUAWEI
-                    m.contains("oppo") || m.contains("oneplus") || m.contains("realme") -> OPPO
-                    m.contains("vivo") || m.contains("iqoo") -> VIVO
-                    m.contains("samsung") -> SAMSUNG
+                    m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") ||
+                        b.contains("xiaomi") || b.contains("redmi") || b.contains("poco") -> XIAOMI
+                    m.contains("huawei") || m.contains("honor") ||
+                        b.contains("huawei") || b.contains("honor") -> HUAWEI
+                    m.contains("oppo") || m.contains("oneplus") || m.contains("realme") ||
+                        b.contains("oppo") || b.contains("realme") -> OPPO
+                    m.contains("vivo") || m.contains("iqoo") ||
+                        b.contains("vivo") || b.contains("iqoo") -> VIVO
+                    m.contains("samsung") || b.contains("samsung") -> SAMSUNG
                     else -> OTHER
                 }
             }
