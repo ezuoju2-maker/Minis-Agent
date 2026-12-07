@@ -39,8 +39,8 @@ ViewModel only wires them together**. `RetryPolicy`, `UntrustedContent`,
 `CommandRiskPolicy`, `PathAccessPolicy`, `ToolLoopDetector`, `ContextPolicy`,
 `McpToolCatalog`, `MemoryRetrieval`, `HybridMemoryIndex`,
 `HttpErrorClassifier`, `RunTrace`, `TraceContext`, `TraceRedaction`,
-`ExecutionBudget`, `BoundedOutputAccumulator`, `ShellTermination` and
-`SandboxAuditLine`, `SamplingPolicy`, `CostAttribution`, `RunTraceCollector`,
+`ExecutionBudget`, `BoundedOutputAccumulator`, `ShellTermination`,
+`SandboxAuditLine`, `SandboxRunAudit`, `SamplingPolicy`, `CostAttribution`, `RunTraceCollector`,
 `McpCapabilitySet`, `McpFeatureGate`, `McpIsolationPolicy`, `McpElicitation`,
 `McpSamplingGuard`, `McpTaskLedger` and `McpResourceWatcher`, `WebUrlPolicy`,
 `WebFetchAuditLine` and `WebContentBoundary` are all pure enough to unit-test

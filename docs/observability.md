@@ -149,6 +149,14 @@ never edited in bulk.
 | 5 | `MemoryRetrieval` / `HybridMemoryIndex` | RETRIEVAL, index version, recalled ids |
 | 6 | `HttpErrorClassifier` / `RetryPolicy` | RETRY, FALLBACK, `wire`, `http_status`, `retry_after_ms` |
 | 11 | `RunTraceCollector` / `SamplingPolicy` / `CostAttribution` | live TURN/TOOL/GUARD/MODEL spans, token attributes |
+| 13 | `SandboxRunAudit` / `SandboxAuditLine` | one SANDBOX span + one redacted `sandbox_exec` line per execution |
+
+Board 13 (sandbox) added the first non-`ChatViewModel` producer: `ExecutionCoordinator`
+calls `SandboxRunAudit.emit()`, which records a `kind = "sandbox"` event carrying
+the termination reason. The full redacted `SandboxAuditLine` is written to
+`AppLogger` and shares the collector's `traceId`.
+
+See board 13 in `docs/sandbox-execution.md` for the full audit contract.
 
 `HttpErrorClassifier.line()` already emits one NDJSON classification line;
 `RunTrace` is where those lines get a parent. Board 11 wires the 21

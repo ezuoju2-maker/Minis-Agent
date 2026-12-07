@@ -38,13 +38,15 @@ What is still worth doing, ordered by value per unit of risk.
 8. **Translation gaps** — 15 locales are 20–25% behind English; the rest fall back to
    English at runtime. See [`i18n.md`](i18n.md) for the per-locale numbers.
 
-## Sandbox execution (board 8)
+## Sandbox execution (board 8 + board 13)
 
-Partly done: [`sandbox-execution.md`](sandbox-execution.md) defines one budget,
-one termination vocabulary, bounded stderr capture and a redacted audit line.
-Still missing: bounding stdout **while it is captured** (only stderr is wired),
-threading `ExecutionBudget` through `ExecutionCoordinator` →
-`FreshProcessShell`, and emitting `SandboxAuditLine` into `RunTrace`.
+Mostly done: [`sandbox-execution.md`](sandbox-execution.md) defines one budget,
+one termination vocabulary, bounded capture and a redacted audit line. Board 13
+wired all three former gaps: fresh stdout is bounded **while it is captured**,
+`ExecutionBudget` is the runtime clock from `ExecutionCoordinator` down to both
+shell strategies, and `SandboxRunAudit` emits one `SandboxAuditLine` plus one
+live SANDBOX span per execution. Still missing: a capture-time bound on the
+warm rollback path, CPU/RSS attribution and an OTLP receiver.
 
 ## Live run tracing (board 11)
 
@@ -59,6 +61,14 @@ Done: `McpIsolationPolicy` with 3 JVM test classes, full call-site wiring and
 a redacted NDJSON decision line. Remaining limits are in
 [`mcp.md`](mcp.md#known-gaps): verbatim correlation only, no server-side
 `roots` / audience enforcement.
+
+## Sandbox runtime (board 13)
+
+Done: `BoundedOutputAccumulator` on fresh stdout, one shared deadline across
+queue wait and command, `SandboxRunAudit` -> `SandboxAuditLine` + `TraceLog`
+SANDBOX span, 3 JVM test classes. Remaining limits are in
+[`sandbox-execution.md`](sandbox-execution.md#known-gaps): warm path still
+unbounded at capture time, no rlimit/cost attribution, no OTLP receiver.
 
 ## Web toolchain (board 10)
 

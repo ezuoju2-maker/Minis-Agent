@@ -40,6 +40,11 @@ internal class FreshProcessShell(
         }
 
         val output = StringBuilder()
+        // Board 13: stdout is bounded WHILE it is read, not afterwards by
+        // TerminalSanitizer. The accumulator keeps a 512 KiB tail, drains the
+        // pipe forever (a stopped writer cannot answer its deadline) and gives
+        // the audit line exact byte stats.
+        val stdoutCapture = BoundedOutputAccumulator()
 
         val stderrDrain = if (SEPARATE_STDERR) {
             StderrDrain(process.errorStream) { Log.d("PRootStderr", it) }.start()
@@ -86,7 +91,7 @@ internal class FreshProcessShell(
                 if (n < 0) break
                 lastReadAt.set(System.currentTimeMillis())
                 val text = String(buf, 0, n)
-                output.append(text)
+                stdoutCapture.append(text)
                 lineCallback?.let { feedLines(text, it) }
             }
             readEof.set(true)
@@ -106,12 +111,17 @@ internal class FreshProcessShell(
 
         val stderrWait = if (closedOnStatus.get()) STDERR_SETTLE_MS else STDERR_DRAIN_WAIT_MS
         if (closedOnStatus.get()) runCatching { process.outputStream.close() }
+        // Materialise the bounded tail once, before stderr is appended, so the
+        // existing newline logic still sees the real end of stdout.
+        output.insert(0, stdoutCapture.text())
+        lastStdoutStats = stdoutCapture.stats()
         stderrDrain?.finish(stderrWait)?.takeIf { it.isNotEmpty() }?.let { err ->
             if (output.isNotEmpty() && output.last() != '\n') output.append('\n')
             output.append(err)
             if (output.isNotEmpty() && output.last() != '\n') output.append('\n')
         }
 
+        lastStderrStats = stderrDrain?.stats()
         live = null
         statusHandle = null
         runCatching { statusFile.delete() }
@@ -196,6 +206,15 @@ internal class FreshProcessShell(
     @Volatile private var live: Process? = null
 
     @Volatile private var statusHandle: File? = null
+
+    /** Byte stats for the board-13 audit line; readable after [execute]. */
+    @Volatile private var lastStdoutStats: StreamStats? = null
+
+    @Volatile private var lastStderrStats: StreamStats? = null
+
+    fun stdoutStats(): StreamStats? = lastStdoutStats
+
+    fun stderrStats(): StreamStats? = lastStderrStats
 
     @Volatile private var stopped: Boolean = false
 
