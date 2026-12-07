@@ -1,5 +1,6 @@
 package com.openminis.app.tools
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,9 +62,23 @@ class ProjectRulesTest {
         File(dir, "AGENTS.md").writeText("😀".repeat(3000))
         val section = ProjectRules.section(dir)
         assertTrue(section.contains("truncated"))
-        assertFalse(
-            "clipping must not leave a lone surrogate",
-            section.any { it.isHighSurrogate() } || section.any { it.isLowSurrogate() },
-        )
+        // 完整的 emoji 本来就是一高一低两个 char；要查的是"落单"：高代理后面必须跟低代理。
+        var i = 0
+        var lone = 0
+        while (i < section.length) {
+            val c = section[i]
+            when {
+                c.isHighSurrogate() -> {
+                    if (i + 1 >= section.length || !section[i + 1].isLowSurrogate()) lone++
+                    i += 2
+                }
+                c.isLowSurrogate() -> {
+                    lone++
+                    i++
+                }
+                else -> i++
+            }
+        }
+        assertEquals(0, lone)
     }
 }
