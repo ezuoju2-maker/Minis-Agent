@@ -199,7 +199,14 @@ data class BackupBlobIndexEntry(
     val mime: String? = null,
 )
 
-",
+@Serializable
+data class BackupThinkingRuleRecord(
+    val id: String,
+    val instanceId: String,
+    val sortOrder: Int = 0,
+    val scopeKind: String = "allModels",
+    val scopePattern: String? = null,
+    val wireFormatJson: String = "{}",
     val echoField: String? = null,
     val echoTiming: String? = null,
     val label: String = "",
