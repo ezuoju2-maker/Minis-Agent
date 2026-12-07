@@ -27,7 +27,11 @@ class DistributionSurfaceTest {
             manifest.contains("REQUEST_INSTALL_PACKAGES"),
         )
         val code = sources()
-        assertFalse(code.contains("PackageInstaller"))
+        // PackageInstaller.PACKAGE_SOURCE_* is only read to explain the "restricted
+        // settings" screen to a sideloaded build; it never installs anything.
+        assertFalse(code.contains("PackageInstaller.Session"))
+        assertFalse(code.contains("ACTION_INSTALL_PACKAGE"))
+        assertFalse(code.contains("ACTION_MANAGE_UNKNOWN_APP_SOURCES"))
         assertFalse(code.contains("canRequestPackageInstalls"))
         assertFalse(code.contains("application/vnd.android.package-archive\", Intent.FLAG"))
     }
