@@ -2,6 +2,20 @@ package com.openminis.app.memory.retrieval
 
 import kotlin.math.sqrt
 
+/**
+ * Two independent rankings fused with RRF, rather than one weighted sum.
+ *
+ * The "vector" here is a signed FNV-1a hashing signature over the same tokens
+ * used by the lexical side (a hashing trick), NOT a semantic embedding. It can
+ * recover a candidate that shares n-gram shape with the query, but it cannot
+ * match a synonym. The old implementation dropped every document whose lexical
+ * score was zero *before* computing the vector contribution, so the vector leg
+ * could never rescue anything; and `rrfFuse` was dead code, called only by its
+ * own unit test. Both are fixed: lexical and vector rankings are built first,
+ * fused by reciprocal-rank fusion, then scored for a stable, explainable order.
+ *
+ * Pure JVM, synchronised, deterministic.
+ */
 class HybridMemoryIndex(
     private val vectorDims: Int = 128,
     private val k1: Double = 1.2,
@@ -15,11 +29,32 @@ class HybridMemoryIndex(
 
     private class Entry(val text: String, val terms: List<String>, val tf: Map<String, Int>, val len: Int, val vec: DoubleArray)
 
+    private data class Row(val id: String, val lexical: Double, val vector: Double)
+
+    /** What the last search() actually fused. Bounded, for tests and diagnostics. */
+    data class FusionTrace(
+        val lexicalIds: List<String>,
+        val vectorIds: List<String>,
+        val fusedIds: List<String>,
+    )
+
+    private companion object {
+        /** Ignore hash-collision noise below this cosine. */
+        const val VECTOR_FLOOR = 0.02
+        const val RRF_K = 60
+    }
+
     private val entries = LinkedHashMap<String, Entry>()
     private val df = HashMap<String, Int>()
     private var totalLen = 0L
 
+    @Volatile
+    private var lastFusion: FusionTrace? = null
+
     val size: Int get() = entries.size
+
+    /** The two independent rankings and their RRF output from the last search(). */
+    fun fusionTrace(): FusionTrace? = lastFusion
 
     @Synchronized
     fun upsert(id: String, text: String) {
@@ -61,7 +96,7 @@ class HybridMemoryIndex(
         val avgdl = if (entries.isEmpty()) 1.0 else (totalLen.toDouble() / entries.size).coerceAtLeast(1.0)
         val n = entries.size.toDouble()
 
-        val hits = ArrayList<Hit>(entries.size)
+        val rows = ArrayList<Row>(entries.size)
         for ((id, e) in entries) {
             var lex = 0.0
             for ((t, qc) in qTf) {
@@ -70,10 +105,33 @@ class HybridMemoryIndex(
                 val idf = kotlin.math.ln(1.0 + (n - d + 0.5) / (d + 0.5))
                 lex += idf * (f * (k1 + 1.0)) / (f + k1 * (1.0 - b + b * e.len / avgdl)) * qc.toDouble()
             }
-            if (lex <= 0.0) continue
-            val cos = cosine(qVec, e.vec)
-            val score = lexicalWeight * lex + (1.0 - lexicalWeight) * cos
-            if (score >= minScore) hits.add(Hit(id, score, lex, cos))
+            rows.add(Row(id, lex, cosine(qVec, e.vec)))
+        }
+
+        val lexRanked = rows.filter { it.lexical > 0.0 }
+            .sortedWith(compareByDescending<Row> { it.lexical }.thenBy { it.id })
+            .map { it.id }
+        val vecRanked = rows.filter { it.vector > VECTOR_FLOOR }
+            .sortedWith(compareByDescending<Row> { it.vector }.thenBy { it.id })
+            .map { it.id }
+        if (lexRanked.isEmpty() && vecRanked.isEmpty()) {
+            lastFusion = FusionTrace(emptyList(), emptyList(), emptyList())
+            return emptyList()
+        }
+
+        // RRF needs no score calibration: the two legs use different units.
+        val candidates = rrfFuse(
+            listOf(lexRanked, vecRanked),
+            k = RRF_K,
+            limit = (limit * 4).coerceAtLeast(limit),
+        )
+        lastFusion = FusionTrace(lexRanked, vecRanked, candidates)
+        val byId = rows.associateBy { it.id }
+        val hits = ArrayList<Hit>(candidates.size)
+        for (id in candidates) {
+            val r = byId[id] ?: continue
+            val score = lexicalWeight * r.lexical + (1.0 - lexicalWeight) * r.vector
+            if (score >= minScore) hits.add(Hit(id, score, r.lexical, r.vector))
         }
         hits.sortWith { a, b2 ->
             if (a.score != b2.score) b2.score.compareTo(a.score) else a.id.compareTo(b2.id)

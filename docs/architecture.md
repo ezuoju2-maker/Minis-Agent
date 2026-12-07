@@ -11,14 +11,16 @@ provider/      one adapter per wire protocol (Anthropic, OpenAI-compatible, Gemi
 tools/         tool implementations, registry, deferred search, health rollup + MCP bridge
 sandbox/       PRoot kernel, rootfs, mounts, checkpoints
 data/          repositories, models, ContextPolicy (token estimation & compaction)
-docs/context-engineering.md describes the pressure ladder and the cache-prefix rules
+memory/        retrieval: three-way recall scoring, hybrid index, golden-set eval
+docs/context-engineering.md describes the pressure ladder, cache-prefix rules and memory recall
 docs/tools.md describes the registry, deferred search and per-tool health rollup
 ```
 
 The rule that keeps this maintainable: **policy lives in small objects, the
 ViewModel only wires them together**. `RetryPolicy`, `UntrustedContent`,
 `CommandRiskPolicy`, `PathAccessPolicy`, `ToolLoopDetector`, `ContextPolicy`,
-`McpToolCatalog` are all pure enough to unit-test without Android.
+`McpToolCatalog`, `MemoryRetrieval` and `HybridMemoryIndex` are all pure enough
+to unit-test without Android.
 
 ## Known debt: `ChatViewModel`
 

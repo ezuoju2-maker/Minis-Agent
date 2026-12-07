@@ -2,6 +2,7 @@ package com.openminis.app.data.repository
 
 import android.util.Log
 import com.openminis.app.logging.AppLogger
+import com.openminis.app.memory.retrieval.MemoryRetrieval
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,12 +56,18 @@ class MemoryRepository(private val memoryDir: File) {
     }
 
 
+    /**
+     * Model-initiated recall. Used to be a strict AND of keywords in a ±2-line
+     * window, visited in reverse filename order with no ranking: the first file
+     * to match filled the budget and everything after it was invisible.
+     *
+     * Now one shared scorer ranks *entries* (not whole files) by relevance,
+     * recency and importance, then spends the line/byte budget on the best ones.
+     * GLOBAL.md entries carry higher importance; a blank query is a ranked dump
+     * by recency + importance rather than an arbitrary first-500-lines slice.
+     * The score is printed with each hit so a bad recall is diagnosable.
+     */
     fun getMemory(keywords: String, scope: String): String {
-        val keywordList = keywords.trim()
-            .lowercase()
-            .split(Regex("\\s+"))
-            .filter { it.isNotEmpty() }
-
         val filesToSearch = mutableListOf<Pair<String, File>>()
 
         if (scope == "all") {
@@ -83,99 +90,96 @@ class MemoryRepository(private val memoryDir: File) {
             return "No memory files found."
         }
 
+        val now = System.currentTimeMillis()
+        val docs = ArrayList<MemoryRetrieval.Doc>()
+        for ((label, file) in filesToSearch) {
+            val content = try { file.readText() } catch (_: Exception) { continue }
+            if (content.isEmpty()) continue
+            docs.addAll(
+                MemoryRetrieval.splitEntries(
+                    label = label,
+                    content = content,
+                    fileMs = file.lastModified(),
+                    global = label == GLOBAL_FILE,
+                ),
+            )
+        }
+        if (docs.isEmpty()) return "No memory files found."
+
+        val hasQuery = keywords.trim().isNotEmpty()
+        val ranked = MemoryRetrieval.rank(
+            query = keywords,
+            docs = docs,
+            nowMs = now,
+            requireRelevance = hasQuery,
+        )
+
+        if (ranked.isEmpty()) {
+            return if (hasQuery) {
+                "No matches found for keywords: ${
+                    keywords.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                        .joinToString(", ")
+                }"
+            } else {
+                "No memory files found."
+            }
+        }
+
+        val lineCap = if (hasQuery) MAX_SEARCH_LINES else MAX_DUMP_LINES
         val results = mutableListOf<String>()
         var totalLines = 0
         var totalBytes = 0
-        var totalMatchedFiles = 0
-        var includedFiles = 0
         var byteCapHit = false
-        val lineCap = if (keywordList.isEmpty()) MAX_DUMP_LINES else MAX_SEARCH_LINES
+        var lineCapHit = false
 
-        for ((label, file) in filesToSearch) {
-            if (totalLines >= lineCap || byteCapHit) break
-            val content = try { file.readText() } catch (_: Exception) { continue }
-            if (content.isEmpty()) continue
-            val budget = lineCap - totalLines
-
-            val entry: String? = if (keywordList.isEmpty()) {
-                val lines = content.lines()
-                val take = minOf(lines.size, budget)
-                val preview = lines.take(take).joinToString("\n")
-                val truncated = if (lines.size > take) " (showing first $take of ${lines.size} lines)" else ""
-                totalLines += take
-                totalMatchedFiles += 1
-                "[$label$truncated]\n$preview"
-            } else {
-                val lines = content.lines()
-                val matchedRanges = mutableListOf<IntRange>()
-
-                for (i in lines.indices) {
-                    val windowStart = maxOf(0, i - 2)
-                    val windowEnd = minOf(lines.size - 1, i + 2)
-                    val windowText = lines.subList(windowStart, windowEnd + 1)
-                        .joinToString(" ").lowercase()
-
-                    if (keywordList.all { windowText.contains(it) }) {
-                        matchedRanges.add(windowStart..windowEnd)
-                    }
-                }
-
-                if (matchedRanges.isEmpty()) {
-                    null
-                } else {
-                    totalMatchedFiles += 1
-                    val merged = mergeRanges(matchedRanges)
-                    val fileMatches = mutableListOf<String>()
-
-                    for (range in merged) {
-                        val chunkLines = range.last - range.first + 1
-                        if (totalLines + chunkLines > lineCap) {
-                            val remaining = lineCap - totalLines
-                            if (remaining > 0) {
-                                fileMatches.add(lines.subList(range.first, range.first + remaining).joinToString("\n"))
-                                totalLines += remaining
-                            }
-                            break
-                        }
-                        fileMatches.add(lines.subList(range.first, range.last + 1).joinToString("\n"))
-                        totalLines += chunkLines
-                    }
-
-                    if (fileMatches.isNotEmpty())
-                        "[$label — ${fileMatches.size} match(es)]\n${fileMatches.joinToString("\n---\n")}"
-                    else null
-                }
+        for (sc in ranked) {
+            if (totalLines >= lineCap) { lineCapHit = true; break }
+            if (totalBytes >= MAX_OUTPUT_BYTES) { byteCapHit = true; break }
+            val header = "[${sc.doc.label}] (score ${
+                String.format(Locale.US, "%.3f", sc.score)
+            } · rel ${
+                String.format(Locale.US, "%.2f", sc.relevance)
+            } · rec ${
+                String.format(Locale.US, "%.2f", sc.recency)
+            } · imp ${
+                String.format(Locale.US, "%.2f", sc.importance)
+            }" + (if (sc.doc.global) " · global" else "") + ")"
+            val headerBytes = header.toByteArray(Charsets.UTF_8).size + 3
+            val bodyLines = sc.doc.text.lines()
+            val remainingLines = lineCap - totalLines
+            val take = minOf(bodyLines.size, remainingLines)
+            if (take <= 0) { lineCapHit = true; break }
+            var body = bodyLines.take(take).joinToString("\n")
+            val room = MAX_OUTPUT_BYTES - totalBytes - headerBytes - 2
+            if (room <= 0) { byteCapHit = true; break }
+            if (body.toByteArray(Charsets.UTF_8).size > room) {
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                body = String(bytes.copyOf(room), Charsets.UTF_8)
+                byteCapHit = true
             }
-
-            if (entry != null) {
-                results.add(entry)
-                includedFiles += 1
-                totalBytes += entry.toByteArray(Charsets.UTF_8).size + 2
-                if (totalBytes >= MAX_OUTPUT_BYTES) byteCapHit = true
-            }
+            if (take < bodyLines.size) lineCapHit = true
+            results.add("$header\n$body")
+            totalLines += take
+            totalBytes += headerBytes + body.toByteArray(Charsets.UTF_8).size + 2
+            if (byteCapHit) break
         }
 
         if (results.isEmpty()) {
-            return "No matches found for keywords: ${keywordList.joinToString(", ")}"
+            return "No matches found for keywords: ${keywords.trim()}"
         }
 
         val notes = mutableListOf<String>()
-        if (byteCapHit && includedFiles < totalMatchedFiles) {
-            val totalKb = totalBytes / 1024
-            notes.add(
-                "[Truncated: $totalMatchedFiles file(s) matched, showing first " +
-                    "$includedFiles, ~${totalKb}KB. Use more specific keywords " +
-                    "to narrow results.]",
-            )
-        } else if (byteCapHit) {
-            val totalKb = totalBytes / 1024
-            notes.add("[Truncated at ${MAX_OUTPUT_BYTES / 1024}KB byte cap (~${totalKb}KB returned).]")
+        if (byteCapHit) {
+            notes.add("[Truncated at ${MAX_OUTPUT_BYTES / 1024}KB; ${ranked.size} entries were ranked.]")
         }
-        if (totalLines >= lineCap) {
-            notes.add("[Output truncated at $lineCap lines]")
+        if (lineCapHit) {
+            notes.add("[Output truncated at $lineCap lines; ${ranked.size} entries were ranked.]")
         }
-        val truncatedNote = if (notes.isNotEmpty()) "\n\n" + notes.joinToString("\n") else ""
-        return results.joinToString("\n\n") + truncatedNote
+        val summary = "[memory_get] ${ranked.size} matching entries from ${filesToSearch.size} file(s); " +
+            "ranked by relevance / recency / importance" +
+            (if (hasQuery) " for \"${keywords.trim().take(80)}\"" else " (blank query: recency + importance)") + "."
+        val noteText = if (notes.isNotEmpty()) "\n\n" + notes.joinToString("\n") else ""
+        return summary + "\n\n" + results.joinToString("\n\n") + noteText
     }
 
 

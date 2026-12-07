@@ -63,6 +63,46 @@ turns below 0.50 produce `sustained-low-hit-check-prefix`; a provider that
 reports no cache at all produces `cache-not-reported`, so a missing metric is
 never mistaken for a broken prefix.
 
+## Memory retrieval
+
+Recall is a separate layer from the context window: the window is *what the
+model is holding now*, memory is *what it can go and find*. Three paths used to
+disagree about what "relevant" means:
+
+| Path | Before | Now |
+| --- | --- | --- |
+| `memory_get` (daily logs) | strict AND of keywords inside a ±2-line window, files visited in reverse-name order, no ranking | `MemoryRetrieval.rank()` over timestamped entries |
+| `memory_fact` (facts.jsonl) | own confidence / occurrence / half-life decay | shares the recency half-life and importance vocabulary |
+| `HybridMemoryIndex` (fact prompt injection) | BM25-ish sum that dropped every lexically-zero document; `rrfFuse` was dead code | two independent rankings fused by RRF |
+
+`memory/retrieval/MemoryRetrieval.kt` implements the Generative Agents scoring
+model — **recency × relevance × importance** — in one pure-JVM object:
+
+- relevance is IDF-weighted lexical coverage over tokens and CJK bigrams
+  (`MemoryTokens`); an exact phrase adds a small boost;
+- recency is exponential decay with a 30-day half-life, matching the fact store;
+- importance is supplied per document (`GLOBAL.md` 0.9, daily entries 0.5);
+- ordering is stable (score desc, id asc), and each returned hit prints its
+  three components so a bad recall can be diagnosed from the transcript.
+
+A daily log is split into `<!-- timestamp -->` entries before ranking. A whole
+file is too coarse: one old entry used to push a newer, more relevant one out
+of the budget. The blank-query path is now a ranked dump instead of an
+arbitrary first-500-lines slice, and the 30KB / 60-line caps spend themselves
+on the best entries.
+
+`HybridMemoryIndex` now builds lexical and vector rankings independently and
+fuses them with reciprocal-rank fusion (RRF, `k=60`) before scoring, so the
+vector leg can actually contribute. **The vector is a signed FNV hashing
+signature over the same tokens, not a semantic embedding.** It recovers shared
+n-gram shape, never a synonym. That is a deliberate on-device trade-off, not an
+oversight: no embedding model or cross-encoder reranker is bundled.
+
+`MemoryRetrieval.evaluate()` runs a golden set and returns recall@k and MRR.
+`EvalGoldenBehaviorTest` pins top-1 on a fixed corpus; `MemoryRetrievalTest`
+pins the scorer and the evaluator. A retrieval change that drops recall is a
+test failure, not a matter of opinion.
+
 ## What is deliberately not done
 
 Deleting middle turns to save tokens changes the prefix at the deletion point.
@@ -74,3 +114,12 @@ proves they free space.
 Semantic caching of model answers is not used: near-similar questions with an
 opposite meaning would share a cached answer, and a wrong cached answer would be
 treated as a fact on the next turn.
+
+Semantic (embedding) recall is not used: a lexical miss cannot be rescued by a
+synonym, and no cross-encoder reranker reorders the top candidates. There is no
+sleep-phase consolidation either: daily logs accumulate, conflicting facts are
+only partly reconciled by `MemoryFactRepository.upsert` (which currently breaks
+ties with value length), and there is no provenance-aware contradiction
+resolution or citation back to the originating session. Adding an on-device
+embedding model would change the whole cost/latency envelope; until then the
+missing semantic leg is a documented limit, not a claim.
