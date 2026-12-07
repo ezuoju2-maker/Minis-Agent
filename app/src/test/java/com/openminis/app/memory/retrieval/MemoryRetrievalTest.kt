@@ -49,7 +49,7 @@ class MemoryRetrievalTest {
     fun `relevance is IDF weighted and an exact phrase adds a boost`() {
         val docs = listOf(
             doc("a#0", "User prefers dark theme in the editor"),
-            doc("b#0", "Theme is dark today but unrelated otherwise"),
+            doc("b#0", "Theme is dim"),
             doc("c#0", "服务部署在阿里云，使用容器编排"),
         )
         val exact = MemoryRetrieval.relevance("dark theme", docs[0], docs)

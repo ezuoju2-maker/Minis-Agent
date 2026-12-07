@@ -78,8 +78,9 @@ disagree about what "relevant" means:
 `memory/retrieval/MemoryRetrieval.kt` implements the Generative Agents scoring
 model — **recency × relevance × importance** — in one pure-JVM object:
 
-- relevance is IDF-weighted lexical coverage over tokens and CJK bigrams
-  (`MemoryTokens`); an exact phrase adds a small boost;
+- relevance is 85% IDF-weighted coverage over tokens and CJK bigrams
+  (`MemoryTokens`) plus a 15% exact-phrase bonus — the bonus has its own slice
+  so a saturated coverage cannot swallow it;
 - recency is exponential decay with a 30-day half-life, matching the fact store;
 - importance is supplied per document (`GLOBAL.md` 0.9, daily entries 0.5);
 - ordering is stable (score desc, id asc), and each returned hit prints its
@@ -93,7 +94,10 @@ on the best entries.
 
 `HybridMemoryIndex` now builds lexical and vector rankings independently and
 fuses them with reciprocal-rank fusion (RRF, `k=60`) before scoring, so the
-vector leg can actually contribute. **The vector is a signed FNV hashing
+vector leg can actually contribute. `MemoryFactRepository.recallForPrompt`
+deliberately requires `lexical > 0` on top of that: facts are injected into the
+prompt every turn, so a hash-collision false positive costs more than a missed
+fact. **The vector is a signed FNV hashing
 signature over the same tokens, not a semantic embedding.** It recovers shared
 n-gram shape, never a synonym. That is a deliberate on-device trade-off, not an
 oversight: no embedding model or cross-encoder reranker is bundled.

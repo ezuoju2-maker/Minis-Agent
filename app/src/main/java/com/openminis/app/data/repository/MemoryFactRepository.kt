@@ -226,6 +226,11 @@ class MemoryFactRepository(private val memoryDir: File) {
             val byKey = facts.associateBy { it.key }
             val ranked = hybrid.search(query, limit * 3, minScore = 0.0)
                 .mapNotNull { hit ->
+                    // The hybrid index now fuses a vector leg, so a hash-collision
+                    // candidate can reach the result set with lexical == 0. Facts
+                    // are injected into the prompt on every turn: a false positive
+                    // there is worse than a missed one. Require a real lexical hit.
+                    if (hit.lexical <= 0.0) return@mapNotNull null
                     val f = byKey[hit.id] ?: return@mapNotNull null
                     if (f.confidence < 0.45f) return@mapNotNull null
                     f to (hit.score * f.confidence * decayFactor(f.updatedAt, now))

@@ -16,8 +16,8 @@ import java.util.Locale
  * Generative Agents (Park et al.) gives the shared vocabulary: recency,
  * relevance, importance. This object implements it as one pure-JVM scorer over
  * memory *entries* (not whole files), with an IDF-weighted lexical coverage for
- * relevance, exponential half-life decay for recency, and a caller-supplied
- * importance. It also ships a tiny golden-set evaluator so a retrieval change
+ * relevance (IDF-weighted coverage plus an exact-phrase bonus), exponential
+ * half-life decay for recency, and a caller-supplied importance. It also ships a tiny golden-set evaluator so a retrieval change
  * can be measured (recall@k / MRR) instead of argued about.
  *
  * What this is not: the relevance signal is lexical (tokens + CJK bigrams), not
@@ -34,6 +34,7 @@ object MemoryRetrieval {
     const val DEFAULT_HALF_LIFE_DAYS = 30.0
     const val GLOBAL_IMPORTANCE = 0.9
     const val DAILY_IMPORTANCE = 0.5
+    const val COVERAGE_WEIGHT = 0.85
 
     data class Doc(
         val id: String,
@@ -137,12 +138,13 @@ object MemoryRetrieval {
             if (t in mine) got += idf
         }
         if (total <= 0.0) return 0.0
-        var rel = got / total
+        val coverage = got / total
+        // The phrase bonus gets its own 15% slice. Adding it on top of a coverage
+        // that is already 1.0 and then clamping to 1.0 made it a no-op: a document
+        // with all query tokens scattered ranked exactly like the exact phrase.
         val flat = query.trim().lowercase(Locale.US)
-        if (flat.length >= 2 && ix.flat[doc.id]?.contains(flat) == true) {
-            rel = (rel + 0.15).coerceAtMost(1.0)
-        }
-        return rel.coerceIn(0.0, 1.0)
+        val phrase = if (flat.length >= 2 && ix.flat[doc.id]?.contains(flat) == true) 0.15 else 0.0
+        return (COVERAGE_WEIGHT * coverage + phrase).coerceIn(0.0, 1.0)
     }
 
     /** Exponential trace decay; future/clock-skewed timestamps are treated as fresh. */
