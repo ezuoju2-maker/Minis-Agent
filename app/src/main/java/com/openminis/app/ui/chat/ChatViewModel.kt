@@ -7622,7 +7622,7 @@ class ChatViewModel(
                 val recent = recentToolOutcomes()
                 val goalText = com.openminis.app.agent.goal.SessionGoals
                     .load(context, activeSessionId)?.text.orEmpty()
-                val goalEvidence = com.openminis.app.agent.loop.CompletionContract.GoalEvidence(
+                val goalEvidence = com.openminis.app.agent.loop.GoalEvidence(
                     goalText = goalText,
                     explicitlyCleared = goalText.isBlank(),
                     checkpointsComplete = true,
