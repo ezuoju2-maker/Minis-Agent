@@ -27,3 +27,6 @@ __pycache__/
 
 # local build logs
 *.log
+
+# long-run guard file
+.overnight.lock
