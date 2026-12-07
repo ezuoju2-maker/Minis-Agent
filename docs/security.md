@@ -28,6 +28,33 @@
 判定用词法解析而不是正则大杂烩：`tokenize` 拆词、`normalizeTarget` 处理引号和 `$HOME`、
 `lexicalResolve` 消 `..`，所以 `rm -rf "/usr/./bin"`、`cd / && rm -rf usr` 都能拦住。
 
+每条判定都带一个稳定的规则 id（`Assessment.rule`）：`fork_bomb`、`mkfs`、`dd_device`、
+`protected_redirect`、`rm_protected_root`、`rm_escape`、`find_protected_tree`、`curl_pipe_shell` …
+WARN 的 id 形如 `warn:git_clean_force,rm_wipe_all`，与本条命中的原因一一对应。
+日志里打的是 id 而不是散文（`[shell-risk] BLOCKED rule=rm_escape (...) cmd=…`），
+所以"最近这批拦截都因为什么"可以直接 grep 统计，测试也能锁住规则表而不是锁住措辞。
+
+## 二·五、误判：安全边界的成本
+
+边界设得越死，长任务越容易死在"其实没事"的命令上。一次误判的代价是一次弹窗，
+十次误判的代价是用户直接点"本会话全部放行"——那才是真正的安全损失。
+所以规则的默认方向是：**能说清后果的，WARN；说不清且不可逆的，BLOCK；不可逆但只是预览的，SAFE。**
+
+已经按这条思路修掉的误判：
+
+| 命令 | 以前 | 现在 | 原因 |
+| --- | --- | --- | --- |
+| `git clean -ndx` / `--dry-run` | WARN | SAFE | 预览不删任何东西 |
+| `dd if=/dev/zero of=/dev/null` | BLOCK | SAFE | `/dev/null` 是汇，不是设备 |
+| 整行注释里的 `# rm -rf /` | BLOCK | SAFE | 不执行的行不该拦 |
+| `$(pwd)`、`eval "ls"` | WARN | SAFE | 没有下载或删除动作 |
+| 多行脚本（heredoc、`set -e`） | WARN | SAFE | 危险形状按行匹配，仍会命中 |
+| 写 `/etc/pip.conf`、`/etc/hosts`、`/etc/resolv.conf` | BLOCK | SAFE | 沙箱自修复路径，单列白名单 |
+| `rm -rf ../..` 落在工作区内 | BLOCK | SAFE | 只看落点，不看层数 |
+
+反向的收紧同样按证据来：`dd of=/dev/block/*` 仍 BLOCK，`git clean -fdx` 仍 WARN，
+`>` 重定向进 `/etc/shadow` 仍 BLOCK。
+
 ## 三、污点：防止"网页替我批准命令"
 
 这是本轮新增的一层，解决的是一个真实的组合攻击：
@@ -73,3 +100,6 @@ BLOCK 级命令不受污点影响，永远是拒绝。
    它只对完全相同的命令指纹生效，不会扩散到别的命令。
 3. 审计事件只覆盖审批与配置，不覆盖每一次工具调用；全量调用日志在 `TraceLog` 的常规事件里。
 4. 沙箱靠 PRoot，不是内核级隔离；`SandboxGuard` 只做路径与命令层面的约束。
+5. 规则 id 只进日志，没有做成"哪个规则最吵"的自动报表；噪声统计目前靠 grep 事件流。
+6. `stripComments` 只去整行 `#`：行尾注释里若有 `# rm -rf /` 不参与判定，但也不会被误判，
+   因为它和真命令在同一行。

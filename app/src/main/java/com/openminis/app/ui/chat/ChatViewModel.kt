@@ -9982,7 +9982,7 @@ class ChatViewModel(
             if (commandRisk.blocked) {
                 AppLogger.warning(
                     TAG_STREAM,
-                    "[shell-risk] BLOCKED command (${commandRisk.reasons.joinToString()}) cmd=${command.take(160)}",
+                    "[shell-risk] BLOCKED rule=${commandRisk.rule} (${commandRisk.reasons.joinToString()}) cmd=${command.take(160)}",
                 )
                 return ToolExecutionResult(
                     "Error: command blocked by the safety policy — " +
@@ -10003,7 +10003,7 @@ class ChatViewModel(
             val commandRiskNotice = if (commandRisk.level == com.openminis.app.tools.CommandRiskPolicy.Level.WARN) {
                 AppLogger.info(
                     TAG_STREAM,
-                    "[shell-risk] warned (${commandRisk.reasons.joinToString()}) cmd=${command.take(160)}",
+                    "[shell-risk] warned rule=${commandRisk.rule} (${commandRisk.reasons.joinToString()}) cmd=${command.take(160)}",
                 )
                 commandRisk.guidance
             } else null

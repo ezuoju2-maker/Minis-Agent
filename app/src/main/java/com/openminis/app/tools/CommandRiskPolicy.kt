@@ -8,6 +8,12 @@ object CommandRiskPolicy {
         val level: Level,
         val reasons: List<String>,
         val guidance: String? = null,
+        /**
+         * Stable id of the rule that fired: `fork_bomb`, `protected_redirect`,
+         * `warn:git_reset_hard`, … Logs and tests match on it instead of on prose, so a
+         * wording change never hides a behaviour change.
+         */
+        val rule: String = "none",
     ) {
         val blocked: Boolean get() = level == Level.BLOCK
     }
@@ -55,9 +61,15 @@ object CommandRiskPolicy {
     private val DECODE_PIPE_TO_SHELL = Regex("""(?:xxd|openssl\s+enc\s+-d)[^|;&]*\|\s*(sudo\s+)?(sh|bash|zsh|dash)\b""")
     private val RESET_HARD = Regex("""\bgit\s+(?:-[-\w]+\s+)*reset\s+--hard\b""")
     private val GIT_CLEAN = Regex("""\bgit\s+clean\s+-[a-zA-Z]*[fx][a-zA-Z]*\b""")
+    private val DRY_RUN_FLAG = Regex("""(?:^|\s)(?:-[a-zA-Z]*n[a-zA-Z]*|--dry-run)\b""")
     private val CHMOD_777 = Regex("""\bchmod\s+(?:-R\s+)?(?:0?777|a\+rwx)\s+/""")
     private val BROAD_KILL = Regex("""\b(?:kill|pkill)\s+-9\s+(?:-1|1|all)\b""")
-    private val DD_DEVICE = Regex("""\bdd\b[^\n]*\bof=/dev/""")
+    private val DD_DEVICE_TARGET = Regex("""\bdd\b[^\n]*\bof=(\S+)""")
+
+    /** `/dev/null` is a sink, not a device: `dd ... of=/dev/null` is the usual speed test. */
+    private val HARMLESS_DEVICE_SINKS = setOf(
+        "/dev/null", "/dev/zero", "/dev/full", "/dev/stdout", "/dev/stderr", "/dev/tty",
+    )
     private val MKFS = Regex("""\bmkfs(\.\w+)?\b""")
     private val FIND_DELETE_ROOT = Regex("""\bfind\s+/\s[^\n]*-delete\b""")
     // `find /etc -type f -delete` never touched the root-specific rules above. Match any find
@@ -92,7 +104,7 @@ object CommandRiskPolicy {
     )
 
     fun assess(command: String, cwd: String = "/root"): Assessment {
-        val raw = command.replace("\r\n", "\n")
+        val raw = stripComments(command.replace("\r\n", "\n"))
         val compact = raw.trim()
         if (compact.isEmpty()) return Assessment(Level.SAFE, emptyList())
 
@@ -102,6 +114,7 @@ object CommandRiskPolicy {
                 listOf("fork bomb"),
                 "This command recursively spawns processes and would freeze the sandbox. " +
                     "It cannot accomplish any task; rewrite the work as ordinary commands.",
+                rule = "fork_bomb",
             )
         }
         if (MKFS.containsMatchIn(compact)) {
@@ -110,14 +123,17 @@ object CommandRiskPolicy {
                 listOf("mkfs formats a filesystem"),
                 "Formatting is never part of a task inside this sandbox and would destroy the Linux " +
                     "environment. If you need a blank disk image, create a file and use it as a loopback image instead.",
+                rule = "mkfs",
             )
         }
-        if (DD_DEVICE.containsMatchIn(compact)) {
+        val deviceWrite = blockDeviceWrite(compact)
+        if (deviceWrite != null) {
             return Assessment(
                 Level.BLOCK,
-                listOf("dd writing to a block device"),
+                listOf("dd writing to a block device: $deviceWrite"),
                 "`dd of=/dev/...` overwrites a device. Inside this sandbox there are no devices to write; " +
                     "write to a regular file under /var/minis/workspace instead.",
+                rule = "dd_device",
             )
         }
         if (FIND_DELETE_ROOT.containsMatchIn(compact)) {
@@ -126,6 +142,7 @@ object CommandRiskPolicy {
                 listOf("find / -delete"),
                 "Deleting from `/` recursively destroys the system tree. Target a specific directory " +
                     "under /var/minis/workspace.",
+                rule = "find_delete_root",
             )
         }
 
@@ -137,6 +154,7 @@ object CommandRiskPolicy {
                     listOf("find on a protected tree with a destructive action"),
                     "`$searchPath` is part of the system or app state; deleting matches rewrites it. " +
                         "Run the same find under /var/minis/workspace, list the matches first, then delete.",
+                    rule = "find_protected_tree",
                 )
             }
         }
@@ -147,6 +165,7 @@ object CommandRiskPolicy {
                 listOf("find / with a destructive action"),
                 "Running find from `/` together with -delete/-exec rm rewrites or destroys the system tree. " +
                     "Target a specific directory under /var/minis/workspace and list the matches first.",
+                rule = "find_destruct_root",
             )
         }
         if (CHAIN_TO_INTERPRETER.containsMatchIn(compact)) {
@@ -155,6 +174,7 @@ object CommandRiskPolicy {
                 listOf("pipes a downloaded script into an interpreter"),
                 "Running whatever a URL returns inside python/node is the same move as `| sh`, just harder to spot. " +
                     "Download the file, read it, then run it explicitly.",
+                rule = "curl_pipe_interpreter",
             )
         }
         if (BASE64_TO_SHELL.containsMatchIn(compact) || DECODE_PIPE_TO_SHELL.containsMatchIn(compact)) {
@@ -163,6 +183,7 @@ object CommandRiskPolicy {
                 listOf("decodes a blob and pipes it into a shell"),
                 "Encoded payloads piped into a shell hide what is about to run. Write the decoded content " +
                     "to a file, inspect it, then run it if it is what you expect.",
+                rule = "decode_pipe_shell",
             )
         }
         if (PROCESS_SUBST_EXEC.containsMatchIn(compact)) {
@@ -171,6 +192,7 @@ object CommandRiskPolicy {
                 listOf("runs a shell with a downloaded process substitution"),
                 "`sh <(curl ...)` executes a remote script without ever writing it to disk. Download it, " +
                     "read it, then run the file.",
+                rule = "proc_subst_exec",
             )
         }
         protectedRedirect(compact)?.let { target ->
@@ -181,6 +203,7 @@ object CommandRiskPolicy {
                     "/etc/hosts, /etc/resolv.conf, /etc/nsswitch.conf, /etc/profile.d, /etc/ssl/certs " +
                     "and /etc/minis are writable; everything else under /etc, /usr, /bin and " +
                     "/var/minis state files is not. Write into /var/minis/workspace for everything else.",
+                rule = "protected_redirect",
             )
         }
         val escape = escapeInfo(compact, cwd)
@@ -190,6 +213,7 @@ object CommandRiskPolicy {
                 listOf("recursive delete leaves the sandbox: ${escape.resolved}"),
                 "Climbing that far up leaves the workspace and removes parts of the sandbox itself. " +
                     "Delete specific paths inside /var/minis/workspace instead.",
+                rule = "rm_escape",
             )
         }
 
@@ -201,35 +225,43 @@ object CommandRiskPolicy {
                 "`$rmHit` is part of the environment (or the user's whole workspace) and removing it " +
                     "breaks the session with no way back. Delete specific paths inside it instead, " +
                     "e.g. `rm -rf /var/minis/workspace/build`.",
+                rule = "rm_protected_root",
             )
         }
 
         val warnings = ArrayList<String>()
+        val codes = ArrayList<String>()
+        fun warn(code: String, text: String) {
+            codes.add(code)
+            warnings.add(text)
+        }
         if (CHAIN_TO_SHELL.containsMatchIn(compact)) {
-            warnings.add("pipes a downloaded script straight into a shell")
+            warn("curl_pipe_shell", "pipes a downloaded script straight into a shell")
         }
         // Command substitution is how ordinary shell scripting works — `$(pwd)`, `$(git rev-parse
         // HEAD)`, `$(date +%F)`. Asking about every one of those stopped long autonomous runs for
         // no safety gain; only substitution that hides a download or a destructive verb still
         // needs a decision.
         if (COMMAND_SUBSTITUTION.containsMatchIn(compact) && RISKY_IN_SUBSTITUTION.containsMatchIn(compact)) {
-            warnings.add("runs a download or destructive verb inside command substitution")
+            warn("substitution_risky", "runs a download or destructive verb inside command substitution")
         }
         if (EVAL_OR_EXEC.containsMatchIn(compact) && RISKY_IN_SUBSTITUTION.containsMatchIn(compact)) {
-            warnings.add("eval/exec wraps a download or destructive verb")
+            warn("eval_risky", "eval/exec wraps a download or destructive verb")
         }
         // A multi-line script is not itself a risk: every destructive or obfuscated shape
         // below is matched per line by the rules above, so asking the user to approve every
         // heredoc only stopped long autonomous work without making anything safer.
-        if (RESET_HARD.containsMatchIn(compact)) warnings.add("git reset --hard discards uncommitted work")
-        if (GIT_CLEAN.containsMatchIn(compact)) warnings.add("git clean -fdx deletes untracked files")
-        if (CHMOD_777.containsMatchIn(compact)) warnings.add("chmod 777 on a root path")
+        if (RESET_HARD.containsMatchIn(compact)) warn("git_reset_hard", "git reset --hard discards uncommitted work")
+        // A dry run deletes nothing (`git clean -ndx` is how you look before you leap), so it
+        // must not cost the user a tap. Only flags that actually clean count as a warning.
+        if (gitCleanDestructive(compact)) warn("git_clean_force", "git clean -fdx deletes untracked files")
+        if (CHMOD_777.containsMatchIn(compact)) warn("chmod_777_root", "chmod 777 on a root path")
         if (INTERPRETER_INLINE.containsMatchIn(compact) && INTERPRETER_WRITE.containsMatchIn(compact)) {
-            warnings.add("inline interpreter code writes files, which bypasses the shell-level write guard")
+            warn("interpreter_inline_write", "inline interpreter code writes files, which bypasses the shell-level write guard")
         }
-        if (BROAD_KILL.containsMatchIn(compact)) warnings.add("kills every process in the sandbox")
-        if (escape != null && escape.warn) warnings.add("recursive delete one level above the working directory")
-        if (wipeAll(compact)) warnings.add("deletes every entry in the current directory; target a specific path")
+        if (BROAD_KILL.containsMatchIn(compact)) warn("kill_all", "kills every process in the sandbox")
+        if (escape != null && escape.warn) warn("rm_one_level_up", "recursive delete one level above the working directory")
+        if (wipeAll(compact)) warn("rm_wipe_all", "deletes every entry in the current directory; target a specific path")
         if (warnings.isEmpty()) return Assessment(Level.SAFE, emptyList())
 
         return Assessment(
@@ -237,7 +269,38 @@ object CommandRiskPolicy {
             warnings,
             "This ran, but note: ${warnings.joinToString("; ")}. Prefer reversible steps " +
                 "(commit or copy before resetting, fetch a file then inspect it before executing).",
+            rule = "warn:" + codes.joinToString(","),
         )
+    }
+
+    /**
+     * Full-line comments are stripped before analysis. A commented-out `# rm -rf /` in a
+     * script nobody will run is not a reason to stop the agent; the line that executes is.
+     * Only whole lines are dropped — a trailing ` #` stays, because it may sit inside quotes.
+     */
+    internal fun stripComments(command: String): String =
+        command.lineSequence().filterNot { it.trimStart().startsWith("#") }.joinToString("\n")
+
+    /** Device a `dd` writes to, or null when it writes to a regular file or a harmless sink. */
+    internal fun blockDeviceWrite(command: String): String? {
+        for (m in DD_DEVICE_TARGET.findAll(command)) {
+            val target = m.groupValues[1].trim('\'', '"')
+            if (!target.startsWith("/dev/")) continue
+            if (target in HARMLESS_DEVICE_SINKS) continue
+            return target
+        }
+        return null
+    }
+
+    /** True only when a `git clean` actually deletes: `-n` / `--dry-run` is a preview. */
+    internal fun gitCleanDestructive(command: String): Boolean {
+        for (segment in command.split(Regex("[;&|\\n]+"))) {
+            if (!GIT_CLEAN.containsMatchIn(segment)) continue
+            // `git clean -f -n` and `git clean --dry-run -fdx` are still previews.
+            if (DRY_RUN_FLAG.containsMatchIn(segment)) continue
+            return true
+        }
+        return false
     }
 
     private val ALLOWED_WRITE_ROOTS = listOf(

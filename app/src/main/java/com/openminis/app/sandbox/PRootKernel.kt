@@ -110,6 +110,12 @@ object PRootKernel {
 
         customEnvironment.putIfAbsent("CHARSET", "UTF-8")
 
+        // shell_execute 跑的是非登录 shell，交互终端那层设的 LANG 到不了这里。缺了它 glibc
+        // 的 locale 是 C：Python 的 stdout 编码退回 ASCII，print 一个中文就 UnicodeEncodeError，
+        // ls/grep/sort 处理中文文件名也会乱。C.UTF-8 只定编码，不翻译程序的输出。
+        customEnvironment.putIfAbsent("LANG", "C.UTF-8")
+        customEnvironment.putIfAbsent("LC_ALL", "C.UTF-8")
+
         customEnvironment.putIfAbsent("NO_COLOR", "1")
         customEnvironment.putIfAbsent("PYTHONDONTWRITEBYTECODE", "1")
         customEnvironment.putIfAbsent("GOMAXPROCS", "2")

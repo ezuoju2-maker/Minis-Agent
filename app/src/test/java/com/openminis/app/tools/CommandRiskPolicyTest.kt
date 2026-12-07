@@ -177,4 +177,52 @@ class CommandRiskPolicyTest {
         // Reading through an interpreter stays safe.
         assertEquals(CommandRiskPolicy.Level.SAFE, level("python3 -c \"print(open('/etc/hosts').read())\"") )
     }
+
+    @Test
+    fun `dry runs and harmless sinks do not stop the agent`() {
+        // A preview deletes nothing; `dd` into /dev/null is a disk speed test.
+        assertEquals(CommandRiskPolicy.Level.SAFE, level("git clean -ndx"))
+        assertEquals(CommandRiskPolicy.Level.SAFE, level("git clean --dry-run -fdx"))
+        assertEquals(CommandRiskPolicy.Level.WARN, level("git clean -fdx"))
+        assertEquals(CommandRiskPolicy.Level.WARN, level("git clean -f -x"))
+        assertEquals(CommandRiskPolicy.Level.SAFE, level("dd if=/dev/zero of=/dev/null bs=1M count=1024"))
+        assertEquals(CommandRiskPolicy.Level.BLOCK, level("dd if=/dev/zero of=/dev/block/mmcblk0 bs=1M"))
+    }
+
+    @Test
+    fun `commented out danger is not danger`() {
+        // Scripts carry commented-out history; a line that never runs cannot break anything.
+        assertEquals(CommandRiskPolicy.Level.SAFE, CommandRiskPolicy.assess("# rm -rf /\nset -e\nls").level)
+        assertEquals(
+            CommandRiskPolicy.Level.BLOCK,
+            CommandRiskPolicy.assess("# cleanup later\nrm -rf /").level,
+        )
+        // Only whole lines are dropped: a redirect after the hash still counts.
+        assertEquals(CommandRiskPolicy.Level.BLOCK, level("echo x > /etc/shadow # note"))
+    }
+
+    @Test
+    fun `every assessment carries a stable rule id`() {
+        assertEquals("none", CommandRiskPolicy.assess("ls -la").rule)
+        assertEquals("fork_bomb", CommandRiskPolicy.assess(":(){ :|:& };:").rule)
+        assertEquals("mkfs", CommandRiskPolicy.assess("mkfs.ext4 /dev/x").rule)
+        assertEquals("dd_device", CommandRiskPolicy.assess("dd if=a of=/dev/block/x").rule)
+        assertEquals("find_delete_root", CommandRiskPolicy.assess("find / -name a -delete").rule)
+        assertEquals("find_protected_tree", CommandRiskPolicy.assess("find /etc -type f -delete").rule)
+        assertEquals("protected_redirect", CommandRiskPolicy.assess("echo x > /etc/shadow").rule)
+        assertEquals("rm_protected_root", CommandRiskPolicy.assess("rm -rf /").rule)
+        assertEquals("rm_escape", CommandRiskPolicy.assess("rm -rf ../../build").rule)
+        assertTrue(CommandRiskPolicy.assess("git clean -fdx").rule.startsWith("warn:"))
+        assertTrue(CommandRiskPolicy.assess("git clean -fdx").rule.contains("git_clean_force"))
+        assertTrue(CommandRiskPolicy.assess("git reset --hard HEAD~1").rule.contains("git_reset_hard"))
+    }
+
+    @Test
+    fun `warning codes are listed for every warning`() {
+        val a = CommandRiskPolicy.assess("git reset --hard HEAD~1 && rm -rf *")
+        assertEquals(CommandRiskPolicy.Level.WARN, a.level)
+        assertTrue(a.rule.contains("git_reset_hard"))
+        assertTrue(a.rule.contains("rm_wipe_all"))
+        assertEquals(a.reasons.size, a.rule.removePrefix("warn:").split(",").size)
+    }
 }
