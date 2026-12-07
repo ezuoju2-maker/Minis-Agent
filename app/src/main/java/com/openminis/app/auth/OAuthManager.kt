@@ -32,8 +32,8 @@ abstract class OAuthManager(
 
         const val SECRET_MISSING_MESSAGE =
             "This build ships no Google OAuth client secret, so Google sign-in is unavailable. " +
-                "Use an API key instead, or build with MINIS_GEMINI_OAUTH_SECRET / " +
-                "MINIS_ANTIGRAVITY_OAUTH_SECRET injected (app/provider-customization.properties)."
+                "Use an API key instead, or build with MINIS_GEMINI_OAUTH_SECRET injected " +
+                "(app/provider-customization.properties)."
 
         val DEFAULT_FATAL_REFRESH_CODES = setOf(
             "invalid_grant", "invalid_token", "invalid_request",
