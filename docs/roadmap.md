@@ -12,8 +12,11 @@ What is still worth doing, ordered by value per unit of risk.
    Kotlin 2.1), which must be validated together with the Compose compiler plugin.
 3. **R8 full mode + Baseline Profile** — release builds still disable shrinking; the
    dependency graph (reflection-heavy plugins) needs a keep-rule pass before this is safe.
-4. **OpenTelemetry traces** — `observability/TraceLog` is in-process only; exporting
-   spans (opt-in, local collector) would make long-turn debugging much cheaper.
+4. **OpenTelemetry traces** — partly done: `docs/observability.md` defines a real
+   span tree (`RunTrace`), W3C `TraceContext`, redaction and a parent-aware OTLP
+   exporter, plus a `TraceLog.toRunTrace()` bridge. Still missing: live
+   instrumentation at the 21 `TraceLog.record()` call sites, opt-in local
+   collector, sampling, and cost attribution on MODEL spans.
 5. **MCP `tasks`, `elicitation`, resource subscriptions** — the client negotiates the
    version now but only uses tools; sampling/elicitation need UI for mid-call questions.
 6. **APK size** — rclone's `libgojni.so` is ~46 MB and dominates the download; a split

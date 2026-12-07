@@ -98,7 +98,88 @@ class TraceLog(
         return sb.toString()
     }
 
+    /**
+     * Lift the flat event ring into a real span tree without changing a single
+     * existing event: one TURN span per turn, each event as its child, with
+     * the recorded duration turned into non-overlapping start/end timestamps.
+     *
+     * This is the migration bridge — the ViewModel can keep calling `record()`
+     * while exporters move to `parentSpanId`-aware traces.
+     */
+    fun toRunTrace(
+        sessionId: String,
+        baseEpochMs: Long = System.currentTimeMillis(),
+    ): RunTrace = synchronized(lock) {
+        val snapshot = events.toList()
+        val trace = RunTrace(
+            traceId = TraceIds.forSession(sessionId),
+            sessionId = sessionId,
+            clock = { baseEpochMs },
+        )
+        val turns = LinkedHashMap<Int, RunTrace.SpanHandle>()
+        var cursor = baseEpochMs
+        for (e in snapshot) {
+            val turn = turns.getOrPut(e.turn) {
+                trace.startSpan(
+                    name = "turn ${e.turn}",
+                    kind = SpanKind.TURN,
+                    attributes = mapOf("turn" to e.turn.toString(), "session_id" to sessionId),
+                    atEpochMs = cursor,
+                )
+            }
+            val kind = spanKindOf(e.kind)
+            val h = trace.startSpan(
+                name = "${e.kind} ${e.name}",
+                kind = kind,
+                parent = turn,
+                attributes = buildMap {
+                    put("seq", e.seq.toString())
+                    put("turn", e.turn.toString())
+                    put("duration_ms", e.durationMs.toString())
+                    if (kind == SpanKind.TOOL) put("tool_name", e.name)
+                    if (e.summary.isNotBlank()) put("minis.summary", e.summary)
+                },
+                atEpochMs = cursor,
+            )
+            cursor += e.durationMs
+            if (e.ok) {
+                h.succeed(atEpochMs = cursor)
+            } else {
+                h.fail(errorType = errorTypeOf(e.kind), message = e.summary, atEpochMs = cursor)
+            }
+        }
+        val end = cursor
+        turns.values.forEach { it.succeed(attributes = mapOf("end_epoch_ms" to end.toString()), atEpochMs = end) }
+        trace
+    }
+
+    /** OTLP JSON with real parent/child spans, for the log export screen. */
+    fun exportOtlpRunJson(
+        sessionId: String,
+        baseEpochMs: Long = System.currentTimeMillis(),
+    ): String = com.openminis.app.observability.otlp.OtlpTrace.toOtlpJson(
+        toRunTrace(sessionId, baseEpochMs).snapshot(),
+    )
+
     companion object {
+        /**
+         * Shared builder for the legacy exporter. Kept in the companion so
+         * `OtlpTrace.fromLegacyEvents` can reuse exactly the same turn logic.
+         */
+        fun buildLegacySpans(
+            events: List<TraceEvent>,
+            sessionId: String,
+            baseEpochMs: Long,
+        ): List<RunSpan> {
+            return TraceLog(maxEvents = events.size.coerceAtLeast(1))
+                .let { log ->
+                    events.forEach { e ->
+                        log.emit(e.turn, e.kind, e.name, e.durationMs, e.ok, e.summary)
+                    }
+                    log.toRunTrace(sessionId, baseEpochMs).snapshot()
+                }
+        }
+
         val shared = TraceLog()
 
         fun record(kind: String, name: String, durationMs: Long, ok: Boolean, summary: String = ""): TraceEvent =
@@ -108,5 +189,27 @@ class TraceLog(
 
         fun exportOtlpJson(sessionId: String, baseEpochMs: Long = System.currentTimeMillis()): String =
             com.openminis.app.observability.otlp.OtlpTrace.toOtlpJson(shared.since(0), sessionId, baseEpochMs)
+        fun spanKindOf(kind: String): SpanKind = when (kind.lowercase()) {
+            "tool" -> SpanKind.TOOL
+            "model", "llm", "provider", "forge" -> SpanKind.MODEL
+            "guard" -> SpanKind.GUARD
+            "approval" -> SpanKind.APPROVAL
+            "retrieval", "memory", "recall" -> SpanKind.RETRIEVAL
+            "sandbox", "shell", "exec" -> SpanKind.SANDBOX
+            "retry" -> SpanKind.RETRY
+            "fallback" -> SpanKind.FALLBACK
+            "compaction", "compact", "context" -> SpanKind.COMPACTION
+            "turn" -> SpanKind.TURN
+            else -> SpanKind.OTHER
+        }
+
+        fun errorTypeOf(kind: String): String = when (kind.lowercase()) {
+            "tool" -> "tool_error"
+            "guard" -> "guard_denied"
+            "approval" -> "approval_denied"
+            "sandbox", "shell", "exec" -> "sandbox_error"
+            else -> "${kind}_error"
+        }
+
     }
 }
