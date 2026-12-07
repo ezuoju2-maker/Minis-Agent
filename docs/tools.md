@@ -63,3 +63,16 @@ undeclared annotations, and writes one `tool-policy` line per call so the
 applied policy is auditable. `audit()` proves every shipped tool resolves to a
 tier. Generalising the shell approval boundary to every built-in tool is still
 open; the tier is observable today, not yet a second gate.
+
+
+## Web toolchain
+
+`minis-web` is the cheap static path; `browser_headless` (LightPanda + CDP) and
+`browser_use` (on-device WebView) are the two rendering paths. All three are
+described in [`web-toolchain.md`](web-toolchain.md). The agent-controlled
+network egress is now gated by a four-layer policy — URL pre-validation, DNS
+resolution check, connect-time IP pinning against DNS rebinding, and per-hop
+redirect re-validation — with bounded reads, RFC 9309 robots handling,
+per-host pacing and one redacted audit line per attempt. Nothing here claims
+JS rendering for `minis-web` or a numbered accessibility-tree snapshot for the
+headless tool; both are listed as gaps in that document.

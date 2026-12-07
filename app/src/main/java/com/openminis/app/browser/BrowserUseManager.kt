@@ -706,6 +706,12 @@ class BrowserUseManager(
         var normalized = urlString
         if (!normalized.contains("://")) normalized = "https://$normalized"
 
+        // `navigate` is the agent-driven BrowserAction.NAVIGATE path (UI taps
+        // go through loadURL, which a user may legitimately aim at a local dev
+        // server). An agent-supplied target must be a public http(s) host.
+        val verdict = com.openminis.app.web.WebUrlPolicy.check(normalized)
+        if (!verdict.allowed) return BrowserActionResult.error("Blocked URL: ${verdict.reason}")
+
         val deferred = CompletableDeferred<Unit>()
         navigationDeferred = deferred
         _isLoading.value = true

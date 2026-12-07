@@ -13,6 +13,7 @@
 | 数据流边界 | `agent/guard/DataFlowGuard` | 注入形工具结果里的地址/令牌不得原样出现在外发调用参数里；外发参数里的活凭据一律拒绝 |
 | 命令边界 | `tools/CommandRiskPolicy` | 每条 shell 命令分 SAFE / WARN / BLOCK 三级 |
 | 审批边界 | `agent/approval/*` | WARN 要用户点头；BLOCK 直接拒绝；批准可按命令 / 本会话 / 永久记忆 |
+| 网页出口边界 | `web/WebUrlPolicy` + guest `webguard.py` | 面向公网的抓取必须先过四层校验（URL 预检 / DNS 解析 / 连接 IP 钉住 / 逐跳重定向），见 [`web-toolchain.md`](web-toolchain.md) |
 
 其余四道边界回答的是「这条*命令*能不能跑」。数据流边界回答的是另一个问题：**这次外发调用里的地址，
 是不是刚从网页里读来的？** 权限规则一次只看一个动作；「读私有文件 → 读被投毒的 README →
@@ -147,3 +148,32 @@ BLOCK 级命令不受污点影响，永远是拒绝。
 5. 规则 id 只进日志，没有做成"哪个规则最吵"的自动报表；噪声统计目前靠 grep 事件流。
 6. `stripComments` 只去整行 `#`：行尾注释里若有 `# rm -rf /` 不参与判定，但也不会被误判，
    因为它和真命令在同一行。
+
+
+## 九、网页抓取出口（板块 10）
+
+前八道边界管的是「命令能不能跑、数据能不能出去」。还有一条更早的口子：**Agent
+自己挑的 URL 能不能连**。`minis-web` 以前直接 `urlopen(url)`，LightPanda 的
+`open` 只检查字符串以 `http` 开头，于是 `file:///`、`http://127.0.0.1:<CDP端口>`
+和 `http://169.254.169.254/` 都是合法参数——被投毒的网页只要写一句「打开这个链接」
+就能把沙箱内部服务读回模型上下文。
+
+现在的四层（guest `webguard.py`，Kotlin `web/WebUrlPolicy.kt` 是同一口径的镜像）：
+
+1. **URL 预检**：只 http/https、只 80/443、禁止 userinfo / 反斜杠 / 控制字符、
+   拒绝 `localhost` 与内部后缀、字面量 IP 逐段查保留网段（含 IPv4-mapped、
+   6to4、Teredo、NAT64 解包重检）。
+2. **DNS 校验**：`getaddrinfo` 返回的**每个**地址都必须全局可达，一个私有地址
+   就拒整次请求。
+3. **连接钉住**：socket 连到已校验的 IP，不再二次解析主机名，堵住 DNS rebinding
+   的 TOCTOU；Host 头、SNI、证书校验仍用原主机名。
+4. **逐跳重定向**：最多 5 跳，每跳重跑 1–3；跨 origin 丢弃 Cookie / Authorization。
+
+外加单调 deadline、边读边截断的 5 MiB 上限（解压后同样限，防 gzip bomb）、
+Content-Type 白名单、RFC 9309 robots（5xx/超时视为「权限未定义」而非放行）、
+每主机限速与 429/5xx 退避、以及一条不含 URL/ query/正文的 NDJSON 审计行。
+
+接线点：`webmd.fetch()`、`LightPandaTool.open`、`BrowserUseManager.navigate`。
+用户点击的 `loadURL` 不拦（本地开发服务器是合法目标），`shell_execute` 里的
+`curl`/`wget` 也不在本策略内——词法层无法可靠归类 shell 里的 URL 参数，且
+loopback 是沙箱内部的正常目标。这两处是写在文档里的缺口，不是静默放行。

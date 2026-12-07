@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
 """minis-web — 网页转 Markdown，落盘可引用（Firecrawl 的本地平替，零依赖）"""
-import gzip
 import html as htmllib
 import os
 import re
 import sys
 import time
-import urllib.request
-import zlib
 from html.parser import HTMLParser
 
-UA = ("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) "
-      "Chrome/124.0 Mobile Safari/537.36")
+# The UA identifies MinisWebFetch honestly instead of impersonating a person's
+# Chrome on Android. The fetch itself now goes through webguard (SSRF, DNS
+# rebinding, redirect re-validation, bounded reads, robots and audit).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import webguard  # noqa: E402
+
+UA = webguard.USER_AGENT
 OUT_DEFAULT = "/var/minis/web"
+# One policy + one pacer per CLI process: the 24h robots cache and the
+# per-host pacing survive across a `batch` / multi-URL `extract` run instead of
+# being rebuilt on every URL.
+_ROBOTS = webguard.RobotsPolicy()
+_PACER = webguard.HostPacer()
 SKIP = {"script", "style", "noscript", "svg", "canvas", "form", "iframe", "template",
         "nav", "header", "footer", "aside"}
 BLOCK = {"p", "div", "section", "article", "main", "header", "footer", "tr", "ul", "ol",
@@ -20,37 +27,22 @@ BLOCK = {"p", "div", "section", "article", "main", "header", "footer", "tr", "ul
 
 
 def fetch(url, timeout=25):
-    req = urllib.request.Request(url, headers={
-        "User-Agent": UA,
-        "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
-        "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-        "Accept-Encoding": "gzip, deflate",
-    })
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        raw = r.read()
-        enc = (r.headers.get("Content-Encoding") or "").lower()
-        ctype = r.headers.get("Content-Type") or ""
-        final = r.geturl()
-    if "gzip" in enc:
-        raw = gzip.decompress(raw)
-    elif "deflate" in enc:
-        try:
-            raw = zlib.decompress(raw)
-        except zlib.error:
-            raw = zlib.decompress(raw, -zlib.MAX_WBITS)
-    charset = "utf-8"
-    m = re.search(r"charset=([\w\-]+)", ctype, re.I)
-    if m:
-        charset = m.group(1)
-    else:
-        m = re.search(rb'<meta[^>]+charset=["\']?([\w\-]+)', raw[:4096], re.I)
-        if m:
-            charset = m.group(1).decode("ascii", "ignore")
-    try:
-        text = raw.decode(charset, "replace")
-    except LookupError:
-        text = raw.decode("utf-8", "replace")
-    return final, text, ctype
+    """Fetch one page through the shared outbound policy.
+
+    Back-compat: callers still get `(final_url, text, content_type)`. Refusals
+    raise `webguard.WebFetchError` with a stable code, which `main()` renders as
+    `fail <url>: CODE: reason`. The audit line goes to stderr so stdout stays
+    valid JSON for `extract` / plain Markdown for `text`.
+    """
+    cap = int(os.environ.get("MINIS_WEB_MAX_BYTES", "0") or 0) or webguard.DEFAULT_MAX_BYTES
+    result = webguard.safe_fetch(
+        url,
+        timeout_ms=int(timeout * 1000),
+        max_bytes=max(1024, min(cap, 20 * 1024 * 1024)),
+        robots=_ROBOTS, pacer=_PACER, enforce_robots=True,
+        audit_sink=lambda line: print(line, file=sys.stderr),
+    )
+    return result.as_tuple()
 
 
 class MD(HTMLParser):

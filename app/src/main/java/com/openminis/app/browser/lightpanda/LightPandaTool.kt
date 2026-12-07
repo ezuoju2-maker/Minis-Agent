@@ -96,6 +96,12 @@ object LightPandaTool {
                     var url = args.optString("url", "").trim()
                     if (url.isEmpty()) return fail("action=open needs `url`")
                     if (!url.startsWith("http://") && !url.startsWith("https://")) url = "https://$url"
+                    // The headless engine runs inside the sandbox next to the CDP
+                    // loopback port and any cloud metadata endpoint. Without this
+                    // gate an injected page can navigate it to 127.0.0.1 or
+                    // 169.254.169.254 and read the answer back into the model.
+                    val verdict = com.openminis.app.web.WebUrlPolicy.check(url)
+                    if (!verdict.allowed) return fail("Blocked URL: ${verdict.reason}")
                     client.navigate(url)
                     val title = client.evaluateString("document.title")
                     val text = readable(client)

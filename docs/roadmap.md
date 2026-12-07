@@ -37,6 +37,19 @@ Still missing: bounding stdout **while it is captured** (only stderr is wired),
 threading `ExecutionBudget` through `ExecutionCoordinator` →
 `FreshProcessShell`, and emitting `SandboxAuditLine` into `RunTrace`.
 
+## Web toolchain (board 10)
+
+Partly done: [`web-toolchain.md`](web-toolchain.md) defines the three web
+surfaces and the four-layer outbound policy. `minis-web` now goes through
+`webguard.py` (SSRF, DNS rebinding, redirect re-validation, bounded reads,
+RFC 9309 robots, pacing, redacted audit), and both agent-driven browser
+navigation paths call `WebUrlPolicy` first. Still missing: JS rendering for the
+static fetcher, a numbered accessibility-tree snapshot for the headless tool,
+Trafilatura-class main-content extraction, a cross-surface isolation policy,
+and real-device validation of pinned TLS + live robots behaviour. Shell
+`curl` / `wget` deliberately stay outside the policy (loopback is a legitimate
+in-sandbox target).
+
 ## Explicitly not planned
 
 - Cloud execution / hosted sandbox: the phone is the execution environment.
