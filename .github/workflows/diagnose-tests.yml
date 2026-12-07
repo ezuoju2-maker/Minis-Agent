@@ -1,0 +1,40 @@
+name: diagnose-tests
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Build run id whose unit-test-reports artifact is read
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download unit test reports
+        uses: actions/download-artifact@v4
+        with:
+          name: unit-test-reports
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: reports
+      - name: Emit failing tests
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          seen = 0
+          for f in sorted(glob.glob('reports/**/*.xml', recursive=True)):
+              root = ET.parse(f).getroot()
+              cases = list(root.iter('testcase'))
+              for tc in cases:
+                  for tag in ('failure', 'error'):
+                      for fail in tc.findall(tag):
+                          seen += 1
+                          name = tc.get('classname', '') + '::' + tc.get('name', '')
+                          msg = (fail.get('message') or fail.text or '').replace('\r', ' ').replace('\n', ' ')[:500]
+                          print('::error title=FAILED::' + name + ' | ' + msg)
+              print('SCANNED', f, 'cases', len(cases))
+          print('TOTAL_FAILURES', seen)
+          PY
