@@ -230,12 +230,12 @@ jobs:
           ./gradlew --no-daemon --stacktrace \
             -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
-            lintDebug || true
+            :app:lintGithubDebug || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lint-report
           path: |
-            app/build/reports/lint-results-debug.xml
-            app/build/reports/lint-results-debug.txt
+            app/build/reports/lint-results-*.xml
+            app/build/reports/lint-results-*.txt
           if-no-files-found: warn
