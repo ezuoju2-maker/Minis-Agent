@@ -50,6 +50,14 @@ class ToolErrorTaxonomyTest {
     }
 
     @Test
+    fun `a refused connection is transient, not a permission denial`() {
+        val x = v("connect failed: connection refused")
+        assertEquals(ToolErrorTaxonomy.Kind.TRANSIENT, x.kind)
+        assertTrue(x.retryable)
+        assertEquals(ToolErrorTaxonomy.Recovery.BACKOFF_RETRY, x.recovery)
+    }
+
+    @Test
     fun `only transient and rate-limit failures are retryable`() {
         val retryable = listOf(
             v("429 quota exhausted"), v("503 Service Unavailable"), v("connection refused"),

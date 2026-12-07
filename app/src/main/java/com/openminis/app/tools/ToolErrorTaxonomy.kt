@@ -37,8 +37,9 @@ object ToolErrorTaxonomy {
     private val RATE_LIMIT = Regex(
         """(?i)(\b429\b|rate.?limit|quota|too many requests|throttl)"""
     )
+    /** Narrow on purpose: a bare "refused" also matches "connection refused", which is transient. */
     private val PERMISSION = Regex(
-        """(?i)(permission denied|not permitted|not authorized|unauthori[sz]ed|forbidden|access denied|denied by|refused|blocked by the safety policy|无权限|拒绝|未授权)"""
+        """(?i)(permission denied|not permitted|not authorized|unauthori[sz]ed|forbidden|access denied|denied by|permission refused|access refused|blocked by the safety policy|无权限|权限拒绝|拒绝访问|未授权)"""
     )
     private val TRANSIENT = Regex(
         """(?i)(connection reset|connection refused|econnreset|econnrefused|network unreachable|socket|temporarily unavailable|\b502\b|\b503\b|\b504\b|broken pipe|try again|reset by peer)"""
