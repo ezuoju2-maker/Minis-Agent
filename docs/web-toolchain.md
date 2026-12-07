@@ -79,9 +79,10 @@ default, to avoid a redundant double boundary.
 
 `WebFetchAuditLine` / `webguard.audit_line()` emit one redacted NDJSON line per
 attempt: host, status, blocked code, bytes, truncated, redirects, duration,
-robots verdict. No URL, query string, header value or page body — the same rule
-`SandboxAuditLine` established on board 8. Audit goes to stderr so `extract`'s
-stdout stays valid JSON.
+robots verdict. No URL, query string, header value or page body — free-text
+fields are scrubbed of URL fragments and HTML tags before the line is written,
+the same rule `SandboxAuditLine` established on board 8. Audit goes to stderr
+so `extract`'s stdout stays valid JSON.
 
 ## Wiring
 

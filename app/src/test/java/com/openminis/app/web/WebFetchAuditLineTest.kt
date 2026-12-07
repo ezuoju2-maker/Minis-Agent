@@ -32,8 +32,12 @@ class WebFetchAuditLineTest {
             blocked = "token=secret https://x.com/a?token=secret <html>body</html>",
         )
         assertFalse(line.contains("token=secret"))
+        assertFalse(line.contains("https://x.com"))
         assertFalse(line.contains("<html>"))
         assertTrue(line.contains("\"event\":\"web_fetch\""))
+        // The payload was scrubbed, not echoed: a trace must never carry a
+        // page body or a URL with its query string.
+        assertTrue(line.contains("<tag>"))
         JSONObject(line)
     }
 
