@@ -1,5 +1,7 @@
 package com.openminis.app.tools
 
+import com.openminis.app.mcp.McpCapabilitySet
+import com.openminis.app.mcp.McpProtocolEra
 import org.json.JSONObject
 
 object McpToolCatalog {
@@ -26,6 +28,24 @@ object McpToolCatalog {
         val annotations: Annotations = Annotations(),
     ) {
         val qualified: String get() = "$server.$name"
+    }
+
+    /**
+     * The `minis-mcp-cli tools` envelope now carries `era`, `protocolVersion`
+     * and `capabilities` alongside the tool list. Keeping them together means
+     * the registry can gate on what the server actually negotiated instead of
+     * assuming every server exposes tools.
+     */
+    data class Envelope(
+        val tools: List<Tool>,
+        val capabilities: McpCapabilitySet,
+        val era: McpProtocolEra,
+        val protocolVersion: String?,
+    )
+
+    fun parseEnvelope(json: String, serverHint: String = ""): Envelope {
+        val caps = McpCapabilitySet.fromCli(json)
+        return Envelope(parse(json, serverHint), caps, caps.era, caps.protocolVersion)
     }
 
     fun parse(json: String, serverHint: String = ""): List<Tool> {

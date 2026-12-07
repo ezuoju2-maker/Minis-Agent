@@ -1,0 +1,28 @@
+name: mcp-protocol
+
+# The MCP wire protocol lives in the guest-side Python CLI, outside Gradle's
+# JVM unit tests. This gate compiles every shipped Python module and runs the
+# stdlib-only protocol contract suite on every push to main.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  protocol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compile the guest-side Python modules
+        run: |
+          python3 -m compileall -q \
+            app/src/main/assets/default_mount/usr/local/lib/minis-mcp-cli
+      - name: MCP protocol contract tests
+        run: python3 -m unittest discover -s tests -p '*_test.py' -v

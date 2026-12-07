@@ -39,6 +39,7 @@ sys.path.insert(0, "/usr/local/lib/minis-mcp-cli")
 from transport.http import HTTPTransport, MCPError, expand_env  # noqa: E402
 from utils import config  # noqa: E402
 from utils import deps  # noqa: E402
+from utils import protocol  # noqa: E402
 
 # Protocol versions we speak, newest first. A server answers with the version it
 # will use; per spec the client must either accept that or disconnect, so we
@@ -48,30 +49,26 @@ FALLBACK_PROTOCOL = "2025-06-18"
 
 
 def negotiate(rpc, timeout):
-    """MCP initialize with version negotiation.
+    """Decide the protocol era and negotiate capabilities.
 
-    Returns {"protocolVersion", "serverInfo", "capabilities", "instructions"}.
-    Older servers ignore the version we ask for and answer with their own; we
-    accept a known version, and retry once with the fallback when the answer is
-    something we have never heard of (a pre-1.0 draft, a typo, a proxy).
+    Delegates to `utils.protocol`, which probes `server/discover` for the
+    stateless 2026-07-28 era and falls back to the classic `initialize`
+    handshake for 2024-2025 servers. The old implementation sent `initialize`
+    for every version (including 2026-07-28, which removed that handshake) and
+    declared `capabilities: {}`, so modern servers could not connect and no
+    server ever saw our sampling / elicitation / roots / tasks support.
+
+    Returns the same dict the daemon has always stored, plus `era` and
+    `clientCapabilities` so the capability gate can enforce what was agreed.
     """
-    payload = {"capabilities": {}, "clientInfo": {"name": "minis-mcp-cli", "version": "1.1.0"}}
-    result = {}
-    for version in (PROTOCOL_VERSIONS[0], FALLBACK_PROTOCOL):
-        params = dict(payload, protocolVersion=version)
-        try:
-            result = rpc("initialize", params, timeout=timeout) or {}
-        except TypeError:
-            result = rpc("initialize", params) or {}
-        agreed = (result.get("protocolVersion") or "").strip()
-        if not agreed or agreed in PROTOCOL_VERSIONS:
-            break
-    agreed = (result.get("protocolVersion") or "").strip() or FALLBACK_PROTOCOL
+    neg = protocol.negotiate(rpc, timeout=timeout)
     return {
-        "protocolVersion": agreed,
-        "serverInfo": result.get("serverInfo") or {},
-        "capabilities": result.get("capabilities") or {},
-        "instructions": (result.get("instructions") or "")[:4000],
+        "era": neg["era"],
+        "protocolVersion": neg["protocolVersion"],
+        "serverInfo": neg["serverInfo"],
+        "capabilities": neg["capabilities"],
+        "clientCapabilities": neg["clientCapabilities"],
+        "instructions": neg["instructions"],
     }
 
 
@@ -194,6 +191,10 @@ class MCPServerProcess:
         return result_box["msg"]
 
     def _rpc(self, method, params=None, timeout=RPC_TIMEOUT):
+        # In the modern era every request carries its own protocolVersion and
+        # clientCapabilities in `_meta`. During the handshake `negotiated` is
+        # still empty, so with_meta is a no-op there.
+        params = protocol.with_meta(params, self.negotiated)
         want_id = self._send(method, params)
         reply = self._read_reply(want_id, timeout=timeout)
         if reply.get("error"):
@@ -220,7 +221,16 @@ class MCPServerProcess:
                     % (self.name, timeout, self.name, max(timeout * 2, 120)))
                 )
             raise
-        self._send("notifications/initialized", notify=True)
+        # 2026-07-28 removed the initialize/initialized handshake entirely.
+        if self.negotiated.get("era") != protocol.MODERN:
+            self._send("notifications/initialized", notify=True)
+
+    def _require(self, method):
+        """Only use capabilities that were successfully negotiated."""
+        allowed, reason = protocol.capability_allows(self.negotiated, method)
+        if not allowed:
+            raise MCPError("CAPABILITY_NOT_NEGOTIATED",
+                           "[%s] %s is unavailable: %s" % (self.name, method, reason))
 
     def is_alive(self):
         return self.proc is not None and self.proc.poll() is None
@@ -228,16 +238,19 @@ class MCPServerProcess:
     def list_tools(self):
         with self._lock:
             self.last_activity = time.time()
+            self._require("tools/list")
             return (self._rpc("tools/list") or {}).get("tools", [])
 
     def call_tool(self, tool, arguments):
         with self._lock:
             self.last_activity = time.time()
+            self._require("tools/call")
             return self._rpc("tools/call", {"name": tool, "arguments": arguments or {}})
 
     def ping(self):
         with self._lock:
             self.last_activity = time.time()
+            self._require("tools/list")
             self._rpc("tools/list", timeout=10)
             return True
 
@@ -361,6 +374,23 @@ class MCPHTTPSession:
         self._lock = threading.Lock()
         self.last_activity = time.time()
         self.inflight = 0
+
+    @property
+    def negotiated(self):
+        """Same shape as MCPServerProcess.negotiated, so `pool.peek()` can
+        report HTTP-server handshake facts too. HTTP used to return nothing
+        here, which is why the CLI never showed HTTP capabilities."""
+        neg = getattr(self._transport, "negotiation", None)
+        if not neg:
+            return {}
+        return {
+            "era": neg["era"],
+            "protocolVersion": neg["protocolVersion"],
+            "capabilities": neg["capabilities"],
+            "clientCapabilities": neg["clientCapabilities"],
+            "serverInfo": neg["serverInfo"],
+            "instructions": neg["instructions"],
+        }
 
     def is_alive(self):
         return True
@@ -669,6 +699,8 @@ class DaemonServer:
                     "tools": tools,
                     "count": len(tools),
                     "protocolVersion": proto.get("protocolVersion"),
+                    "era": proto.get("era"),
+                    "capabilities": proto.get("capabilities") or {},
                     "serverInfo": proto.get("serverInfo"),
                     "instructions": proto.get("instructions"),
                 }}

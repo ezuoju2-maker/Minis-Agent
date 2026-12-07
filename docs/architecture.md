@@ -11,6 +11,8 @@ provider/      one adapter per wire protocol (Anthropic, OpenAI-compatible, Gemi
                + HttpErrorClassifier (shared HTTP taxonomy) and RetryPolicy
 observability/ TraceLog (flat event ring), RunTrace (span tree), TraceContext
                (W3C propagation), TraceRedaction, OtlpTrace exporter
+mcp/          protocol eras, capability set + gate, elicitation/sampling guards,
+              task ledger, resource watcher (mirrors the guest Python layer)
 tools/         tool implementations, registry, deferred search, health rollup + MCP bridge
 sandbox/       PRoot kernel, rootfs, mounts, checkpoints, execution budget
                (ExecutionBudget), bounded capture, ShellTermination, audit line
@@ -20,6 +22,7 @@ docs/context-engineering.md describes the pressure ladder, cache-prefix rules an
 docs/providers.md describes the four wire dialects, usage normalisation and the error taxonomy
 docs/observability.md describes the run span tree, redaction boundary and OTLP export
 docs/sandbox-execution.md describes the execution budget, termination taxonomy and PRoot limits
+docs/mcp.md describes the two MCP eras, capability negotiation and the feature gates
 docs/tools.md describes the registry, deferred search and per-tool health rollup
 ```
 
@@ -29,7 +32,9 @@ ViewModel only wires them together**. `RetryPolicy`, `UntrustedContent`,
 `McpToolCatalog`, `MemoryRetrieval`, `HybridMemoryIndex`,
 `HttpErrorClassifier`, `RunTrace`, `TraceContext`, `TraceRedaction`,
 `ExecutionBudget`, `BoundedOutputAccumulator`, `ShellTermination` and
-`SandboxAuditLine` are all pure enough to unit-test without Android.
+`SandboxAuditLine`, `McpCapabilitySet`, `McpFeatureGate`, `McpElicitation`,
+`McpSamplingGuard`, `McpTaskLedger` and `McpResourceWatcher` are all pure enough
+to unit-test without Android.
 
 ## Known debt: `ChatViewModel`
 

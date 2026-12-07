@@ -2,6 +2,7 @@ package com.openminis.app.tools
 
 import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.data.model.AgentToolParam
+import com.openminis.app.mcp.McpFeatureGate
 
 object McpToolRegistry {
 
@@ -42,11 +43,30 @@ object McpToolRegistry {
         return parsed.size
     }
 
+    /** Last capability decision, as a single NDJSON line for the trace. */
+    @Volatile
+    var lastGateLine: String? = null
+        private set
+
+    /**
+     * Ingest only when the server actually negotiated `tools`. An older CLI
+     * payload without `capabilities` stays usable (see McpCapabilitySet), but
+     * the decision is recorded rather than silently assumed.
+     */
+    @Synchronized
+    fun ingestEnvelope(server: String, json: String): Int {
+        val envelope = McpToolCatalog.parseEnvelope(json, server)
+        val decision = McpFeatureGate.check(envelope.capabilities, server, "tools/list")
+        lastGateLine = decision.line()
+        if (!decision.allowed) return 0
+        return ingest(server, json)
+    }
+
     suspend fun refresh(servers: List<String>, run: suspend (String) -> String?) {
         for (server in servers.distinct().take(MAX_SERVERS)) {
             val json = try { run(server) } catch (_: Exception) { null }
             if (json.isNullOrBlank()) continue
-            ingest(server, json)
+            ingestEnvelope(server, json)
         }
     }
 

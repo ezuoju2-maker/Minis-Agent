@@ -1,6 +1,7 @@
 """HTTP MCP transport — JSON-RPC 2.0 over HTTP POST.
 
-Flow: initialize -> tools/list / tools/call. Supports the streamable-HTTP MCP
+Flow: era negotiation (server/discover for 2026-07-28, otherwise the classic
+initialize handshake) -> tools/list / tools/call. Supports the streamable-HTTP MCP
 endpoints (single POST returning either application/json or an SSE
 `text/event-stream` body, both of which we parse for the JSON-RPC reply).
 
@@ -15,6 +16,9 @@ import json
 import sys
 import os
 import re
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from utils import protocol  # noqa: E402
 
 try:
     import httpx
@@ -230,6 +234,9 @@ class HTTPTransport:
         self.oauth_cfg = server.get("oauth") if isinstance(server.get("oauth"), dict) else None
         self._id = 0
         self._session_id = None
+        # Era / capability negotiation result, shared with utils.protocol.
+        # None until initialize() runs.
+        self.negotiation = None
         # [T-mcp-http-reinit] True once a handshake has completed for this
         # transport instance. The daemon reuses one HTTPTransport across calls,
         # so re-running initialize() every call made a STATEFUL streamable-HTTP
@@ -318,14 +325,16 @@ class HTTPTransport:
         _save_oauth_tokens(self.server_name, new_tokens)
         return new_tokens
 
-    def _post(self, method, params=None, notify=False, _oauth_retried=False):
+    def _post(self, method, params=None, notify=False, _oauth_retried=False, _raw=False):
         if httpx is None:
             raise MCPError("CONNECTION_ERROR", "httpx unavailable")
         body = {"jsonrpc": "2.0", "method": method}
         if not notify:
             body["id"] = self._next_id()
         if params is not None:
-            body["params"] = params
+            # _raw is used only during era negotiation, before we know which
+            # envelope to attach. All normal modern-era requests carry `_meta`.
+            body["params"] = params if _raw else protocol.with_meta(params, self.negotiation)
         # Force the MCP Streamable HTTP (2025-03-26) required Accept and
         # Content-Type regardless of how the user configured server.headers.
         # setdefault is case-sensitive, so a user-supplied "accept" /
@@ -365,7 +374,8 @@ class HTTPTransport:
         # _oauth_access_token(force_refresh=True) on the retry, or to the
         # generic error below if refresh succeeded but the server still 401s.
         if resp.status_code == 401 and self.oauth_cfg is not None and not _oauth_retried:
-            return self._post(method, params=params, notify=notify, _oauth_retried=True)
+            return self._post(method, params=params, notify=notify,
+                              _oauth_retried=True, _raw=_raw)
         if resp.status_code >= 400:
             raise MCPError(
                 "CONNECTION_ERROR", "HTTP %d: %s" % (resp.status_code, resp.text[:200])
@@ -379,21 +389,30 @@ class HTTPTransport:
         return rpc.get("result") if isinstance(rpc, dict) else rpc
 
     def initialize(self):
-        result = self._post(
-            "initialize",
-            {
-                "protocolVersion": "2025-06-18",
-                "capabilities": {},
-                "clientInfo": {"name": "minis-mcp-cli", "version": "1.0.0"},
-            },
-        )
-        # MCP requires a notifications/initialized after a successful init.
-        try:
-            self._post("notifications/initialized", notify=True)
-        except MCPError:
-            pass
+        """Negotiate the era once per transport lifetime.
+
+        A 2026-07-28 server answers `server/discover` and never sees
+        `initialize` / `notifications/initialized`; a 2025-era server answers
+        the probe with an error and gets the classic handshake. This replaces
+        the hard-coded `protocolVersion: 2025-06-18` + `capabilities: {}` pair
+        that disagreed with the daemon's version list and advertised nothing.
+        """
+        def rpc(method, params=None, timeout=None):
+            return self._post(method, params, _raw=True)
+
+        self.negotiation = protocol.negotiate(rpc)
+        if self.negotiation["era"] == protocol.LEGACY:
+            try:
+                self._post("notifications/initialized", notify=True, _raw=True)
+            except MCPError:
+                pass
         self._initialized = True
-        return result
+        return {
+            "protocolVersion": self.negotiation["protocolVersion"],
+            "capabilities": self.negotiation["capabilities"],
+            "serverInfo": self.negotiation["serverInfo"],
+            "instructions": self.negotiation["instructions"],
+        }
 
     def _ensure_initialized(self):
         """[T-mcp-http-reinit] Handshake once per transport lifetime, not once
@@ -410,6 +429,7 @@ class HTTPTransport:
         stale/unknown."""
         self._session_id = None
         self._initialized = False
+        self.negotiation = None
 
     @staticmethod
     def _is_session_error(err):
@@ -438,14 +458,25 @@ class HTTPTransport:
             self.initialize()
             return do_call()
 
+    def _require(self, method):
+        """Only use capabilities that were successfully negotiated."""
+        allowed, reason = protocol.capability_allows(self.negotiation or {}, method)
+        if not allowed:
+            raise MCPError("CAPABILITY_NOT_NEGOTIATED",
+                           "[%s] %s is unavailable: %s" % (self.server_name, method, reason))
+
     def list_tools(self):
-        result = self._call_with_reconnect(lambda: self._post("tools/list"))
+        def do():
+            self._require("tools/list")
+            return self._post("tools/list")
+        result = self._call_with_reconnect(do)
         return (result or {}).get("tools", [])
 
     def call_tool(self, tool, arguments):
-        return self._call_with_reconnect(
-            lambda: self._post("tools/call", {"name": tool, "arguments": arguments or {}})
-        )
+        def do():
+            self._require("tools/call")
+            return self._post("tools/call", {"name": tool, "arguments": arguments or {}})
+        return self._call_with_reconnect(do)
 
     def ping(self):
         """Reachability check via a fresh anonymous handshake.

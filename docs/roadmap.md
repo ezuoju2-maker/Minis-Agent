@@ -17,8 +17,11 @@ What is still worth doing, ordered by value per unit of risk.
    exporter, plus a `TraceLog.toRunTrace()` bridge. Still missing: live
    instrumentation at the 21 `TraceLog.record()` call sites, opt-in local
    collector, sampling, and cost attribution on MODEL spans.
-5. **MCP `tasks`, `elicitation`, resource subscriptions** — the client negotiates the
-   version now but only uses tools; sampling/elicitation need UI for mid-call questions.
+5. **MCP capability UI** — the CLI now negotiates both protocol eras, declares
+   sampling / elicitation / roots / tasks and gates every method on what the
+   server actually negotiated; see [`mcp.md`](mcp.md). Still missing: the
+   dialogs for mid-call elicitation and sampling approval, live `tasks/*` and
+   `subscriptions/listen` calls, and a cross-server isolation policy.
 6. **APK size** — rclone's `libgojni.so` is ~46 MB and dominates the download; a split
    APK (or on-demand module) is the obvious fix, but it changes the install flow.
 7. **Semantic memory** — retrieval is BM25 + hashed-vector + recency decay; a small
