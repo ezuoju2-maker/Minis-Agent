@@ -7,8 +7,11 @@ import com.openminis.app.provider.anthropic.AnthropicProvider
 import com.openminis.app.provider.gemini.GeminiProvider
 import com.openminis.app.provider.openai.OpenAIProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,7 +26,20 @@ class ProviderHttpErrorParityTest {
 
     private lateinit var server: MockWebServer
 
-    @Before fun setUp() { server = MockWebServer(); server.start() }
+    /** An adapter may retry internally; a fixed enqueue would leave the second
+     *  request waiting on an empty queue until OkHttp times out. A dispatcher
+     *  answers every request with the current failure instead. */
+    @Volatile private var nextStatus = 400
+    @Volatile private var nextBody = ""
+
+    @Before fun setUp() {
+        server = MockWebServer()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse().setResponseCode(nextStatus).setBody(nextBody)
+        }
+        server.start()
+    }
     @After fun tearDown() { server.shutdown() }
 
     private fun openai() = OpenAIProvider(
@@ -45,10 +61,13 @@ class ProviderHttpErrorParityTest {
     )
 
     private fun errorOf(provider: LLMProvider, status: Int, body: String): LLMError {
-        server.enqueue(MockResponse().setResponseCode(status).setBody(body))
+        nextStatus = status
+        nextBody = body
         val e = runCatching {
             runBlocking {
-                provider.sendMessage(listOf(LLMMessage(LLMMessage.Role.USER, "Hi")), null, 1024)
+                withTimeout(15_000) {
+                    provider.sendMessage(listOf(LLMMessage(LLMMessage.Role.USER, "Hi")), null, 1024)
+                }
             }
         }.exceptionOrNull()
         assertTrue("expected LLMError, got $e", e is LLMError)
