@@ -82,10 +82,10 @@ class ProviderWireContractTest {
 
     @Test
     fun `the adapter set matches the classifier wire enum`() {
-        assertEquals(3, HttpErrorClassifier.Wire.entries.size)
+        assertEquals(3, HttpErrorClassifier.Wire.values().size)
         assertEquals(
             setOf("openai", "anthropic", "gemini"),
-            HttpErrorClassifier.Wire.entries.map { it.label }.toSet(),
+            HttpErrorClassifier.Wire.values().map { it.label }.toSet(),
         )
     }
 }

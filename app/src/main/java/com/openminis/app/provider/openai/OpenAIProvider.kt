@@ -18,6 +18,7 @@ import com.openminis.app.data.model.wireToolIdWithSuffix
 import com.openminis.app.data.model.hasImageInput
 import com.openminis.app.provider.thinking.ThinkingResolveContext
 import com.openminis.app.provider.thinking.ThinkingRuleResolver
+import com.openminis.app.provider.HttpErrorClassifier
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.applyUserAgentOverride
 import com.openminis.app.provider.safeOptString

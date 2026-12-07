@@ -10,7 +10,7 @@ import org.junit.Test
 
 class HttpErrorClassifierTest {
 
-    private val wires = HttpErrorClassifier.Wire.entries
+    private val wires = HttpErrorClassifier.Wire.values().toList()
 
     private fun classify(
         status: Int,
