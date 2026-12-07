@@ -13332,6 +13332,9 @@ internal object BrowserArtifacts {
         val fetchName = result.fetchedFileName
         if (fetchData != null && fetchName != null) {
             persist(fetchName, fetchData)
+            // 抓下来的字节落在 /var/minis/browser/，只给 minis_url 的话模型只知道"有个链接"，
+            // 想读内容还得再抓一次。给出 linux 路径，file_read / shell 可以直接接着处理。
+            output = "$output\nlinux_path: /var/minis/browser/$fetchName (${fetchData.size} bytes)"
             linuxPathToMinisURL("/var/minis/browser/$fetchName")?.let {
                 output = "$output\nminis_url: $it"
             }

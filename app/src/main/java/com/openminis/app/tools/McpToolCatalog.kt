@@ -81,7 +81,9 @@ object McpToolCatalog {
         for (t in tools.sortedWith(compareBy<Tool> { it.server }.thenBy { it.name })) {
             if (count >= maxTools) break
             val ref = if (alwaysQualify || t.name in dupNames) t.qualified else t.name
-            val oneLine = t.description.replace(Regex("\\s+"), " ").trim().take(160)
+            val oneLine = com.openminis.app.data.SafeText.takeCodePoints(
+                t.description.replace(Regex("\\s+"), " ").trim(), 160,
+            )
             val hint = when {
                 t.annotations.readOnly -> " [read-only]"
                 t.annotations.destructive == true -> " [destructive]"
@@ -119,6 +121,12 @@ object McpToolCatalog {
         data class Error(val message: String) : ResolveResult()
     }
 
-    fun callCommand(tool: Tool, argsJson: String = "{}"): String =
-        "minis-mcp-cli call ${tool.server} ${tool.name} '$argsJson'"
+    /**
+     * 单引号包参数、换个单引号就断：`{"text":"it's"}` 会让整条命令被 shell 截成两段，
+     * 工具报"参数不对"，用户看到的是"MCP 工具用不了"。用 '\'' 收尾再开，JSON 原样传给 CLI。
+     */
+    fun callCommand(tool: Tool, argsJson: String = "{}"): String {
+        val quoted = argsJson.replace("'", "'\\''")
+        return "minis-mcp-cli call ${tool.server} ${tool.name} '$quoted'"
+    }
 }

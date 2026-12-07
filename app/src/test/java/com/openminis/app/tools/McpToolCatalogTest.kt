@@ -95,4 +95,11 @@ class McpToolCatalogTest {
         assertEquals("minis-mcp-cli call notion search '{}'", McpToolCatalog.callCommand(t))
         assertEquals("minis-mcp-cli call notion search '{\"q\":1}'", McpToolCatalog.callCommand(t, "{\"q\":1}"))
     }
+
+    @Test
+    fun `an apostrophe inside the arguments does not break the shell line`() {
+        val t = McpToolCatalog.Tool("chan", "post", "")
+        val cmd = McpToolCatalog.callCommand(t, """{"text":"it's fine"}""")
+        assertEquals("""minis-mcp-cli call chan post '{"text":"it'\''s fine"}'""", cmd)
+    }
 }

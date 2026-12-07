@@ -324,10 +324,10 @@ class SkillRepository(private val context: Context) {
         val xml = buildString {
             append("<available_skills>\n")
             for (skill in selected) {
-                var desc = skill.description
-                if (desc.length > MAX_SKILL_DESC_LENGTH) {
-                    desc = desc.substring(0, MAX_SKILL_DESC_LENGTH) + "…"
-                }
+                // 按字符截断：中文与 emoji 都是"一个字两个 UTF-16 单元"，按单元切会切出半个字符。
+                val desc = com.openminis.app.data.SafeText.ellipsizeByCodePoints(
+                    skill.description, MAX_SKILL_DESC_LENGTH,
+                )
                 append("  <skill>\n")
                 append("    <name>").append(escapeXml(skill.name)).append("</name>\n")
                 append("    <description>").append(escapeXml(desc)).append("</description>\n")

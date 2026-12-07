@@ -720,17 +720,46 @@ ${if (requiresBody) BODY_CHECK_JS else ""}
         })()
     """.trimIndent(), requiresBody = false)
 
+    /**
+     * 一次抓取最多带走 24MB。超过这个量级，bytes 会先在 WebView 里变成 base64（体积 ×1.37），
+     * 再穿过 JS 桥，再被 Kotlin 解码一次——三次驻留内存，够把中端机直接 OOM 掉。
+     * 更大的文件不该走浏览器：让模型改用 shell 的 curl -o，写到 workspace。
+     */
+    const val MAX_FETCH_BYTES = 24 * 1024 * 1024
+
+    private const val FETCH_LIMIT_LABEL = "24MB"
+
     fun fetch(url: String): String {
         val escaped = url.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
         return """
             (async function() {
                 try {
+                    const limit = $MAX_FETCH_BYTES;
                     const resp = await fetch("$escaped");
+                    const declared = Number(resp.headers.get('content-length') || '0');
+                    if (declared > limit) {
+                        return JSON.stringify({
+                            error: 'body is ' + declared + ' bytes, over the $FETCH_LIMIT_LABEL limit; ' +
+                                'download it with curl -o inside the sandbox instead',
+                            size: declared, tooLarge: true, contentType: resp.headers.get('content-type') || ''
+                        });
+                    }
                     const buf = await resp.arrayBuffer();
+                    if (buf.byteLength > limit) {
+                        return JSON.stringify({
+                            error: 'body is ' + buf.byteLength + ' bytes, over the $FETCH_LIMIT_LABEL limit; ' +
+                                'download it with curl -o inside the sandbox instead',
+                            size: buf.byteLength, tooLarge: true, contentType: resp.headers.get('content-type') || ''
+                        });
+                    }
                     const bytes = new Uint8Array(buf);
-                    let binary = '';
-                    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-                    const b64 = btoa(binary);
+                    // 分块拼再 join：逐字符 += 在大文件上是二次复杂度，几十 MB 会卡满主线程。
+                    const chunks = [];
+                    const CHUNK = 0x8000;
+                    for (let i = 0; i < bytes.length; i += CHUNK) {
+                        chunks.push(String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK)));
+                    }
+                    const b64 = btoa(chunks.join(''));
                     return JSON.stringify({
                         base64: b64,
                         contentType: resp.headers.get('content-type') || '',
