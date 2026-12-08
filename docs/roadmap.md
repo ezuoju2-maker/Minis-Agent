@@ -18,9 +18,7 @@ Each item names the limit and what closing it would take.
 ## Observability
 
 See [`observability.md`](observability.md). Run spans, W3C context, redaction, a
-parent-aware OTLP exporter and a `TraceLog.toRunTrace()` bridge exist, and live
-instrumentation is wired at every `TraceLog.record()` site through an observer chain
-that keeps the JSONL sink. Sampling and per-trace token cost attribution are local and
+parent-aware OTLP exporter and a `TraceLog.toRunTrace()` bridge exist, with live instrumentation wired at every `TraceLog.record()` site through an observer chain that keeps the JSONL sink. Sampling and per-trace token cost attribution are local and
 opt-in. Still missing: a network OTLP receiver with background flush, cross-process
 propagation, currency pricing, and turn-less `record()` sites.
 

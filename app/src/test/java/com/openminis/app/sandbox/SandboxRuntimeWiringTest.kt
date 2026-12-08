@@ -79,7 +79,7 @@ class SandboxRuntimeWiringTest {
         val s = f.readText()
         for (marker in listOf(
             "## Live audit and the runtime budget clock",
-            "SandboxRunAudit", "SandboxBudgetClock", "runtime clock",
+            "SandboxRunAudit", "SandboxBudgetClock", "runtime budget clock",
             "### Bounded stdout capture", "SandboxBoundedCaptureTest",
             "## Known gaps", "not yet wired",
             "## The four surfaces", "## One budget, one deadline",
