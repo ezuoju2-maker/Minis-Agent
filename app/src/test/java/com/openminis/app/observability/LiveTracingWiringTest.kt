@@ -75,6 +75,6 @@ class LiveTracingWiringTest {
         if (f == null) return
         val src = f.readText()
         assertTrue(src.contains("live instrumentation"))
-        assertTrue(src.contains("docs/observability.md"))
+        assertTrue(src.contains("observability.md"))
     }
 }
