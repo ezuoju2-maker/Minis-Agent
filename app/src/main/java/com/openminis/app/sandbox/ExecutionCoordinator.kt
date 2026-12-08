@@ -39,7 +39,7 @@ object ExecutionCoordinator {
         val bindMounts = buildSessionBindMounts(fsSessionId ?: sessionId)
         val envVars = envVarRepository?.allAsDict() ?: emptyMap()
 
-        // Board 13: declared before the local attempt() so its body can capture
+        // Declared before the local attempt() so its body can capture
         // the byte stats that FreshProcessShell measures WHILE reading.
         var lastStdoutStats: StreamStats? = null
         var lastStderrStats: StreamStats? = null
@@ -170,7 +170,7 @@ object ExecutionCoordinator {
             mountedSessionIds[sessionId] = fsSessionId
         }
 
-        // Board 13: one runtime deadline for the whole call. Queue wait and a
+        // One runtime deadline for the whole call. Queue wait and a
         // seccomp retry now consume the same clock instead of restarting it.
         val budgetClock = SandboxBudgetClock.forTimeout(timeout)
         val spawned = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -454,8 +454,8 @@ object ExecutionCoordinator {
 
     /**
      * One live, redacted audit record per executed (or rejected) command.
-     * Board 13: the line is written to AppLogger and one `sandbox` event is
-     * emitted into TraceLog, which board 11's live collector lifts into a
+     * The line is written to AppLogger and one `sandbox` event is
+     * emitted into TraceLog, whose live collector lifts it into a
      * SANDBOX span. No command text, argv, env values or output is passed.
      */
     private fun emitAudit(

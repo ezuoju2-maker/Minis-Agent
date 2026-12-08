@@ -3,8 +3,8 @@ package com.openminis.app.sandbox
 /**
  * The runtime half of [ExecutionBudget].
  *
- * Board 8 shipped the *contract*: one monotonic deadline `D = start + totalMs`,
- * and every step gets `min(stepBudget, remaining(D, now))`. Board 13 makes it
+ * The contract is one monotonic deadline `D = start + totalMs`,
+ * and every step gets `min(stepBudget, remaining(D, now))`. The runtime makes it
  * an actual clock inside `ExecutionCoordinator`: queue wait, the fresh-shell
  * attempt, a seccomp retry and the warm-shell call all draw from the same
  * `startedAtMs`, so a retry can never silently receive a fresh full timeout.

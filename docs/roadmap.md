@@ -17,22 +17,23 @@ Each item names the limit and what closing it would take.
 
 ## Observability
 
-Run spans, W3C context, redaction, a parent-aware OTLP exporter and a
-`TraceLog.toRunTrace()` bridge exist, and live instrumentation is wired at every
-`TraceLog.record()` site through an observer chain that keeps the JSONL sink.
-Sampling and per-trace token cost attribution are local and opt-in.
-Still missing: a network OTLP receiver with background flush, cross-process
+See [`observability.md`](observability.md). Run spans, W3C context, redaction, a
+parent-aware OTLP exporter and a `TraceLog.toRunTrace()` bridge exist, and live
+instrumentation is wired at every `TraceLog.record()` site through an observer chain
+that keeps the JSONL sink. Sampling and per-trace token cost attribution are local and
+opt-in. Still missing: a network OTLP receiver with background flush, cross-process
 propagation, currency pricing, and turn-less `record()` sites.
 
 ## Sandbox
 
-One budget, one termination vocabulary, bounded capture and a redacted audit line are
-in place, and the budget is a real runtime clock. Still missing: a monotonic clock,
-CPU/RSS/file-byte attribution, and an `rlimit` pass.
+See [`sandbox-execution.md`](sandbox-execution.md). One budget, one termination
+vocabulary, bounded capture and a redacted `SandboxAuditLine` are in place, and the
+budget is a real runtime clock. Still missing: a monotonic clock, CPU/RSS/file-byte
+attribution, and an `rlimit` pass.
 
 ## MCP
 
-Both protocol eras negotiate, capabilities gate every method, and
+See [`mcp.md`](mcp.md). Both protocol eras negotiate, capabilities gate every method, and
 `McpIsolationPolicy` correlates provenance, honours user-named destinations and fails
 closed. Still missing: dialogs for mid-call elicitation and sampling approval, live
 `tasks/*` and `subscriptions/listen` calls, and real-device validation of the modern

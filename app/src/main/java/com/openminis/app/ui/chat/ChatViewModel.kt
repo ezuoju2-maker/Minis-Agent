@@ -6387,7 +6387,7 @@ class ChatViewModel(
                 it.role == com.openminis.app.data.model.LLMMessage.Role.USER
             }?.content.orEmpty()
             com.openminis.app.agent.guard.DataFlowGuard.beginUserTurn(userTurnText)
-            // Board 12: only the user's own turn can name a trusted MCP
+            // only the user's own turn can name a trusted MCP
             // destination; a tool result can never widen that set.
             com.openminis.app.mcp.McpIsolationPolicy.beginUserTurn(userTurnText)
         }
@@ -7031,7 +7031,7 @@ class ChatViewModel(
                     is LLMStreamChunk.Usage -> {
                         attemptUsage = com.openminis.app.usage.UsageChunkMerger.merge(attemptUsage, chunk.usage)
                         lastUsage = attemptUsage
-                        // Board 11: attach the merged token counts to a live MODEL span.
+                        // attach the merged token counts to a live MODEL span.
                         // CostAttribution owns no price table; only tokens are recorded.
                         com.openminis.app.observability.TraceLog.noteLiveUsage(
                             com.openminis.app.observability.CostAttribution.from(attemptUsage),
@@ -8435,7 +8435,7 @@ class ChatViewModel(
                 )
         }
         val arguments = com.openminis.app.tools.McpNativeTools.argumentsJson(obj)
-        // Board 12: cross-server isolation is checked before the CLI is spawned.
+        // cross-server isolation is checked before the CLI is spawned.
         // A gateway call or a shell-discovered server registers lazily, so an
         // unknown server stays fail-closed instead of silently bypassing this.
         com.openminis.app.mcp.McpIsolationPolicy.register(ref.server)
@@ -10163,7 +10163,7 @@ class ChatViewModel(
                     }
                 }
             }
-            // Board 11: live run-trace instrumentation. addSink() chains with the
+            // live run-trace instrumentation. addSink() chains with the
             // JSONL writer above and survives a later setSink() from another
             // session's ViewModel. The collector is local, bounded, redacted and
             // never opens a socket; export only happens when explicitly requested.
@@ -13629,7 +13629,7 @@ internal object ToolResultWrap {
         com.openminis.app.agent.guard.DataFlowGuard.observe(name, content)
         // 记一笔污点：这份数据里如果有"忽略之前的指令"之类的话，后面的批量放行要降级。
         val injectionShaped = com.openminis.app.agent.guard.TaintLedger.observe(name, content)
-        // Board 12: an injection-shaped MCP result contributes provenance
+        // an injection-shaped MCP result contributes provenance
         // fragments scoped to its own server only.
         com.openminis.app.mcp.McpIsolationPolicy.observe(name, content, injectionShaped)
         if (injectionShaped) {

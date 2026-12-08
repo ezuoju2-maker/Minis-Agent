@@ -26,7 +26,7 @@ class TraceLog(
     /**
      * Independent observers. `setSink` is a single replaceable slot (the
      * events.jsonl writer owns it), but live instrumentation must not be
-     * evicted when a second ViewModel reinstalls that slot. Board 11.
+     * evicted when a second ViewModel reinstalls that slot.
      */
     private var observers: List<(TraceEvent) -> Unit> = emptyList()
 
