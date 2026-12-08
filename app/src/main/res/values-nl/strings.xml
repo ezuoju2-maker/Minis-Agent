@@ -1776,9 +1776,6 @@
     <string name="chat_message_large_export_ok">Geëxporteerd</string>
     <string name="chat_resume_crash_warning">De vorige keer reageerde deze app niet meer tijdens het streamen. Tik nogmaals om toch te hervatten.</string>
     <string name="chat_message_large_export_fail">Exporteren mislukt</string>
-    <string name="update_error_network_unreachable">Kan de updateserver niet bereiken. Controleer je netwerk en probeer het opnieuw.</string>
-    <string name="update_error_forbidden_with_link">Geen toegang tot de updateserver, mogelijk geblokkeerd door je netwerk. Open GitHub Releases om handmatig te downloaden.</string>
-    <string name="update_error_open_releases">GitHub Releases openen</string>
     <string name="crash_freq_dialog_title">Meerdere crashes gedetecteerd</string>
     <string name="crash_freq_dialog_message">Minis is het afgelopen uur meerdere keren gecrasht. Crashlogboeken delen om het probleem te helpen oplossen?</string>
     <string name="crash_freq_dialog_share">Logboeken delen</string>

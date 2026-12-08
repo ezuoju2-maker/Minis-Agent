@@ -225,4 +225,26 @@ class CommandRiskPolicyTest {
         assertTrue(a.rule.contains("rm_wipe_all"))
         assertEquals(a.reasons.size, a.rule.removePrefix("warn:").split(",").size)
     }
+
+    @Test
+    fun `everyday development commands stay below the approval line`() {
+        // A guard that asks about ordinary work trains the user to tap through it, which is
+        // worse than no guard. These are the shapes a normal coding turn produces.
+        val safe = listOf(
+            "sed -i 's/foo/bar/g' src/main.kt",
+            "python3 -c 'print(1)'",
+            "python3 tools/build.py --release",
+            "npm test",
+            "docker build -t app .",
+            "chmod +x ./run.sh",
+            "dd if=/dev/zero of=./disk.img bs=1M count=8",
+            "find . -name '*.log' -delete",
+            "curl -sSL -H 'Accept: application/json' https://example.com/a.json",
+            "tar -xzf release.tar.gz -C build",
+            "grep -rn TODO src",
+            "git clean -ndx",
+            "git diff --stat",
+        )
+        for (cmd in safe) assertEquals(cmd, CommandRiskPolicy.Level.SAFE, level(cmd))
+    }
 }

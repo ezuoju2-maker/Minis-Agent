@@ -1776,9 +1776,6 @@
     <string name="chat_message_large_export_ok">صادر شد</string>
     <string name="chat_resume_crash_warning">دفعهٔ قبل این برنامه هنگام دریافت جریانی پاسخ دیگر واکنشی نشان نمی‌داد. برای ادامه در هر حال، دوباره ضربه بزنید.</string>
     <string name="chat_message_large_export_fail">صدور ناموفق بود</string>
-    <string name="update_error_network_unreachable">دسترسی به سرور به‌روزرسانی ممکن نشد. شبکهٔ خود را بررسی کنید و دوباره تلاش کنید.</string>
-    <string name="update_error_forbidden_with_link">دسترسی به سرور به‌روزرسانی ممکن نشد؛ احتمالاً شبکهٔ شما آن را مسدود کرده است. برای دانلود دستی، GitHub Releases را باز کنید.</string>
-    <string name="update_error_open_releases">باز کردن GitHub Releases</string>
     <string name="crash_freq_dialog_title">چند خرابی پیاپی شناسایی شد</string>
     <string name="crash_freq_dialog_message">\u200FMinis در یک ساعت گذشته چند بار از کار افتاده است. آیا گزارش‌های خرابی را برای کمک به رفع مشکل به اشتراک می‌گذارید؟</string>
     <string name="crash_freq_dialog_share">اشتراک‌گذاری گزارش‌ها</string>

@@ -78,7 +78,7 @@ subscriptions and notifications, invalidate fingerprints on `listChanged`, and
 stay bounded. `resources/subscribe` is legacy; the modern era uses
 `subscriptions/listen`. Both are refused without the subscription capability.
 
-## Cross-server isolation (board 12)
+## Cross-server isolation
 
 `McpIsolationPolicy` closes the gap the spec leaves implicit: one server
 must not be able to influence a tool call on another. Capability negotiation
@@ -133,7 +133,7 @@ MCP-to-MCP egress. Both are bypass-immune — approval mode is never consulted.
   worse than not declaring it.
 - **No live `tasks/*` or `subscriptions/listen` calls.** The state machine and
   watcher exist and are tested, but the CLI does not issue those RPCs yet.
-- **Isolation is verbatim-correlation only.** Board 12 refuses a fragment that
+- **Isolation is verbatim-correlation only.** The policy refuses a fragment that
   appears word-for-word in another server's arguments; a paraphrase, an
   encoding change or a base64-wrapped payload leaves no marker. The agent can
   still be socially engineered into retyping the destination. A real

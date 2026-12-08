@@ -150,6 +150,8 @@ private fun actionLabel(action: CheckAction): String? = when (action) {
     CheckAction.BATTERY_OPTIMIZATION -> "去关闭电池优化"
     CheckAction.STORAGE -> "去清理存储"
     CheckAction.APP_INFO -> "打开应用信息"
+    CheckAction.ACCESSIBILITY -> "去开启无障碍"
+    CheckAction.OVERLAY -> "去允许悬浮窗"
 }
 
 private fun openAction(context: Context, action: CheckAction) {
@@ -162,6 +164,11 @@ private fun openAction(context: Context, action: CheckAction) {
             .setData(Uri.parse("package:${context.packageName}"))
         CheckAction.APP_INFO -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
             .setData(Uri.parse("package:${context.packageName}"))
+        CheckAction.ACCESSIBILITY -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        CheckAction.OVERLAY -> Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:${context.packageName}"),
+        )
     }
     runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }

@@ -95,7 +95,7 @@ redacted summary.
 `LogManagementScreen` and all existing tests keep working while exporters
 move to parent-aware traces.
 
-## Live instrumentation (board 11)
+## Live instrumentation
 
 `TraceLog.setSink()` was already taken by `ChatViewModel.installEventSink()`
 for `events.jsonl`, so a live observer would have evicted the file sink.
@@ -118,7 +118,7 @@ ids (`trace-0`, `trace-1`…), so a splitmix64 finalizer is applied before the
 top 53 bits are mapped to `[0, 1)`; a 25% ratio really keeps ~25% of sessions.
 `sampledFlag` feeds the W3C flag from the same policy.
 
-### Cost attribution (board 11)
+### Cost attribution
 
 `LLMStreamChunk.Usage` now calls `TraceLog.noteLiveUsage(CostAttribution.from(…))`.
 The merged token counts become a `MODEL` span with `input_tokens`,
@@ -133,7 +133,7 @@ so live events from those sites share one TURN root; the instance-level
 `emit(turn, …)` path still groups by turn. This is recorded as a limitation,
 not hidden.
 
-## Wiring matrix (boards 1–6, live board 11)
+## Wiring matrix
 
 These policy objects now exist and each should emit a span when a decision is
 made. This board ships the contract and the bridge; wiring the call sites is
@@ -151,15 +151,15 @@ never edited in bulk.
 | 11 | `RunTraceCollector` / `SamplingPolicy` / `CostAttribution` | live TURN/TOOL/GUARD/MODEL spans, token attributes |
 | 13 | `SandboxRunAudit` / `SandboxAuditLine` | one SANDBOX span + one redacted `sandbox_exec` line per execution |
 
-Board 13 (sandbox) added the first non-`ChatViewModel` producer: `ExecutionCoordinator`
+The sandbox layer added the first non-`ChatViewModel` producer: `ExecutionCoordinator`
 calls `SandboxRunAudit.emit()`, which records a `kind = "sandbox"` event carrying
 the termination reason. The full redacted `SandboxAuditLine` is written to
 `AppLogger` and shares the collector's `traceId`.
 
-See board 13 in `docs/sandbox-execution.md` for the full audit contract.
+See `docs/sandbox-execution.md` for the full audit contract.
 
 `HttpErrorClassifier.line()` already emits one NDJSON classification line;
-`RunTrace` is where those lines get a parent. Board 11 wires the 21
+`RunTrace` is where those lines get a parent. The live layer wires the 21
 `TraceLog.record()` sites through the observer chain without touching a
 single call site.
 

@@ -178,7 +178,7 @@ Content-Type 白名单、RFC 9309 robots（5xx/超时视为「权限未定义」
 `curl`/`wget` 也不在本策略内——词法层无法可靠归类 shell 里的 URL 参数，且
 loopback 是沙箱内部的正常目标。这两处是写在文档里的缺口，不是静默放行。
 
-## MCP cross-server isolation (board 12)
+## MCP cross-server isolation
 
 `DataFlowGuard` covers shell and browser egress: a private read plus an
 untrusted result plus an outbound call. MCP adds a second egress surface that

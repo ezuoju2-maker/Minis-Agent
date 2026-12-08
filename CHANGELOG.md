@@ -3,6 +3,19 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.20 (versionCode 251)
+
+- **主循环**：运行预算增加 token 维度（主代理 5M / 子代理 1M），预算压力取轮次、工具、时长、token
+  四个维度的最大利用率；耗尽原因 `token-cap` 与其余预算一样可恢复。
+- **上下文**：语音附件按容器码率折算时长后计入 token（32 token/s），压缩判断不再漏掉语音消息。
+- **浏览器**：新增 `back` / `forward` / `reload` 三个动作，走到表单死路时不必再猜上一个 URL。
+- **工具发现**：`minis-web`、`minis-find`、`minis-check`、`minis-backup`、`minis-ckpt`、`minis-goal`、
+  `minis-jobs`、`minis-review`、`minis-mcp-cli` 等随包命令进入能力索引，`tool_search` 可检索。
+- **兼容性自检**：新增无障碍服务与悬浮窗两项，并给出对应系统设置入口。
+- **国际化**：Loading / OK / Title 进入字符串资源，切换语言时不再保持英文。
+- **清理**：删除自更新遗留的 3 条文案（23 个语言文件）；文档去掉内部编号，README 重写为
+  产品说明；`docs/distribution.md` 的签名描述与实际构建行为一致。
+
 ## 2.2.19-security-2026-12-07 (versionCode 250)
 
 本轮是 24 个板块的收口：把"安全边界、沙盒、浏览器、设备控制、MCP、技能、配置、诊断、分发"
@@ -16,8 +29,8 @@ versions are `versionCode` (the number `Settings → About` shows) plus a readab
 - **MCP**：工具参数里的单引号不再把命令行截断。
 - **技能 / 配置**：描述与项目规则按"字符"截断，中文与 emoji 不会被切成半个字符。
 - **设备控制**：无障碍提示里的应用名改回 Minis（原来写着旧名，用户照着找不到开关）。
-- **更新**：自更新指向本项目仓库，"全部版本"链接由同一常量拼出；安装前比对签名证书，
-  不一致时应用内直接拒绝，而不是让系统报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。
+- **分发**：移除应用内自更新与商店分发（含相关代码、文案与配置），新版本以 APK 覆盖安装；
+  仓库内留有测试防止这些入口被重新引入。
 - **可观测性**：单个日志文件上限从 500MB 收到 64MB。
 
 ## 2.2.17-audit — 2026-12-06 (versionCode 247)

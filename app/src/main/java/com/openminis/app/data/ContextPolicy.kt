@@ -158,8 +158,37 @@ object ContextSizeMeter {
         } else {
             0
         }
-        return PER_MESSAGE_OVERHEAD + body + reasoning + message.imageParts.sumOf { imageTokens(it.data) }
+        return PER_MESSAGE_OVERHEAD + body + reasoning + message.imageParts.sumOf { imageTokens(it.data) } +
+            message.audioParts.sumOf { audioTokens(it) }
     }
+
+    /**
+     * Audio is billed by duration, not by characters. Base64 is an encoding of the
+     * container, so the byte count only becomes a token cost once a container bitrate
+     * tells us how many seconds it holds. 32 tokens/s is the rate speech models use;
+     * the table is deliberately conservative for unknown containers.
+     */
+    fun audioTokens(part: LLMMessage.AudioPart): Int {
+        if (part.base64Data.isEmpty()) return 0
+        val key = part.format.lowercase(java.util.Locale.ROOT) + ':' + part.base64Data.length
+        synchronized(audioTokenCache) { audioTokenCache[key]?.let { return it } }
+        val bytes = (part.base64Data.length / 4) * 3L
+        val bytesPerSecond = when (part.format.lowercase(java.util.Locale.ROOT)) {
+            "wav", "pcm" -> 32_000L
+            "mp3" -> 4_000L
+            "m4a", "aac", "mp4" -> 4_000L
+            "ogg", "opus" -> 3_000L
+            "amr" -> 1_600L
+            else -> 4_000L
+        }
+        // Integer arithmetic keeps the estimate stable: 300 000 bytes of PCM at 32 kHz is
+        // exactly 9.375 s, and 9.375 s at 32 tokens/s must not become 301 by rounding.
+        val tokens = ((bytes * AUDIO_TOKENS_PER_SECOND.toLong() + bytesPerSecond - 1) / bytesPerSecond).toInt() + 16
+        synchronized(audioTokenCache) { audioTokenCache[key] = tokens }
+        return tokens
+    }
+
+    const val AUDIO_TOKENS_PER_SECOND = 32.0
 
     fun estimateTokens(messages: List<LLMMessage>, includeReasoning: Boolean = false): Int =
         messages.sumOf { estimateCached(it, includeReasoning) }
@@ -179,6 +208,7 @@ object ContextSizeMeter {
                 }
             }
             for (img in message.imageParts) append("|p").append(img.data.size)
+            for (audio in message.audioParts) append("|a").append(audio.format).append(':').append(audio.base64Data.length)
         }
         synchronized(messageEstimateCache) { messageEstimateCache[shape]?.let { return it } }
         val tokens = estimateTokens(message, includeReasoning)
@@ -308,6 +338,10 @@ object ContextSizeMeter {
 
     private val imageTokenCache = object : LinkedHashMap<String, Int>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 256
+    }
+
+    private val audioTokenCache = object : LinkedHashMap<String, Int>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > 64
     }
 
     fun imageTokens(data: ByteArray): Int {

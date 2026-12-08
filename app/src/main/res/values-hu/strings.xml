@@ -1776,9 +1776,6 @@
     <string name="chat_message_large_export_ok">Exportálva</string>
     <string name="chat_resume_crash_warning">Legutóbb az app lefagyott streamelés közben. Koppints újra, ha mégis folytatni szeretnéd.</string>
     <string name="chat_message_large_export_fail">Az exportálás sikertelen</string>
-    <string name="update_error_network_unreachable">Nem érhető el a frissítési szerver. Ellenőrizd a hálózatot, és próbáld újra.</string>
-    <string name="update_error_forbidden_with_link">Nem sikerült elérni a frissítési szervert, lehet, hogy a hálózatod blokkolja. A kézi letöltéshez nyisd meg a GitHub Releases oldalt.</string>
-    <string name="update_error_open_releases">GitHub Releases megnyitása</string>
     <string name="crash_freq_dialog_title">Többszöri összeomlás észlelve</string>
     <string name="crash_freq_dialog_message">A Minis az elmúlt órában többször összeomlott. Megosztod az összeomlási naplókat, hogy segíts a hiba javításában?</string>
     <string name="crash_freq_dialog_share">Naplók megosztása</string>

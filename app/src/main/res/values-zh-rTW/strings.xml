@@ -566,6 +566,9 @@
     <string name="terminal_hide_keyboard">隱藏</string>
     <string name="common_back">返回</string>
     <string name="common_cancel">取消</string>
+    <string name="common_ok">確定</string>
+    <string name="common_title">標題</string>
+    <string name="common_loading">載入中…</string>
     <string name="common_delete">刪除</string>
     <string name="common_save">儲存</string>
     <string name="common_edit">編輯</string>
@@ -1798,9 +1801,6 @@
     <string name="chat_message_large_export_ok">已匯出</string>
     <string name="chat_resume_crash_warning">上次這個應用程式在串流時停止回應。再點一次即可仍要繼續。</string>
     <string name="chat_message_large_export_fail">匯出失敗</string>
-    <string name="update_error_network_unreachable">無法連線到更新伺服器，請檢查網路後重試。</string>
-    <string name="update_error_forbidden_with_link">存取更新伺服器失敗，可能受網路限制。可前往 GitHub Releases 手動下載最新版本。</string>
-    <string name="update_error_open_releases">開啟 GitHub Releases</string>
     <string name="crash_freq_dialog_title">偵測到多次當機</string>
     <string name="crash_freq_dialog_message">Minis 在過去 1 小時內多次當機。是否分享當機紀錄檔以協助修復？</string>
     <string name="crash_freq_dialog_share">分享紀錄檔</string>

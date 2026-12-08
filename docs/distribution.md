@@ -28,11 +28,11 @@ export MINIS_KEY_PASSWORD=…
 ./gradlew :app:assembleGithubRelease
 ```
 
-Without those variables Gradle falls back to the development key checked into the
-repository (`app/signing/minis-signing.b64`). That key is public, which keeps local
-builds convenient and makes a forged official release impossible — but it also
-means a dev build can never upgrade an official install, and vice versa. Android
-reports the mismatch as `INSTALL_FAILED_UPDATE_INCOMPATIBLE` at install time.
+A release build without those variables fails on purpose. The checked-in
+development key (`app/signing/minis-signing.b64`) signs debug and perf builds only,
+so local builds stay convenient without making a forged official release possible.
+A dev build can never upgrade an official install, and vice versa; Android reports
+the mismatch as `INSTALL_FAILED_UPDATE_INCOMPATIBLE` at install time.
 
 ## Release checklist
 

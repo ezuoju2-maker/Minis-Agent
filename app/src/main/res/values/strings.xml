@@ -583,6 +583,9 @@
 
     <string name="common_back">Back</string>
     <string name="common_cancel">Cancel</string>
+    <string name="common_ok">OK</string>
+    <string name="common_title">Title</string>
+    <string name="common_loading">Loading…</string>
     <string name="common_delete">Delete</string>
     <string name="common_save">Save</string>
     <string name="common_edit">Edit</string>
@@ -1851,9 +1854,6 @@
     <string name="chat_message_large_export_ok">Exported</string>
     <string name="chat_resume_crash_warning">Last time this app became unresponsive while streaming. Tap again to resume anyway.</string>
     <string name="chat_message_large_export_fail">Export failed</string>
-    <string name="update_error_network_unreachable">Couldn\'t reach the update server. Check your network and try again.</string>
-    <string name="update_error_forbidden_with_link">Couldn\'t access the update server, possibly blocked by your network. Open GitHub Releases to download manually.</string>
-    <string name="update_error_open_releases">Open GitHub Releases</string>
     <string name="crash_freq_dialog_title">Multiple crashes detected</string>
     <string name="crash_freq_dialog_message">Minis has crashed several times in the last hour. Share crash logs to help fix the issue?</string>
     <string name="crash_freq_dialog_share">Share logs</string>

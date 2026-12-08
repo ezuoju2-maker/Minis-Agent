@@ -25,7 +25,7 @@ depends on.
 
 ## One budget, one deadline
 
-Before board 8 the bounds were scattered and did not compose:
+The bounds used to be scattered and did not compose:
 
 | Concern | Old owner | Problem |
 |---|---|---|
@@ -96,7 +96,7 @@ seccomp fallback, and per-stream byte stats.
 It accepts **no command text, no arguments, no environment values and no
 output content**. Those are precisely the fields a production trace would leak
 into an eval dataset. Free-text fields pass through `TraceRedaction.safeText`
-from board 7. Paths and executable names stay visible because they are needed
+from the approval layer. Paths and executable names stay visible because they are needed
 for an actionable run report.
 
 ## What PRoot does not guarantee
@@ -116,12 +116,12 @@ Stated plainly so nobody treats the sandbox as a security boundary:
 - Explicit host binds are not a secrecy allowlist. Credential directories
   must never be bound into the guest.
 
-## Live audit and the runtime budget clock (board 13)
+## Live audit and the runtime budget clock
 
-Board 8 shipped `SandboxAuditLine` as a pure builder and `ExecutionBudget` as a
+`SandboxAuditLine` is a pure builder and `ExecutionBudget` is a
 pure contract. Neither was live: no call site wrote the line, no sandbox event
 reached the run trace, and a seccomp retry still received a fresh full timeout.
-Board 13 closes the loop at `ExecutionCoordinator` without touching
+The loop closes at `ExecutionCoordinator` without touching
 `FreshProcessShell`'s stdout reader.
 
 `SandboxBudgetClock` is the runtime half of the contract. One clock is created
@@ -136,7 +136,7 @@ epoch ms to match `ShellTimeoutPolicy`; a monotonic clock is a known next step.
 `SandboxRunAudit` is the emission boundary. It classifies the exit with the
 single `ShellTermination` vocabulary, builds the redacted `SandboxAuditLine`
 (no command text, argv, environment values or output content), correlates
-`trace_id` / `span_id` with board 11's live `RunTraceCollector`, and emits one
+`trace_id` / `span_id` with the live `RunTraceCollector`, and emits one
 `sandbox` `TraceEvent` into `TraceLog`. That event is lifted by the live
 collector into a real SANDBOX span, so "which shell command did this turn run"
 is finally a query on the span tree rather than a grep through `events.jsonl`.
@@ -163,7 +163,7 @@ an Android process.
 
 ## Known gaps
 
-- **No CPU / RSS / file-byte attribution.** Board 13 emits `SandboxAuditLine`
+- **No CPU / RSS / file-byte attribution.** The sandbox emits `SandboxAuditLine`
   live with real per-stream byte stats, but there is still no `rlimit` / cgroup
   accounting pass on this Android runtime: that is not yet wired, so the line
   cannot report CPU time, peak RSS or file bytes written.

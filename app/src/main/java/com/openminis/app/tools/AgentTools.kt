@@ -158,7 +158,7 @@ object AgentTools {
             "Do NOT use this tool for minis:// action URLs (open_terminal, views, settings) — those are app deep links, use Markdown links in chat instead. " +
             "The browser supports both web URLs and minis:// resource URLs. Use minis:// URLs to preview session files (e.g. navigate to minis://workspace/index.html). " +
             "Sub-resources (JS, CSS, images, fonts) referenced via minis:// absolute paths or relative paths within HTML pages resolve correctly. " +
-            "Use navigate to open URLs, " +
+            "Use navigate to open URLs, back / forward / reload to move through this tab's own history or refresh it, " +
             "click / click_text (click by visible label) / type / press (ENTER, ESCAPE, TAB, ARROWDOWN…) / select_option to interact, " +
             "get_text/get_readable to extract content, " +
             "scroll to navigate long pages, scroll_and_collect to scroll through infinite-scroll/virtual-rendered pages (like Twitter/X timelines) and accumulate unique content items across scroll positions in a single call, " +

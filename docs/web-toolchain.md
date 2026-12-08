@@ -81,7 +81,7 @@ default, to avoid a redundant double boundary.
 attempt: host, status, blocked code, bytes, truncated, redirects, duration,
 robots verdict. No URL, query string, header value or page body — free-text
 fields are scrubbed of URL fragments and HTML tags before the line is written,
-the same rule `SandboxAuditLine` established on board 8. Audit goes to stderr
+the same rule `SandboxAuditLine` established. Audit goes to stderr
 so `extract`'s stdout stays valid JSON.
 
 ## Wiring

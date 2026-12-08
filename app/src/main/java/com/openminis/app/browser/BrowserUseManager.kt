@@ -566,6 +566,9 @@ class BrowserUseManager(
         val prevUrl = withContext(Dispatchers.Main) { webView.url }
         var result: BrowserActionResult = when (input.action) {
             BrowserAction.NAVIGATE -> navigate(input.url)
+            BrowserAction.BACK -> historyStep(back = true)
+            BrowserAction.FORWARD -> historyStep(back = false)
+            BrowserAction.RELOAD -> reloadPage()
             BrowserAction.SCREENSHOT -> return screenshot(fullPage = input.fullPage)
             BrowserAction.CLICK -> click(input.selector, input.coordinateX, input.coordinateY)
             BrowserAction.CLICK_TEXT -> clickText(input.text)
@@ -1263,6 +1266,36 @@ class BrowserUseManager(
     fun goForward() { if (webView.canGoForward()) webView.goForward() }
     fun reload() { webView.reload() }
     fun stopLoading() { webView.stopLoading(); _isLoading.value = false }
+
+    /**
+     * Agent-facing history movement. The sheet buttons have always called goBack/goForward,
+     * but the model had no action for them: a page reached through a form was a dead end
+     * unless it guessed the previous URL from the transcript.
+     */
+    suspend fun historyStep(back: Boolean): BrowserActionResult {
+        val moved = withContext(Dispatchers.Main) {
+            val can = if (back) webView.canGoBack() else webView.canGoForward()
+            if (can) {
+                if (back) webView.goBack() else webView.goForward()
+            }
+            can
+        }
+        if (!moved) {
+            return BrowserActionResult(
+                text = "Error: no ${if (back) "earlier" else "later"} page in this tab's history",
+                success = false,
+            )
+        }
+        waitIdle(quietMs = 450, timeoutMs = 4_000)
+        val url = withContext(Dispatchers.Main) { webView.url.orEmpty() }
+        return BrowserActionResult(text = "Moved ${if (back) "back" else "forward"} to $url")
+    }
+
+    suspend fun reloadPage(): BrowserActionResult {
+        reloadAndWait()
+        val url = withContext(Dispatchers.Main) { webView.url.orEmpty() }
+        return BrowserActionResult(text = "Reloaded $url")
+    }
 
     suspend fun reloadAndWait() {
         val deferred = CompletableDeferred<Unit>()

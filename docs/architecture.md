@@ -13,22 +13,22 @@ observability/ TraceLog (flat event ring + observer chain), RunTrace (span tree)
                live RunTraceCollector, SamplingPolicy, CostAttribution,
                TraceContext (W3C propagation), TraceRedaction, OtlpTrace exporter
 mcp/          protocol eras, capability set + gate, elicitation/sampling guards,
-              cross-server isolation policy (board 12),
+              cross-server isolation policy,
               task ledger, resource watcher (mirrors the guest Python layer)
 web/          outbound URL policy, redacted fetch audit line, content boundary
               (mirrors the guest webguard.py layer)
 tools/         tool implementations, registry, deferred search, health rollup + MCP bridge
 sandbox/       PRoot kernel, rootfs, mounts, checkpoints, execution budget
-               (ExecutionBudget), bounded stdout/stderr capture (board 13),
+               (ExecutionBudget), bounded stdout/stderr capture,
                ShellTermination, live SandboxRunAudit + SandboxBudgetClock
 data/          repositories, models, ContextPolicy (token estimation & compaction)
 memory/        retrieval: three-way recall scoring, hybrid index, golden-set eval
 docs/context-engineering.md describes the pressure ladder, cache-prefix rules and memory recall
 docs/providers.md describes the four wire dialects, usage normalisation and the error taxonomy
-docs/observability.md describes the run span tree, live instrumentation (board 11),
+docs/observability.md describes the run span tree, live instrumentation,
               redaction boundary and OTLP export
 docs/sandbox-execution.md describes the execution budget, termination taxonomy,
-               bounded capture, live audit emission, the runtime clock (board 13)
+               bounded capture, live audit emission, the runtime clock
                and PRoot limits
 docs/mcp.md describes the two MCP eras, capability negotiation, the feature
               gates and cross-server isolation

@@ -35,7 +35,7 @@ Two rules the body must never break:
 
 ---
 
-## 2. Budget: three brakes, one ladder
+## 2. Budget: four brakes, one ladder
 
 `agent/loop/TurnBudget` owns the allowance for one run. It is created per run, not per
 session, and it counts what the loop can actually waste:
@@ -45,14 +45,18 @@ session, and it counts what the loop can actually waste:
 | Turns | `MAX_AGENT_TURNS` (500) | 8–200, from the job | existing cap |
 | Tool calls | 400 | 160 | a turn can issue dozens of calls |
 | Wall clock | 60 min | 20 min | battery and heat on a phone |
+| Tokens | 5M | 1M | prompt + completion are billed every turn |
 | Consecutive failures | 6 | 6 | a failing tool usually fails again |
 
-Pressure is advisory first, hard stop last:
+Pressure is one scalar — the maximum utilisation across turns, tool calls, time and
+tokens. Taking the maximum rather than the average matters: a run at 99% of its token
+allowance and 1% of its time allowance must not report itself comfortable. The ladder is
+advisory first, hard stop last:
 
 | Pressure | When | Effect |
 |---|---|---|
-| `WRAP_UP` | 80% of turns, or 70% of tools/time, or 3 failures in a row | one note injected into the conversation |
-| `CRITICAL` | ≤2 turns left, or 90% of tools/time, or 5 failures in a row | one stronger note |
+| `WRAP_UP` | any dimension ≥ 70% (turns: 80%), or 3 failures in a row | one note injected into the conversation |
+| `CRITICAL` | ≤2 turns left, or any dimension ≥ 90%, or 5 failures in a row | one stronger note |
 | `EXHAUSTED` | any cap reached | loop breaks, run is finalised as **resumable** |
 
 - Notices escalate at most once per level per run (`takeNotice`), so a long run is not
@@ -130,7 +134,7 @@ Every turn writes one line under the `loop-trace` tag:
 ```
 
 - `outcome` is `continue`, `stop:no-tool-calls`, `stop:empty-turn`, or a budget reason
-  (`budget-tool-call-cap`, `budget-wall-clock-cap`, `budget-failure-cap`, `budget-turn-cap`).
+  (`budget-tool-call-cap`, `budget-wall-clock-cap`, `budget-token-cap`, `budget-failure-cap`, `budget-turn-cap`).
 - One object per line means the existing NDJSON export already works as an agent trace.
 - `LoopTurnRecord.line()` is dependency-free, so the format is asserted in a JVM test
   rather than discovered in production.

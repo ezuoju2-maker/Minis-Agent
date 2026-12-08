@@ -1702,9 +1702,6 @@
     <string name="chat_message_large_export_ok">Izvezeno</string>
     <string name="chat_resume_crash_warning">Prošli put aplikacija je prestala reagirati tijekom strujanja. Dodirnite ponovno za nastavak unatoč tome.</string>
     <string name="chat_message_large_export_fail">Izvoz nije uspio</string>
-    <string name="update_error_network_unreachable">Poslužitelj za ažuriranja nije dostupan. Provjerite mrežu i pokušajte ponovno.</string>
-    <string name="update_error_forbidden_with_link">Pristup poslužitelju za ažuriranja nije uspio, možda ga blokira vaša mreža. Otvorite GitHub Releases za ručno preuzimanje.</string>
-    <string name="update_error_open_releases">Otvori GitHub Releases</string>
     <string name="crash_freq_dialog_title">Otkriveno više rušenja</string>
     <string name="crash_freq_dialog_message">Minis se u posljednjih sat vremena srušio nekoliko puta. Želite li podijeliti zapise o rušenju kako bismo riješili problem?</string>
     <string name="crash_freq_dialog_share">Podijeli zapise</string>

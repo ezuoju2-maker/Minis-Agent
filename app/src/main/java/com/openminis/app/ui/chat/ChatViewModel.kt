@@ -6405,6 +6405,11 @@ class ChatViewModel(
             } else {
                 com.openminis.app.agent.loop.TurnBudget.DEFAULT_MAX_WALL_CLOCK_MS
             },
+            maxTokens = if (helperConfig != null) {
+                com.openminis.app.agent.loop.TurnBudget.SUBAGENT_MAX_TOKENS
+            } else {
+                com.openminis.app.agent.loop.TurnBudget.DEFAULT_MAX_TOKENS
+            },
         )
         var helperWrapUpInjected = false
         var helperTurnWarningInjected = false
@@ -6424,6 +6429,7 @@ class ChatViewModel(
                     TAG,
                     "[loop-budget] exhausted reason=${budgetSnap.reason} turn=$turn " +
                         "tools=${budgetSnap.toolCalls}/${budgetSnap.maxToolCalls} " +
+                        "tokens=${budgetSnap.tokensUsed}/${budgetSnap.maxTokens} " +
                         "elapsedMs=${budgetSnap.elapsedMs} failures=${budgetSnap.consecutiveFailures}",
                 )
                 stopDiagExit = "budget-${budgetSnap.reason}"
@@ -7289,6 +7295,15 @@ class ChatViewModel(
 
             val turnText = turnTextSb.toString()
             accumulatedText += turnText
+
+            // Token pressure is the fourth budget dimension: prompt + completion of this
+            // turn, cache reads included, so a run cannot quietly spend an unbounded amount
+            // on a phone plan before the wall clock or the turn cap notices.
+            lastUsage?.let { u ->
+                val billed = u.inputTokens.toLong() + u.outputTokens.toLong() +
+                    (u.cacheReadInputTokens ?: 0).toLong() + (u.cacheCreationInputTokens ?: 0).toLong()
+                turnBudget.noteTokens(billed)
+            }
 
             if (com.openminis.app.provider.StopReasons.isRefusal(turnFinishReason) && toolCalls.isNotEmpty()) {
                 val refusedIds = toolCalls.map { it.first }.toSet()

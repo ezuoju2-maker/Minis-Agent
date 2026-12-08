@@ -1,5 +1,6 @@
 package com.openminis.app.data.context
 
+import com.openminis.app.data.ContextSizeMeter
 import com.openminis.app.data.model.AgentContentPart
 import com.openminis.app.data.model.LLMMessage
 import org.json.JSONObject
@@ -37,7 +38,7 @@ class ContextLedgerTest {
         val report = ContextLedger.of(messages, fixedTokens = 1_000, window = 100_000)
         assertEquals("results", report.largest?.name)
         assertTrue("total must include the fixed prompt", report.total > 1_000)
-        assertEquals(7, report.segments.size)
+        assertEquals(8, report.segments.size)
         assertTrue(report.line().contains("largest=results"))
         assertTrue(report.line().contains("results="))
     }
@@ -45,7 +46,7 @@ class ContextLedgerTest {
     @Test
     fun `every segment is present even when empty`() {
         val report = ContextLedger.of(listOf(user("hi")), fixedTokens = 500, window = 0)
-        assertEquals(7, report.segments.size)
+        assertEquals(8, report.segments.size)
         assertEquals(0.0, report.fillRatio, 0.0001)
         assertTrue(report.line().contains("fixed=500"))
     }
@@ -66,6 +67,23 @@ class ContextLedgerTest {
         val images = report.segments.first { it.name == "images" }.tokens
         assertTrue("image must be counted", images > 0)
         assertEquals("images", report.largest?.name)
+    }
+
+    @Test
+    fun `audio is billed by duration, not by base64 length`() {
+        // 400_000 base64 chars decode to 300_000 bytes. At 16 kHz mono 16-bit PCM
+        // that is 9.375 s, billed at 32 tokens/s plus a fixed per-attachment overhead.
+        val wav = LLMMessage.AudioPart(format = "wav", base64Data = "A".repeat(400_000))
+        assertEquals(316, ContextSizeMeter.audioTokens(wav))
+        assertEquals(0, ContextSizeMeter.audioTokens(LLMMessage.AudioPart("wav", "")))
+
+        val report = ContextLedger.of(
+            listOf(LLMMessage(role = LLMMessage.Role.USER, content = "", audioParts = listOf(wav))),
+            fixedTokens = 0,
+            window = 100_000,
+        )
+        assertEquals(316, report.segments.first { it.name == "audio" }.tokens)
+        assertTrue(report.line().contains("audio="))
     }
 
     @Test
