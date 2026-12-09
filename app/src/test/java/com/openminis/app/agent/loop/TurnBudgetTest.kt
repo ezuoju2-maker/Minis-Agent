@@ -221,4 +221,13 @@ class TurnBudgetTest {
         val notice = TurnBudget.noticeText(BudgetPressure.CRITICAL, b.snapshot(0))
         assertTrue(notice.contains("5k tokens"))
     }
+
+    @Test
+    fun `the default clock is monotonic so a wall-clock jump cannot burn the budget`() {
+        val b = TurnBudget(maxTurns = 10, maxWallClockMs = 60_000L)
+        val first = b.snapshot(0).elapsedMs
+        val second = b.snapshot(1).elapsedMs
+        assertTrue("elapsed must not go backwards", second >= first)
+        assertTrue("elapsed must stay inside the allowance", second < 60_000L)
+    }
 }

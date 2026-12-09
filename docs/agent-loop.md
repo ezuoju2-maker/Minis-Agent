@@ -86,7 +86,8 @@ pins the order today (as a source contract, because the body is still inline).
 | 7 | Scheduled fire owed a resume | resume nudge, continue |
 | 8 | Steer arrived at loop end | continue for another turn |
 | 9 | Completion contract pending (active goal, or success claimed over failed tools) | one verification turn, tools still available |
-| 10 | Otherwise | normal completion |
+| 10 | Verification turn already spent, goal still active and unsatisfied | resumable stop, reason `verification-unresolved` |
+| 11 | Otherwise | normal completion |
 
 Notes:
 
@@ -100,6 +101,9 @@ Notes:
   per run (`completionVerificationSent`): the thread goal from `SessionGoals` must be
   cleared, or a success claim over failed tool results must be checked, before the
   answer is accepted.
+- Branch 10 caps that verification. If the goal is still open after the one
+  verification turn, the run ends resumably with reason `verification-unresolved`
+  instead of being recorded as a clean completion.
 
 ---
 

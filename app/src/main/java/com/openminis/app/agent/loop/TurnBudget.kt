@@ -3,11 +3,12 @@ package com.openminis.app.agent.loop
 /**
  * How close a run is to the end of its allowance.
  *
- * Four resources are tracked per run — turns, tool calls, wall-clock time and
- * tokens — and collapsed into one pressure value. The collapse takes the maximum
- * utilisation rather than an average: a run at 99% of its token allowance and 1%
- * of its time allowance must not report 50%. That single scalar is what makes
- * graceful degradation a ladder instead of a pile of nested conditionals.
+ * Five resources are tracked per run — turns, tool calls, wall-clock time,
+ * tokens and consecutive failures — collapsed into one pressure value. The
+ * collapse takes the maximum utilisation rather than an average: a run at 99% of
+ * its token allowance and 1% of its time allowance must not report 50%. That
+ * single scalar is what makes graceful degradation a ladder instead of a pile of
+ * nested conditionals.
  *
  * The pressure ladder is deliberately advisory first: WRAP_UP and CRITICAL inject a
  * note into the conversation so the model can choose a smaller ending, and only
@@ -54,7 +55,10 @@ class TurnBudget(
     private val maxWallClockMs: Long = DEFAULT_MAX_WALL_CLOCK_MS,
     private val maxConsecutiveFailures: Int = DEFAULT_MAX_CONSECUTIVE_FAILURES,
     private val maxTokens: Long = DEFAULT_MAX_TOKENS,
-    private val clock: () -> Long = { System.currentTimeMillis() },
+    // Wall clock can jump (manual time set, NTP, carrier time), which would either
+    // burn the allowance early or never exhaust it. A monotonic clock is the only
+    // safe default; tests still inject their own millisecond clock.
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
     startAt: Long = clock(),
 ) {
 

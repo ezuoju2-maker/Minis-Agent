@@ -61,6 +61,7 @@ object TurnDecisionEngine {
         "scheduled-resume",
         "steer",
         "completion-verification",
+        "verification-unresolved",
         "no-tool-calls",
     )
 
@@ -111,7 +112,12 @@ object TurnDecisionEngine {
         if (!s.verificationSent &&
             (s.verificationNeeded || (s.goalActive && !s.goalSatisfied))
         ) return cont("completion-verification")
-        // 10. Normal completion.
+        // 10. The verification turn was spent and the goal is still open. Ending
+        //     normally here would report unfinished work as a clean success.
+        if (s.verificationSent && s.goalActive && !s.goalSatisfied) {
+            return stopResumable("verification-unresolved")
+        }
+        // 11. Normal completion.
         return TurnDecision(
             outcome = TurnOutcome.STOP,
             reason = "no-tool-calls",

@@ -33,7 +33,7 @@ class LoopExitBranchOrderTest {
         val emptyTurn = at("val isEmptyTurn = EmptyTurnRecovery.shouldClassifyAsEmptyTurn(", noToolExit)
         val scheduledNudge = at("if (scheduledResumeNudgeOwed && !isEmptyTurn", noToolExit)
         val steer = at("HelperRunner.shouldContinueForSteer(", noToolExit)
-        val finalBreak = at("stopDiagExit = if (isEmptyTurn) \"empty-turn\" else \"no-tool-calls\"", noToolExit)
+        val finalBreak = at("stopDiagExit = when {", noToolExit)
 
         val order = listOf(
             "no-tool exit" to noToolExit,
@@ -51,6 +51,11 @@ class LoopExitBranchOrderTest {
                 order[i - 1].second < order[i].second,
             )
         }
+        assertTrue(
+            "unresolved verification keeps its own exit reason",
+            vm.substring(finalBreak, minOf(finalBreak + 260, vm.length))
+                .contains("\"verification-unresolved\" -> \"verification-unresolved\""),
+        )
     }
 
     @Test

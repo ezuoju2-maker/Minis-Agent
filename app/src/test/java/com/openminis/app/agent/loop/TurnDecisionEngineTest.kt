@@ -44,7 +44,8 @@ class TurnDecisionEngineTest {
             listOf(
                 "dsml-leak-retry", "dsml-retry-exhausted", "stream-dropped-partial",
                 "refusal", "max-tokens", "empty-turn", "subagent-closing",
-                "scheduled-resume", "steer", "completion-verification", "no-tool-calls",
+                "scheduled-resume", "steer", "completion-verification",
+                "verification-unresolved", "no-tool-calls",
             ),
             TurnDecisionEngine.PRECEDENCE,
         )
@@ -169,13 +170,29 @@ class TurnDecisionEngineTest {
     fun `verification fires at most once per run`() {
         assertEquals("completion-verification", TurnDecisionEngine.evaluate(signals(verification = true)).reason)
         assertEquals("no-tool-calls", TurnDecisionEngine.evaluate(signals(verification = true, sent = true)).reason)
-        assertEquals("no-tool-calls", TurnDecisionEngine.evaluate(signals(goalActive = true, sent = true)).reason)
     }
 
     @Test
     fun `an active goal keeps the run open until it is satisfied`() {
         assertEquals("completion-verification", TurnDecisionEngine.evaluate(signals(goalActive = true, goalSatisfied = false)).reason)
         assertEquals("no-tool-calls", TurnDecisionEngine.evaluate(signals(goalActive = true, goalSatisfied = true)).reason)
+    }
+
+    @Test
+    fun `an unresolved goal after the verification turn ends resumably`() {
+        val d = TurnDecisionEngine.evaluate(signals(goalActive = true, sent = true))
+        assertEquals("verification-unresolved", d.reason)
+        assertEquals(TurnOutcome.STOP_RESUMABLE, d.outcome)
+        assertTrue(d.canResume)
+        assertEquals("stop:verification-unresolved", d.traceOutcome)
+    }
+
+    @Test
+    fun `a satisfied goal after the verification turn completes normally`() {
+        assertEquals(
+            "no-tool-calls",
+            TurnDecisionEngine.evaluate(signals(goalActive = true, goalSatisfied = true, sent = true)).reason,
+        )
     }
 
     @Test

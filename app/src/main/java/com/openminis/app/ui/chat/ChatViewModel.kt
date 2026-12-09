@@ -8191,6 +8191,16 @@ class ChatViewModel(
                     }
                     continue
                 }
+                if (decision.outcome == com.openminis.app.agent.loop.TurnOutcome.STOP_RESUMABLE &&
+                    decision.canResume
+                ) {
+                    _canResume.value = true
+                    AppLogger.warning(
+                        TAG,
+                        "[completion-check] verification turn did not clear the goal " +
+                            "— ending run as resumable (${decision.reason})",
+                    )
+                }
                 // Auto-title after first exchange
                 if (turn == 0) generateSessionTitleIfNeeded()
                 val exitSnap = turnBudget.snapshot(turn)
@@ -8227,7 +8237,11 @@ class ChatViewModel(
                             "— a dynamic fragment or a changed tool set is defeating the prompt cache",
                     )
                 }
-                stopDiagExit = if (isEmptyTurn) "empty-turn" else "no-tool-calls"
+                stopDiagExit = when {
+                    isEmptyTurn -> "empty-turn"
+                    decision.reason == "verification-unresolved" -> "verification-unresolved"
+                    else -> "no-tool-calls"
+                }
                 loopExitedNormally = true
                 break
             }
