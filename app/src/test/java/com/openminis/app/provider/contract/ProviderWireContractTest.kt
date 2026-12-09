@@ -9,6 +9,12 @@ import org.junit.Test
 import com.openminis.app.provider.contract.ProviderWireContract.Capability as C
 import com.openminis.app.provider.contract.ProviderWireContract.DeclaredSource as S
 import com.openminis.app.provider.contract.ProviderWireContract.Certainty as K
+import com.openminis.app.provider.contract.ProviderWireContract.RequestShape as RS
+import com.openminis.app.provider.contract.ProviderWireContract.AdmissionStatus as AS
+import com.openminis.app.provider.contract.ProviderWireContract.FinishReason as FR
+import com.openminis.app.provider.contract.ProviderWireContract.UsageDialect as UD
+import com.openminis.app.provider.contract.ProviderWireContract.Wire as WR
+import com.openminis.app.provider.contract.ProviderWireContract.ErrorFamily as EF
 
 class ProviderWireContractTest {
 
@@ -76,8 +82,8 @@ class ProviderWireContractTest {
 
     @Test fun `a declared false required capability BLOCKs`() {
         val m = endpoint(listOf("text"))
-        val a = W.preflight(m, W.RequestShape(needsVision = true))
-        assertEquals(W.AdmissionStatus.BLOCK, a.status)
+        val a = W.preflight(m, RS(needsVision = true))
+        assertEquals(AS.BLOCK, a.status)
         assertFalse(a.admitted)
         assertEquals(1, a.blockedCount)
         assertTrue(a.reasons.any { it.code == "capability-declared-false" })
@@ -85,8 +91,8 @@ class ProviderWireContractTest {
 
     @Test fun `an UNKNOWN required capability warns but does NOT block`() {
         val m = W.matrix("custom", "UnknownVendor", null, null, null, S.ABSENT)
-        val a = W.preflight(m, W.RequestShape(needsVision = true, needsTools = true))
-        assertEquals(W.AdmissionStatus.ALLOW_WITH_WARNING, a.status)
+        val a = W.preflight(m, RS(needsVision = true, needsTools = true))
+        assertEquals(AS.ALLOW_WITH_WARNING, a.status)
         assertTrue(a.admitted)
         assertEquals(2, a.unknownCount)
         assertTrue(a.reasons.all { it.code == "capability-unknown" })
@@ -96,160 +102,160 @@ class ProviderWireContractTest {
     @Test fun `UNKNOWN is never silently treated as available`() {
         val m = W.matrix("custom", "Acme", null, null, null, S.ABSENT,
             providerDefaultModalities = listOf("text", "image"))
-        val a = W.preflight(m, W.RequestShape(needsVision = true))
-        assertEquals(W.AdmissionStatus.ALLOW_WITH_WARNING, a.status)
+        val a = W.preflight(m, RS(needsVision = true))
+        assertEquals(AS.ALLOW_WITH_WARNING, a.status)
         assertEquals(1, a.unknownCount)
         assertTrue(a.reasons.first().suggestion.contains("UNKNOWN"))
     }
 
     @Test fun `a fully declared capable request is ALLOW`() {
         val m = endpoint(listOf("text", "image", "pdf"))
-        val a = W.preflight(m, W.RequestShape(needsVision = true, needsPdf = true))
-        assertEquals(W.AdmissionStatus.ALLOW, a.status)
+        val a = W.preflight(m, RS(needsVision = true, needsPdf = true))
+        assertEquals(AS.ALLOW, a.status)
         assertTrue(a.reasons.isEmpty())
         assertTrue(a.admitted)
     }
 
     @Test fun `estimated tokens beyond the declared window BLOCKs`() {
         val m = endpoint(listOf("text"), window = 8_000)
-        val a = W.preflight(m, W.RequestShape(estimatedInputTokens = 7_500, maxOutputTokens = 2_000))
-        assertEquals(W.AdmissionStatus.BLOCK, a.status)
+        val a = W.preflight(m, RS(estimatedInputTokens = 7_500, maxOutputTokens = 2_000))
+        assertEquals(AS.BLOCK, a.status)
         assertTrue(a.reasons.any { it.code == "context-window-exceeded" })
     }
 
     @Test fun `a guessed context window near its limit is called out`() {
         val m = W.matrix("x", "Acme", null, null, null, S.ABSENT)
-        val a = W.preflight(m, W.RequestShape(estimatedInputTokens = 120_000, maxOutputTokens = 4_000))
-        assertEquals(W.AdmissionStatus.ALLOW_WITH_WARNING, a.status)
+        val a = W.preflight(m, RS(estimatedInputTokens = 120_000, maxOutputTokens = 4_000))
+        assertEquals(AS.ALLOW_WITH_WARNING, a.status)
         assertTrue(a.reasons.any { it.code == "context-window-guessed" })
     }
 
     @Test fun `an endpoint reported window near its limit is not flagged as a guess`() {
         val m = endpoint(listOf("text"), window = 200_000)
-        val a = W.preflight(m, W.RequestShape(estimatedInputTokens = 180_000, maxOutputTokens = 4_000))
+        val a = W.preflight(m, RS(estimatedInputTokens = 180_000, maxOutputTokens = 4_000))
         assertTrue(a.reasons.none { it.code == "context-window-guessed" })
     }
 
     @Test fun `a request needing nothing is ALLOW even with no metadata`() {
         val m = W.matrix("x", "Unknown", null, null, null, S.ABSENT)
-        assertEquals(W.AdmissionStatus.ALLOW, W.preflight(m, W.RequestShape()).status)
+        assertEquals(AS.ALLOW, W.preflight(m, RS()).status)
     }
 
     @Test fun `a declared false audio capability blocks an audio request`() {
         val m = endpoint(listOf("text", "image", "pdf"))
-        assertEquals(W.AdmissionStatus.BLOCK,
-            W.preflight(m, W.RequestShape(needsAudio = true)).status)
+        assertEquals(AS.BLOCK,
+            W.preflight(m, RS(needsAudio = true)).status)
     }
 
     // ---- response contract --------------------------------------------------
 
     @Test fun `finish reasons from four wires map into one enum`() {
-        assertEquals(W.FinishReason.STOP, W.normalizeFinish("stop"))
-        assertEquals(W.FinishReason.STOP, W.normalizeFinish("end_turn"))
-        assertEquals(W.FinishReason.STOP, W.normalizeFinish("STOP"))
-        assertEquals(W.FinishReason.LENGTH, W.normalizeFinish("length"))
-        assertEquals(W.FinishReason.LENGTH, W.normalizeFinish("max_tokens"))
-        assertEquals(W.FinishReason.LENGTH, W.normalizeFinish("MAX_TOKENS"))
-        assertEquals(W.FinishReason.TOOL_CALLS, W.normalizeFinish("tool_calls"))
-        assertEquals(W.FinishReason.TOOL_CALLS, W.normalizeFinish("tool_use"))
-        assertEquals(W.FinishReason.CONTENT_FILTER, W.normalizeFinish("SAFETY"))
-        assertEquals(W.FinishReason.REFUSAL, W.normalizeFinish("refusal"))
-        assertEquals(W.FinishReason.ERROR, W.normalizeFinish("incomplete"))
-        assertEquals(W.FinishReason.UNKNOWN, W.normalizeFinish(null))
-        assertEquals(W.FinishReason.UNKNOWN, W.normalizeFinish("brand_new_reason"))
+        assertEquals(FR.STOP, W.normalizeFinish("stop"))
+        assertEquals(FR.STOP, W.normalizeFinish("end_turn"))
+        assertEquals(FR.STOP, W.normalizeFinish("STOP"))
+        assertEquals(FR.LENGTH, W.normalizeFinish("length"))
+        assertEquals(FR.LENGTH, W.normalizeFinish("max_tokens"))
+        assertEquals(FR.LENGTH, W.normalizeFinish("MAX_TOKENS"))
+        assertEquals(FR.TOOL_CALLS, W.normalizeFinish("tool_calls"))
+        assertEquals(FR.TOOL_CALLS, W.normalizeFinish("tool_use"))
+        assertEquals(FR.CONTENT_FILTER, W.normalizeFinish("SAFETY"))
+        assertEquals(FR.REFUSAL, W.normalizeFinish("refusal"))
+        assertEquals(FR.ERROR, W.normalizeFinish("incomplete"))
+        assertEquals(FR.UNKNOWN, W.normalizeFinish(null))
+        assertEquals(FR.UNKNOWN, W.normalizeFinish("brand_new_reason"))
     }
 
     @Test fun `postflight retains the raw vendor reason and its path`() {
-        val e = W.postflight(W.Wire.ANTHROPIC, "max_tokens", "stop_reason")
-        assertEquals(W.FinishReason.LENGTH, e.reason)
+        val e = W.postflight(WR.ANTHROPIC, "max_tokens", "stop_reason")
+        assertEquals(FR.LENGTH, e.reason)
         assertEquals("max_tokens", e.providerReason)
         assertEquals("stop_reason", e.providerPath)
-        assertEquals(W.UsageDialect.ANTHROPIC, e.dialect)
+        assertEquals(UD.ANTHROPIC, e.dialect)
         assertFalse(e.dialect.inputIncludesCache)
     }
 
     @Test fun `rawRef is stable content free and never the body`() {
-        val e = W.postflight(W.Wire.GEMINI, "SAFETY", "candidates[0].finishReason")
+        val e = W.postflight(WR.GEMINI, "SAFETY", "candidates[0].finishReason")
         assertEquals(16, e.rawRef.length)
-        assertEquals(e.rawRef, W.postflight(W.Wire.GEMINI, "SAFETY",
+        assertEquals(e.rawRef, W.postflight(WR.GEMINI, "SAFETY",
             "candidates[0].finishReason").rawRef)
-        assertNotEquals(e.rawRef, W.postflight(W.Wire.GEMINI, "STOP",
+        assertNotEquals(e.rawRef, W.postflight(WR.GEMINI, "STOP",
             "candidates[0].finishReason").rawRef)
         assertFalse(e.rawRef.contains("SAFETY"))
     }
 
     @Test fun `OpenAI and Gemini dialects include cache in input`() {
-        assertTrue(W.UsageDialect.OPENAI_CHAT.inputIncludesCache)
-        assertTrue(W.UsageDialect.OPENAI_RESPONSES.inputIncludesCache)
-        assertTrue(W.UsageDialect.GEMINI.inputIncludesCache)
-        assertFalse(W.UsageDialect.ANTHROPIC.inputIncludesCache)
+        assertTrue(UD.OPENAI_CHAT.inputIncludesCache)
+        assertTrue(UD.OPENAI_RESPONSES.inputIncludesCache)
+        assertTrue(UD.GEMINI.inputIncludesCache)
+        assertFalse(UD.ANTHROPIC.inputIncludesCache)
     }
 
     @Test fun `a caller that forgot cache subtraction is flagged double count risk`() {
-        val risky = W.postflight(W.Wire.CHAT_COMPLETIONS, "stop",
+        val risky = W.postflight(WR.CHAT_COMPLETIONS, "stop",
             "choices[0].finish_reason", inputIncludesCacheAlreadySubtracted = false)
         assertTrue(risky.doubleCountRisk)
-        val safe = W.postflight(W.Wire.CHAT_COMPLETIONS, "stop",
+        val safe = W.postflight(WR.CHAT_COMPLETIONS, "stop",
             "choices[0].finish_reason")
         assertFalse(safe.doubleCountRisk)
-        assertFalse(W.postflight(W.Wire.ANTHROPIC, "end_turn", "stop_reason",
+        assertFalse(W.postflight(WR.ANTHROPIC, "end_turn", "stop_reason",
             inputIncludesCacheAlreadySubtracted = false).doubleCountRisk)
     }
 
     @Test fun `wireOf infers dialect without inventing a capability`() {
-        assertEquals(W.Wire.ANTHROPIC, W.wireOf("Anthropic", "claude-sonnet-5-5"))
-        assertEquals(W.Wire.GEMINI, W.wireOf("Google", "gemini-3-pro"))
-        assertEquals(W.Wire.CHAT_COMPLETIONS, W.wireOf("DeepSeek", "deepseek-v4"))
+        assertEquals(WR.ANTHROPIC, W.wireOf("Anthropic", "claude-sonnet-5-5"))
+        assertEquals(WR.GEMINI, W.wireOf("Google", "gemini-3-pro"))
+        assertEquals(WR.CHAT_COMPLETIONS, W.wireOf("DeepSeek", "deepseek-v4"))
     }
 
     // ---- stream error parity ------------------------------------------------
 
     @Test fun `rate limit SSE events map to 429 and are retryable`() {
         val e = W.classifyStreamError("error", "rate_limit_error")!!
-        assertEquals(W.ErrorFamily.RATE_LIMIT, e.family)
+        assertEquals(EF.RATE_LIMIT, e.family)
         assertEquals(429, e.httpEquivalent)
         assertTrue(e.retryable); assertTrue(e.fallbackable)
     }
 
     @Test fun `anthropic overloaded is a correlated capacity event`() {
         val e = W.classifyStreamError("error", "overloaded_error")!!
-        assertEquals(W.ErrorFamily.CAPACITY, e.family)
+        assertEquals(EF.CAPACITY, e.family)
         assertEquals(503, e.httpEquivalent)
         assertTrue(e.fallbackable)
     }
 
     @Test fun `responses server_error gets an HTTP equivalent status`() {
         val e = W.classifyStreamError("response.failed", "server_error")!!
-        assertEquals(W.ErrorFamily.TRANSIENT, e.family)
+        assertEquals(EF.TRANSIENT, e.family)
         assertEquals(500, e.httpEquivalent)
     }
 
     @Test fun `rate_limit_exceeded is not misread as a generic transient`() {
-        assertEquals(W.ErrorFamily.RATE_LIMIT,
+        assertEquals(EF.RATE_LIMIT,
             W.classifyStreamError("response.failed", "rate_limit_exceeded")!!.family)
     }
 
     @Test fun `gemini RESOURCE_EXHAUSTED is a rate limit`() {
-        assertEquals(W.ErrorFamily.RATE_LIMIT,
+        assertEquals(EF.RATE_LIMIT,
             W.classifyStreamError("error", "RESOURCE_EXHAUSTED")!!.family)
     }
 
     @Test fun `terminal quota is not retryable`() {
         val e = W.classifyStreamError("error", "insufficient_quota")!!
-        assertEquals(W.ErrorFamily.QUOTA, e.family)
+        assertEquals(EF.QUOTA, e.family)
         assertFalse(e.retryable)
     }
 
     @Test fun `context overflow is not fallbackable`() {
         val e = W.classifyStreamError("error", "context_length_exceeded")!!
-        assertEquals(W.ErrorFamily.OVERFLOW, e.family)
+        assertEquals(EF.OVERFLOW, e.family)
         assertFalse(e.fallbackable)
     }
 
     @Test fun `auth and model not found families`() {
-        assertEquals(W.ErrorFamily.AUTH,
+        assertEquals(EF.AUTH,
             W.classifyStreamError("error", "invalid_api_key")!!.family)
-        assertEquals(W.ErrorFamily.PERMANENT,
+        assertEquals(EF.PERMANENT,
             W.classifyStreamError("error", "model_not_found")!!.family)
     }
 
@@ -265,7 +271,7 @@ class ProviderWireContractTest {
     // ---- audit --------------------------------------------------------------
 
     @Test fun `admission line is parseable NDJSON and writes no prompt body`() {
-        val a = W.preflight(endpoint(listOf("text")), W.RequestShape(needsVision = true))
+        val a = W.preflight(endpoint(listOf("text")), RS(needsVision = true))
         val j = org.json.JSONObject(W.admissionLine(a))
         assertEquals("provider-preflight", j.getString("event"))
         assertEquals("board11-1", j.getString("policy_version"))
@@ -277,7 +283,7 @@ class ProviderWireContractTest {
     }
 
     @Test fun `response line keeps the vendor reason but no response body`() {
-        val e = W.postflight(W.Wire.ANTHROPIC, "end_turn", "stop_reason")
+        val e = W.postflight(WR.ANTHROPIC, "end_turn", "stop_reason")
         val j = org.json.JSONObject(W.responseLine(e))
         assertEquals("provider-postflight", j.getString("event"))
         assertEquals("end_turn", j.getString("provider_reason"))
