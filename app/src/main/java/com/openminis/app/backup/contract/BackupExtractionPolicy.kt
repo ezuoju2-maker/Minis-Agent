@@ -164,7 +164,8 @@ object BackupExtractionPolicy {
         }
         return Decision(
             verdict, allowBackup, channel, covered,
-            EXCLUDED_SHAREDPREFS.size, DATABASE_EXCLUDES.size,
+            EXCLUDED_SHAREDPREFS.size,
+            if (databaseDomainExcluded) DATABASE_EXCLUDES.size else 0,
             encryptionRequiredFlag, live,
             if (live) "platform-auto-backup" else "app-minisbak-package",
             gaps, reason,

@@ -89,7 +89,7 @@ class BackupSurfaceWiringTest {
         val f = M.BY_GAP.getValue(Gap.PLATFORM_EXTRACTION_RULE_COVERAGE)
         assertTrue(f.evidence.contains("minis.db-wal"))
         assertTrue(f.evidence.contains("disableIfNoEncryptionCapabilities"))
-        assertTrue(f.evidence.contains("allowBackup=\"false\""))
+        assertTrue(f.evidence.contains("allowBackup=false"))
         assertTrue(f.residual.contains("defence-in-depth"))
         assertTrue(f.mitigation.contains("hypotheticalFlip"))
     }
@@ -98,7 +98,7 @@ class BackupSurfaceWiringTest {
         val f = M.BY_GAP.getValue(Gap.POST_RESTORE_DEVICE_BOUND_STATE)
         assertTrue(f.evidence.contains("rescheduleAll"))
         assertTrue(f.evidence.contains("BackupViewModel"))
-        assertTrue(f.evidence.contains("boards 16/17"))
+        assertTrue(f.evidence.contains("Boards 16/17"))
         assertTrue(f.residual.contains("SLO"))
     }
 

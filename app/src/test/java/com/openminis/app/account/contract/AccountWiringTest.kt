@@ -72,7 +72,7 @@ class AccountWiringTest {
     @Test fun `refresh evidence admits four managers bypass the wiring`() {
         val f = M.BY_GAP.getValue(Gap.TOKEN_REFRESH_COORDINATION)
         assertTrue(f.evidence.contains("TokenRefreshCoordinator"))
-        assertTrue(f.evidence.contains("single-flight"))
+        assertTrue(f.evidence.contains("one LEAD per generation"))
         assertTrue(f.evidence.contains("generation"))
         assertTrue(f.residual.contains("4 managers"))
         assertTrue(f.residual.contains("no cross-process"))
@@ -293,7 +293,7 @@ class AccountWiringTest {
             "## 十一、测试与验证（board 04）",
             "## 十二、账号授权与配额（用户序列板块 12 / board12-1）",
             "21 项能力：13 PROVIDED / 2 PARTIAL / 6 ABSENT",
-            "requiredGates() 从 42 增至 **43**",
+            "`requiredGates()` 从 42 增至 **43**",
             "board12-1", "4 个 manager 没有并发保护",
             "92% 发车前预路由", "security_boundary: false",
             "无真机构建", "无凭据泄露事件编排", "RFC 9207",

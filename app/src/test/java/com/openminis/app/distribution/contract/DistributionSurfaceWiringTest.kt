@@ -206,7 +206,7 @@ class DistributionSurfaceWiringTest {
         val s = ProductionSources.read(
             "distribution/contract/DistributionSurfaceContract.kt")
         assertTrue(s.contains("SCOPE LINE"))
-        assertTrue(s.contains("Board 18 owns the portable"))
+        assertTrue(s.contains("board 18 owns the portable"))
         assertTrue(s.contains("Board 19 owns the *shape of a release*"))
         assertTrue(s.contains("cleanup only"))
     }
@@ -218,8 +218,8 @@ class DistributionSurfaceWiringTest {
         assertFalse(s.contains("UPDATE_CHANNEL"))
         assertTrue(s.contains("create(\"github\")"))
         assertTrue(s.contains("MINIS_STORE_FILE"))
-        assertTrue(s.contains("versionCode = 250"))
-        assertTrue(s.contains("versionName = \"2.2.19-security-2026-12-07\""))
+        assertTrue(s.contains("versionCode = 252"))
+        assertTrue(s.contains("versionName = \"2.2.21\""))
         assertTrue(s.contains("targetSdk = 36"))
     }
 

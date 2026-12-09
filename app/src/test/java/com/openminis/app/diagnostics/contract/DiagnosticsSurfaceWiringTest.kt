@@ -93,7 +93,7 @@ class DiagnosticsSurfaceWiringTest {
 
     @Test fun `the partial evidence names the real residual`() {
         val f = M.BY_GAP.getValue(Gap.REDACTION_RULE_UNIFICATION)
-        assertTrue(f.evidence.contains("ExitInfoCollector"))
+        assertTrue(f.mitigation.contains("ExitInfoCollector"))
         assertTrue(f.residual.contains("code_verifier"))
         assertTrue(f.residual.contains("native-crash"))
         val g = M.BY_GAP.getValue(Gap.METRICS_AND_SLO)
@@ -206,7 +206,7 @@ class DiagnosticsSurfaceWiringTest {
         assertTrue(s.contains("(board 04)"))
         assertTrue(s.contains("board 16"))
         assertTrue(s.contains("board17-1"))
-        assertTrue(s.contains("board 18"))
+        assertTrue(s.contains("board 13 / 14 / 18"))
         assertTrue(s.contains("board19-1"))
         assertTrue(s.contains("grows from 50"))
         assertTrue(s.contains("fun requiredGates("))
@@ -216,7 +216,7 @@ class DiagnosticsSurfaceWiringTest {
         val s = ProductionSources.read(
             "diagnostics/contract/DiagnosticsSurfaceContract.kt")
         assertTrue(s.contains("SCOPE LINE"))
-        assertTrue(s.contains("Board 19 owns the shape of a release"))
+        assertTrue(s.contains("board 19 owns the shape of a release"))
         assertTrue(s.contains("Board 20 owns the *evidence"))
         assertTrue(s.contains("DOCUMENT BASELINE"))
         assertTrue(s.contains("229-line"))
@@ -247,7 +247,7 @@ class DiagnosticsSurfaceWiringTest {
         val d = File(repoRoot(), "docs/observability.md").readText()
         for (x in listOf("# Observability and the run trace", "## The model",
             "## W3C context and GenAI attributes", "## Redaction and bounds",
-            "## The migration bridge", "## Wiring matrix (boards 1",
+            "## The migration bridge", "## Wiring matrix",
             "## Audit chain (board 04)", "## Known gaps",
             "04 (audit boundary pass)",
             "## Diagnostics and observability boundary (user-sequence board 20 / board20-1)",
@@ -354,7 +354,7 @@ class DiagnosticsSurfaceWiringTest {
         val d = File(repoRoot(), "docs/observability.md").readText()
         for (x in listOf("## The model", "## W3C context and GenAI attributes",
             "## Redaction and bounds", "## The migration bridge",
-            "## Wiring matrix (boards 1", "## Known gaps", "retry",
+            "## Wiring matrix", "## Known gaps", "retry",
             "traceparent", "SENSITIVE_KEYS", "toRunTrace")) {
             assertTrue("missing marker $x", d.contains(x))
         }

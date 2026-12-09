@@ -151,7 +151,7 @@ object I18nSurfaceContract {
             mitigation = "LiteralTextGuard.audit() pins 84 / 102 / 13 / 89 and the five-way split; withFullMigration() models the finished state; the new source-contract test asserts stringResource still appears in 128 files and that no literal was rewritten"),
 
         GapFact(Gap.DEFAULT_LOCALE_COMPLETENESS, Status.ABSENT,
-            "kept ABSENT as a capability statement: there is no independent production-side default-resource completeness checker. On the complete tree the default set IS complete (23 shards / 2 979 keys / 0 orphans); the board-22 94 / 92 figure was an incomplete-checkout artefact",
+            "0 hits for an independent default-resource completeness checker in main; kept ABSENT as a capability statement: there is no independent production-side default-resource completeness checker. On the complete tree the default set IS complete (23 shards / 2 979 keys / 0 orphans); the board-22 94 / 92 figure was an incomplete-checkout artefact",
             residual = "no independent parity/integrity tool enforces the default set; the coverage verifier is the only check and it is a CI script, not a build-time resource merge gate",
             mitigation = "documented in docs/i18n.md; the CI gate pins the orphan count at 0 so any regression fails the build; no separate merge-time checker is shipped"),
         GapFact(Gap.PSEUDOLOCALE_DEBUG_BUILD, Status.ABSENT,

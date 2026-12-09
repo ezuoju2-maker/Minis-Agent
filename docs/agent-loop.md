@@ -383,8 +383,7 @@ Zero `android.*`, zero `androidx.*`, zero `org.json` imports.
   consecutive failures) / DEAD_LETTER, `claim()` matching `pendingRunKey`,
   `coalesce()` recording `expectedAtMs / delayMs / missedCount`, plus
   `missingFields()` (8) and `sloSignals()` (6).
-- **`ScheduledTaskSurfaceContract.kt`** — **25 capabilities: 17 PROVIDED /
-  2 PARTIAL / 6 ABSENT**, continuing boards 8–15's 17→18→…→24;
+- **`ScheduledTaskSurfaceContract.kt`** — **25 capabilities: 17 PROVIDED / 2 PARTIAL / 6 ABSENT**, continuing boards 8–15's 17→18→…→24;
   `requiredGates()` grows from 46 to **47**; `line()` carries
   `trigger_kinds:4` / `repeat_modes:4` / `target_modes:4` /
   `existing_scheduled_tests:145` / `max_run_history:50`.

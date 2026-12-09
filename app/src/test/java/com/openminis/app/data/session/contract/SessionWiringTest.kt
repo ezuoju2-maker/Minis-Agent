@@ -270,7 +270,7 @@ class SessionWiringTest {
         val s = doc.readText()
         assertTrue(s.contains("## 十二、账号授权与配额（用户序列板块 12 / board12-1）"))
         assertTrue(s.contains("21 项能力：13 PROVIDED / 2 PARTIAL / 6 ABSENT"))
-        assertTrue(s.contains("requiredGates() 从 42 增至 **43**"))
+        assertTrue(s.contains("`requiredGates()` 从 42 增至 **43**"))
     }
 
     @Test fun `architecture docs gained the board 13 section`() {

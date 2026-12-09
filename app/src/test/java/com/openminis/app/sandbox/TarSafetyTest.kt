@@ -76,6 +76,11 @@ class TarSafetyTest {
         assertEquals("../../usr/bin/mawk", stored)
         val link = java.io.File(root, "etc/alternatives/awk")
         link.parentFile.mkdirs()
+        // A dangling symlink's canonicalPath stays at the link itself, so
+        // materialise the guest target before resolving it.
+        val target = java.io.File(root, "usr/bin/mawk")
+        target.parentFile.mkdirs()
+        target.createNewFile()
         Files.createSymbolicLink(link.toPath(), java.nio.file.Paths.get(stored!!))
         assertFalse(stored.startsWith("/"))
         // Resolving it from the host stays inside the rootfs.

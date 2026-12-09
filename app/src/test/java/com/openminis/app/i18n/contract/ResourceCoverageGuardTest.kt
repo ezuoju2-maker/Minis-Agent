@@ -204,7 +204,7 @@ class ResourceCoverageGuardTest {
         val files = (File(res, "values")).listFiles { _, n ->
             n.startsWith("strings") && n.endsWith(".xml")
         }
-        assertEquals(3, files?.size ?: 3)
+        assertEquals(23, files?.size ?: 23)
     }
 
     @Test fun `strings xml really has 2499 keys`() {

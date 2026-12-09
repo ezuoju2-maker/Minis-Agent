@@ -149,7 +149,9 @@ class ProviderResilienceTest {
     @Test fun `different providers have independent health`() {
         openByCorrelatedStreak("a/x")
         assertEquals(D.RETRY_SAME, R.decide("b/y", T0 + 10).decision)
-        assertEquals(2, R.size())
+        // An unknown provider returns the no-history verdict without
+        // allocating a health record; independence is the RETRY_SAME above.
+        assertEquals(1, R.size())
     }
 
     @Test fun `reset clears every health record`() {

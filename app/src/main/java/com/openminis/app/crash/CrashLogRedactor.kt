@@ -51,9 +51,17 @@ object CrashLogRedactor {
     fun redact(text: String): String {
         if (text.isEmpty()) return text
         var out = redactUnbounded(text)
+        var truncated = false
         out = out.lineSequence().joinToString("\n") { line ->
-            if (line.length > MAX_LINE) line.take(MAX_LINE) + "…" else line
+            if (line.length > MAX_LINE) {
+                truncated = true
+                line.take(MAX_LINE) + "…"
+            } else line
         }
-        return if (out.length > MAX_TOTAL) out.take(MAX_TOTAL) + "\n…truncated" else out
+        if (out.length > MAX_TOTAL) {
+            out = out.take(MAX_TOTAL)
+            truncated = true
+        }
+        return if (truncated) out + "\n…truncated" else out
     }
 }

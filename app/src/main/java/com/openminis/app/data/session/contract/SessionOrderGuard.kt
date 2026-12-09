@@ -138,20 +138,23 @@ object SessionOrderGuard {
         claimedSortOrder: Int,
         existing: List<MessageKey>,
     ): AllocateVerdict {
+        // Session ids are case-insensitive and whitespace-tolerant everywhere,
+        // including the NDJSON audit line.
+        val sid = sessionId.trim().lowercase()
         val sameId = existing.firstOrNull { it.id == messageId }
         if (sameId != null) {
-            return AllocateVerdict(sessionId, Allocate.REUSE, messageId,
+            return AllocateVerdict(sid, Allocate.REUSE, messageId,
                 claimedSortOrder, sameId.sortOrder,
                 "same-id-reuse-original-position", 0)
         }
         val occupied = existing.filter { it.sortOrder == claimedSortOrder }
         if (occupied.isNotEmpty()) {
             val next = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
-            return AllocateVerdict(sessionId, Allocate.COLLISION, messageId,
+            return AllocateVerdict(sid, Allocate.COLLISION, messageId,
                 claimedSortOrder, next,
                 "sort-order-collision-reallocate", occupied.size)
         }
-        return AllocateVerdict(sessionId, Allocate.INSERT, messageId,
+        return AllocateVerdict(sid, Allocate.INSERT, messageId,
             claimedSortOrder, claimedSortOrder, "clean-append", 0)
     }
 

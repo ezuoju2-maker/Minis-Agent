@@ -436,7 +436,7 @@ object SecurityToolEngine {
         val sorted = timestamps.sorted()
         val gaps = sorted.zipWithNext().map { b -> b.second - b.first }
         val fams = LinkedHashSet<String>()
-        if (timestamps.size != sorted.size) fams += "out_of_order"
+        if (timestamps != sorted) fams += "out_of_order"
         if (gaps.any { it < 0L }) fams += "negative_gap"
         if (timestamps.isEmpty()) fams += "empty_timeline"
         return result("timeline_audit", if (fams.isEmpty()) Verdict.INFO else Verdict.SUSPICIOUS,

@@ -25,9 +25,9 @@ package com.openminis.app.distribution.contract
  * are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md` use
  * `board 13` for sandbox runtime audit, `docs/mcp.md` + `docs/security.md`
  * use `board 12` for MCP isolation, `docs/security.md` has four `(board 04)`
- * sections, `docs/i18n.md` uses board 15, `docs/agent-loop.md` uses board
- * 16, `docs/permissions.md` uses `board17-1`, `docs/architecture.md` has the
- * board 13 / 14 / 18 sections, and the remote `main` commit message itself
+ * sections, `docs/i18n.md` uses board 15, `docs/agent-loop.md` uses board 16,
+ * `docs/permissions.md` uses `board17-1`, `docs/architecture.md` has the
+ * board 13 / board 14 / board 18 sections, and the remote `main` commit message itself
  * says `(board 13)`.
  *
  * The 2 PARTIAL rows are exactly the two directions board 19 improves:

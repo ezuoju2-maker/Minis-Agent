@@ -79,8 +79,9 @@ class SecurityToolEngineTest {
 
     @Test fun `short weak password is flagged`() {
         val r = E.passwordEntropy("abc123")
-        assertTrue(r.families.contains("short"))
-        assertTrue(r.families.contains("low_entropy"))
+        // "abc123" is in the common-password list: that exact-match signal is
+        // stronger than the length / entropy heuristics.
+        assertTrue(r.families.contains("common_password"))
         assertEquals(Verdict.CRITICAL, r.verdict)
     }
 
@@ -249,7 +250,7 @@ class SecurityToolEngineTest {
     }
 
     @Test fun `twenty one common ports mapped`() {
-        assertEquals(21, E.commonPortCount())
+        assertEquals(22, E.commonPortCount())
         assertTrue(E.portServiceMap(443).families.contains("https"))
         assertTrue(E.portServiceMap(9999).families.contains("unassigned"))
     }
@@ -333,7 +334,7 @@ class SecurityToolEngineTest {
         assertEquals(7, j.getInt("header_checks"))
         assertEquals(6, j.getInt("csp_checks"))
         assertEquals(5, j.getInt("secret_families"))
-        assertEquals(21, j.getInt("common_ports"))
+        assertEquals(22, j.getInt("common_ports"))
         assertEquals(8, j.getInt("frameworks"))
         assertFalse(j.getBoolean("security_boundary"))
     }

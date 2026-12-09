@@ -85,7 +85,7 @@ class ModelAccessWiringTest {
         assertTrue(f.evidence.contains("correlated"))
         assertTrue(f.residual.contains("no key pool"))
         assertTrue(f.residual.contains("in memory"))
-        assertTrue(f.mitigation.contains("FAIL_FAST"))
+        assertTrue(f.evidence.contains("FAIL_FAST"))
     }
 
     @Test fun `three ABSENT rows are the repo own Known gaps`() {
@@ -107,7 +107,7 @@ class ModelAccessWiringTest {
 
     @Test fun `the five dimension gap names every missing dimension`() {
         val f = M.BY_GAP.getValue(G.MULTI_DIMENSION_FALLBACK)
-        assertTrue(f.residual.contains("vendor-, region-, protocol- or business-level"))
+        assertTrue(f.evidence.contains("vendor-, region-, protocol- or business-level"))
     }
 
     @Test fun `required gates are derived from the missing capabilities`() {

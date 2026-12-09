@@ -18,7 +18,7 @@ def main() -> int:
         for case in root.iter("testcase"):
             for bad in list(case.findall("failure")) + list(case.findall("error")):
                 broken.append("%s.%s: %s" % (case.get("classname"), case.get("name"),
-                                             (bad.get("message") or "").splitlines()[0][:200]))
+                                             (bad.get("message") or "").splitlines()[0][:600]))
     line = "unit tests: %d run, %d failed, %d skipped" % (total, failed, skipped)
     print(line)
     for b in broken[:50]:
@@ -31,7 +31,7 @@ def main() -> int:
         shown = chunks[:9]
         for idx, chunk in enumerate(shown, 1):
             print("::error::FAILURES_%d/%d=" % (idx, len(shown)) + " | ".join(
-                b.replace("\n", " ").replace("|", "/")[:180] for b in chunk))
+                b.replace("\n", " ").replace("|", "/")[:500] for b in chunk))
         if len(chunks) > 9:
             print("::error::FAILURES_TRUNCATED=%d more failing tests" %
                   (len(broken) - 45))

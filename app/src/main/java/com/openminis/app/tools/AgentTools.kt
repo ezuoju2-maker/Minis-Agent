@@ -97,13 +97,14 @@ object AgentTools {
         add(McpNativeTools.gatewayDefinition())
         mcpTools.forEach { add(it) }
         if (!isHelper) add(com.openminis.app.tools.CheckpointRestoreTool.definition())
-        if (userAskExposed && !isHelper) add(com.openminis.app.agent.userask.UserAskPromptText.definition())
         // Board 24: publish the network-security toolchain as first-class
         // agent tools. Every name is registered in ToolCatalog.BUILT_IN under
         // Category.SECURITY so findUnregistered() and ToolCallPolicy.audit()
         // stay complete. Definitions are pure data; dispatch lives in
         // ChatViewModel -> SecurityToolGateway.
         addAll(com.openminis.app.security.tools.SecurityToolDefinitions.all())
+        // user_ask stays LAST whenever it is exposed (pinned by the wiring test).
+        if (userAskExposed && !isHelper) add(com.openminis.app.agent.userask.UserAskPromptText.definition())
     }
 
     private fun subAgentTaskDefinition(rosterNames: List<String>): AgentToolDefinition =
