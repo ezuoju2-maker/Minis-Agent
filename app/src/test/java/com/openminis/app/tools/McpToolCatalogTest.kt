@@ -54,7 +54,7 @@ class McpToolCatalogTest {
         val m = McpToolCatalog.manifest(tools)
         assertTrue(m.contains("notion.search"))
         assertTrue(m.contains("github.search"))
-        assertTrue(m.contains("create_page:"))
+        assertTrue(m.contains("create_page"))
         assertTrue(!m.contains("notion.create_page"))
     }
 

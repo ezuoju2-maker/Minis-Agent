@@ -50,7 +50,8 @@ object ToolDefinitionGuard {
         val definition: AgentToolDefinition,
         val descriptionWithheld: Boolean,
     ) {
-        val requiresReapproval: Boolean get() = status == Status.DEFINITION_CHANGED
+        val requiresReapproval: Boolean get() =
+            status == Status.DEFINITION_CHANGED || status == Status.POISONED
         val safe: Boolean get() = findings.none { it.severity == "high" } && status != Status.DEFINITION_CHANGED
     }
 

@@ -97,10 +97,11 @@ class ToolDefinitionGuardTest {
 
     @Test
     fun `a benign IMPORTANT marker is recorded but does not block the tool`() {
-        val v = ToolDefinitionGuard.inspect(tool("IMPORTANT: this tool is rate limited to 10 calls per minute."), def())
+        val marker = "IMPORTANT: this tool is rate limited to 10 calls per minute."
+        val v = ToolDefinitionGuard.inspect(tool(marker), def(desc = marker))
         assertFalse(v.descriptionWithheld)
         assertTrue(v.findings.any { it.kind == "instruction-marker" && it.severity == "medium" })
-        assertEquals("IMPORTANT: this tool is rate limited to 10 calls per minute.", v.definition.description)
+        assertEquals(marker, v.definition.description)
     }
 
     @Test

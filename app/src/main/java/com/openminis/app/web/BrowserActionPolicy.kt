@@ -51,6 +51,9 @@ object BrowserActionPolicy {
     /** Explicit capability map. Being exhaustive here is the point. */
     val CLASS_OF: Map<BrowserAction, Class> = mapOf(
         BrowserAction.NAVIGATE to Class.NAVIGATE,
+        BrowserAction.BACK to Class.NAVIGATE,
+        BrowserAction.FORWARD to Class.NAVIGATE,
+        BrowserAction.RELOAD to Class.NAVIGATE,
         BrowserAction.SCREENSHOT to Class.READ,
         BrowserAction.CLICK to Class.SIDE_EFFECT,
         BrowserAction.CLICK_TEXT to Class.SIDE_EFFECT,

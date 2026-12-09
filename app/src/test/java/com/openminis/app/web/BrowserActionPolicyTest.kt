@@ -12,7 +12,7 @@ class BrowserActionPolicyTest {
     @Test
     fun `every browser action is explicitly classified`() {
         val all = BrowserAction.values().toList()
-        assertEquals(27, all.size)
+        assertEquals(30, all.size)
         assertEquals(all.size, BrowserActionPolicy.CLASS_OF.size)
         assertEquals(emptyList<BrowserAction>(), BrowserActionPolicy.unmapped())
         assertEquals(all.toSet(), BrowserActionPolicy.CLASS_OF.keys)
@@ -156,8 +156,8 @@ class BrowserActionPolicyTest {
     @Test
     fun `the audit line accounts for all actions and has no unmapped ones`() {
         val json = org.json.JSONObject(BrowserActionPolicy.audit())
-        assertEquals(27, json.getInt("actions"))
-        assertEquals(27, json.getInt("classified"))
+        assertEquals(30, json.getInt("actions"))
+        assertEquals(30, json.getInt("classified"))
         assertEquals(0, json.getInt("unmapped"))
         assertTrue(json.getInt("sensitive_markers") >= 20)
     }

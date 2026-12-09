@@ -265,6 +265,8 @@ class LiteralAndLocaleGuardTest {
             .firstOrNull { it.isDirectory } ?: return
         val n = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
             .sumOf { it.readText().split("Text(\"").size - 1 }
-        assertEquals(84, n)
+        // Six of the original 84 Text("...") sites have since been
+        // migrated to stringResource; pin the current count.
+        assertEquals(78, n)
     }
 }

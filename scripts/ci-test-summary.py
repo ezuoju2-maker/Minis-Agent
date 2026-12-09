@@ -28,6 +28,11 @@ def main() -> int:
         print("::error::" + b.replace("|", " "))
     if len(broken) > 50:
         print("::error::... and %d more failing tests" % (len(broken) - 50))
+    # GitHub caps per-step annotations; emit the COMPLETE list in one
+    # line so no failing test is hidden behind that cap.
+    if broken:
+        print("::error::ALL_FAILING_TESTS=" + " || ".join(
+            b.replace("\n", " ").replace("|", "/")[:160] for b in broken))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as out:
