@@ -214,12 +214,25 @@ and a 95% ceiling. The effective percentage therefore rises with the window:
 12.5% at 32K, 79.4% at 200K, 95% at 1M. `compare()` reports whether the live
 policy fires `too-late-by-N`, `too-early-by-N` or `aligned`.
 
-Wiring is diagnostic in this round: `currentContextPolicy()` emits one
-`ctx-threshold` NDJSON line per policy query with the live threshold, the
-reserve-based suggestion and the diagnosis. `ContextPolicy` behaviour is
-unchanged, so the existing 32 golden-session tests keep their contract. The
-line makes a bad threshold visible in the trace before any behaviour is
-moved over.
+The tiers now carry the output ceiling. `ContextPolicy.forContextWindow` takes
+`maxOutputTokens` (the model's `maxOutputTokens`, defaulting to 8K) and subtracts
+everything above 8K from offload, offload target and compaction. A model allowed
+32K output therefore triggers 24K earlier on the same window: the request that
+crosses the line has to fit an answer of that size, and the old fixed reserves
+assumed an 8K reply. With an 8K ceiling every threshold is byte-identical to the
+previous release, which is why the golden-session tests keep their contract.
+
+The subtraction is absolute rather than proportional, for the reason the
+suggestion calculation above is: 10% of a 1M window is a second window, not a
+reserve. Below 32K the policy still refuses to compact at all — a summary call
+does not fit in a window that small — whatever the ceiling says.
+
+`AdaptiveCompactionThreshold.suggest()` remains the diagnostic that reports where
+a percentage-based trigger would sit against a reserve-based one, and
+`currentContextPolicy()` still emits one `ctx-threshold` line per policy query
+with the live threshold, the suggestion and the diagnosis. With the ceiling now
+applied to the live policy, that line's `diagnosis` field is what shows whether
+the tier reserves and the model's ceiling still agree.
 
 ## Tests
 
@@ -228,6 +241,7 @@ moved over.
 | Masking, ROI, idempotence, evidence, pairing | `data/context/ObservationMaskerTest` | 14 |
 | Constraint extraction, external-content immunity, reinjection | `data/context/ConstraintPinTest` | 10 |
 | Reserve-based trigger, clamps, diagnosis | `data/context/AdaptiveCompactionThresholdTest` | 10 |
+| Output ceiling moves every trigger, ladder ordering, tiny-window floor | `data/ContextPolicyOutputBudgetTest` | 8 |
 
-All three objects are pure JVM with no Android import; their behaviour is
+All four objects are pure JVM with no Android import; their behaviour is
 asserted without a ViewModel or a device.

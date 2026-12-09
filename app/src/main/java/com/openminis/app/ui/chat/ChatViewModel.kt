@@ -1906,10 +1906,12 @@ class ChatViewModel(
 
     private fun currentContextPolicy(): Pair<ContextPolicy, Int>? {
         val (window, isUserCap) = resolvedContextWindow() ?: return null
+        val outputCeiling = currentModelMaxOutputTokens
+            ?: com.openminis.app.data.context.AdaptiveCompactionThreshold.DEFAULT_MAX_OUTPUT
         val policy = if (isUserCap) {
             ContextPolicy.forUserCap(window)
         } else {
-            ContextPolicy.forContextWindow(window)
+            ContextPolicy.forContextWindow(window, outputCeiling)
         }
         // Diagnostic only: the reserve-based trigger is reported next to the
         // live policy so a window that fires too late or too early is visible
@@ -6363,7 +6365,11 @@ class ChatViewModel(
     ) {
         val sid = activeSessionId
         val policy = currentContextPolicy()?.takeIf { it.second == contextWindow }?.first
-            ?: ContextPolicy.forContextWindow(contextWindow)
+            ?: ContextPolicy.forContextWindow(
+                contextWindow,
+                currentModelMaxOutputTokens
+                    ?: com.openminis.app.data.context.AdaptiveCompactionThreshold.DEFAULT_MAX_OUTPUT,
+            )
 
         if (!force && policy.offloadThreshold == 0) {
             return

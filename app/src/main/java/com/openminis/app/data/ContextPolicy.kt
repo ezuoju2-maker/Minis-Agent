@@ -66,35 +66,68 @@ data class ContextPolicy(
             manualCompactAllowed = true,
         )
 
-        fun forContextWindow(contextWindow: Int): ContextPolicy = when {
-            contextWindow < 32_000 -> ContextPolicy(
-                offloadThreshold = 0,
-                offloadTarget = 0,
-                compactThreshold = 0,
-                exhaustedOnly = true,
-                manualCompactAllowed = false,
-            )
-            contextWindow < 64_000 -> ContextPolicy(
-                offloadThreshold = contextWindow - 10_000,
-                offloadTarget = contextWindow - 15_000,
-                compactThreshold = 0,
-                exhaustedOnly = true,
-                manualCompactAllowed = true,
-            )
-            contextWindow < 128_000 -> ContextPolicy(
-                offloadThreshold = contextWindow - 20_000,
-                offloadTarget = contextWindow - 30_000,
-                compactThreshold = contextWindow - 10_000,
-                exhaustedOnly = false,
-                manualCompactAllowed = true,
-            )
-            else -> ContextPolicy(
-                offloadThreshold = contextWindow - 40_000,
-                offloadTarget = contextWindow - 60_000,
-                compactThreshold = contextWindow - 20_000,
-                exhaustedOnly = false,
-                manualCompactAllowed = true,
-            )
+        /** Smallest trigger worth firing: below this a summary costs more than it saves. */
+        const val MIN_TRIGGER = 4_000
+
+        /**
+         * Reserve-based tiers, now sized by the model's output ceiling.
+         *
+         * The tiers below were written for an 8K completion. A model allowed 32K
+         * output needs every trigger moved 24K earlier: otherwise the request that
+         * crosses the line still has to fit an answer that no longer does, which is
+         * the overflow the trigger exists to prevent. The adjustment is a
+         * subtraction, not a ratio, for the same reason Claude Code subtracts an
+         * absolute buffer: a percentage of a 1M window is not a reserve, it is a
+         * second window.
+         */
+        fun forContextWindow(
+            contextWindow: Int,
+            maxOutputTokens: Int = com.openminis.app.data.context.AdaptiveCompactionThreshold.DEFAULT_MAX_OUTPUT,
+        ): ContextPolicy {
+            val extra = (maxOutputTokens -
+                com.openminis.app.data.context.AdaptiveCompactionThreshold.DEFAULT_MAX_OUTPUT).coerceAtLeast(0)
+            fun earlier(base: Int): Int = (base - extra).coerceAtLeast(MIN_TRIGGER)
+            fun belowOffload(base: Int, offload: Int): Int =
+                (base - extra).coerceAtMost(offload - 1_000).coerceAtLeast(1_000)
+            return when {
+                contextWindow < 32_000 -> ContextPolicy(
+                    offloadThreshold = 0,
+                    offloadTarget = 0,
+                    compactThreshold = 0,
+                    exhaustedOnly = true,
+                    manualCompactAllowed = false,
+                )
+                contextWindow < 64_000 -> {
+                    val offload = earlier(contextWindow - 10_000)
+                    ContextPolicy(
+                        offloadThreshold = offload,
+                        offloadTarget = belowOffload(contextWindow - 15_000, offload),
+                        compactThreshold = 0,
+                        exhaustedOnly = true,
+                        manualCompactAllowed = true,
+                    )
+                }
+                contextWindow < 128_000 -> {
+                    val offload = earlier(contextWindow - 20_000)
+                    ContextPolicy(
+                        offloadThreshold = offload,
+                        offloadTarget = belowOffload(contextWindow - 30_000, offload),
+                        compactThreshold = earlier(contextWindow - 10_000),
+                        exhaustedOnly = false,
+                        manualCompactAllowed = true,
+                    )
+                }
+                else -> {
+                    val offload = earlier(contextWindow - 40_000)
+                    ContextPolicy(
+                        offloadThreshold = offload,
+                        offloadTarget = belowOffload(contextWindow - 60_000, offload),
+                        compactThreshold = earlier(contextWindow - 20_000),
+                        exhaustedOnly = false,
+                        manualCompactAllowed = true,
+                    )
+                }
+            }
         }
     }
 }
