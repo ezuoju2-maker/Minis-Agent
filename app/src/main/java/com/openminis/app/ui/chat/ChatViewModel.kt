@@ -7129,621 +7129,628 @@ class ChatViewModel(
             var collectDone = false
             var retryAttempt = 0
             var callbackReminder: QueuedCallbackReminder.Plan? = null
-            while (!collectDone) {
-                val liveProblem = currentIdentity?.let { id ->
-                    val inst = providerRepository.instance(id.instanceId)
-                    ProviderAvailability.problem(instanceExists = inst != null, instanceEnabled = inst?.isEnabled == true)
-                }
-                if (liveProblem != null) {
-                    val id = currentIdentity!!
-                    AppLogger.warning(
-                        TAG_STREAM,
-                        "[ProviderLiveCheck] ${id.modelName} (${id.instanceLabel}) $liveProblem — " +
-                            "group=${_selectedGroupId.value != null}",
-                    )
-                    if (_selectedGroupId.value == null) {
-                        throw com.openminis.app.data.model.LLMError.ProviderError(
-                            when (liveProblem) {
-                                ProviderAvailability.Problem.REMOVED ->
-                                    context.getString(R.string.provider_live_check_removed_message, id.instanceLabel, id.modelName)
-                                ProviderAvailability.Problem.DISABLED ->
-                                    context.getString(R.string.provider_live_check_disabled_message, id.instanceLabel, id.modelName)
-                            },
-                        )
+            // ART refuses to verify a single method above 65,535 code units; this
+            // loop alone used to be a third of runAgentLoopBody. Keep it a local
+            // function so the enclosing method stays verifiable on API 26+.
+            suspend fun collectStreamTurn() {
+                while (!collectDone) {
+                    val liveProblem = currentIdentity?.let { id ->
+                        val inst = providerRepository.instance(id.instanceId)
+                        ProviderAvailability.problem(instanceExists = inst != null, instanceEnabled = inst?.isEnabled == true)
                     }
-                }
-                try {
                     if (liveProblem != null) {
-                        throw com.openminis.app.data.model.LLMError.ProviderError(
-                            context.getString(
-                                if (liveProblem == ProviderAvailability.Problem.REMOVED) R.string.provider_live_check_removed
-                                else R.string.provider_live_check_disabled,
-                            ),
+                        val id = currentIdentity!!
+                        AppLogger.warning(
+                            TAG_STREAM,
+                            "[ProviderLiveCheck] ${id.modelName} (${id.instanceLabel}) $liveProblem — " +
+                                "group=${_selectedGroupId.value != null}",
                         )
-                    }
-                    (currentProvider as? com.openminis.app.provider.anthropic.AnthropicProvider)
-                        ?.enhancedCache = _enhancedCacheEnabled.value
-                    val streamStartMs = android.os.SystemClock.elapsedRealtime()
-                    val firstChunkSeen = java.util.concurrent.atomic.AtomicBoolean(false)
-                    val diagSid = activeSessionId
-                    println(
-                        "[T-STALL-DIAG] stream REQUEST-OUT sid=$diagSid turn=$turn " +
-                            "provider=${currentProvider.javaClass.simpleName} " +
-                            "historySize=${agentHistory.size}",
-                    )
-                    val firstChunkWatchdog = viewModelScope.launch(Dispatchers.IO) {
-                        var waited = 0L
-                        while (!firstChunkSeen.get()) {
-                            kotlinx.coroutines.delay(10_000L)
-                            if (firstChunkSeen.get()) break
-                            waited += 10_000L
-                            println(
-                                "[T-STALL-DIAG] stream NO-FIRST-CHUNK sid=$diagSid turn=$turn " +
-                                    "waitedMs=$waited provider=${currentProvider.javaClass.simpleName} " +
-                                    "— request sent, provider has returned NOTHING (not even message_start)",
+                        if (_selectedGroupId.value == null) {
+                            throw com.openminis.app.data.model.LLMError.ProviderError(
+                                when (liveProblem) {
+                                    ProviderAvailability.Problem.REMOVED ->
+                                        context.getString(R.string.provider_live_check_removed_message, id.instanceLabel, id.modelName)
+                                    ProviderAvailability.Problem.DISABLED ->
+                                        context.getString(R.string.provider_live_check_disabled_message, id.instanceLabel, id.modelName)
+                                },
                             )
                         }
                     }
                     try {
-                    val scriptedTurn = pendingScriptedTurn?.takeUnless { helperWrapUpInjected }
-                    pendingScriptedTurn = null
-                    val turnChunks: kotlinx.coroutines.flow.Flow<LLMStreamChunk> = if (scriptedTurn != null) {
-                        AppLogger.info(
-                            TAG_STREAM,
-                            "[ScheduledPrefill] turn=$turn streaming ${scriptedTurn.calls.size} prefilled tool call(s) " +
-                                "[${scriptedTurn.calls.joinToString { it.toolName + ":" + it.id }}] in place of a model request",
-                        )
-                        kotlinx.coroutines.flow.flowOf(*scriptedTurn.asStreamChunks().toTypedArray())
-                    } else {
-                        if (personaReminderIsDue(lastContextTokens)) {
-                            appendPersonaReminderToHistory(lastContextTokens)
+                        if (liveProblem != null) {
+                            throw com.openminis.app.data.model.LLMError.ProviderError(
+                                context.getString(
+                                    if (liveProblem == ProviderAvailability.Problem.REMOVED) R.string.provider_live_check_removed
+                                    else R.string.provider_live_check_disabled,
+                                ),
+                            )
                         }
-                        var dispatchInputTokens = 0
-                        val requestContext = RequestContextBuilder.build(requestContextInput()) { outboundHistory ->
-                            dispatchInputTokens = recordContextDispatch(outboundHistory, currentProvider.model)
+                        (currentProvider as? com.openminis.app.provider.anthropic.AnthropicProvider)
+                            ?.enhancedCache = _enhancedCacheEnabled.value
+                        val streamStartMs = android.os.SystemClock.elapsedRealtime()
+                        val firstChunkSeen = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val diagSid = activeSessionId
+                        println(
+                            "[T-STALL-DIAG] stream REQUEST-OUT sid=$diagSid turn=$turn " +
+                                "provider=${currentProvider.javaClass.simpleName} " +
+                                "historySize=${agentHistory.size}",
+                        )
+                        val firstChunkWatchdog = viewModelScope.launch(Dispatchers.IO) {
+                            var waited = 0L
+                            while (!firstChunkSeen.get()) {
+                                kotlinx.coroutines.delay(10_000L)
+                                if (firstChunkSeen.get()) break
+                                waited += 10_000L
+                                println(
+                                    "[T-STALL-DIAG] stream NO-FIRST-CHUNK sid=$diagSid turn=$turn " +
+                                        "waitedMs=$waited provider=${currentProvider.javaClass.simpleName} " +
+                                        "— request sent, provider has returned NOTHING (not even message_start)",
+                                )
+                            }
+                        }
+                        try {
+                        val scriptedTurn = pendingScriptedTurn?.takeUnless { helperWrapUpInjected }
+                        pendingScriptedTurn = null
+                        val turnChunks: kotlinx.coroutines.flow.Flow<LLMStreamChunk> = if (scriptedTurn != null) {
                             AppLogger.info(
-                                TAG,
-                                "[CtxMeter] dispatch model=${currentModel?.id ?: "?"} estimate=$lastDispatchEstimate " +
-                                    "ratio=${"%.3f".format(lastDispatchRatio)} predicted=$dispatchInputTokens " +
-                                    "maxTokens=${dynamicMaxTokens(currentProvider, dispatchInputTokens)}",
+                                TAG_STREAM,
+                                "[ScheduledPrefill] turn=$turn streaming ${scriptedTurn.calls.size} prefilled tool call(s) " +
+                                    "[${scriptedTurn.calls.joinToString { it.toolName + ":" + it.id }}] in place of a model request",
+                            )
+                            kotlinx.coroutines.flow.flowOf(*scriptedTurn.asStreamChunks().toTypedArray())
+                        } else {
+                            if (personaReminderIsDue(lastContextTokens)) {
+                                appendPersonaReminderToHistory(lastContextTokens)
+                            }
+                            var dispatchInputTokens = 0
+                            val requestContext = RequestContextBuilder.build(requestContextInput()) { outboundHistory ->
+                                dispatchInputTokens = recordContextDispatch(outboundHistory, currentProvider.model)
+                                AppLogger.info(
+                                    TAG,
+                                    "[CtxMeter] dispatch model=${currentModel?.id ?: "?"} estimate=$lastDispatchEstimate " +
+                                        "ratio=${"%.3f".format(lastDispatchRatio)} predicted=$dispatchInputTokens " +
+                                        "maxTokens=${dynamicMaxTokens(currentProvider, dispatchInputTokens)}",
+                                )
+                            }
+                            var requestMessages = requestContext.messages
+                            if (!helperWrapUpInjected) {
+                                val reminder = callbackReminder ?: QueuedCallbackReminder.plan(_promptQueue.value)
+                                val withReminder = reminder?.let { QueuedCallbackReminder.inject(requestMessages, it.text) }
+                                if (reminder != null && withReminder != null) {
+                                    AppLogger.info(
+                                        TAG_STREAM,
+                                        "[CallbackReminder] turn=$turn request carries a reminder for ${reminder.promptIds.size} queued " +
+                                            "sub agent result(s)${if (callbackReminder != null) " (retry, same text)" else ""}",
+                                    )
+                                    callbackReminder = reminder
+                                    requestMessages = withReminder
+                                }
+                            }
+                            currentProvider.streamMessage(
+                                requestMessages,
+                                loopSystemPrompt, dynamicMaxTokens(currentProvider, dispatchInputTokens),
+                                tools = if (helperWrapUpInjected) emptyList() else agentTools,
+                                thinkingLevel = if (currentProvider.model.supportsReasoning == true) _thinkingLevel.value else ThinkingLevel.OFF,
                             )
                         }
-                        var requestMessages = requestContext.messages
-                        if (!helperWrapUpInjected) {
-                            val reminder = callbackReminder ?: QueuedCallbackReminder.plan(_promptQueue.value)
-                            val withReminder = reminder?.let { QueuedCallbackReminder.inject(requestMessages, it.text) }
-                            if (reminder != null && withReminder != null) {
-                                AppLogger.info(
-                                    TAG_STREAM,
-                                    "[CallbackReminder] turn=$turn request carries a reminder for ${reminder.promptIds.size} queued " +
-                                        "sub agent result(s)${if (callbackReminder != null) " (retry, same text)" else ""}",
-                                )
-                                callbackReminder = reminder
-                                requestMessages = withReminder
-                            }
+                        attemptUsage = null
+                        turnChunks.collect { chunk ->
+                    if (firstChunkSeen.compareAndSet(false, true)) {
+                        callbackReminder?.let { sent ->
+                            _promptQueue.update { QueuedCallbackReminder.markSent(it, sent) }
+                            AppLogger.info(TAG_STREAM, "[CallbackReminder] turn=$turn marked ${sent.promptIds.size} queued sub agent result(s) as reminded")
                         }
-                        currentProvider.streamMessage(
-                            requestMessages,
-                            loopSystemPrompt, dynamicMaxTokens(currentProvider, dispatchInputTokens),
-                            tools = if (helperWrapUpInjected) emptyList() else agentTools,
-                            thinkingLevel = if (currentProvider.model.supportsReasoning == true) _thinkingLevel.value else ThinkingLevel.OFF,
+                        _autoRetryAttempt.value = 0
+                        _autoRetryCountdown.value = 0
+                        println(
+                            "[T-STALL-DIAG] stream FIRST-CHUNK sid=$diagSid turn=$turn " +
+                                "ttfbMs=${android.os.SystemClock.elapsedRealtime() - streamStartMs} " +
+                                "kind=${chunk.javaClass.simpleName}",
                         )
                     }
-                    attemptUsage = null
-                    turnChunks.collect { chunk ->
-                if (firstChunkSeen.compareAndSet(false, true)) {
-                    callbackReminder?.let { sent ->
-                        _promptQueue.update { QueuedCallbackReminder.markSent(it, sent) }
-                        AppLogger.info(TAG_STREAM, "[CallbackReminder] turn=$turn marked ${sent.promptIds.size} queued sub agent result(s) as reminded")
-                    }
-                    _autoRetryAttempt.value = 0
-                    _autoRetryCountdown.value = 0
-                    println(
-                        "[T-STALL-DIAG] stream FIRST-CHUNK sid=$diagSid turn=$turn " +
-                            "ttfbMs=${android.os.SystemClock.elapsedRealtime() - streamStartMs} " +
-                            "kind=${chunk.javaClass.simpleName}",
-                    )
-                }
-                when (chunk) {
-                    is LLMStreamChunk.ThinkingDelta -> {
-                        turnThinking.append(chunk.text)
-                        SessionActivityTracker.setThinking(true)
-                        val thinkIdx = allToolBlocks.indexOfFirst { it.kind == "thinking" && it.id == "thinking_$turn" }
-                        if (thinkIdx < 0) {
-                            allToolBlocks.add(AssistantBlock(
-                                id = "thinking_$turn",
-                                kind = "thinking",
-                                content = turnThinking.toString(),
-                                toolTitle = "思考过程",
-                            ))
-                        } else {
-                            allToolBlocks[thinkIdx] = allToolBlocks[thinkIdx].copy(content = turnThinking.toString())
-                        }
-                        withContext(Dispatchers.Main) {
-                            updateAssistantMessage(assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks)
-                        }
-                    }
-                    is LLMStreamChunk.Text -> {
-                        SessionActivityTracker.setThinking(false)
-                        if (!didStopStaleReadAloud) {
-                            didStopStaleReadAloud = true
-                            _stopStaleReadAloud.tryEmit(Unit)
-                        }
-                        val thinkIdx = allToolBlocks.indexOfFirst { it.kind == "thinking" && it.id == "thinking_$turn" }
-                        if (thinkIdx >= 0 && allToolBlocks[thinkIdx].toolStatus != ToolBlockStatus.SUCCESS) {
-                            allToolBlocks[thinkIdx] = allToolBlocks[thinkIdx].copy(toolStatus = ToolBlockStatus.SUCCESS)
-                        }
-                        turnTextSb.append(chunk.text)
-                        val lastIdx = allToolBlocks.lastIndex
-                        val monolithic = currentProvider.streamTextIsMonolithic
-                        val activeSb = if (monolithic && turnTextBlockIdx >= 0 && currentTextBlockSb != null) {
-                            if (!loggedPostToolTextMerge &&
-                                allToolBlocks.subList(turnTextBlockIdx + 1, allToolBlocks.size).any { it.kind == "tool_use" }
-                            ) {
-                                loggedPostToolTextMerge = true
-                                AppLogger.info(
-                                    TAG_STREAM,
-                                    "[T-android-tool-splits-reply-fix] post-tool_calls content delta merged into pre-tool text block (model=${currentProvider.model.id})",
-                                )
-                            }
-                            currentTextBlockSb!!.append(chunk.text)
-                            currentTextBlockSb!!
-                        } else if (!monolithic && lastIdx >= 0 && allToolBlocks[lastIdx].kind == "text" && currentTextBlockSb != null) {
-                            currentTextBlockSb!!.append(chunk.text)
-                            currentTextBlockSb!!
-                        } else {
-                            val freshSb = StringBuilder(chunk.text)
-                            currentTextBlockSb = freshSb
-                            val block = AssistantBlock(
-                                id = "text_${turn}_${allToolBlocks.size}",
-                                kind = "text",
-                                content = chunk.text,
-                            )
-                            if (monolithic) {
-                                val firstToolIdx = (turnStartBlockIndex until allToolBlocks.size)
-                                    .firstOrNull { allToolBlocks[it].kind == "tool_use" }
-                                if (firstToolIdx != null) {
-                                    allToolBlocks.add(firstToolIdx, block)
-                                    turnTextBlockIdx = firstToolIdx
-                                } else {
-                                    allToolBlocks.add(block)
-                                    turnTextBlockIdx = allToolBlocks.lastIndex
-                                }
+                    when (chunk) {
+                        is LLMStreamChunk.ThinkingDelta -> {
+                            turnThinking.append(chunk.text)
+                            SessionActivityTracker.setThinking(true)
+                            val thinkIdx = allToolBlocks.indexOfFirst { it.kind == "thinking" && it.id == "thinking_$turn" }
+                            if (thinkIdx < 0) {
+                                allToolBlocks.add(AssistantBlock(
+                                    id = "thinking_$turn",
+                                    kind = "thinking",
+                                    content = turnThinking.toString(),
+                                    toolTitle = "思考过程",
+                                ))
                             } else {
-                                allToolBlocks.add(block)
+                                allToolBlocks[thinkIdx] = allToolBlocks[thinkIdx].copy(content = turnThinking.toString())
                             }
-                            freshSb
-                        }
-                        pendingChunkSb.append(chunk.text)
-                        val len = turnTextSb.length
-                        val unflushed = len - lastFlushedLen
-                        val throttle = textDeltaThrottleMs(len)
-                        val newlineFlush = len < 5_000 && chunk.text.contains('\n') && unflushed >= 50
-                        val nowMs = System.currentTimeMillis()
-                        if (nowMs - lastUiUpdateMs >= throttle || newlineFlush) {
-                            lastUiUpdateMs = nowMs
-                            lastFlushedLen = len
-                            pendingChunkSb.setLength(0)
-                            materializeActiveTextBlock()
-                            val turnSnap = turnTextSb.toString()
-                            withContext(Dispatchers.Main) {
-                                com.openminis.app.diagnostics.StreamJitterProbe.publish("publish", accumulatedText.length + turnSnap.length)
-                                updateAssistantMessage(assistantId, accumulatedText + turnSnap, true, allToolBlocks)
-                            }
-                        }
-                    }
-                    is LLMStreamChunk.ToolUseStart -> {
-                        val toolUseId = dedupeToolStartId(chunk.id)
-                        android.util.Log.d("ToolChain[VM]", "[turn=$turn] ToolUseStart id=$toolUseId name=${chunk.name}")
-                        val thinkIdx = allToolBlocks.indexOfFirst { it.kind == "thinking" && it.id == "thinking_$turn" }
-                        if (thinkIdx >= 0 && allToolBlocks[thinkIdx].toolStatus != ToolBlockStatus.SUCCESS) {
-                            allToolBlocks[thinkIdx] = allToolBlocks[thinkIdx].copy(toolStatus = ToolBlockStatus.SUCCESS)
-                        }
-                        if (turnTextSb.isNotEmpty() && pendingChunkSb.isNotEmpty()) {
-                            pendingChunkSb.setLength(0)
-                            lastUiUpdateMs = System.currentTimeMillis()
-                            lastFlushedLen = turnTextSb.length
-                            materializeActiveTextBlock()
-                            if (!currentProvider.streamTextIsMonolithic) {
-                                currentTextBlockSb = null
-                            }
-                            val turnSnap = turnTextSb.toString()
-                            withContext(Dispatchers.Main) {
-                                com.openminis.app.diagnostics.StreamJitterProbe.publish("pretool-flush", accumulatedText.length + turnSnap.length)
-                                updateAssistantMessage(assistantId, accumulatedText + turnSnap, true, allToolBlocks)
-                            }
-                            yield()
-                        }
-                        lastFileToolInputMs = 0L
-                        lastOtherToolInputMs = 0L
-                        if (allToolBlocks.none { it.id == toolUseId }) {
-                            allToolBlocks.add(AssistantBlock(
-                                id = toolUseId,
-                                kind = "tool_use",
-                                toolName = chunk.name,
-                                toolStatus = ToolBlockStatus.STREAMING,
-                                toolTitle = friendlyToolTitle(chunk.name),
-                                startTimeMs = System.currentTimeMillis(),
-                            ))
                             withContext(Dispatchers.Main) {
                                 updateAssistantMessage(assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks)
                             }
                         }
-                    }
-                    is LLMStreamChunk.ToolInputDelta -> {
-                        val toolInputId = dedupeToolInputId(chunk.id)
-                        if (AppLogger.traceEnabled) {
-                            android.util.Log.d("ToolChain[VM]", "[turn=$turn] ToolInputDelta id=$toolInputId len=${chunk.accumulated.length}")
-                        }
-                        val ring = toolInputChunkRings.getOrPut(toolInputId) { mutableListOf() }
-                        ring.add(chunk.accumulated)
-                        if (ring.size > TOOL_INPUT_CHUNK_RING_MAX) {
-                            ring.subList(0, ring.size - TOOL_INPUT_CHUNK_RING_MAX).clear()
-                        }
-                        val idx = allToolBlocks.indexOfFirst { it.id == toolInputId }
-                        if (idx >= 0) {
-                            val prev = allToolBlocks[idx]
-                            val partialTitle = extractPartialStringValue("tool_title", chunk.accumulated)
-                            val liveTitle = when {
-                                !partialTitle.isNullOrEmpty() -> partialTitle
-                                prev.toolTitle.isNotEmpty() && prev.toolTitle != prev.toolName -> prev.toolTitle
-                                else -> friendlyToolTitle(prev.toolName)
+                        is LLMStreamChunk.Text -> {
+                            SessionActivityTracker.setThinking(false)
+                            if (!didStopStaleReadAloud) {
+                                didStopStaleReadAloud = true
+                                _stopStaleReadAloud.tryEmit(Unit)
                             }
-                            allToolBlocks[idx] = prev.copy(
-                                toolArgs = chunk.accumulated,
-                                toolTitle = liveTitle,
-                                content = "",
-                            )
-                            val toolName = prev.toolName
-                            val isHeavyFileTool = toolName == "file_write" || toolName == "file_edit"
-                            val gateMs = if (isHeavyFileTool) 1_000L else 200L
+                            val thinkIdx = allToolBlocks.indexOfFirst { it.kind == "thinking" && it.id == "thinking_$turn" }
+                            if (thinkIdx >= 0 && allToolBlocks[thinkIdx].toolStatus != ToolBlockStatus.SUCCESS) {
+                                allToolBlocks[thinkIdx] = allToolBlocks[thinkIdx].copy(toolStatus = ToolBlockStatus.SUCCESS)
+                            }
+                            turnTextSb.append(chunk.text)
+                            val lastIdx = allToolBlocks.lastIndex
+                            val monolithic = currentProvider.streamTextIsMonolithic
+                            val activeSb = if (monolithic && turnTextBlockIdx >= 0 && currentTextBlockSb != null) {
+                                if (!loggedPostToolTextMerge &&
+                                    allToolBlocks.subList(turnTextBlockIdx + 1, allToolBlocks.size).any { it.kind == "tool_use" }
+                                ) {
+                                    loggedPostToolTextMerge = true
+                                    AppLogger.info(
+                                        TAG_STREAM,
+                                        "[T-android-tool-splits-reply-fix] post-tool_calls content delta merged into pre-tool text block (model=${currentProvider.model.id})",
+                                    )
+                                }
+                                currentTextBlockSb!!.append(chunk.text)
+                                currentTextBlockSb!!
+                            } else if (!monolithic && lastIdx >= 0 && allToolBlocks[lastIdx].kind == "text" && currentTextBlockSb != null) {
+                                currentTextBlockSb!!.append(chunk.text)
+                                currentTextBlockSb!!
+                            } else {
+                                val freshSb = StringBuilder(chunk.text)
+                                currentTextBlockSb = freshSb
+                                val block = AssistantBlock(
+                                    id = "text_${turn}_${allToolBlocks.size}",
+                                    kind = "text",
+                                    content = chunk.text,
+                                )
+                                if (monolithic) {
+                                    val firstToolIdx = (turnStartBlockIndex until allToolBlocks.size)
+                                        .firstOrNull { allToolBlocks[it].kind == "tool_use" }
+                                    if (firstToolIdx != null) {
+                                        allToolBlocks.add(firstToolIdx, block)
+                                        turnTextBlockIdx = firstToolIdx
+                                    } else {
+                                        allToolBlocks.add(block)
+                                        turnTextBlockIdx = allToolBlocks.lastIndex
+                                    }
+                                } else {
+                                    allToolBlocks.add(block)
+                                }
+                                freshSb
+                            }
+                            pendingChunkSb.append(chunk.text)
+                            val len = turnTextSb.length
+                            val unflushed = len - lastFlushedLen
+                            val throttle = textDeltaThrottleMs(len)
+                            val newlineFlush = len < 5_000 && chunk.text.contains('\n') && unflushed >= 50
                             val nowMs = System.currentTimeMillis()
-                            val lastTs = if (isHeavyFileTool) lastFileToolInputMs else lastOtherToolInputMs
-                            if (nowMs - lastTs >= gateMs) {
-                                if (isHeavyFileTool) lastFileToolInputMs = nowMs
-                                else lastOtherToolInputMs = nowMs
+                            if (nowMs - lastUiUpdateMs >= throttle || newlineFlush) {
+                                lastUiUpdateMs = nowMs
+                                lastFlushedLen = len
+                                pendingChunkSb.setLength(0)
+                                materializeActiveTextBlock()
+                                val turnSnap = turnTextSb.toString()
+                                withContext(Dispatchers.Main) {
+                                    com.openminis.app.diagnostics.StreamJitterProbe.publish("publish", accumulatedText.length + turnSnap.length)
+                                    updateAssistantMessage(assistantId, accumulatedText + turnSnap, true, allToolBlocks)
+                                }
+                            }
+                        }
+                        is LLMStreamChunk.ToolUseStart -> {
+                            val toolUseId = dedupeToolStartId(chunk.id)
+                            android.util.Log.d("ToolChain[VM]", "[turn=$turn] ToolUseStart id=$toolUseId name=${chunk.name}")
+                            val thinkIdx = allToolBlocks.indexOfFirst { it.kind == "thinking" && it.id == "thinking_$turn" }
+                            if (thinkIdx >= 0 && allToolBlocks[thinkIdx].toolStatus != ToolBlockStatus.SUCCESS) {
+                                allToolBlocks[thinkIdx] = allToolBlocks[thinkIdx].copy(toolStatus = ToolBlockStatus.SUCCESS)
+                            }
+                            if (turnTextSb.isNotEmpty() && pendingChunkSb.isNotEmpty()) {
+                                pendingChunkSb.setLength(0)
+                                lastUiUpdateMs = System.currentTimeMillis()
+                                lastFlushedLen = turnTextSb.length
+                                materializeActiveTextBlock()
+                                if (!currentProvider.streamTextIsMonolithic) {
+                                    currentTextBlockSb = null
+                                }
+                                val turnSnap = turnTextSb.toString()
+                                withContext(Dispatchers.Main) {
+                                    com.openminis.app.diagnostics.StreamJitterProbe.publish("pretool-flush", accumulatedText.length + turnSnap.length)
+                                    updateAssistantMessage(assistantId, accumulatedText + turnSnap, true, allToolBlocks)
+                                }
+                                yield()
+                            }
+                            lastFileToolInputMs = 0L
+                            lastOtherToolInputMs = 0L
+                            if (allToolBlocks.none { it.id == toolUseId }) {
+                                allToolBlocks.add(AssistantBlock(
+                                    id = toolUseId,
+                                    kind = "tool_use",
+                                    toolName = chunk.name,
+                                    toolStatus = ToolBlockStatus.STREAMING,
+                                    toolTitle = friendlyToolTitle(chunk.name),
+                                    startTimeMs = System.currentTimeMillis(),
+                                ))
                                 withContext(Dispatchers.Main) {
                                     updateAssistantMessage(assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks)
                                 }
                             }
                         }
-                    }
-                    is LLMStreamChunk.ToolCallComplete -> {
-                        val toolCompleteId = dedupeToolCompleteId(chunk.id)
-                        android.util.Log.d("ToolChain[VM]", "[turn=$turn] ToolCallComplete id=$toolCompleteId name=${chunk.name} args=${chunk.args.toString().take(300)}")
-                        toolCalls.add(Triple(toolCompleteId, chunk.name, chunk.args))
-                        chunk.thoughtSignature?.let { toolCallSignatures[toolCompleteId] = it }
-                        val idx = allToolBlocks.indexOfFirst { it.id == toolCompleteId }
-                        if (idx >= 0) {
-                            val providedTitle = chunk.args.optString("tool_title", "").takeIf { it.isNotEmpty() }
-                            val title = providedTitle ?: friendlyToolTitle(chunk.name)
-                            allToolBlocks[idx] = allToolBlocks[idx].copy(
-                                toolStatus = ToolBlockStatus.PENDING,
-                                toolTitle = title,
-                                toolArgs = chunk.args.toString(),
-                                content = "",
-                                thoughtSignature = chunk.thoughtSignature ?: allToolBlocks[idx].thoughtSignature,
+                        is LLMStreamChunk.ToolInputDelta -> {
+                            val toolInputId = dedupeToolInputId(chunk.id)
+                            if (AppLogger.traceEnabled) {
+                                android.util.Log.d("ToolChain[VM]", "[turn=$turn] ToolInputDelta id=$toolInputId len=${chunk.accumulated.length}")
+                            }
+                            val ring = toolInputChunkRings.getOrPut(toolInputId) { mutableListOf() }
+                            ring.add(chunk.accumulated)
+                            if (ring.size > TOOL_INPUT_CHUNK_RING_MAX) {
+                                ring.subList(0, ring.size - TOOL_INPUT_CHUNK_RING_MAX).clear()
+                            }
+                            val idx = allToolBlocks.indexOfFirst { it.id == toolInputId }
+                            if (idx >= 0) {
+                                val prev = allToolBlocks[idx]
+                                val partialTitle = extractPartialStringValue("tool_title", chunk.accumulated)
+                                val liveTitle = when {
+                                    !partialTitle.isNullOrEmpty() -> partialTitle
+                                    prev.toolTitle.isNotEmpty() && prev.toolTitle != prev.toolName -> prev.toolTitle
+                                    else -> friendlyToolTitle(prev.toolName)
+                                }
+                                allToolBlocks[idx] = prev.copy(
+                                    toolArgs = chunk.accumulated,
+                                    toolTitle = liveTitle,
+                                    content = "",
+                                )
+                                val toolName = prev.toolName
+                                val isHeavyFileTool = toolName == "file_write" || toolName == "file_edit"
+                                val gateMs = if (isHeavyFileTool) 1_000L else 200L
+                                val nowMs = System.currentTimeMillis()
+                                val lastTs = if (isHeavyFileTool) lastFileToolInputMs else lastOtherToolInputMs
+                                if (nowMs - lastTs >= gateMs) {
+                                    if (isHeavyFileTool) lastFileToolInputMs = nowMs
+                                    else lastOtherToolInputMs = nowMs
+                                    withContext(Dispatchers.Main) {
+                                        updateAssistantMessage(assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks)
+                                    }
+                                }
+                            }
+                        }
+                        is LLMStreamChunk.ToolCallComplete -> {
+                            val toolCompleteId = dedupeToolCompleteId(chunk.id)
+                            android.util.Log.d("ToolChain[VM]", "[turn=$turn] ToolCallComplete id=$toolCompleteId name=${chunk.name} args=${chunk.args.toString().take(300)}")
+                            toolCalls.add(Triple(toolCompleteId, chunk.name, chunk.args))
+                            chunk.thoughtSignature?.let { toolCallSignatures[toolCompleteId] = it }
+                            val idx = allToolBlocks.indexOfFirst { it.id == toolCompleteId }
+                            if (idx >= 0) {
+                                val providedTitle = chunk.args.optString("tool_title", "").takeIf { it.isNotEmpty() }
+                                val title = providedTitle ?: friendlyToolTitle(chunk.name)
+                                allToolBlocks[idx] = allToolBlocks[idx].copy(
+                                    toolStatus = ToolBlockStatus.PENDING,
+                                    toolTitle = title,
+                                    toolArgs = chunk.args.toString(),
+                                    content = "",
+                                    thoughtSignature = chunk.thoughtSignature ?: allToolBlocks[idx].thoughtSignature,
+                                )
+                                withContext(Dispatchers.Main) {
+                                    updateAssistantMessage(assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks)
+                                }
+                            }
+                        }
+                        is LLMStreamChunk.Usage -> {
+                            attemptUsage = com.openminis.app.usage.UsageChunkMerger.merge(attemptUsage, chunk.usage)
+                            lastUsage = attemptUsage
+                            // attach the merged token counts to a live MODEL span.
+                            // CostAttribution owns no price table; only tokens are recorded.
+                            com.openminis.app.observability.TraceLog.noteLiveUsage(
+                                com.openminis.app.observability.CostAttribution.from(attemptUsage),
                             )
+                            if (chunk.usage.latestContextTokens > 0) {
+                                lastContextTokens = chunk.usage.latestContextTokens
+                            } else if (chunk.usage.inputTokens > 0) {
+                                lastContextTokens = chunk.usage.inputTokens +
+                                    (chunk.usage.cacheReadInputTokens ?: 0) +
+                                    (chunk.usage.cacheCreationInputTokens ?: 0)
+                            }
+                            if (lastContextTokens > 0) {
+                                _lastTurnContextTokens.value = lastContextTokens
+                                calibrateContextSize(lastContextTokens)
+                                lastInLoopCompactionMadeNoProgress = false
+                                sentPastExtrapolatedLimitThisLoop = false
+                                withContext(Dispatchers.Main) {
+                                    publishContextUsage(crossingOnly = true)
+                                }
+                            }
+                        }
+                        is LLMStreamChunk.ReasoningContent -> {
+                            turnReasoningBlob = chunk.content
+                        }
+                        is LLMStreamChunk.Finished -> {
+                            turnFinishReason = chunk.stopReason
+                            turnRefusalCategory = chunk.refusalCategory
+                            turnRefusalExplanation = chunk.refusalExplanation
+                            // Board 11: normalise the finish reason AND the SSE
+                            // error event into the same taxonomy as HTTP errors,
+                            // while always keeping the vendor's raw value.
+                            val streamWire = com.openminis.app.provider.contract.ProviderWireContract
+                            AppLogger.info(TAG_STREAM, streamWire.responseLine(streamWire.postflight(
+                                wire = streamWire.wireOf(currentProvider.model.provider, currentProvider.model.id),
+                                providerReason = chunk.stopReason,
+                                providerPath = "LLMStreamChunk.Finished.stopReason",
+                            )))
+                            streamWire.classifyStreamError(chunk.stopReason, null)?.let { streamErr ->
+                                AppLogger.info(TAG_STREAM, streamWire.streamErrorLine(streamErr))
+                            }
+                        }
+                        is LLMStreamChunk.Started -> {  }
+                        is LLMStreamChunk.MediaAttachment -> {
+                        }
+                    }
+                        }
+                        if (pendingChunkSb.isNotEmpty()) {
+                            pendingChunkSb.setLength(0)
+                            materializeActiveTextBlock()
+                            val turnSnap = turnTextSb.toString()
                             withContext(Dispatchers.Main) {
-                                updateAssistantMessage(assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks)
+                                com.openminis.app.diagnostics.StreamJitterProbe.publish("final-flush", accumulatedText.length + turnSnap.length)
+                                updateAssistantMessage(assistantId, accumulatedText + turnSnap, true, allToolBlocks)
                             }
                         }
-                    }
-                    is LLMStreamChunk.Usage -> {
-                        attemptUsage = com.openminis.app.usage.UsageChunkMerger.merge(attemptUsage, chunk.usage)
-                        lastUsage = attemptUsage
-                        // attach the merged token counts to a live MODEL span.
-                        // CostAttribution owns no price table; only tokens are recorded.
-                        com.openminis.app.observability.TraceLog.noteLiveUsage(
-                            com.openminis.app.observability.CostAttribution.from(attemptUsage),
-                        )
-                        if (chunk.usage.latestContextTokens > 0) {
-                            lastContextTokens = chunk.usage.latestContextTokens
-                        } else if (chunk.usage.inputTokens > 0) {
-                            lastContextTokens = chunk.usage.inputTokens +
-                                (chunk.usage.cacheReadInputTokens ?: 0) +
-                                (chunk.usage.cacheCreationInputTokens ?: 0)
+                        lastFlushedLen = 0
+                        lastUiUpdateMs = 0L
+                        lastFileToolInputMs = 0L
+                        lastOtherToolInputMs = 0L
+                        collectDone = true
+                        if (triedEntryIds.size > 1) {
+                            triedEntryIds.clear()
+                            _activeEntryId.value?.let { triedEntryIds.add(it) }
                         }
-                        if (lastContextTokens > 0) {
-                            _lastTurnContextTokens.value = lastContextTokens
-                            calibrateContextSize(lastContextTokens)
-                            lastInLoopCompactionMadeNoProgress = false
-                            sentPastExtrapolatedLimitThisLoop = false
-                            withContext(Dispatchers.Main) {
-                                publishContextUsage(crossingOnly = true)
-                            }
-                        }
-                    }
-                    is LLMStreamChunk.ReasoningContent -> {
-                        turnReasoningBlob = chunk.content
-                    }
-                    is LLMStreamChunk.Finished -> {
-                        turnFinishReason = chunk.stopReason
-                        turnRefusalCategory = chunk.refusalCategory
-                        turnRefusalExplanation = chunk.refusalExplanation
-                        // Board 11: normalise the finish reason AND the SSE
-                        // error event into the same taxonomy as HTTP errors,
-                        // while always keeping the vendor's raw value.
-                        val streamWire = com.openminis.app.provider.contract.ProviderWireContract
-                        AppLogger.info(TAG_STREAM, streamWire.responseLine(streamWire.postflight(
-                            wire = streamWire.wireOf(currentProvider.model.provider, currentProvider.model.id),
-                            providerReason = chunk.stopReason,
-                            providerPath = "LLMStreamChunk.Finished.stopReason",
-                        )))
-                        streamWire.classifyStreamError(chunk.stopReason, null)?.let { streamErr ->
-                            AppLogger.info(TAG_STREAM, streamWire.streamErrorLine(streamErr))
-                        }
-                    }
-                    is LLMStreamChunk.Started -> {  }
-                    is LLMStreamChunk.MediaAttachment -> {
-                    }
-                }
-                    }
-                    if (pendingChunkSb.isNotEmpty()) {
-                        pendingChunkSb.setLength(0)
-                        materializeActiveTextBlock()
-                        val turnSnap = turnTextSb.toString()
-                        withContext(Dispatchers.Main) {
-                            com.openminis.app.diagnostics.StreamJitterProbe.publish("final-flush", accumulatedText.length + turnSnap.length)
-                            updateAssistantMessage(assistantId, accumulatedText + turnSnap, true, allToolBlocks)
-                        }
-                    }
-                    lastFlushedLen = 0
-                    lastUiUpdateMs = 0L
-                    lastFileToolInputMs = 0L
-                    lastOtherToolInputMs = 0L
-                    collectDone = true
-                    if (triedEntryIds.size > 1) {
-                        triedEntryIds.clear()
-                        _activeEntryId.value?.let { triedEntryIds.add(it) }
-                    }
-                    if (_autoRetryAttempt.value != 0 || _autoRetryCountdown.value != 0) {
-                        _autoRetryAttempt.value = 0
-                        _autoRetryCountdown.value = 0
-                    }
-                    } finally {
-                        firstChunkWatchdog.cancel()
-                        if (!firstChunkSeen.get()) {
-                            println(
-                                "[T-STALL-DIAG] stream ENDED-WITHOUT-CHUNK sid=$diagSid turn=$turn " +
-                                    "elapsedMs=${android.os.SystemClock.elapsedRealtime() - streamStartMs}",
-                            )
-                        }
-                        turnStreamMs += android.os.SystemClock.elapsedRealtime() - streamStartMs
-                    }
-                } catch (e: Exception) {
-                    if (e is CancellationException && e.cause == null) throw e
-                    val actual = unwrapFlowException(e)
-                    val isRateLimit = actual is com.openminis.app.data.model.LLMError.RateLimited
-                    val is5xx = (actual as? com.openminis.app.data.model.LLMError)
-                        ?.isHttpServerError == true
-                    // Honour the server's own back-off hint (Retry-After / gRPC retryDelay),
-                    // fall back to exponential backoff with full jitter, and treat 408/409/5xx
-                    // as retryable instead of dropping straight through to model fallback.
-                    val retryDelayMs = com.openminis.app.provider.RetryPolicy
-                        .retryDelayFor(retryAttempt + 1, actual)
-                    if (retryDelayMs != null && retryAttempt < AUTO_RETRY_DELAYS_SEC.size) {
-                        if (!kotlin.coroutines.coroutineContext.isActive) throw CancellationException("stopped before retry countdown")
-                        val delaySec = ((retryDelayMs + 999) / 1000).toInt().coerceIn(1, 60)
-                        retryAttempt += 1
-                        val errDesc = actual.message ?: actual.javaClass.simpleName
-                        Log.w(TAG, "🔁 Transient error on ${currentProvider.model.displayName}, retry $retryAttempt/${AUTO_RETRY_DELAYS_SEC.size} in ${delaySec}s: $errDesc")
-                        withContext(Dispatchers.Main) {
-                            _autoRetryAttempt.value = retryAttempt
-                            _retryLog.value = RetryLog.append(
-                                _retryLog.value,
-                                attempt = retryAttempt,
-                                maxAttempts = AUTO_RETRY_DELAYS_SEC.size,
-                                atMs = System.currentTimeMillis(),
-                                error = errDesc,
-                                model = currentProvider.model.displayName,
-                                endpoint = _providerName.value.ifBlank { null },
-                                delaySec = delaySec,
-                            )
-                            updateAssistantMessage(
-                                assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks,
-                                isAwaitingModelResponse = true,
-                            )
-                        }
-                        try {
-                            for (remaining in delaySec downTo 1) {
-                                _autoRetryCountdown.value = remaining
-                                kotlinx.coroutines.delay(1000)
-                            }
-                        } catch (ce: CancellationException) {
+                        if (_autoRetryAttempt.value != 0 || _autoRetryCountdown.value != 0) {
                             _autoRetryAttempt.value = 0
-                            throw ce
-                        } finally {
                             _autoRetryCountdown.value = 0
                         }
-                        withContext(Dispatchers.Main) {
-                            clearInlineError()
-                        }
-                        if (allToolBlocks.size > turnStartBlockIndex) {
-                            while (allToolBlocks.size > turnStartBlockIndex) {
-                                allToolBlocks.removeAt(allToolBlocks.size - 1)
+                        } finally {
+                            firstChunkWatchdog.cancel()
+                            if (!firstChunkSeen.get()) {
+                                println(
+                                    "[T-STALL-DIAG] stream ENDED-WITHOUT-CHUNK sid=$diagSid turn=$turn " +
+                                        "elapsedMs=${android.os.SystemClock.elapsedRealtime() - streamStartMs}",
+                                )
                             }
-                            // [T-retry-badge-awaiting] Still awaiting the retried
+                            turnStreamMs += android.os.SystemClock.elapsedRealtime() - streamStartMs
+                        }
+                    } catch (e: Exception) {
+                        if (e is CancellationException && e.cause == null) throw e
+                        val actual = unwrapFlowException(e)
+                        val isRateLimit = actual is com.openminis.app.data.model.LLMError.RateLimited
+                        val is5xx = (actual as? com.openminis.app.data.model.LLMError)
+                            ?.isHttpServerError == true
+                        // Honour the server's own back-off hint (Retry-After / gRPC retryDelay),
+                        // fall back to exponential backoff with full jitter, and treat 408/409/5xx
+                        // as retryable instead of dropping straight through to model fallback.
+                        val retryDelayMs = com.openminis.app.provider.RetryPolicy
+                            .retryDelayFor(retryAttempt + 1, actual)
+                        if (retryDelayMs != null && retryAttempt < AUTO_RETRY_DELAYS_SEC.size) {
+                            if (!kotlin.coroutines.coroutineContext.isActive) throw CancellationException("stopped before retry countdown")
+                            val delaySec = ((retryDelayMs + 999) / 1000).toInt().coerceIn(1, 60)
+                            retryAttempt += 1
+                            val errDesc = actual.message ?: actual.javaClass.simpleName
+                            Log.w(TAG, "🔁 Transient error on ${currentProvider.model.displayName}, retry $retryAttempt/${AUTO_RETRY_DELAYS_SEC.size} in ${delaySec}s: $errDesc")
                             withContext(Dispatchers.Main) {
+                                _autoRetryAttempt.value = retryAttempt
+                                _retryLog.value = RetryLog.append(
+                                    _retryLog.value,
+                                    attempt = retryAttempt,
+                                    maxAttempts = AUTO_RETRY_DELAYS_SEC.size,
+                                    atMs = System.currentTimeMillis(),
+                                    error = errDesc,
+                                    model = currentProvider.model.displayName,
+                                    endpoint = _providerName.value.ifBlank { null },
+                                    delaySec = delaySec,
+                                )
                                 updateAssistantMessage(
                                     assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks,
                                     isAwaitingModelResponse = true,
                                 )
                             }
-                        }
-                        turnTextSb.setLength(0)
-                        currentTextBlockSb = null
-                        turnTextBlockIdx = -1
-                        turnThinking.clear()
-                        toolCalls.clear()
-                        toolCallSignatures.clear()
-                        pendingChunkSb.setLength(0)
-                        lastUiUpdateMs = 0L
-                        lastFlushedLen = 0
-                        lastFileToolInputMs = 0L
-                        lastOtherToolInputMs = 0L
-                        continue
-                    }
-                    _autoRetryAttempt.value = 0
-                    _autoRetryCountdown.value = 0
-                    withContext(Dispatchers.Main) { clearInlineError() }
-                    val overflowErr = actual as? com.openminis.app.data.model.LLMError.ProviderError
-                    if (!hasAttemptedOverflowSelfHeal &&
-                        ContextOverflowGuard.isContextOverflow(
-                            overflowErr?.httpStatus,
-                            overflowErr?.detail,
-                        )
-                    ) {
-                        hasAttemptedOverflowSelfHeal = true
-                        noteContextOverflow(overflowErr?.detail ?: "")
-                        val healed = offloadLargestPartForOverflow()
-                        if (healed) {
-                            AppLogger.warning(
-                                TAG,
-                                "[OverflowSelfHeal] GH#352 context-length 400 — offloaded the " +
-                                    "largest history part and retrying. detail=" +
-                                    (overflowErr?.detail?.take(200) ?: ""),
-                            )
+                            try {
+                                for (remaining in delaySec downTo 1) {
+                                    _autoRetryCountdown.value = remaining
+                                    kotlinx.coroutines.delay(1000)
+                                }
+                            } catch (ce: CancellationException) {
+                                _autoRetryAttempt.value = 0
+                                throw ce
+                            } finally {
+                                _autoRetryCountdown.value = 0
+                            }
+                            withContext(Dispatchers.Main) {
+                                clearInlineError()
+                            }
+                            if (allToolBlocks.size > turnStartBlockIndex) {
+                                while (allToolBlocks.size > turnStartBlockIndex) {
+                                    allToolBlocks.removeAt(allToolBlocks.size - 1)
+                                }
+                                // [T-retry-badge-awaiting] Still awaiting the retried
+                                withContext(Dispatchers.Main) {
+                                    updateAssistantMessage(
+                                        assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks,
+                                        isAwaitingModelResponse = true,
+                                    )
+                                }
+                            }
                             turnTextSb.setLength(0)
                             currentTextBlockSb = null
                             turnTextBlockIdx = -1
                             turnThinking.clear()
                             toolCalls.clear()
                             toolCallSignatures.clear()
+                            pendingChunkSb.setLength(0)
+                            lastUiUpdateMs = 0L
+                            lastFlushedLen = 0
+                            lastFileToolInputMs = 0L
+                            lastOtherToolInputMs = 0L
                             continue
                         }
-                        AppLogger.warning(
-                            TAG,
-                            "[OverflowSelfHeal] GH#352 context-length 400 but nothing was " +
-                                "offloadable — surfacing the original error.",
-                        )
-                    }
-                    // 11102 = 上游这个模型没有服务路由：直接把它从列表里藏掉，避免下次再撞。
-                    val deadModelDetail = overflowErr?.detail.orEmpty()
-                    if (deadModelDetail.contains("11102") || deadModelDetail.contains("service info not found")) {
-                        _activeEntryId.value?.let { providerRepository.hideUnavailableEntry(it) }
-                    }
-                    val isFallbackableError =
-                        (actual as? com.openminis.app.data.model.LLMError)?.isFallbackable == true
-                    val isDirectEntryOverflow = _selectedGroupId.value == null &&
-                        ContextOverflowGuard.isContextOverflow(overflowErr?.httpStatus, overflowErr?.detail)
-                    // Board 12: a 429 has at least five different causes. A
-                    // spend / billing cap is terminal — Retry-After does not
-                    // mean it can be fixed by waiting, and a loop that treats
-                    // every 429 alike keeps burning an exhausted balance.
-                    val accountGuard = com.openminis.app.account.contract.QuotaScopeGuard
-                    val rateStatus = (actual as? LLMError)?.statusCode
-                        ?: if (isRateLimit) 429 else 0
-                    val rateVerdict = accountGuard.classify429(
-                        status = rateStatus,
-                        headers = null,
-                        body = overflowErr?.detail,
-                    )
-                    rateVerdict?.let { AppLogger.info(TAG, accountGuard.line(it)) }
-                    // Board 11: a correlated capacity event must NOT receive
-                    // three more same-endpoint retries. RetryPolicy already
-                    // honours Retry-After; ProviderResilience remembers failures
-                    // across attempts and an OPEN breaker returns FAIL_FAST so
-                    // the existing model-group chain takes over immediately.
-                    val resilience = com.openminis.app.provider.contract.ProviderResilience
-                    val providerKey = currentProvider.model.provider + "/" + currentProvider.model.id
-                    val failureOutcome = when {
-                        rateVerdict?.family == com.openminis.app.account.contract.QuotaScopeGuard.Family.SPEND_CAP ||
-                            rateVerdict?.needsUserAction == true -> com.openminis.app.provider.contract.ProviderResilience.Outcome.QUOTA
-                        isRateLimit -> com.openminis.app.provider.contract.ProviderResilience.Outcome.RATE_LIMITED
-                        is5xx -> com.openminis.app.provider.contract.ProviderResilience.Outcome.CAPACITY
-                        (actual as? LLMError) is LLMError.InvalidApiKey -> com.openminis.app.provider.contract.ProviderResilience.Outcome.AUTH
-                        isFallbackableError -> com.openminis.app.provider.contract.ProviderResilience.Outcome.PERMANENT
-                        else -> com.openminis.app.provider.contract.ProviderResilience.Outcome.TRANSIENT
-                    }
-                    val observed = resilience.observe(
-                        providerKey, failureOutcome,
-                        retryAfterMs = (actual as? LLMError)?.retryAfterHintMs,
-                    )
-                    AppLogger.info(TAG, resilience.line(observed))
-                    val breaker = resilience.decide(providerKey)
-                    AppLogger.info(TAG, resilience.line(breaker))
-                    val shouldFallback = !isDirectEntryOverflow && (isRateLimit || is5xx || isFallbackableError ||
-                        loopFallbackStrategy == com.openminis.app.data.model.FallbackStrategy.always ||
-                        breaker.mustFallback ||
-                        rateVerdict?.action == com.openminis.app.account.contract.QuotaScopeGuard.Action.FALLBACK_MODEL ||
-                        rateVerdict?.action == com.openminis.app.account.contract.QuotaScopeGuard.Action.SWITCH_ACCOUNT)
-                    val nextCandidate = if (!shouldFallback) {
-                        null
-                    } else {
-                        _activeEntryId.value?.let { triedEntryIds.add(it) }
-                        remainingFallbacks.removeFirstOrNull()
-                            ?.also { triedEntryIds.add(it.entryId) }
-                            ?: buildFallbackProviders(currentProvider)
-                                .firstOrNull { it.entryId !in triedEntryIds }
-                                ?.also {
-                                    triedEntryIds.add(it.entryId)
-                                    Log.i(
-                                        TAG,
-                                        "🔁 fallback chain refilled — retrying ${it.provider.model.displayName} " +
-                                            "(tried=${triedEntryIds.size} this streak)",
-                                    )
-                                }
-                    }
-                    val next = nextCandidate?.provider
-                    if (actual is com.openminis.app.data.model.LLMError.TransientError &&
-                        actual.message?.startsWith("Server returned an empty response") == true
-                    ) {
-                        AppLogger.warning(
-                            TAG_STREAM,
-                            "[B13-diag] silent empty stream after ${retryAttempt} same-model retries strategy=$loopFallbackStrategy " +
-                                "model=${currentProvider.model.displayName} shouldFallback=$shouldFallback " +
-                                "next=${next?.model?.displayName ?: "none"} queued=${remainingFallbacks.size} tried=${triedEntryIds.size}",
-                        )
-                    }
-                    if (next != null && nextCandidate != null) {
-                        val reason = when {
-                            isRateLimit -> "Rate limited"
-                            actual is com.openminis.app.data.model.LLMError.ProviderError -> actual.detail
-                            else -> actual.message ?: "Error"
-                        }
-                        val isRealModelChange = next.model.id != currentProvider.model.id
-                        fallbackReasons.add("⚠️ ${currentProvider.model.displayName}: $reason")
-                        Log.i(TAG, "🔀 $reason on ${currentProvider.model.displayName}, switching to ${next.model.displayName} (realModelChange=$isRealModelChange)")
-                        currentProvider = next
-                        currentIdentity = providerIdentity(nextCandidate.entryId)
-                        retryAttempt = 0
-                        if (adoptLoopFallbackBinding(nextCandidate, classProviderAtSend, isRealModelChange)) {
-                            classProviderAtSend = next
-                        }
-                        val infoText = fallbackReasons.joinToString("\n") + "\n🔄 Switched to ${currentProvider.model.displayName}"
-                        allToolBlocks.removeAll { it.kind == "info" }
-                        allToolBlocks.add(0, AssistantBlock(
-                            id = "fallback_info_$turn",
-                            kind = "info",
-                            content = infoText,
-                            toolTitle = "Switched model",
-                            toolStatus = ToolBlockStatus.SUCCESS,
-                        ))
-                        withContext(Dispatchers.Main) {
-                            updateAssistantMessage(assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks)
-                        }
-                        turnTextSb.setLength(0)
-                        currentTextBlockSb = null
-                        turnTextBlockIdx = -1
-                        turnThinking.clear()
-                        toolCalls.clear()
-                        toolCallSignatures.clear()
-                    } else {
-                        // All fallbacks exhausted. Surface the trail of tried
-                        // [T-compact-last-resort-removed] A forced-compaction
-                        if (shouldFallback) {
-                            val skipped = unavailableGroupMembers()
-                            if (fallbackReasons.isNotEmpty() || skipped.isNotEmpty()) {
-                                val trail = (fallbackReasons + skipped).joinToString("\n")
-                                val finalDesc = actual.message ?: actual.toString()
-                                throw com.openminis.app.data.model.LLMError.ProviderError("$trail\n$finalDesc")
+                        _autoRetryAttempt.value = 0
+                        _autoRetryCountdown.value = 0
+                        withContext(Dispatchers.Main) { clearInlineError() }
+                        val overflowErr = actual as? com.openminis.app.data.model.LLMError.ProviderError
+                        if (!hasAttemptedOverflowSelfHeal &&
+                            ContextOverflowGuard.isContextOverflow(
+                                overflowErr?.httpStatus,
+                                overflowErr?.detail,
+                            )
+                        ) {
+                            hasAttemptedOverflowSelfHeal = true
+                            noteContextOverflow(overflowErr?.detail ?: "")
+                            val healed = offloadLargestPartForOverflow()
+                            if (healed) {
+                                AppLogger.warning(
+                                    TAG,
+                                    "[OverflowSelfHeal] GH#352 context-length 400 — offloaded the " +
+                                        "largest history part and retrying. detail=" +
+                                        (overflowErr?.detail?.take(200) ?: ""),
+                                )
+                                turnTextSb.setLength(0)
+                                currentTextBlockSb = null
+                                turnTextBlockIdx = -1
+                                turnThinking.clear()
+                                toolCalls.clear()
+                                toolCallSignatures.clear()
+                                continue
                             }
+                            AppLogger.warning(
+                                TAG,
+                                "[OverflowSelfHeal] GH#352 context-length 400 but nothing was " +
+                                    "offloadable — surfacing the original error.",
+                            )
                         }
-                        throw actual
+                        // 11102 = 上游这个模型没有服务路由：直接把它从列表里藏掉，避免下次再撞。
+                        val deadModelDetail = overflowErr?.detail.orEmpty()
+                        if (deadModelDetail.contains("11102") || deadModelDetail.contains("service info not found")) {
+                            _activeEntryId.value?.let { providerRepository.hideUnavailableEntry(it) }
+                        }
+                        val isFallbackableError =
+                            (actual as? com.openminis.app.data.model.LLMError)?.isFallbackable == true
+                        val isDirectEntryOverflow = _selectedGroupId.value == null &&
+                            ContextOverflowGuard.isContextOverflow(overflowErr?.httpStatus, overflowErr?.detail)
+                        // Board 12: a 429 has at least five different causes. A
+                        // spend / billing cap is terminal — Retry-After does not
+                        // mean it can be fixed by waiting, and a loop that treats
+                        // every 429 alike keeps burning an exhausted balance.
+                        val accountGuard = com.openminis.app.account.contract.QuotaScopeGuard
+                        val rateStatus = (actual as? LLMError)?.statusCode
+                            ?: if (isRateLimit) 429 else 0
+                        val rateVerdict = accountGuard.classify429(
+                            status = rateStatus,
+                            headers = null,
+                            body = overflowErr?.detail,
+                        )
+                        rateVerdict?.let { AppLogger.info(TAG, accountGuard.line(it)) }
+                        // Board 11: a correlated capacity event must NOT receive
+                        // three more same-endpoint retries. RetryPolicy already
+                        // honours Retry-After; ProviderResilience remembers failures
+                        // across attempts and an OPEN breaker returns FAIL_FAST so
+                        // the existing model-group chain takes over immediately.
+                        val resilience = com.openminis.app.provider.contract.ProviderResilience
+                        val providerKey = currentProvider.model.provider + "/" + currentProvider.model.id
+                        val failureOutcome = when {
+                            rateVerdict?.family == com.openminis.app.account.contract.QuotaScopeGuard.Family.SPEND_CAP ||
+                                rateVerdict?.needsUserAction == true -> com.openminis.app.provider.contract.ProviderResilience.Outcome.QUOTA
+                            isRateLimit -> com.openminis.app.provider.contract.ProviderResilience.Outcome.RATE_LIMITED
+                            is5xx -> com.openminis.app.provider.contract.ProviderResilience.Outcome.CAPACITY
+                            (actual as? LLMError) is LLMError.InvalidApiKey -> com.openminis.app.provider.contract.ProviderResilience.Outcome.AUTH
+                            isFallbackableError -> com.openminis.app.provider.contract.ProviderResilience.Outcome.PERMANENT
+                            else -> com.openminis.app.provider.contract.ProviderResilience.Outcome.TRANSIENT
+                        }
+                        val observed = resilience.observe(
+                            providerKey, failureOutcome,
+                            retryAfterMs = (actual as? LLMError)?.retryAfterHintMs,
+                        )
+                        AppLogger.info(TAG, resilience.line(observed))
+                        val breaker = resilience.decide(providerKey)
+                        AppLogger.info(TAG, resilience.line(breaker))
+                        val shouldFallback = !isDirectEntryOverflow && (isRateLimit || is5xx || isFallbackableError ||
+                            loopFallbackStrategy == com.openminis.app.data.model.FallbackStrategy.always ||
+                            breaker.mustFallback ||
+                            rateVerdict?.action == com.openminis.app.account.contract.QuotaScopeGuard.Action.FALLBACK_MODEL ||
+                            rateVerdict?.action == com.openminis.app.account.contract.QuotaScopeGuard.Action.SWITCH_ACCOUNT)
+                        val nextCandidate = if (!shouldFallback) {
+                            null
+                        } else {
+                            _activeEntryId.value?.let { triedEntryIds.add(it) }
+                            remainingFallbacks.removeFirstOrNull()
+                                ?.also { triedEntryIds.add(it.entryId) }
+                                ?: buildFallbackProviders(currentProvider)
+                                    .firstOrNull { it.entryId !in triedEntryIds }
+                                    ?.also {
+                                        triedEntryIds.add(it.entryId)
+                                        Log.i(
+                                            TAG,
+                                            "🔁 fallback chain refilled — retrying ${it.provider.model.displayName} " +
+                                                "(tried=${triedEntryIds.size} this streak)",
+                                        )
+                                    }
+                        }
+                        val next = nextCandidate?.provider
+                        if (actual is com.openminis.app.data.model.LLMError.TransientError &&
+                            actual.message?.startsWith("Server returned an empty response") == true
+                        ) {
+                            AppLogger.warning(
+                                TAG_STREAM,
+                                "[B13-diag] silent empty stream after ${retryAttempt} same-model retries strategy=$loopFallbackStrategy " +
+                                    "model=${currentProvider.model.displayName} shouldFallback=$shouldFallback " +
+                                    "next=${next?.model?.displayName ?: "none"} queued=${remainingFallbacks.size} tried=${triedEntryIds.size}",
+                            )
+                        }
+                        if (next != null && nextCandidate != null) {
+                            val reason = when {
+                                isRateLimit -> "Rate limited"
+                                actual is com.openminis.app.data.model.LLMError.ProviderError -> actual.detail
+                                else -> actual.message ?: "Error"
+                            }
+                            val isRealModelChange = next.model.id != currentProvider.model.id
+                            fallbackReasons.add("⚠️ ${currentProvider.model.displayName}: $reason")
+                            Log.i(TAG, "🔀 $reason on ${currentProvider.model.displayName}, switching to ${next.model.displayName} (realModelChange=$isRealModelChange)")
+                            currentProvider = next
+                            currentIdentity = providerIdentity(nextCandidate.entryId)
+                            retryAttempt = 0
+                            if (adoptLoopFallbackBinding(nextCandidate, classProviderAtSend, isRealModelChange)) {
+                                classProviderAtSend = next
+                            }
+                            val infoText = fallbackReasons.joinToString("\n") + "\n🔄 Switched to ${currentProvider.model.displayName}"
+                            allToolBlocks.removeAll { it.kind == "info" }
+                            allToolBlocks.add(0, AssistantBlock(
+                                id = "fallback_info_$turn",
+                                kind = "info",
+                                content = infoText,
+                                toolTitle = "Switched model",
+                                toolStatus = ToolBlockStatus.SUCCESS,
+                            ))
+                            withContext(Dispatchers.Main) {
+                                updateAssistantMessage(assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks)
+                            }
+                            turnTextSb.setLength(0)
+                            currentTextBlockSb = null
+                            turnTextBlockIdx = -1
+                            turnThinking.clear()
+                            toolCalls.clear()
+                            toolCallSignatures.clear()
+                        } else {
+                            // All fallbacks exhausted. Surface the trail of tried
+                            // [T-compact-last-resort-removed] A forced-compaction
+                            if (shouldFallback) {
+                                val skipped = unavailableGroupMembers()
+                                if (fallbackReasons.isNotEmpty() || skipped.isNotEmpty()) {
+                                    val trail = (fallbackReasons + skipped).joinToString("\n")
+                                    val finalDesc = actual.message ?: actual.toString()
+                                    throw com.openminis.app.data.model.LLMError.ProviderError("$trail\n$finalDesc")
+                                }
+                            }
+                            throw actual
+                        }
                     }
-                }
-            }  // end while (!collectDone)
+                }  // end while (!collectDone)
+            }  // end collectStreamTurn()
+
+            collectStreamTurn()
 
             val turnText = turnTextSb.toString()
             accumulatedText += turnText
