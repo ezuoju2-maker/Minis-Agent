@@ -273,7 +273,7 @@ class ConfigSourceAndIntegrityGuardTest {
     @Test fun `all six mutable surfaces are real on source`() {
         val s = ProductionSources.read("config/audit/ConfigAuditLog.kt")
         for (x in listOf("fun clearAll()", "fun markReverted(",
-            "SQLiteDatabase.CONFLICT_REPLACE", "DELETE FROM $TABLE WHERE",
+            "SQLiteDatabase.CONFLICT_REPLACE", "DELETE FROM \$TABLE WHERE",
             "override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {\n        }")) {
             assertTrue("missing $x", s.contains(x))
         }

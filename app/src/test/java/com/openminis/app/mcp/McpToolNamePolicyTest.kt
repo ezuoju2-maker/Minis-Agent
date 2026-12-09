@@ -9,8 +9,9 @@ import org.junit.Test
 
 class McpToolNamePolicyTest {
 
-    private fun ref(server: String, name: String, desc: String = "") =
-        McpToolNamePolicy.ToolRef(server, name, desc)
+    private fun ref(server: String, name: String, desc: String = "",
+                     readOnlyHint: Boolean = false, destructiveHint: Boolean? = null) =
+        McpToolNamePolicy.ToolRef(server, name, desc, readOnlyHint, destructiveHint)
 
     private fun tool(server: String, name: String, desc: String = "",
                      readOnly: Boolean = false, destructive: Boolean? = null) =

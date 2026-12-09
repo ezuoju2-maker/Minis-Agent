@@ -72,8 +72,8 @@ object I18nSurfaceContract {
 
     enum class Gap {
         DEFAULT_RESOURCE_SET, LANGUAGE_DIRS_22, LOCALE_CONFIG_23,
-        MANIFEST_LOCALE_CONFIG, LOCALE_TAG_MAPPING, SINGLE_BASELINE_2496,
-        ALL_BASELINE_2976, BOARD19_CLEANUP_CROSS_LANG, ZH_COMPLETE,
+        MANIFEST_LOCALE_CONFIG, LOCALE_TAG_MAPPING, SINGLE_BASELINE_2499,
+        ALL_BASELINE_2979, BOARD19_CLEANUP_CROSS_LANG, ZH_COMPLETE,
         ZH_HANT_COMPLETE, PLURALS_AND_FORMAT, STRING_RESOURCE_FILES,
         PLURAL_STRING_RESOURCE, CONFIG_READABLE_MAPPING, LOCALE_AWARE_CASE,
         TTS_SCRIPT_REGEXES, ASR_BUILTIN_TAGS, TITLE_PROMPT_LOCALE,
@@ -104,9 +104,9 @@ object I18nSurfaceContract {
             "AndroidManifest.xml declares android:localeConfig=\"@xml/locales_config\" and android:supportsRtl=\"true\"; Android 13+ system settings opt-in [citation:1]"),
         GapFact(Gap.LOCALE_TAG_MAPPING, Status.PROVIDED,
             "23 tags map to 22 dirs + the en default: id -> in (historical ISO 639-1 Indonesian), zh-Hant -> zh-rTW (script vs region), pt-BR -> pt-rBR; LocaleConfigGuard.mappings() pins all three and the CI verifier fails on a lost directory [citation:6]"),
-        GapFact(Gap.SINGLE_BASELINE_2496, Status.PROVIDED,
+        GapFact(Gap.SINGLE_BASELINE_2499, Status.PROVIDED,
             "real XML parse of res/values/strings.xml = 2 499 <string> keys, down from the documented 2 499 after board 19 removed three dead update_error_* keys"),
-        GapFact(Gap.ALL_BASELINE_2976, Status.PROVIDED,
+        GapFact(Gap.ALL_BASELINE_2979, Status.PROVIDED,
             "real XML parse of all three default string files = 2 979 keys across 23 shards; the two largest extra shards hold 232 readable labels and 108 network strings"),
         GapFact(Gap.BOARD19_CLEANUP_CROSS_LANG, Status.PROVIDED,
             "board 19 removed 3 update_error_* keys from all 23 language directories; board 22 found the resulting -3 drift in the coverage table and made it explicit"),

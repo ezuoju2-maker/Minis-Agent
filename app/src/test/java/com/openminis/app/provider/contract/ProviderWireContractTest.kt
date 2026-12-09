@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.openminis.app.provider.contract.ProviderWireContract.Capability as C
 import com.openminis.app.provider.contract.ProviderWireContract.DeclaredSource as S
+import com.openminis.app.provider.contract.ProviderWireContract.Certainty as K
 
 class ProviderWireContractTest {
 
@@ -23,9 +24,9 @@ class ProviderWireContractTest {
 
     @Test fun `only endpoint reported modalities produce declared certainty`() {
         val m = endpoint(listOf("text", "image"))
-        assertEquals(W.Certainty.DECLARED_TRUE, m.of(C.VISION).certainty)
+        assertEquals(K.DECLARED_TRUE, m.of(C.VISION).certainty)
         assertEquals(S.ENDPOINT_REPORTED, m.of(C.VISION).source)
-        assertEquals(W.Certainty.DECLARED_FALSE, m.of(C.AUDIO).certainty)
+        assertEquals(K.DECLARED_FALSE, m.of(C.AUDIO).certainty)
     }
 
     @Test fun `a provider wide default stays UNKNOWN instead of being coerced to true`() {
@@ -34,15 +35,15 @@ class ProviderWireContractTest {
         // must NOT inherit it as "supports vision".
         val m = W.matrix("custom-llm", "Acme", null, null, null, S.ABSENT,
             providerDefaultModalities = listOf("text", "image", "pdf"))
-        assertEquals(W.Certainty.UNKNOWN, m.of(C.VISION).certainty)
+        assertEquals(K.UNKNOWN, m.of(C.VISION).certainty)
         assertEquals(S.PROVIDER_DEFAULT, m.of(C.VISION).source)
         assertTrue(m.of(C.VISION).note.contains("guess"))
-        assertEquals(W.Certainty.UNKNOWN, m.of(C.AUDIO).certainty)
+        assertEquals(K.UNKNOWN, m.of(C.AUDIO).certainty)
     }
 
     @Test fun `no modality data at all is UNKNOWN with ABSENT source`() {
         val m = W.matrix("x", "UnknownVendor", null, null, null, S.ABSENT)
-        assertEquals(W.Certainty.UNKNOWN, m.of(C.VISION).certainty)
+        assertEquals(K.UNKNOWN, m.of(C.VISION).certainty)
         assertEquals(S.ABSENT, m.of(C.VISION).source)
         assertEquals(S.ABSENT, m.contextSource)
         assertEquals(128_000, m.contextWindowTokens)
@@ -58,16 +59,16 @@ class ProviderWireContractTest {
 
     @Test fun `tool capability is honestly UNKNOWN because there is no single field`() {
         val m = endpoint()
-        assertEquals(W.Certainty.UNKNOWN, m.of(C.TOOLS).certainty)
+        assertEquals(K.UNKNOWN, m.of(C.TOOLS).certainty)
         assertTrue(m.of(C.TOOLS).note.contains("no single"))
     }
 
     @Test fun `a nullable reasoning flag maps to all three states`() {
-        assertEquals(W.Certainty.DECLARED_TRUE,
+        assertEquals(K.DECLARED_TRUE,
             W.matrix("a", "P", null, true, null, S.ABSENT).of(C.REASONING).certainty)
-        assertEquals(W.Certainty.DECLARED_FALSE,
+        assertEquals(K.DECLARED_FALSE,
             W.matrix("b", "P", null, false, null, S.ABSENT).of(C.REASONING).certainty)
-        assertEquals(W.Certainty.UNKNOWN,
+        assertEquals(K.UNKNOWN,
             W.matrix("c", "P", null, null, null, S.ABSENT).of(C.REASONING).certainty)
     }
 

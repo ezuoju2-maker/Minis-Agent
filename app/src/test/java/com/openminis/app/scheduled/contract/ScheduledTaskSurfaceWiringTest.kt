@@ -259,7 +259,7 @@ class ScheduledTaskSurfaceWiringTest {
     @Test fun `ChatViewModel emits a recurrence verdict and a reliability audit`() {
         val s = ProductionSources.read("ui/chat/ChatViewModel.kt")
         assertTrue(s.contains("recurrence.line("))
-        assertTrue(s.contains("recurrence.inspect(recurrence.Kind.DAILY)"))
+        assertTrue(s.contains("recurrence.inspect(com.openminis.app.scheduled.contract.RecurrenceGuard.Kind.DAILY)"))
         assertTrue(s.contains("reliability.audit()"))
     }
 

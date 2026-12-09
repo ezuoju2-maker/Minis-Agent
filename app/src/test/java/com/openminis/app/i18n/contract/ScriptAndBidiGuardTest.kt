@@ -40,7 +40,7 @@ class ScriptAndBidiGuardTest {
         assertNull(S.scriptOf(' '))
         assertNull(S.scriptOf('7'))
         assertNull(S.scriptOf('，'))
-        assertNull(S.scriptOf('🌍'))
+        assertNull(S.scriptOf('\u2603'))
     }
 
     // ---- profile ------------------------------------------------------------
