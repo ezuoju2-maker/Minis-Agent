@@ -47,6 +47,7 @@ class ProviderLiveCheckTest {
         assertTrue("mid-turn model switch",
             src.contains("classProviderAtSend = chosen\n                    currentIdentity = providerIdentity(_activeEntryId.value)"))
         assertTrue("group fallback",
-            src.contains("currentProvider = next\n                        currentIdentity = providerIdentity(nextCandidate.entryId)"))
+            Regex("""currentProvider = next\s+currentIdentity = providerIdentity\(nextCandidate\.entryId\)""")
+                .containsMatchIn(src))
     }
 }

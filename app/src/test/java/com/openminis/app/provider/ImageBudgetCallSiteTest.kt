@@ -30,7 +30,10 @@ class ImageBudgetCallSiteTest {
         assertEquals("expected a single streamMessage call site in runAgentLoop", 1, streamCalls)
         val callIdx = loop.indexOf("currentProvider.streamMessage(")
         val window = loop.substring(callIdx, callIdx + 700)
-        assertTrue("outgoing history must be budgeted", window.contains("currentProvider.streamMessage(\n                            requestMessages,"))
+        assertTrue(
+            "outgoing history must be budgeted",
+            Regex("""currentProvider\.streamMessage\(\s+requestMessages,""").containsMatchIn(window),
+        )
         val before = loop.substring(0, callIdx)
         val bind = before.lastIndexOf("val requestContext = RequestContextBuilder.build(requestContextInput())")
         assertTrue("bound in the same block, just before the call", bind >= 0 && callIdx - bind < 3_000)

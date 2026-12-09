@@ -34,13 +34,10 @@ class FallbackRespectsUserSwitchTest {
         assertTrue("class-level write must follow the guard", write > guard)
         assertTrue("persistBinding must follow the guard", persist > guard)
         assertTrue(fn.contains("return !userSwitchedMidTurn"))
-        val call = "if (adoptLoopFallbackBinding(nextCandidate, classProviderAtSend, isRealModelChange)) {\n" +
-            "                            classProviderAtSend = next"
-        assertTrue("error-path call site", loop.contains(call))
-        assertTrue(
-            "empty-turn call site",
-            loop.contains("if (adoptLoopFallbackBinding(emptyNext, classProviderAtSend, isRealModelChange)) {\n" +
-                "                            classProviderAtSend = next"),
+        fun binds(candidate: String) = Regex(
+            """if \(adoptLoopFallbackBinding\(${candidate}, classProviderAtSend, isRealModelChange\)\) \{\s+classProviderAtSend = next""",
         )
+        assertTrue("error-path call site", binds("nextCandidate").containsMatchIn(loop))
+        assertTrue("empty-turn call site", binds("emptyNext").containsMatchIn(loop))
     }
 }

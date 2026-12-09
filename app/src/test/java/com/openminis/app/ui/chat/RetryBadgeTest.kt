@@ -69,7 +69,11 @@ class RetryBadgeTest {
     fun `the retry rollback keeps the message awaiting, so the badge row stays up`() {
         val vm = ProductionSources.read("ui/chat/ChatViewModel.kt")
         val rollback = vm.substringAfter("// [T-retry-badge-awaiting]").take(900)
-        assertTrue(rollback.contains("assistantId, accumulatedText + turnTextSb.toString(), true, allToolBlocks,\n                                    isAwaitingModelResponse = true,"))
+        assertTrue(
+            Regex(
+                """assistantId, accumulatedText \+ turnTextSb\.toString\(\), true, allToolBlocks,\s+isAwaitingModelResponse = true,""",
+            ).containsMatchIn(rollback),
+        )
         val flat = ProductionSources.read("ui/chat/ChatFlatItems.kt")
         assertTrue(flat.contains("if (message.isStreaming && (!hasVisibleContent || message.isAwaitingModelResponse)) {"))
     }
