@@ -278,6 +278,22 @@ object AuditChain {
         return VerifyReport.clean(verified, lastHash)
     }
 
+    /**
+     * External head anchor for a persisted chain segment. `docs/observability.md`
+     * records "No external anchoring" as a known gap of this file; this is the
+     * pure-JVM primitive, not the file-writing wiring (that is a separate step).
+     */
+    fun headAnchor(
+        lines: List<String>,
+        nowEpochMs: Long = System.currentTimeMillis(),
+    ): AuditIntegrity.HeadAnchor? = AuditIntegrity.commit(lines, nowEpochMs)
+
+    /** Chain + pinned head verification, including the tail-truncation case. */
+    fun verifyAnchored(
+        lines: List<String>,
+        anchor: AuditIntegrity.HeadAnchor,
+    ): AuditIntegrity.VarianceReport = AuditIntegrity.verify(lines, anchor)
+
     /** One redacted NDJSON summary line for the trace. */
     @Synchronized
     fun line(): String = buildString(180) {
