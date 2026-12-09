@@ -5074,7 +5074,7 @@ class ChatViewModel(
                     )
                     AppLogger.info(TAG_STREAM, "$label runAgentLoop RETURN normal")
                     com.openminis.app.provider.contract.ProviderResilience.observe(
-                        currentProvider.let { p -> "${p.model?.provider}/${p.model?.id}" },
+                        currentProvider?.model?.let { "${it.provider}/${it.id}" } ?: "unknown",
                         com.openminis.app.provider.contract.ProviderResilience.Outcome.SUCCESS,
                     )
                 } catch (e: CancellationException) {
