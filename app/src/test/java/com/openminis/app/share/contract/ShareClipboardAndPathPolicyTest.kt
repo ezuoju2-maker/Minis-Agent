@@ -210,7 +210,8 @@ class ShareClipboardAndPathPolicyTest {
     }
 
     @Test fun `staging and rpc attachment caches are copied`() {
-        val files = "/data/user/0/app/files", cache = "/data/user/0/app/cache"
+        val files = "/data/user/0/app/files"
+        val cache = "/data/user/0/app/cache"
         assertEquals(SharePathPolicy.Family.INBOUND_STAGING,
             P.decide("$files/share_extension/shared-text-a.txt", files, cache).family)
         assertEquals(SharePathPolicy.Family.SENSITIVE_CACHE_DIR,
