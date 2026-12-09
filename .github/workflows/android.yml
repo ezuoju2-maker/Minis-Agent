@@ -128,24 +128,11 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          # The runner executes this script one line at a time, each in its own
+          # shell, so a variable set on one line does not exist on the next. The
+          # whole check is therefore a single command line.
           script: |
-            set -euo pipefail
-            echo "artifact tree:"; find apk -maxdepth 6 -type f | head -20
-            APK=$(find apk -name '*.apk' -type f | head -1)
-            if [ -z "$APK" ]; then APK=$(find . -name '*.apk' -type f -not -path './.git/*' | head -1); fi
-            echo "installing $APK"
-            test -n "$APK"
-            adb install -r -t "$APK"
-            adb shell am start -W -n com.openminis.app/.MainActivity || true
-            sleep 30
-            adb logcat -d > logcat.txt || true
-            if grep -qE "VerifyError|FATAL EXCEPTION" logcat.txt; then
-              echo "::error::the app crashed while loading the chat screen"
-              grep -nE "VerifyError|FATAL EXCEPTION" logcat.txt | head -5
-              grep -A 3 -E "VerifyError" logcat.txt | head -40
-              exit 1
-            fi
-            echo "no VerifyError in 30s of logcat"
+            set -euo pipefail; APK=$(find apk -name '*.apk' -type f | head -1); echo "installing $APK"; test -n "$APK"; adb install -r -t "$APK"; adb shell am start -W -n com.openminis.app/.MainActivity || true; sleep 30; adb logcat -d > logcat.txt || true; if grep -qE "VerifyError|FATAL EXCEPTION" logcat.txt; then echo "::error::the app crashed while loading the chat screen"; grep -nE "VerifyError|FATAL EXCEPTION" logcat.txt | head -5; grep -A 3 -E "VerifyError" logcat.txt | head -40; exit 1; fi; echo "no VerifyError in 30s of logcat"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

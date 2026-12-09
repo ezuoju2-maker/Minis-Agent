@@ -228,9 +228,10 @@ class SecuritySurfaceWiringTest {
         // De-injection must remove exactly the board-24 block and nothing else.
         // An absolute line count was the old proxy and broke on unrelated edits.
         fun countLines(t: String) = t.split("\n").size - if (t.endsWith("\n")) 1 else 0
+        // 6 lines of the block, plus the one artifact-list entry it adds.
         assertEquals(
-            "de-injection must remove only the board-24 block",
-            b24.count { it == '\n' },
+            "de-injection must remove only the board-24 block and its artifact entry",
+            b24.count { it == '\n' } + 1,
             countLines(local) - countLines(no24),
         )
         assertTrue(no24.contains("Verify outbound share clipData grants"))
