@@ -78,8 +78,8 @@ class SandboxRuntimeWiringTest {
         val f = doc("sandbox-execution.md") ?: return
         val s = f.readText()
         for (marker in listOf(
-            "## Live audit and the runtime budget clock",
-            "SandboxRunAudit", "SandboxBudgetClock", "runtime budget clock",
+            "## Live audit and the runtime budget clock (board 13)",
+            "SandboxRunAudit", "SandboxBudgetClock", "board 13",
             "### Bounded stdout capture", "SandboxBoundedCaptureTest",
             "## Known gaps", "not yet wired",
             "## The four surfaces", "## One budget, one deadline",
@@ -92,7 +92,7 @@ class SandboxRuntimeWiringTest {
     }
 
     @Test
-    fun `architecture and roadmap record the live audit`() {
+    fun `architecture and roadmap record board 13`() {
         val a = doc("architecture.md")?.readText().orEmpty()
         if (a.isNotEmpty()) {
             assertTrue(a.contains("SandboxRunAudit"))
@@ -101,7 +101,7 @@ class SandboxRuntimeWiringTest {
         }
         val r = doc("roadmap.md")?.readText().orEmpty()
         if (r.isNotEmpty()) {
-            assertTrue(r.contains("SandboxAuditLine"))
+            assertTrue(r.contains("board 13"))
             assertTrue(r.contains("SandboxAuditLine"))
             assertTrue(r.contains("sandbox-execution.md"))
         }

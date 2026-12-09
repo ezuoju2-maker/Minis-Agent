@@ -4,7 +4,7 @@ package com.openminis.app.observability
  * Live instrumentation: turns `TraceEvent`s into a real span tree *as they
  * happen*, instead of reconstructing one later from the flat ring.
  *
- * Before live collection, `TraceLog.toRunTrace()` was the only producer of spans and
+ * Before board 11, `TraceLog.toRunTrace()` was the only producer of spans and
  * it ran at export time. `ChatViewModel.installEventSink()` had already taken
  * the single `TraceLog.setSink()` slot for `events.jsonl`, so a live observer
  * would have evicted the file sink. `TraceLog.addSink()` adds independent

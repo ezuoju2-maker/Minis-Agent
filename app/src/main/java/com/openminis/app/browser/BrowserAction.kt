@@ -2,9 +2,6 @@ package com.openminis.app.browser
 
 enum class BrowserAction(val value: String) {
     NAVIGATE("navigate"),
-    BACK("back"),
-    FORWARD("forward"),
-    RELOAD("reload"),
     SCREENSHOT("screenshot"),
     CLICK("click"),
     CLICK_TEXT("click_text"),
@@ -39,7 +36,7 @@ enum class BrowserAction(val value: String) {
         fun fromString(s: String): BrowserAction? = map[s]
 
         val visualChangeActions: Set<BrowserAction> = setOf(
-            NAVIGATE, BACK, FORWARD, RELOAD, CLICK, CLICK_TEXT, SCROLL, HOVER, TYPE, PRESS, SELECT_OPTION
+            NAVIGATE, CLICK, CLICK_TEXT, SCROLL, HOVER, TYPE, PRESS, SELECT_OPTION
         )
 
         /** Actions after which we wait for the page to go quiet before reading it. */

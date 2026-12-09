@@ -7,7 +7,7 @@ import com.openminis.app.observability.TraceLog
 import com.openminis.app.observability.TraceRedaction
 
 /**
- * Turns one shell execution into a live audit record .
+ * Turns one shell execution into a live audit record (board 13).
  *
  * Before this, `SandboxAuditLine` was a pure builder with no call site: the
  * line existed in tests and in docs but was never written, and no sandbox
@@ -16,7 +16,7 @@ import com.openminis.app.observability.TraceRedaction
  *  1. classify the exit with the single `ShellTermination` vocabulary;
  *  2. build the redacted `SandboxAuditLine` NDJSON (no command text, no
  *     arguments, no environment values, no output content);
- *  3. emit one `sandbox` event into `TraceLog`, which the live
+ *  3. emit one `sandbox` event into `TraceLog`, which board 11's live
  *     `RunTraceCollector` lifts into a real SANDBOX span;
  *  4. optionally correlate `trace_id` / `span_id` with that live collector.
  *
@@ -96,7 +96,7 @@ object SandboxRunAudit {
     }
 
     /**
-     * Correlation pointers from the live collector, never identities.
+     * Correlation pointers from board 11's live collector, never identities.
      * Passing a collector explicitly keeps the pure-JVM tests free of global
      * state; production uses the default.
      */

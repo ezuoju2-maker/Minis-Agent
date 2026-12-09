@@ -62,7 +62,7 @@ class LiveTracingWiringTest {
         if (f == null) return
         val src = f.readText()
         for (marker in listOf(
-            "Live instrumentation", "addSink", "Cost attribution",
+            "Live instrumentation", "board 11", "addSink", "Cost attribution",
             "Known gaps", "opt-in",
         )) {
             assertTrue("docs/observability.md missing $marker", src.contains(marker))
@@ -75,6 +75,6 @@ class LiveTracingWiringTest {
         if (f == null) return
         val src = f.readText()
         assertTrue(src.contains("live instrumentation"))
-        assertTrue(src.contains("observability.md"))
+        assertTrue(src.contains("board 11"))
     }
 }

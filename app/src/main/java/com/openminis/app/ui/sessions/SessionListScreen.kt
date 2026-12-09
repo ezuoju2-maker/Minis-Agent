@@ -2813,7 +2813,7 @@ internal fun SessionEditSheet(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                MinisTextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+                MinisTextButton(onClick = onDismiss) { Text("Cancel") }
                 Spacer(Modifier.weight(1f))
                 Text(
                     "Edit Session",
@@ -2823,7 +2823,7 @@ internal fun SessionEditSheet(
                 Spacer(Modifier.weight(1f))
                 MinisTextButton(
                     onClick = { onSave(title.ifBlank { "New Chat" }, selectedCategory) },
-                ) { Text(stringResource(R.string.common_save)) }
+                ) { Text("Save") }
             }
 
             Spacer(Modifier.height(16.dp))
@@ -2831,7 +2831,7 @@ internal fun SessionEditSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text(stringResource(R.string.common_title)) },
+                label = { Text("Title") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )

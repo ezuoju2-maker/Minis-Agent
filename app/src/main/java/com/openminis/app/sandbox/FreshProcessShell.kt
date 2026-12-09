@@ -40,7 +40,7 @@ internal class FreshProcessShell(
         }
 
         val output = StringBuilder()
-        // Stdout is bounded WHILE it is read, not afterwards by
+        // Board 13: stdout is bounded WHILE it is read, not afterwards by
         // TerminalSanitizer. The accumulator keeps a 512 KiB tail, drains the
         // pipe forever (a stopped writer cannot answer its deadline) and gives
         // the audit line exact byte stats.

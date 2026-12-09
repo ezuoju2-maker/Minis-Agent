@@ -5,7 +5,7 @@ package com.openminis.app.backup.contract
  * migration").
  *
  * The repo ALREADY ships a very thick application-level backup stack: 48
- * `backup/**` production files, **70 backup / db / share test files with 544
+ * `backup/` production files, **70 backup / db / share test files with 544
  * existing `@Test` methods**, a versioned `minisbak/1` package format,
  * PBKDF2(600k) + HKDF + segmented AES-GCM + manifest MAC encryption,
  * JSONL + file-tree export, category-scoped `withTransaction` imports,

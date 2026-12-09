@@ -78,7 +78,7 @@ class SandboxRunAuditTest {
         assertEquals(42L, e.durationMs)
         assertFalse(e.ok)
         assertEquals("exit_nonzero", e.summary)
-        // The default sink is the shared log used by the live
+        // The default sink is the shared log used by board 11's live
         // collector; tests never touch that global state.
         val src = com.openminis.app.ProductionSources.read("sandbox/SandboxRunAudit.kt")
         assertTrue(src.contains("log: TraceLog = TraceLog.shared"))

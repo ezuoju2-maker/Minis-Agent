@@ -21,8 +21,8 @@ import java.io.File
  *
  * This object makes that governance explicit and machine-readable:
  *  - the three system channels are `ACKNOWLEDGED_RISK`, never silent. Each
- *    carries the concrete residual (`/proc/self/exe`, `/proc/*/fd`, host PID
- *    visibility, `/dev/socket/*` AF_UNIX endpoints) and the layer that
+ *    carries the concrete residual (`/proc/self/exe`, `/proc/PID/fd`, host PID
+ *    visibility, `/dev/socket/NAME` AF_UNIX endpoints) and the layer that
  *    compensates for it;
  *  - a user-selected external mount is ALLOW only when its guest path is in
  *    `/var/minis/mounts/`, its host path is absolute, has no `..` segment,

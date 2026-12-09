@@ -12,7 +12,7 @@ import com.openminis.app.observability.TraceRedaction
  * why did it stop, how much did it write". File paths and executable names
  * stay visible because they are required for an actionable run report.
  *
- * `traceId` / `spanId` link the line to the `RunTrace` span tree;
+ * `traceId` / `spanId` link the line to the `RunTrace` span tree from board 7;
  * they are correlation pointers, never identities.
  */
 object SandboxAuditLine {

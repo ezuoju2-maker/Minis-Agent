@@ -32,7 +32,7 @@ package com.openminis.app.share.contract
  * This board uses `board23-1`.
  *
  * DOCUMENT BASELINE (twelfth direction: a WHOLE UNTOUCHED MODULE + NEW doc):
- *  - All 8 `share/*.kt` and all 11 `ui/chat/share/*.kt` files were
+ *  - All 8 `share/` Kotlin files and all 11 `ui/chat/share/` Kotlin files were
  *    byte-identical to HEAD before board 23 — an entire module that boards
  *    01..22 never edited. `docs/sharing.md` did not exist in HEAD or locally.
  *  - `app/src/main/res/xml/file_provider_paths.xml` was HEAD-only in the

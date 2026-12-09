@@ -490,7 +490,7 @@ private fun MarkdownPreview(item: FileItem, onLink: (String) -> Unit) {
             ),
         ) }
         else -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.common_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Loading...", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

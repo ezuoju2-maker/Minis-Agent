@@ -33,7 +33,6 @@ object ContextLedger {
             append(" args=").append(k(segments.valueOf("args")))
             append(" results=").append(k(segments.valueOf("results")))
             append(" images=").append(k(segments.valueOf("images")))
-            append(" audio=").append(k(segments.valueOf("audio")))
             append(" | total=").append(k(total))
             append('/').append(k(window))
             append(" (").append((fillRatio * 100).toInt()).append("%)")
@@ -56,7 +55,6 @@ object ContextLedger {
         var args = 0
         var results = 0
         var images = 0
-        var audio = 0
         for (m in messages) {
             if (!m.reasoningContent.isNullOrEmpty() && m.role == LLMMessage.Role.ASSISTANT) {
                 reasoning += ContextSizeMeter.estimateWireTokens(m.reasoningContent)
@@ -83,7 +81,6 @@ object ContextLedger {
                 if (m.role == LLMMessage.Role.USER) prompt += flat else reply += flat
             }
             images += m.imageParts.sumOf { ContextSizeMeter.imageTokens(it.data) }
-            audio += m.audioParts.sumOf { ContextSizeMeter.audioTokens(it) }
         }
         val segments = listOf(
             Segment("fixed", fixedTokens),
@@ -93,7 +90,6 @@ object ContextLedger {
             Segment("args", args),
             Segment("results", results),
             Segment("images", images),
-            Segment("audio", audio),
         )
         return Report(segments = segments, total = segments.sumOf { it.tokens }, window = window)
     }

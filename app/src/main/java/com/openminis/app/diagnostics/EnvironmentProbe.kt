@@ -41,14 +41,6 @@ object EnvironmentProbe {
             rootfsHasShell = File(rootfs, "bin/bash").exists() || File(rootfs, "usr/bin/bash").exists(),
             isLowRamDevice = am?.isLowRamDevice ?: false,
             deviceRamMb = if (mi.totalMem > 0) mi.totalMem / (1024 * 1024) else 0L,
-            accessibilityEnabled = runCatching {
-                val a11y = app.getSystemService(Context.ACCESSIBILITY_SERVICE)
-                    as? android.view.accessibility.AccessibilityManager
-                a11y?.getEnabledAccessibilityServiceList(android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
-                    ?.any { it.resolveInfo?.serviceInfo?.packageName == app.packageName } == true
-            }.getOrDefault(false),
-            overlayGranted = runCatching { android.provider.Settings.canDrawOverlays(app) }
-                .getOrDefault(false),
         )
     }
 }

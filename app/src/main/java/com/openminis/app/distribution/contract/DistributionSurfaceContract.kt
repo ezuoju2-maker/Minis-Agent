@@ -15,7 +15,7 @@ package com.openminis.app.distribution.contract
  * which APK exists, how it is signed, how it is versioned, how the user
  * obtains it, and — this round's whole point — the dead residue left behind
  * when the in-app updater was deleted. Board 19 touches `app/build.gradle.kts`,
- * `CHANGELOG.md`, 31 `res/values*/strings*.xml` files, `docs/distribution.md`,
+ * `CHANGELOG.md`, 31 `strings*.xml` files under `res/values`-qualified dirs, `docs/distribution.md`,
  * the existing `DistributionSurfaceTest.kt` and `ChatViewModel.kt`. It does
  * NOT add an updater, a store channel, an install permission, a signing
  * scheme or any new distribution feature.

@@ -49,7 +49,7 @@ class McpIsolationWiringTest {
         val f = doc("mcp.md") ?: return
         val s = f.readText()
         for (marker in listOf(
-            "Cross-server isolation", "McpIsolationPolicy", "Known gaps",
+            "Cross-server isolation", "board 12", "Known gaps",
             "2026-07-28", "server/discover", "mcp-protocol.yml",
         )) {
             assertTrue("docs/mcp.md missing $marker", s.contains(marker))
@@ -58,10 +58,10 @@ class McpIsolationWiringTest {
     }
 
     @Test
-    fun `architecture and roadmap record the isolation policy`() {
+    fun `architecture and roadmap record board 12`() {
         val a = doc("architecture.md")?.readText().orEmpty()
         if (a.isNotEmpty()) assertTrue(a.contains("McpIsolationPolicy"))
         val r = doc("roadmap.md")?.readText().orEmpty()
-        if (r.isNotEmpty()) assertTrue(r.contains("McpIsolationPolicy"))
+        if (r.isNotEmpty()) assertTrue(r.contains("board 12"))
     }
 }
