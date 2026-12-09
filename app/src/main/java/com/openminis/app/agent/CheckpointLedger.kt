@@ -81,50 +81,89 @@ class CheckpointLedger(private val maxStages: Int = 512) {
 
     fun toJson(): String {
         val arr = JSONArray()
-        stages.values.forEach { s ->
-            arr.put(JSONObject()
-                .put("key", s.key).put("title", s.title).put("status", s.status)
-                .put("note", s.note).put("updatedAt", s.updatedAt))
-        }
-        return JSONObject().put("stages", arr).toString()
+        stages.values.forEach { s -> arr.put(stageJson(s)) }
+        return JSONObject()
+            .put("schema_version", SCHEMA_VERSION)
+            .put("max_stages", maxStages)
+            .put("stages", arr)
+            .toString()
     }
 
     fun load(json: String): Boolean {
         val parsed = LinkedHashMap<String, Stage>()
-        val ok = try {
-            val arr = JSONObject(json).optJSONArray("stages") ?: return false
+        try {
+            val root = JSONObject(json)
+            val version = root.optInt("schema_version", SCHEMA_VERSION)
+            if (version < 1 || version > SCHEMA_VERSION) return false
+            val arr = root.optJSONArray("stages") ?: return false
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val key = o.optString("key", "")
-                if (key.isEmpty()) continue
-                parsed[key] = Stage(
-                    key = key,
-                    title = o.optString("title", key),
-                    status = normalizeStatus(o.optString("status", "pending")),
-                    note = o.optString("note", ""),
-                    updatedAt = o.optLong("updatedAt", 0L),
-                )
+                val stage = stageFrom(o) ?: continue
+                parsed[stage.key] = stage
             }
-            true
         } catch (_: Exception) {
-            false
+            return false
         }
-        if (!ok) return false
-        stages.clear()
-        stages.putAll(parsed)
+        install(parsed)
         return true
     }
 
-    fun toJsonl(): String = buildString {
-        stages.values.forEach { s ->
-            append(JSONObject()
-                .put("key", s.key).put("title", s.title).put("status", s.status)
-                .put("note", s.note).put("updatedAt", s.updatedAt).toString())
-            append('\n')
+    /** Replay a NDJSON export produced by toJsonl(); returns the number of stages installed. */
+    fun loadJsonl(raw: String): Int {
+        val parsed = LinkedHashMap<String, Stage>()
+        for (line in raw.lineSequence()) {
+            val text = line.trim()
+            if (text.isEmpty()) continue
+            val stage = try {
+                stageFrom(JSONObject(text))
+            } catch (_: Exception) {
+                null
+            } ?: continue
+            parsed[stage.key] = stage
         }
+        if (parsed.isEmpty()) return 0
+        install(parsed)
+        return stages.size
     }
 
+    fun toJsonl(): String = buildString {
+        stages.values.forEach { s -> append(stageJson(s).toString()).append('\n') }
+    }
+
+    private fun install(parsed: LinkedHashMap<String, Stage>) {
+        val capped = LinkedHashMap<String, Stage>()
+        if (parsed.size > maxStages) {
+            val skip = parsed.size - maxStages
+            var seen = 0
+            for ((k, v) in parsed) {
+                if (seen++ >= skip) capped[k] = v
+            }
+        } else {
+            capped.putAll(parsed)
+        }
+        stages.clear()
+        stages.putAll(capped)
+    }
+
+    private fun stageFrom(o: JSONObject): Stage? {
+        val key = o.optString("key", "")
+        if (key.isEmpty()) return null
+        return Stage(
+            key = key,
+            title = o.optString("title", key),
+            status = normalizeStatus(o.optString("status", "pending")),
+            note = o.optString("note", ""),
+            updatedAt = o.optLong("updatedAt", 0L),
+        )
+    }
+
+    private fun stageJson(s: Stage): JSONObject = JSONObject()
+        .put("key", s.key).put("title", s.title).put("status", s.status)
+        .put("note", s.note).put("updatedAt", s.updatedAt)
+
     companion object {
+        const val SCHEMA_VERSION = 1
+
         fun normalizeStatus(raw: String): String = when (raw.trim().lowercase()) {
             "done", "completed", "complete", "finished" -> "done"
             "in_progress", "in-progress", "running", "active" -> "in_progress"
