@@ -49,6 +49,20 @@ object SessionMounts {
             if (ensureDir(dir)) mounts[linux] = dir.absolutePath else skipped += linux
         }
         for ((linux, host) in externalMounts) {
+            // The host side of a bind is the only place PRoot's
+            // missing mount namespace can be governed. Refuse a dangerous
+            // mount before it ever becomes a `-b` argument.
+            val verdict = HostBindPolicy.evaluate(
+                guestPath = linux,
+                hostPath = host,
+                canonicalHost = runCatching { File(host).canonicalPath }.getOrNull(),
+            )
+            Log.i(TAG, HostBindPolicy.line(verdict))
+            if (!verdict.allowed) {
+                skipped += linux
+                Log.w(TAG, "refused host bind $linux: ${verdict.rule} — ${verdict.reason}")
+                continue
+            }
             mounts[linux] = host
             if (!File(host).isDirectory) Log.w(TAG, "external mount $linux -> $host is not visible as a directory")
         }

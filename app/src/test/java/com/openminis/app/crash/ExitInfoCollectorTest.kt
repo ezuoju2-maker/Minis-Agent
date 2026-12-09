@@ -95,4 +95,46 @@ class ExitInfoCollectorTest {
     fun `a diagnostic must never crash the app it is diagnosing`() {
         assertTrue("the whole collect() body is guarded", src.contains("catch (t: Throwable)"))
     }
+
+    // ---- board 20: shared redaction for the second crash writer ------------
+
+    @Test
+    fun `board 20 the exit-info report goes through the shared crash redactor`() {
+        assertTrue(
+            "the whole body must be redacted before it lands in filesDir/logs/",
+            src.contains("CrashLogRedactor.redactUnbounded(body)"),
+        )
+        assertFalse(
+            "the raw body must never be written directly",
+            src.contains("out.writeText(body)"),
+        )
+    }
+
+    @Test
+    fun `board 20 both crash writers share one rule table`() {
+        val redactor = ProductionSources.read("crash/CrashLogRedactor.kt")
+        assertTrue(redactor.contains("fun redactUnbounded("))
+        assertTrue("redact() must delegate so the two entry points cannot drift",
+            redactor.contains("redactUnbounded(text)"))
+        assertTrue(redactor.contains("RULES"))
+    }
+
+    @Test
+    fun `board 20 the report keeps its own tombstone cap`() {
+        assertTrue(src.contains("MAX_TRACE_BYTES"))
+        assertTrue(src.contains("--- Tombstone (truncated to"))
+        assertTrue(src.contains("traceInputStream"))
+        assertTrue(src.contains("info.description"))
+    }
+
+    @Test
+    fun `board 20 the unbounded variant does not truncate`() {
+        val redactor = ProductionSources.read("crash/CrashLogRedactor.kt")
+        assertTrue("crash-file caps belong to redact(), not redactUnbounded()",
+            redactor.contains("MAX_TOTAL"))
+        assertTrue(redactor.contains("redactUnbounded"))
+        assertFalse("the collector must not re-apply the crash total cap",
+            src.contains("CrashLogRedactor.redact(body)"))
+    }
+
 }

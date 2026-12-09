@@ -64,11 +64,28 @@ object ShareCoordinator {
         nowMs: Long,
         bufferedAtMs: Long,
     ) {
+        // Board 23: item.value is EXTERNAL data that arrived through the
+        // exported ACTION_SEND receiver — either shared text verbatim or a
+        // staged file name. It used to be written with take(100) straight
+        // into filesDir/logs/. Board 20 fixed ExitInfoCollector and board 21
+        // fixed ConfigBridge; this was the third, still-unredacted writer.
+        // Log only length, family count and a three-state verdict.
+        val ingress = com.openminis.app.share.contract.ShareIngressPolicy
+        // Kotlin nested enums must be referenced through the declaring object
+        // type, not an object instance.
+        var worst = com.openminis.app.share.contract.ShareIngressPolicy.Verdict.CLEAN
+        val allFamilies =
+            LinkedHashSet<com.openminis.app.share.contract.ShareIngressPolicy.Family>()
         val items = share.items.mapIndexed { i, item ->
-            val v = item.value
-            val preview = v.take(DIAG_VALUE_PREVIEW).replace("\n", "\\n")
-            "#$i(${item.kind.name} len=${v.length} \"$preview\"" +
-                if (v.length > DIAG_VALUE_PREVIEW) "…\")" else "\")"
+            val decision = ingress.inspect(item.value)
+            allFamilies.addAll(decision.families)
+            if (decision.verdict == com.openminis.app.share.contract.ShareIngressPolicy.Verdict.INJECTION ||
+                (decision.verdict == com.openminis.app.share.contract.ShareIngressPolicy.Verdict.SUSPICIOUS &&
+                    worst == com.openminis.app.share.contract.ShareIngressPolicy.Verdict.CLEAN)) {
+                worst = decision.verdict
+            }
+            "#$i(${item.kind.name} len=${decision.length} " +
+                "verdict=${decision.verdict.name.lowercase()} families=${decision.families.size})"
         }
         AppLogger.info(
             TAG,
@@ -77,8 +94,11 @@ object ShareCoordinator {
                 "ageMs=${nowMs - bufferedAtMs} ttlRemainingMs=${BUFFER_TTL_MS - (nowMs - bufferedAtMs)} " +
                 "-> ${items.joinToString(" | ")}",
         )
+        AppLogger.info(TAG, ingress.logLine(
+            worst, share.items.sumOf { it.value.length }, allFamilies.toList()))
     }
 
+    /** Retained only as a record of the old, now-removed preview width. */
     private const val DIAG_VALUE_PREVIEW = 100
 
     private fun liveBufferFileNames(): Set<String> =

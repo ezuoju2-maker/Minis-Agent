@@ -98,6 +98,12 @@ object AgentTools {
         mcpTools.forEach { add(it) }
         if (!isHelper) add(com.openminis.app.tools.CheckpointRestoreTool.definition())
         if (userAskExposed && !isHelper) add(com.openminis.app.agent.userask.UserAskPromptText.definition())
+        // Board 24: publish the network-security toolchain as first-class
+        // agent tools. Every name is registered in ToolCatalog.BUILT_IN under
+        // Category.SECURITY so findUnregistered() and ToolCallPolicy.audit()
+        // stay complete. Definitions are pure data; dispatch lives in
+        // ChatViewModel -> SecurityToolGateway.
+        addAll(com.openminis.app.security.tools.SecurityToolDefinitions.all())
     }
 
     private fun subAgentTaskDefinition(rosterNames: List<String>): AgentToolDefinition =
@@ -205,11 +211,9 @@ object AgentTools {
 
     private fun memoryWriteDefinition(): AgentToolDefinition = AgentToolDefinition(
         name = "memory_write",
-        description = "Write a memory entry to today's daily log (YYYY-MM-DD.md). Memories persist across all sessions. " +
-            "Each entry is prepended with a timestamp. " +
-            "Save: user preferences, recurring patterns, key facts, project conventions, reusable knowledge. " +
-            "Avoid saving passwords, API keys, tokens, or secrets unless the user explicitly confirms after being warned. " +
-            "Keep entries concise and general-purpose. GLOBAL.md is writable but not through this tool; update it when the user asks.",
+        // Keep the JSON tool definition and the agent tool definition
+        // byte-identical (asserted by GlobalMemoryWritableWordingTest).
+        description = MemoryTools.MEMORY_WRITE_DESCRIPTION,
         parameters = mapOf(
             "tool_title" to AgentToolParam("string", "A concise 5-10 word summary of what this tool call does, shown to the user (e.g. 'Save user preference for Python', 'Note today's project context'). Use the same language as the user."),
             "content" to AgentToolParam("string", "The memory content to write. Use concise Markdown with a short heading (## Topic) and context about what was done/learned."),
@@ -233,10 +237,11 @@ object AgentTools {
                 "subject" to AgentToolParam("string", "Who/what the fact is about, e.g. 'user', 'project Alpha', 'the API'. Required for 'remember'."),
                 "predicate" to AgentToolParam("string", "The aspect, e.g. 'prefers editor', 'uses database', 'deadline'. Required for 'remember'."),
                 "value" to AgentToolParam("string", "The fact value, e.g. 'vim', 'PostgreSQL', '2026-12-01'. Required for 'remember'."),
+                "supersede" to AgentToolParam("boolean", "action=remember only. true when the user says a previously remembered value CHANGED ('I switched to X', 'no longer Y', 'now it is Z'). Replaces the value explicitly and keeps the old one in history; without it, a strongly-confirmed old fact is only weakened, never overwritten. Default false."),
                 "keywords" to AgentToolParam("string", "Space-separated keywords for 'search'. Leave empty to list the strongest facts."),
             ),
             required = if (helperReadOnly) listOf("tool_title", "action") else listOf("tool_title", "action"),
-            propertyOrdering = listOf("tool_title", "action", "subject", "predicate", "value", "keywords"),
+            propertyOrdering = listOf("tool_title", "action", "subject", "predicate", "value", "supersede", "keywords"),
         )
 
     private fun memoryGetDefinition(): AgentToolDefinition = AgentToolDefinition(

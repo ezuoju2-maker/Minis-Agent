@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.openminis.app.skills.guard.SkillDefinitionGuard
+import com.openminis.app.skills.guard.SkillSurfaceContract
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -182,6 +184,22 @@ class SkillRepository(private val context: Context) {
     private val skillsDir: File
         get() = File(context.filesDir, "minis-global/skills")
 
+    /** Board 09: one redacted line per import / update / prompt build. */
+    @Volatile
+    var lastSkillAudit: String? = null
+        private set
+
+    @Volatile
+    var lastSkillSurfaceLine: String? = null
+        private set
+
+    private fun guardOrigin(source: ImportSource): SkillDefinitionGuard.Origin = when (source) {
+        ImportSource.BUNDLED -> SkillDefinitionGuard.Origin.BUNDLED
+        ImportSource.SESSION -> SkillDefinitionGuard.Origin.SESSION
+        ImportSource.FILE -> SkillDefinitionGuard.Origin.FILE
+        ImportSource.URL -> SkillDefinitionGuard.Origin.URL
+    }
+
     private val skillsLock = Any()
     private var mutationSeq = 0L
     private val reloadRequests = Channel<String>(Channel.CONFLATED)
@@ -321,6 +339,12 @@ class SkillRepository(private val context: Context) {
             hasMore = total > selected.size
         }
 
+        // Board 09: the name + description above are untrusted SKILL.md
+        // frontmatter and land directly in the system prompt, OUTSIDE any
+        // <external_content> boundary. Scan them before publishing and replace
+        // a high-risk description with a neutral one.
+        lastSkillSurfaceLine = SkillSurfaceContract.line()
+        Log.i(TAG, lastSkillSurfaceLine!!)
         val xml = buildString {
             append("<available_skills>\n")
             for (skill in selected) {
@@ -328,9 +352,18 @@ class SkillRepository(private val context: Context) {
                 val desc = com.openminis.app.data.SafeText.ellipsizeByCodePoints(
                     skill.description, MAX_SKILL_DESC_LENGTH,
                 )
+                val origin = guardOrigin(skill.importSource)
+                val findings = SkillDefinitionGuard.scanMetadata(
+                    skill.id, origin, skill.name, skill.description,
+                )
+                lastSkillAudit = SkillDefinitionGuard.metadataLine(skill.id, origin, findings)
+                Log.i(TAG, lastSkillAudit!!)
+                val shownDesc = if (findings.any { it.severity == "high" }) {
+                    "(description withheld: this skill's SKILL.md metadata failed an integrity scan)"
+                } else desc
                 append("  <skill>\n")
                 append("    <name>").append(escapeXml(skill.name)).append("</name>\n")
-                append("    <description>").append(escapeXml(desc)).append("</description>\n")
+                append("    <description>").append(escapeXml(shownDesc)).append("</description>\n")
                 append("    <path>/var/minis/skills/").append(skill.id).append("/SKILL.md</path>\n")
                 append("  </skill>\n")
             }
@@ -413,6 +446,19 @@ class SkillRepository(private val context: Context) {
     fun importFromContent(content: String, source: ImportSource = ImportSource.FILE, sourceURL: String? = null): Skill? {
         val parsed = parseSkillMd(content) ?: return null
         val id = slugify(parsed.name)
+        // Pin the FULL raw document (frontmatter + body + hidden
+        // characters) at the moment it is approved. Import is deliberately NOT
+        // blocked — the enforcement point is skill_load, and a poisoned
+        // description is neutralised in skillPromptFragment.
+        val verdict = SkillDefinitionGuard.inspect(
+            id = id.ifBlank { "unnamed" },
+            origin = guardOrigin(source),
+            rawMd = content,
+            description = parsed.description,
+        )
+        lastSkillAudit = SkillDefinitionGuard.line(0, verdict)
+        Log.i(TAG, lastSkillAudit!!)
+        lastSkillSurfaceLine = SkillSurfaceContract.line(id.ifBlank { "unnamed" })
         if (id.isNotBlank() && _skills.value.any { it.id == id }) {
             val current = _skills.value.first { it.id == id }
             val replaced = current.copy(
@@ -626,6 +672,29 @@ class SkillRepository(private val context: Context) {
             body = parsed.body,
         )
         if (!ok) return@withContext UpdateResult.Failure("Failed to write updated skill")
+
+        // Board 09: an explicit URL update is a conscious re-approval (it went
+        // through RemoteSourcePolicy, the version check and the user's tap), so
+        // the pin is re-established here. A background edit that does NOT go
+        // through this path leaves the old pin in place and skill_load refuses
+        // the changed body. That is the audit-runtime gap closed at runtime.
+        val prior = SkillDefinitionGuard.preview(skillId, SkillDefinitionGuard.Origin.URL, content)
+        val reApproved = SkillDefinitionGuard.inspect(
+            id = skillId,
+            origin = SkillDefinitionGuard.Origin.URL,
+            rawMd = content,
+            description = parsed.description,
+        )
+        lastSkillAudit = SkillDefinitionGuard.line(0, reApproved)
+        Log.i(TAG, lastSkillAudit!!)
+        if (prior == SkillDefinitionGuard.Status.CONTENT_CHANGED) {
+            Log.i(TAG, JSONObject()
+                .put("event", "skill-reapproval")
+                .put("skill", skillId)
+                .put("prior_status", "content_changed")
+                .put("security_boundary", false)
+                .toString())
+        }
 
         val ghInfo = parseGitHubURL(urlString)
         var siblingOutcome: SiblingDownloadOutcome? = null

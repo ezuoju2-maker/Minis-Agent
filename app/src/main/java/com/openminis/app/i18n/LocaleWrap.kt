@@ -12,6 +12,20 @@ import java.util.Locale
 object LocaleWrap {
 
     fun wrap(base: Context): Context {
+        // Make the RTL contradiction visible. `fa` is a supported
+        // locale with a translated resource set, yet every path below ends in
+        // forceLtr() / setLayoutDirection(Locale.ENGLISH). The compatibility
+        // fix stays intact; only the verdict is emitted.
+        runCatching {
+            val bidi = com.openminis.app.i18n.contract.BidiLanguageGuard
+            com.openminis.app.logging.AppLogger.info(
+                "LocaleWrap",
+                bidi.line(bidi.inspect(
+                    localeTag = AppLocale.resolve(base),
+                    forceLtrApplied = true,
+                )),
+            )
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return forceLtr(base)
         val code = AppLocale.resolve(base)
         if (code.isEmpty()) return forceLtr(base)

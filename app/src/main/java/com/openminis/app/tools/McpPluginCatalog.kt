@@ -94,4 +94,75 @@ object McpPluginCatalog {
         plugins.forEach { servers.put(it.id, it.config) }
         return JSONObject().put("mcpServers", servers).toString()
     }
+
+    // ---- board 08: version pinning audit -----------------------------------
+
+    /**
+     * A pin is an explicit, reviewable package version inside the launch args:
+     * `pkg@1.4.2` (npm) or `pkg==1.4.2` (uv/pip). A scoped npm name such as
+     * `@modelcontextprotocol/server-filesystem` starts with `@` followed by a
+     * letter, so it is NOT a pin — only `@` followed by a digit counts.
+     *
+     * This is deliberately an AUDIT, not a silent rewrite. Board 08 does not
+     * invent package versions: a made-up `@x.y.z` would produce an install that
+     * fails, and a `@latest` is no pin at all. The 457-package MCP registry
+     * study found 284 of 296 READMEs (96%) shipped at least one unpinned or
+     * `@latest` command; all six recipes here are in that class. Making the fact
+     * machine-readable lets CI assert it instead of letting it drift quietly.
+     * `McpSurfaceContract` records it as ABSENT, not as fixed.
+     */
+    private val PINNED_VERSION = Regex("""(?:@|==)\d[\w.\-]*""")
+
+    enum class PinKind { PINNED, UNPINNED_NPX, UNPINNED_UVX, UNPINNED_PYTHON_MODULE, UNPINNED_OTHER }
+
+    data class PinStatus(
+        val id: String,
+        val kind: PinKind,
+        val command: String,
+        val pinned: Boolean,
+        val reason: String,
+    )
+
+    fun versionPinning(plugins: List<Plugin> = all()): List<PinStatus> = plugins.map { p ->
+        val command = p.config.optString("command", "")
+        val argsArr = p.config.optJSONArray("args")
+        val args = (0 until (argsArr?.length() ?: 0)).mapNotNull { argsArr?.optString(it) }
+        val pinned = args.any { PINNED_VERSION.containsMatchIn(it) }
+        val kind = when {
+            pinned -> PinKind.PINNED
+            command == "npx" -> PinKind.UNPINNED_NPX
+            command == "uvx" -> PinKind.UNPINNED_UVX
+            command == "python3" || command == "python" -> PinKind.UNPINNED_PYTHON_MODULE
+            else -> PinKind.UNPINNED_OTHER
+        }
+        PinStatus(
+            id = p.id,
+            kind = kind,
+            command = command,
+            pinned = pinned,
+            reason = when (kind) {
+                PinKind.PINNED -> "launch args carry an explicit version"
+                PinKind.UNPINNED_NPX -> "npx -y without @version resolves to the registry's latest"
+                PinKind.UNPINNED_UVX -> "uvx without ==version resolves to the registry's latest"
+                PinKind.UNPINNED_PYTHON_MODULE -> "python3 -m has no version argument; pinned only by the guest image"
+                PinKind.UNPINNED_OTHER -> "no recognisable version pin in the launch args"
+            },
+        )
+    }
+
+    fun pinnedCount(plugins: List<Plugin> = all()): Int = versionPinning(plugins).count { it.pinned }
+
+    /** One NDJSON line. No credential, no URL, no package token beyond the id. */
+    fun auditLine(plugins: List<Plugin> = all()): String {
+        val s = versionPinning(plugins)
+        return buildString(180) {
+            append("{\"event\":\"mcp-plugin-pin\"")
+            append(",\"plugins\":").append(s.size)
+            append(",\"pinned\":").append(s.count { it.pinned })
+            append(",\"unpinned\":").append(s.count { !it.pinned })
+            append(",\"kinds\":\"").append(s.joinToString(",") { it.kind.name.lowercase() }).append('"')
+            append(",\"security_boundary\":false")
+            append('}')
+        }
+    }
 }

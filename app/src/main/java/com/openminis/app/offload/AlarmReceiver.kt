@@ -15,6 +15,56 @@ class AlarmReceiver : BroadcastReceiver() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        // Board 16: the official exact-alarm permission-state broadcast.
+        // Before this board a task already degraded to setAndAllowWhileIdle
+        // stayed inexact forever after the user granted the permission. The
+        // platform sends this as a foreground broadcast to manifest receivers
+        // too, but STILL requires a fresh canScheduleExactAlarms() read — the
+        // permission may have been revoked again by delivery time.
+        val exactGuard = com.openminis.app.scheduled.contract.ExactAlarmPermissionGuard
+        if (intent.action == exactGuard.ACTION) {
+            val canSchedule = if (android.os.Build.VERSION.SDK_INT >= exactGuard.MIN_API) {
+                runCatching {
+                    context.getSystemService(android.app.AlarmManager::class.java)
+                        ?.canScheduleExactAlarms() ?: false
+                }.getOrDefault(false)
+            } else {
+                true
+            }
+            val verdict = exactGuard.onBroadcast(intent.action, canSchedule)
+            AppLogger.info(TAG, exactGuard.line(verdict))
+            if (verdict.shouldReschedule) {
+                try {
+                    com.openminis.app.scheduled.ScheduledTaskManager(context).rescheduleAll()
+                } catch (t: Throwable) {
+                    AppLogger.warning(TAG, "permission-state rescheduleAll failed: ${t.message}")
+                }
+            }
+            return
+        }
+
+        // Clock / timezone / date / locale changes. These are named
+        // Android 12 background-FGS-start exemptions AND they move absolute
+        // RTC_WAKEUP triggers, so board 16's documented clock_change_rearm_gap
+        // is closed here. The EARLY return matters: the fall-through branch
+        // below reads EXTRA_ALARM_ID (default "unknown" / "Alarm") and would
+        // otherwise post a spurious "Minis Alarm" notification.
+        val recovery = com.openminis.app.service.contract.SystemBroadcastRecoveryGuard
+        if (recovery.isRecoveryAction(intent.action)) {
+            val verdict = recovery.onBroadcast(intent.action)
+            AppLogger.info(TAG, recovery.line(verdict))
+            val startPolicy = com.openminis.app.service.contract.ForegroundServiceStartPolicy
+            AppLogger.info(TAG, startPolicy.line(startPolicy.onSystemBroadcast(intent.action)))
+            if (verdict.shouldReschedule) {
+                try {
+                    com.openminis.app.scheduled.ScheduledTaskManager(context).rescheduleAll()
+                } catch (t: Throwable) {
+                    AppLogger.warning(TAG, "clock-change rescheduleAll failed: ${t.message}")
+                }
+            }
+            return
+        }
+
         if (intent.action == Intent.ACTION_BOOT_COMPLETED ||
             intent.action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {

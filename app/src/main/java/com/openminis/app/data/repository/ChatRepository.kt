@@ -272,6 +272,38 @@ class ChatRepository(internal val dao: ChatDao) {
             out.addAll(page)
             offset += limit
         }
+        // The DAO's list path and paging path currently use two
+        // different ORDER BY contracts. Normalise what we just read through the
+        // canonical (sortOrder, createdAt, id) order, then log a keyset page
+        // and the ordering diagnosis. The returned list is the DAO's own order
+        // — this is an audit/advisory check, not a silent re-sort of UI data.
+        val orderGuard = com.openminis.app.data.session.contract.SessionOrderGuard
+        val keys = out.map {
+            com.openminis.app.data.session.contract.SessionOrderGuard.MessageKey(
+                it.id, it.sortOrder, it.createdAt,
+            )
+        }
+        val canonical = orderGuard.canonicalSorted(keys)
+        android.util.Log.i("ChatRepository", orderGuard.pageLine(
+            orderGuard.cursorPage(canonical, afterCursor = null, limit = orderGuard.DEFAULT_PAGE_SIZE),
+        ))
+        val (ordering, orderingReason) = orderGuard.orderingDiagnosis(
+            "ORDER BY sort_order ASC",
+            "ORDER BY sort_order ASC, created_at ASC",
+        )
+        android.util.Log.i("ChatRepository", orderGuard.orderingLine(ordering, orderingReason))
+        // The request-rebuild invariant. The ledger is in memory, so
+        // after a restart it holds fewer events than the DB; only compare when
+        // both sides describe the same number of messages. A cold ledger is a
+        // documented PARTIAL limitation, not a claimed MATCH.
+        val ledger = com.openminis.app.data.session.contract.SessionLineageLedger
+        val derived = ledger.deriveMessages(sessionId)
+        if (derived.isNotEmpty() && derived.size == out.size) {
+            val actual = out.map { fingerprintOf(it.partsJson) }
+            android.util.Log.i("ChatRepository", ledger.reconstructionLine(
+                ledger.reconstructionCheck(sessionId, derived, actual),
+            ))
+        }
         return out
     }
 
@@ -355,7 +387,29 @@ class ChatRepository(internal val dao: ChatDao) {
         reasoningContent: String? = null,
         modelSnapshot: ModelAttributionSnapshot? = null,
     ): MessageEntity {
-        val sortOrder = dao.nextSortOrder(sessionId)
+        // NextSortOrder() is a read-then-write (MAX+1). Two concurrent
+        // writers on the same session can both read N. The ordering guard sees
+        // any row that already occupies the claimed slot and forces a
+        // re-allocation instead of inserting a silent tie. Room remains the
+        // durable store; no DB-generated sequence_id is added this board.
+        val orderGuard = com.openminis.app.data.session.contract.SessionOrderGuard
+        val claimedSortOrder = dao.nextSortOrder(sessionId)
+        val messageId = UUID.randomUUID().toString()
+        val occupants = runCatching { dao.sortOrderOccupants(sessionId, claimedSortOrder) }
+            .getOrDefault(emptyList())
+            .map {
+                com.openminis.app.data.session.contract.SessionOrderGuard.MessageKey(
+                    it.id, it.sortOrder, it.createdAt,
+                )
+            }
+        val allocate = orderGuard.allocate(
+            sessionId = sessionId,
+            messageId = messageId,
+            claimedSortOrder = claimedSortOrder,
+            existing = occupants,
+        )
+        android.util.Log.i("ChatRepository", orderGuard.line(allocate))
+        val sortOrder = allocate.effectiveSortOrder
         val now = System.currentTimeMillis()
         val capped = if (partsJson.length > MAX_MESSAGE_PARTS_JSON_LENGTH) {
             buildTruncatedPartsJson(partsJson)
@@ -363,7 +417,7 @@ class ChatRepository(internal val dao: ChatDao) {
             partsJson
         }
         val message = MessageEntity(
-            id = UUID.randomUUID().toString(),
+            id = messageId,
             sessionId = sessionId,
             role = role,
             partsJson = capped,
@@ -377,6 +431,33 @@ class ChatRepository(internal val dao: ChatDao) {
             providerInstanceId = modelSnapshot?.providerInstanceId,
         )
         dao.insertMessage(message)
+        // Append-only log projection. Only a content-free fingerprint
+        // is stored; the ledger is advisory and in memory, not a second store.
+        val ledger = com.openminis.app.data.session.contract.SessionLineageLedger
+        val seq = ledger.events(sessionId).lastOrNull()?.seq?.plus(1L) ?: 1L
+        val appendVerdict = ledger.append(
+            sessionId,
+            com.openminis.app.data.session.contract.SessionLineageLedger.SessionEvent(
+                seq = seq,
+                kind = if (role.equals("user", ignoreCase = true)) {
+                    com.openminis.app.data.session.contract.SessionLineageLedger.EventKind.USER_MESSAGE
+                } else {
+                    com.openminis.app.data.session.contract.SessionLineageLedger.EventKind.ASSISTANT_MESSAGE
+                },
+                refId = messageId,
+                fingerprint = fingerprintOf(capped),
+            ),
+        )
+        android.util.Log.i("ChatRepository", ledger.line(appendVerdict))
+        val upsert = orderGuard.upsert(
+            sessionId = sessionId,
+            stored = occupants.firstOrNull { it.id == messageId },
+            incoming = com.openminis.app.data.session.contract.SessionOrderGuard.MessageKey(
+                messageId, sortOrder, now,
+            ),
+            payloadChanged = true,
+        )
+        android.util.Log.i("ChatRepository", orderGuard.upsertLine(upsert))
         val preview = extractTextPreview(capped)
         if (preview != null) {
             dao.updateLastMessage(sessionId, preview, now)
@@ -634,6 +715,13 @@ class ChatRepository(internal val dao: ChatDao) {
         internal const val ERROR_CARRIER_PARTS_JSON = "[]"
 
         private const val MAX_TURN_ERROR_SCAN = 500
+
+        /** Board 13: content-free fingerprint for the append-only log projection. */
+        internal fun fingerprintOf(raw: String): String =
+            java.security.MessageDigest.getInstance("SHA-256")
+                .digest(raw.toByteArray(Charsets.UTF_8))
+                .take(8)
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
         internal enum class ErrorTargetStep { TARGET, TURN_START, SKIP }
 

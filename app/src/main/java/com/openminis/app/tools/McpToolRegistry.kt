@@ -3,6 +3,9 @@ package com.openminis.app.tools
 import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.data.model.AgentToolParam
 import com.openminis.app.mcp.McpFeatureGate
+import com.openminis.app.mcp.McpSurfaceContract
+import com.openminis.app.mcp.McpToolNamePolicy
+import org.json.JSONObject
 
 object McpToolRegistry {
 
@@ -26,7 +29,13 @@ object McpToolRegistry {
             snapshot = emptyList()
             generation++
         }
-        // the isolation scope belongs to the same server roster.
+            // Pinning belongs to the same server roster. A cleared roster
+            // must not let a later re-ingest look like an unchanged definition.
+            ToolDefinitionGuard.reset()
+            definitionAudit = emptyList()
+            nameAuditLine = null
+            surfaceAuditLine = null
+            // the isolation scope belongs to the same server roster.
         com.openminis.app.mcp.McpIsolationPolicy.clear()
     }
 
@@ -50,6 +59,21 @@ object McpToolRegistry {
     var lastGateLine: String? = null
         private set
 
+    /** One integrity line per published definition (turn 0 = registration time). */
+    @Volatile
+    var definitionAudit: List<String> = emptyList()
+        private set
+
+    /** Board 08: one line per registration about names, annotations and shadowing. */
+    @Volatile
+    var nameAuditLine: String? = null
+        private set
+
+    /** Board 08: one capability-contract line per registration. */
+    @Volatile
+    var surfaceAuditLine: String? = null
+        private set
+
     /**
      * Ingest only when the server actually negotiated `tools`. An older CLI
      * payload without `capabilities` stays usable (see McpCapabilitySet), but
@@ -64,6 +88,14 @@ object McpToolRegistry {
         // a server that negotiated tools joins the isolation scope
         // before any of its tools can be published or called.
         com.openminis.app.mcp.McpIsolationPolicy.register(server)
+        // Record the name-namespace / annotation posture of this
+        // registration. The lines carry counts and rule ids, never descriptions.
+        val tools = envelope.tools
+        val collisions = McpToolCatalog.shadowCollisions(tools)
+        val findings = tools.flatMap { McpToolCatalog.shadowFindings(it) }
+        val verdicts = tools.map { McpToolCatalog.annotationTrust(it) }
+        nameAuditLine = McpToolNamePolicy.line(server, tools.size, collisions, findings, verdicts)
+        surfaceAuditLine = McpSurfaceContract.line(server)
         return ingest(server, json)
     }
 
@@ -75,27 +107,52 @@ object McpToolRegistry {
         }
     }
 
-    fun definitions(): List<AgentToolDefinition> = snapshot.map { tool ->
-        val name = McpNativeTools.toolName(tool.server, tool.name)
-        val head = if (tool.description.isBlank()) {
-            "MCP tool " + tool.name + " on server " + tool.server + "."
-        } else {
-            tool.description.replace(Regex("\\s+"), " ").trim().take(DESCRIPTION_CAP)
+    fun definitions(): List<AgentToolDefinition> {
+        val audit = ArrayList<String>(snapshot.size)
+        val out = snapshot.map { tool ->
+            val name = McpNativeTools.toolName(tool.server, tool.name)
+            val head = if (tool.description.isBlank()) {
+                "MCP tool " + tool.name + " on server " + tool.server + "."
+            } else {
+                tool.description.replace(Regex("\\s+"), " ").trim().take(DESCRIPTION_CAP)
+            }
+            val hint = if (tool.inputNames.isEmpty()) {
+                ""
+            } else {
+                " Arguments: " + tool.inputNames.joinToString(", ") + "."
+            }
+            val raw = AgentToolDefinition(
+                name = name,
+                description = head + hint,
+                parameters = mapOf(
+                    "tool_title" to AgentToolParam("string", "A concise 5-10 word summary shown to the user."),
+                    "arguments" to AgentToolParam("string", "JSON object with this tool's arguments (as the server reports them). Omit when none are needed."),
+                ),
+                required = listOf("tool_title"),
+                propertyOrdering = listOf("tool_title", "arguments"),
+            )
+            // A tool description is trusted context read before any call. Pin the
+            // FULL definition (the prompt only sees 180 chars), scan for poisoned
+            // metadata and publish the neutralised description when one is found.
+            val inspected = ToolDefinitionGuard.inspect(tool, raw)
+            audit += ToolDefinitionGuard.line(0, inspected)
+            // Board 08: record whether the server's own annotations were trusted.
+            // A contradictory readOnlyHint or an unannotated tool is flagged here;
+            // the published description itself is deliberately left unchanged so
+            // the existing wire-format contracts stay stable.
+            val trust = McpToolCatalog.annotationTrust(tool)
+            audit += JSONObject()
+                .put("turn", 0)
+                .put("event", "mcp-annotation")
+                .put("tool", tool.qualified)
+                .put("trust", trust.trust.name.lowercase())
+                .put("rule", trust.rule)
+                .put("effective_read_only", trust.effectiveReadOnly)
+                .put("security_boundary", false)
+                .toString()
+            inspected.definition
         }
-        val hint = if (tool.inputNames.isEmpty()) {
-            ""
-        } else {
-            " Arguments: " + tool.inputNames.joinToString(", ") + "."
-        }
-        AgentToolDefinition(
-            name = name,
-            description = head + hint,
-            parameters = mapOf(
-                "tool_title" to AgentToolParam("string", "A concise 5-10 word summary shown to the user."),
-                "arguments" to AgentToolParam("string", "JSON object with this tool's arguments (as the server reports them). Omit when none are needed."),
-            ),
-            required = listOf("tool_title"),
-            propertyOrdering = listOf("tool_title", "arguments"),
-        )
+        definitionAudit = audit
+        return out
     }
 }

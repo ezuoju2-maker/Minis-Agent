@@ -166,10 +166,6 @@
     <string name="cfgr_expand_thinking_while_streaming">流式输出时展开思考</string>
     <string name="cfgr_speech_volume">朗读音量</string>
     <string name="cfgr_show_scheduled_task_count_on_home">首页图标显示定时任务数量</string>
-    <string name="cfgr_update_channel">更新渠道</string>
-    <string name="cfgr_stable">正式版</string>
-    <string name="cfgr_beta">测试版</string>
-    <string name="cfgr_check_for_updates_automatically">自动检查更新</string>
     <string name="cfgr_backup_device_name">备份设备名称</string>
     <string name="cfgr_app_font_size">应用字号</string>
     <string name="cfgr_response_idle_timeout">响应空闲超时</string>

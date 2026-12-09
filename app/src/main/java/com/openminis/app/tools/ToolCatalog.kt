@@ -14,6 +14,9 @@ object ToolCatalog {
     enum class Category {
         FILE, SHELL, WEB, BROWSER, DEVICE, MEMORY, SKILL, MCP,
         AGENT, TASK, DIAG, CONFIG, VISION, META,
+        // Board 24: the network-security toolchain is now a first-class
+        // domain. 16 offline domain tools + sec_offensive_run + sec_catalog.
+        SECURITY,
     }
 
     enum class Risk { SAFE, WARN, BLOCK }
@@ -109,6 +112,48 @@ object ToolCatalog {
             "Open a system handler for tel, mailto, geo or intent", "phone dial map email"),
         Entry("android-alarm", Category.DEVICE, Risk.WARN, true,
             "Set a system clock alarm", "alarm reminder clock"),
+        // ---- Board 24: network-security toolchain (board24-1) -------------
+        // 16 domain tools run FULLY OFFLINE on a real pure-JVM engine, so they
+        // are SAFE / AUTO. Active-scanning engines are reached through one
+        // ASK-tier entry whose gateway is fail-closed (authorisation token +
+        // explicit target allowlist + written scope). sec_catalog is the
+        // deferred-discovery entry that keeps 48 schemas out of the prefix.
+        Entry("sec_recon", Category.SECURITY, Risk.SAFE, true,
+            "Offline recon: extract IOCs (10 families) or map a port to its service", "security ioc ip domain hash cve port nmap"),
+        Entry("sec_vuln", Category.SECURITY, Risk.SAFE, true,
+            "Offline vulnerability work: validate a CVE id or compute a real CVSS v3.1 base score", "security cvss cve severity vector"),
+        Entry("sec_web", Category.SECURITY, Risk.SAFE, true,
+            "Offline web defence: score 7 HTTP security headers, analyse a CSP, score a phishing URL", "security header hsts csp xss phishing"),
+        Entry("sec_network", Category.SECURITY, Risk.SAFE, true,
+            "Offline network: grade a TLS cipher suite or audit Android network security config", "security tls cipher pinning cleartext dnssec"),
+        Entry("sec_crypto", Category.SECURITY, Risk.SAFE, true,
+            "Offline crypto: inspect a JWT (alg=none, expiry, claims) or audit an X.509 certificate", "security jwt oauth x509 certificate pin"),
+        Entry("sec_malware", Category.SECURITY, Risk.SAFE, true,
+            "Offline malware: identify a hash family or run literal YARA-style matching", "security hash md5 sha256 yara malware"),
+        Entry("sec_identity", Category.SECURITY, Risk.SAFE, true,
+            "Offline identity: estimate password entropy and flag common/sequential patterns", "security password entropy strength"),
+        Entry("sec_mobile", Category.SECURITY, Risk.SAFE, true,
+            "Offline OWASP MASVS: flag dangerous permissions or unsafe deep-link filters", "security android permission deeplink masvs"),
+        Entry("sec_cloud", Category.SECURITY, Risk.SAFE, true,
+            "Offline cloud: match SBOM components to advisories or scan for leaked credentials", "security sbom trivy secret cloud"),
+        Entry("sec_supply_chain", Category.SECURITY, Risk.SAFE, true,
+            "Offline supply chain: validate a CPE 2.3 platform identifier", "security cpe supply chain dependency"),
+        Entry("sec_detection", Category.SECURITY, Risk.SAFE, true,
+            "Offline detection engineering: Sigma-style conjunction matching or credential-safe log redaction", "security sigma siem detection log redact"),
+        Entry("sec_forensics", Category.SECURITY, Risk.SAFE, true,
+            "Offline forensics: audit timeline ordering/gaps or identify an encoding family", "security forensics timeline codec base64"),
+        Entry("sec_compliance", Category.SECURITY, Risk.SAFE, true,
+            "Offline compliance: map tags to MASVS/Top10/NIST CSF/ATT&CK/CIS/ISO/GDPR/PCI", "security compliance nist mitre cis gdpr pci"),
+        Entry("sec_threat_intel", Category.SECURITY, Risk.SAFE, true,
+            "Offline threat intel: validate a STIX 2.1 SDO type", "security stix taxii indicator threat intel"),
+        Entry("sec_appsec", Category.SECURITY, Risk.SAFE, true,
+            "Offline AppSec: scan source or config for 5 credential-shaped secret families", "security sast secret scan apikey token"),
+        Entry("sec_offensive", Category.SECURITY, Risk.SAFE, true,
+            "Offline pre-flight: classify a payload before any authorised engine is invoked", "security pentest preflight classify"),
+        Entry("sec_offensive_run", Category.SECURITY, Risk.WARN, false,
+            "Authorised active-scanning engines (nmap/sqlmap/nuclei/ZAP/metasploit...). DENY by default: AUTH- token + explicit target allowlist + scope", "security nmap sqlmap nuclei zap metasploit hashcat pentest"),
+        Entry("sec_catalog", Category.SECURITY, Risk.SAFE, true,
+            "Discover the full 48-tool / 16-domain / 3-backend security inventory on demand", "security catalog discover inventory tools"),
     )
 
     private val byName: Map<String, Entry> = BUILT_IN.associateBy { it.name }

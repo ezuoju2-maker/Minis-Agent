@@ -24,6 +24,21 @@ class OpenOffloadHandler(private val context: Context) : NativeOffloadHandler {
     }
 
     private fun tryOpen(url: String, args: OffloadArgs): NativeOffloadResult {
+        // A second, handler-local scheme check. The unified gate at
+        // NativeOffloadServer.handleClient covers normal CLI traffic, but
+        // DebugMethodRegistry can invoke handlers directly ("bypasses the agent
+        // loop"), so the Intent must also be refused here. Never echo the URL
+        // into the error body: it can carry a phone number or a token.
+        val intentVerdict = com.openminis.app.offload.DeviceIntentPolicy.check(url)
+        Log.d(TAG, com.openminis.app.offload.DeviceIntentPolicy.line(intentVerdict))
+        if (!intentVerdict.allowed || intentVerdict.needsConfirmation) {
+            val body = JSONObject()
+                .put("error", "device_intent_denied")
+                .put("rule", intentVerdict.rule)
+                .put("message", intentVerdict.reason.ifBlank { "URI scheme refused by device intent policy" })
+                .toString()
+            return NativeOffloadResult(126, OffloadOutput.formatBody(body, args) + "\n")
+        }
         return try {
             val intent: Intent = if (url.startsWith("intent:") || url.startsWith("android-app:")) {
                 Intent.parseUri(url, Intent.URI_INTENT_SCHEME).apply {

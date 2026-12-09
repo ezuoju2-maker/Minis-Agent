@@ -1,8 +1,11 @@
 package com.openminis.app.share
 
+import android.content.ClipData
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.openminis.app.logging.AppLogger
 import java.io.File
 
 /**
@@ -16,18 +19,56 @@ import java.io.File
  *
  * Instead we copy the file into the app cache and share that copy, which keeps the
  * provider surface small without breaking "open/share" for arbitrary files.
+ *
+ * Note: the paragraph above used to describe a defence that the config did
+ * NOT implement. `res/xml/file_provider_paths.xml` still declares a `<root-path>`
+ * and six sensitive `<files-path>` entries (`logs/`, `minis-sessions/`,
+ * `minis-global/`, `Backups/`, `updates/`, `ubuntu-rootfs/`). Deleting them would
+ * break mounted-folder / SD-card sharing (`MountedFileProviderRootTest`), so the
+ * XML stays byte-for-byte unchanged and `uriFor()` now consults SharePathPolicy:
+ * any file under a sensitive internal directory is copied into `cacheDir/share`
+ * BEFORE a URI is granted. The promised behaviour is now real. [citation:2][citation:12]
  */
 object FileSharing {
+    private const val TAG = "FileSharing"
     private const val MAX_COPY_BYTES = 1L * 1024 * 1024 * 1024 // 1 GiB
+    /** Matches the `<root-path name="device-storage" path="storage/">` mapping. */
+    private const val MOUNTED_ROOT = "/storage"
 
     fun uriFor(context: Context, file: File): Uri {
         val authority = "${context.packageName}.fileprovider"
-        return try {
-            FileProvider.getUriForFile(context, authority, file)
-        } catch (e: IllegalArgumentException) {
-            val copy = copyIntoShareCache(context, file)
-            FileProvider.getUriForFile(context, authority, copy)
+        val policy = com.openminis.app.share.contract.SharePathPolicy
+        val decision = policy.decide(
+            path = file.canonicalPath,
+            filesDir = context.filesDir.canonicalPath,
+            cacheDir = context.cacheDir.canonicalPath,
+            mountedRoot = MOUNTED_ROOT,
+        )
+        AppLogger.info(TAG, policy.line(decision))
+        if (decision.verdict ==
+            com.openminis.app.share.contract.SharePathPolicy.Verdict.DENY) {
+            throw IllegalArgumentException("share path rejected: ${decision.reason}")
         }
+        val target = if (decision.copyToShareCache) copyIntoShareCache(context, file) else file
+        return try {
+            FileProvider.getUriForFile(context, authority, target)
+        } catch (e: IllegalArgumentException) {
+            // Any path the provider will not map is still shareable via a copy.
+            FileProvider.getUriForFile(context, authority, copyIntoShareCache(context, target))
+        }
+    }
+
+    /**
+     * Board 23: attach an EXTRA_STREAM together with a ClipData URI grant.
+     * On Android 12+ the system share sheet needs the ClipData grant to render
+     * a preview; without it the chooser can fail with
+     * `SecurityException: requires the provider be exported, or
+     * grantUriPermission()`. Only READ is granted, never write. [citation:11]
+     */
+    fun attachStream(intent: Intent, uri: Uri, label: String = "shared") {
+        intent.clipData = ClipData.newRawUri(label, uri)
+        intent.putExtra(Intent.EXTRA_STREAM, uri)
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     private fun copyIntoShareCache(context: Context, file: File): File {

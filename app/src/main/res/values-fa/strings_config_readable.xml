@@ -166,10 +166,6 @@
     <string name="cfgr_expand_thinking_while_streaming">باز کردن تفکر هنگام پخش زنده</string>
     <string name="cfgr_speech_volume">بلندی صدای گفتار</string>
     <string name="cfgr_show_scheduled_task_count_on_home">نمایش تعداد کارهای زمان‌بندی‌شده در صفحهٔ اصلی</string>
-    <string name="cfgr_update_channel">کانال به‌روزرسانی</string>
-    <string name="cfgr_stable">پایدار</string>
-    <string name="cfgr_beta">بتا</string>
-    <string name="cfgr_check_for_updates_automatically">بررسی خودکار به‌روزرسانی‌ها</string>
     <string name="cfgr_backup_device_name">نام دستگاه در نسخهٔ پشتیبان</string>
     <string name="cfgr_app_font_size">اندازهٔ قلم برنامه</string>
     <string name="cfgr_response_idle_timeout">مهلت بی‌کاری پاسخ</string>

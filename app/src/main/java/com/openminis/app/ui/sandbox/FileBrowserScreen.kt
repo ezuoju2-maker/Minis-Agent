@@ -89,7 +89,6 @@ private val ROW_H_PAD = 14.dp
 
 /**
  * File list used both by Settings → Rootfs → Browse and by a chat's file sheet.
- * Deliberately flat: one breadcrumb strip, one column of rows, every action one
  * long-press away instead of a trail of buttons on each row.
  */
 @Composable

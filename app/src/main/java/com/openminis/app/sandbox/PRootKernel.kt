@@ -513,6 +513,10 @@ object PRootKernel {
         cmd.add("-r")
         cmd.add(rootfsManager.rootfsDir.absolutePath)
 
+        // /proc, /sys and /dev are host kernel windows, not a
+        // namespace. Emit an acknowledged-risk record before opening them,
+        // so the hole is named in the run report instead of being silent.
+        Log.i(TAG, HostBindPolicy.systemChannelsLine())
         cmd.add("-b")
         cmd.add("/dev")
         cmd.add("-b")

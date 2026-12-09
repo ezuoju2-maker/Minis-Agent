@@ -603,6 +603,24 @@ class BackupViewModel(app: Application) : AndroidViewModel(app) {
                         },
                     )
                 }
+                // Board 18: an in-app restore rewrites the scheduled-task store,
+                // but AlarmManager registrations are NOT part of the .minisbak
+                // package. Boards 16/17 re-arm on cold start, BOOT_COMPLETED,
+                // MY_PACKAGE_REPLACED and the four clock / locale broadcasts —
+                // a restore needs the same treatment or the restored tasks
+                // never fire. Emitted as an advisory verdict, never a gate.
+                val restoreGuard =
+                    com.openminis.app.backup.contract.BackupRestoreConsistencyGuard
+                AppLogger.info(TAG, restoreGuard.line(restoreGuard.shipped()))
+                runCatching {
+                    com.openminis.app.scheduled.ScheduledTaskManager(getApplication())
+                        .rescheduleAll()
+                }.onFailure {
+                    AppLogger.warning(
+                        TAG,
+                        "[Restore] post-restore rescheduleAll failed: ${it.message}",
+                    )
+                }
                 _report.value = report
                 _restoreProgress.value = null
                 _restoreEtaSeconds.value = null

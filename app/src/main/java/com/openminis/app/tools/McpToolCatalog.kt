@@ -2,6 +2,7 @@ package com.openminis.app.tools
 
 import com.openminis.app.mcp.McpCapabilitySet
 import com.openminis.app.mcp.McpProtocolEra
+import com.openminis.app.mcp.McpToolNamePolicy
 import org.json.JSONObject
 
 object McpToolCatalog {
@@ -10,6 +11,13 @@ object McpToolCatalog {
      * Behaviour hints a server may publish per tool (MCP `annotations`). They are
      * hints, not guarantees, but they let the agent tell a lookup apart from a
      * write without guessing from the name.
+     *
+     * Board 08: the MCP spec says a client MUST treat these as untrusted unless
+     * the server is trusted, and an unannotated tool must be assumed potentially
+     * destructive. `isWrite` below is the legacy, name-free hint used by the
+     * eval suite. Publishing paths must use `effectiveIsWrite` /
+     * `McpToolCatalog.annotationTrust(tool)`, which fold in the tool's own name
+     * and description and refuse a contradictory readOnlyHint.
      */
     data class Annotations(
         val readOnly: Boolean = false,
@@ -17,6 +25,7 @@ object McpToolCatalog {
         val idempotent: Boolean? = null,
         val openWorld: Boolean? = null,
     ) {
+        /** Legacy name-free hint. Prefer `Tool.effectiveIsWrite` at publish time. */
         val isWrite: Boolean get() = !readOnly || destructive == true
     }
 
@@ -28,6 +37,9 @@ object McpToolCatalog {
         val annotations: Annotations = Annotations(),
     ) {
         val qualified: String get() = "$server.$name"
+
+        /** Board 08: untrusted annotations cannot make a destructive tool read-only. */
+        val effectiveIsWrite: Boolean get() = McpToolCatalog.annotationTrust(this).effectiveIsWrite
     }
 
     /**
@@ -89,24 +101,66 @@ object McpToolCatalog {
             )
         }
 
+    /** Exact-name collisions across servers. Kept for the existing eval/contract tests. */
     fun collisions(tools: List<Tool>): Map<String, List<String>> =
         tools.groupBy { it.name }.filter { it.value.map { t -> t.server }.distinct().size > 1 }
             .mapValues { (_, list) -> list.map { it.server }.distinct().sorted() }
 
+    // ---- board 08: name namespace + annotation integrity --------------------
+
+    private fun asRef(t: Tool): McpToolNamePolicy.ToolRef = McpToolNamePolicy.ToolRef(
+        server = t.server,
+        name = t.name,
+        description = t.description,
+        readOnlyHint = t.annotations.readOnly,
+        destructiveHint = t.annotations.destructive,
+        idempotentHint = t.annotations.idempotent,
+        openWorldHint = t.annotations.openWorld,
+    )
+
+    /**
+     * Confusable-name collisions: `read_file` vs `read_fi1e`, `send_message` vs
+     * `send_rnessage`, Cyrillic/Greek homoglyphs, fullwidth forms. MCP specifies
+     * no cross-server precedence, so a flat namespace plus an undocumented
+     * resolution order is a real shadowing surface (CVE-2026-76097).
+     */
+    fun shadowCollisions(tools: List<Tool>): List<McpToolNamePolicy.Collision> =
+        McpToolNamePolicy.findCollisions(tools.map(::asRef))
+
+    /** Per-tool trust decision for the server's own annotations. */
+    fun annotationTrust(tool: Tool): McpToolNamePolicy.AnnotationVerdict =
+        McpToolNamePolicy.assessAnnotations(asRef(tool))
+
+    /** Instruction-shaped redirection inside a description, without a name clash. */
+    fun shadowFindings(tool: Tool): List<McpToolNamePolicy.Finding> =
+        McpToolNamePolicy.scanDescription(tool.description)
+
     fun manifest(tools: List<Tool>, maxTools: Int = 40, maxChars: Int = 4_000, alwaysQualify: Boolean = false): String {
         if (tools.isEmpty()) return ""
-        val dupNames = collisions(tools).keys
+        // Board 08: qualify exact duplicates AND names that only collide after
+        // folding homoglyphs/separators, so a confusable twin cannot hide behind
+        // an unqualified short name.
+        val dupNames = (collisions(tools).keys +
+            shadowCollisions(tools).flatMap { it.names + listOf(it.key) }).toSet()
         val sb = StringBuilder()
         var count = 0
         for (t in tools.sortedWith(compareBy<Tool> { it.server }.thenBy { it.name })) {
             if (count >= maxTools) break
-            val ref = if (alwaysQualify || t.name in dupNames) t.qualified else t.name
+            val needsQualify = alwaysQualify || t.name in dupNames ||
+                McpToolNamePolicy.fold(t.name) in dupNames
+            val ref = if (needsQualify) t.qualified else t.name
             val oneLine = com.openminis.app.data.SafeText.takeCodePoints(
                 t.description.replace(Regex("\\s+"), " ").trim(), 160,
             )
+            // Board 08: a self-declared readOnlyHint that contradicts the tool's
+            // own name/description must NOT earn a `[read-only]` tag, and an
+            // unannotated tool is flagged rather than silently treated as safe.
+            val trust = annotationTrust(t)
             val hint = when {
-                t.annotations.readOnly -> " [read-only]"
+                trust.effectiveReadOnly -> " [read-only]"
                 t.annotations.destructive == true -> " [destructive]"
+                trust.trust == McpToolNamePolicy.Trust.CONTRADICTION -> " [annotation-contradiction]"
+                trust.trust == McpToolNamePolicy.Trust.UNANNOTATED -> " [unannotated]"
                 else -> ""
             }
             val line = "- $ref$hint: ${oneLine.ifEmpty { "(no description)" }}\n"
@@ -130,8 +184,16 @@ object McpToolCatalog {
         }
         return when {
             matches.isEmpty() -> ResolveResult.Error("unknown MCP tool: $r")
-            matches.size == 1 -> ResolveResult.Found(matches[0])
-            else -> ResolveResult.Ambiguous(r, matches.map { it.qualified }.distinct())
+            matches.size > 1 -> ResolveResult.Ambiguous(r, matches.map { it.qualified }.distinct())
+            // An exact single match can still have a confusable twin on
+            // another server. A BARE reference must not silently pick one.
+            parts.size < 2 && McpToolNamePolicy.foldedAmbiguity(r, tools.map(::asRef))
+                .any { !it.equals(matches[0].server, true) } -> {
+                val twins = McpToolNamePolicy.foldedAmbiguity(r, tools.map(::asRef))
+                ResolveResult.Ambiguous(r,
+                    (listOf(matches[0].qualified) + twins.map { "$it.${matches[0].name}" }).distinct())
+            }
+            else -> ResolveResult.Found(matches[0])
         }
     }
 

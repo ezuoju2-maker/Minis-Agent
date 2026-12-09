@@ -166,10 +166,6 @@
     <string name="cfgr_expand_thinking_while_streaming">Espandi il ragionamento durante lo streaming</string>
     <string name="cfgr_speech_volume">Volume della voce</string>
     <string name="cfgr_show_scheduled_task_count_on_home">Mostra il numero di attività pianificate nella Home</string>
-    <string name="cfgr_update_channel">Canale di aggiornamento</string>
-    <string name="cfgr_stable">Stabile</string>
-    <string name="cfgr_beta">Beta</string>
-    <string name="cfgr_check_for_updates_automatically">Verifica automaticamente gli aggiornamenti</string>
     <string name="cfgr_backup_device_name">Nome del dispositivo per il backup</string>
     <string name="cfgr_app_font_size">Dimensione del testo dell\'app</string>
     <string name="cfgr_response_idle_timeout">Timeout di inattività della risposta</string>

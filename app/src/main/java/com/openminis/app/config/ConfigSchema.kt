@@ -55,8 +55,19 @@ sealed class ConfigSchema {
                     throw ConfigError.InvalidValue("string longer than $maxLength chars")
                 }
                 if (regex != null) {
-                    val re = try { Regex(regex) } catch (_: Throwable) { null }
-                    if (re != null && !re.matches(s)) throw ConfigError.RegexMismatch(regex)
+                    // A schema with an uncompilable regex must NEVER
+                    // silently accept every value. That was a fail-open path:
+                    // a null pattern used to mean the whole check was skipped.
+                    // Validation errors are a hard boundary, so an invalid
+                    // schema now fails closed with a typed ConfigError.
+                    val re = try {
+                        Regex(regex)
+                    } catch (t: Throwable) {
+                        throw ConfigError.InvalidValue(
+                            "invalid regex in schema: ${t.javaClass.simpleName}"
+                        )
+                    }
+                    if (!re.matches(s)) throw ConfigError.RegexMismatch(regex)
                 }
             }
             is StrEnum -> {

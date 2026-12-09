@@ -40,6 +40,7 @@ import com.openminis.app.data.model.LLMUsage
 import com.openminis.app.data.model.ModelGroup
 import com.openminis.app.data.model.RoutingStrategy
 import com.openminis.app.data.model.hasImageInput
+import com.openminis.app.data.model.effectiveInputModalities
 import com.openminis.app.data.model.ThinkingLevel
 import com.openminis.app.R
 import com.openminis.app.data.repository.ChatRepository
@@ -852,14 +853,29 @@ class ChatViewModel(
         return { history -> ContextSizeMeter.calibrated(ContextSizeMeter.estimateTokens(history, echo) + fixed, ratio) }
     }
 
+    private var observationMaskSeq = 0
+
     private fun applyFrozenTrim(compacted: List<LLMMessage>): List<LLMMessage> {
-        val state = trimState?.takeIf { trimStateSid == activeSessionId } ?: return compacted
-        return ContextTrimPlanner.apply(compacted, state, trimOffloader) ?: run {
+        val state = trimState?.takeIf { trimStateSid == activeSessionId }
+        if (state == null) return compacted
+        val trimmed = ContextTrimPlanner.apply(compacted, state, trimOffloader)
+        if (trimmed == null) {
             AppLogger.info(TAG, "[ctx-trim] frozen plan no longer matches the history — dropped, will re-plan")
             trimState = null
             trimReplanPending = true
-            compacted
+            return compacted
         }
+        // A frozen trim plan means this request already rewrites its prefix, so
+        // masking old observations here costs no extra cache miss. A healthy
+        // cached prefix (no plan) is returned byte-for-byte above.
+        val masked = com.openminis.app.data.context.ObservationMasker.mask(trimmed)
+        if (masked.applied) {
+            AppLogger.info(
+                com.openminis.app.data.context.ObservationMasker.TAG,
+                com.openminis.app.data.context.ObservationMasker.line(observationMaskSeq++, masked),
+            )
+        }
+        return masked.messages
     }
 
     private fun replanTrim(site: String, allowCollapse: Boolean): ContextTrimPlanner.Result? {
@@ -1886,12 +1902,30 @@ class ChatViewModel(
         return if (groupLimit < window) groupLimit to true else window to false
     }
 
+    private var contextPolicySeq = 0
+
     private fun currentContextPolicy(): Pair<ContextPolicy, Int>? {
         val (window, isUserCap) = resolvedContextWindow() ?: return null
         val policy = if (isUserCap) {
             ContextPolicy.forUserCap(window)
         } else {
             ContextPolicy.forContextWindow(window)
+        }
+        // Diagnostic only: the reserve-based trigger is reported next to the
+        // live policy so a window that fires too late or too early is visible
+        // in the ctx-* trace before any behaviour is changed.
+        if (window > 0) {
+            val suggestion = com.openminis.app.data.context.AdaptiveCompactionThreshold.suggest(
+                window,
+                maxOutputTokens = currentModelMaxOutputTokens
+                    ?: com.openminis.app.data.context.AdaptiveCompactionThreshold.DEFAULT_MAX_OUTPUT,
+            )
+            AppLogger.info(
+                com.openminis.app.data.context.AdaptiveCompactionThreshold.TAG,
+                com.openminis.app.data.context.AdaptiveCompactionThreshold.line(
+                    contextPolicySeq++, policy.compactThreshold, suggestion,
+                ),
+            )
         }
         return policy to window
     }
@@ -2337,6 +2371,19 @@ class ChatViewModel(
                     "[Compact] summary accepted summaryTokens=$summaryTokens replacedTokens=$replacedTokens " +
                         "saved=${replacedTokens - summaryTokens}",
                 )
+                // Facts can be summarised; standing constraints cannot. A
+                // summariser that drops one produces a run that looks healthy
+                // and violates the rule many turns later. Verify against the
+                // conversation and re-inject anything missing, verbatim.
+                val pinnedSummary = com.openminis.app.data.context.ConstraintPin
+                    .reconcile(toCompact, summary)
+                if (pinnedSummary.applied) {
+                    AppLogger.warning(
+                        com.openminis.app.data.context.ConstraintPin.TAG,
+                        com.openminis.app.data.context.ConstraintPin.line(compactCallsIssued.get(), pinnedSummary) +
+                            " — compaction dropped ${pinnedSummary.lost.size} pinned constraint(s); reinjected verbatim",
+                    )
+                }
                 val sid = realSessionId.ifEmpty { sessionId }
                 val rawDbIds: Set<String> = try {
                     chatRepository.dao.loadMessages(sid).map { it.id }.toSet()
@@ -2380,7 +2427,7 @@ class ChatViewModel(
                 val marker = CompactMarkerEntity(
                     id = java.util.UUID.randomUUID().toString(),
                     sessionId = sid,
-                    summary = summary,
+                    summary = pinnedSummary.text,
                     firstKeptSortOrder = Int.MAX_VALUE,
                     compactedCount = toCompact.size,
                     createdAt = System.currentTimeMillis(),
@@ -2399,7 +2446,7 @@ class ChatViewModel(
                     rollbackMarkerId = marker.id
                     previousMarker = priorMarkerBeforeCompact
                 }
-                _compactSummary.value = summary
+                _compactSummary.value = pinnedSummary.text
                 _cachedLatestMarker = marker
                 withContext(Dispatchers.Main) {
                     val cutoffId: String = lastCompactedDbId
@@ -4146,7 +4193,19 @@ class ChatViewModel(
         return !userSwitchedMidTurn
     }
 
-    private fun buildFallbackProviders(primaryProvider: LLMProvider): List<FallbackCandidate> {
+    /**
+     * Board 11: a fallback candidate must be able to serve THIS request.
+     * `ProviderWireContract.preflight()` refuses a model that explicitly
+     * declared it cannot (e.g. a text-only model for a screenshot-bearing
+     * turn), and warns — without silently assuming — when the capability is
+     * UNKNOWN. The default shape only asserts tools, which every agent turn
+     * needs; callers may pass the real shape.
+     */
+    private fun buildFallbackProviders(
+        primaryProvider: LLMProvider,
+        requestShape: com.openminis.app.provider.contract.ProviderWireContract.RequestShape =
+            com.openminis.app.provider.contract.ProviderWireContract.RequestShape(needsTools = true),
+    ): List<FallbackCandidate> {
         val groupId = _selectedGroupId.value
             ?: return directEntryFallbackCandidates(primaryProvider)
         val config = providerRepository.config.value
@@ -4169,6 +4228,42 @@ class ChatViewModel(
             val p = try {
                 ProviderFactory.create(instance, apiKey, entry.model, context, sessionId = activeSessionId, overrides = entry.overrides)
             } catch (_: Exception) { continue }
+            // Board 11: the only runtime enforcement point of the capability
+            // contract. A declared-false capability BLOCKs the candidate; an
+            // UNKNOWN one is admitted with a logged warning, never treated as
+            // available. Endpoint-reported modalities are authoritative;
+            // provider-wide defaults stay UNKNOWN by construction.
+            val wireContract = com.openminis.app.provider.contract.ProviderWireContract
+            val candidateMatrix = wireContract.matrix(
+                modelId = entry.model.id,
+                provider = entry.model.provider,
+                reportedInputModalities = entry.model.inputModalities,
+                supportsReasoning = entry.model.supportsReasoning,
+                contextWindow = entry.model.contextWindow,
+                contextSource = if (entry.model.limitsReportedByEndpoint == true) {
+                    wireContract.DeclaredSource.ENDPOINT_REPORTED
+                } else wireContract.DeclaredSource.ABSENT,
+                providerDefaultModalities = entry.model.effectiveInputModalities,
+            )
+            val admission = wireContract.preflight(candidateMatrix, requestShape)
+            AppLogger.info(TAG, wireContract.admissionLine(admission))
+            if (!admission.admitted) continue
+            // Board 12: a pool that is already exhausted / rate-limited cannot
+            // be rescued by retrying this credential, so it is not a usable
+            // fallback candidate either. A stale snapshot only warns.
+            val accountGuard = com.openminis.app.account.contract.QuotaScopeGuard
+            val quotaView = com.openminis.app.quota.QuotaStore.state.value.modelView(
+                instance.id, entry.model.id,
+            )
+            val quotaAdmission = accountGuard.preflight(
+                modelId = entry.model.id,
+                statusName = quotaView.effective.name,
+                utilizedPercent = quotaView.deciding?.status?.utilization?.percent?.toInt(),
+                isStale = quotaView.deciding?.status?.freshness ==
+                    com.openminis.app.quota.QuotaFreshness.expired,
+            )
+            AppLogger.info(TAG, accountGuard.admissionLine(quotaAdmission))
+            if (!quotaAdmission.admitted) continue
             result.add(FallbackCandidate(provider = p, entryId = entry.id))
         }
         return result
@@ -4698,6 +4793,270 @@ class ChatViewModel(
                     groupId?.let { providerRepository.config.value.modelGroups.find { g -> g.id == it }?.fallbackStrategy }
                         ?: com.openminis.app.data.model.FallbackStrategy.default
                 }
+                val wireContract = com.openminis.app.provider.contract.ProviderWireContract
+                val primaryMatrix = wireContract.matrix(
+                    modelId = launchedProvider.model.id,
+                    provider = launchedProvider.model.provider,
+                    reportedInputModalities = launchedProvider.model.inputModalities,
+                    supportsReasoning = launchedProvider.model.supportsReasoning,
+                    contextWindow = launchedProvider.model.contextWindow,
+                    contextSource = if (launchedProvider.model.limitsReportedByEndpoint == true) {
+                        wireContract.DeclaredSource.ENDPOINT_REPORTED
+                    } else wireContract.DeclaredSource.ABSENT,
+                    providerDefaultModalities = launchedProvider.model.effectiveInputModalities,
+                )
+                val primaryAdmission = wireContract.preflight(
+                    primaryMatrix, wireContract.RequestShape(needsTools = true),
+                )
+                AppLogger.info(TAG, wireContract.admissionLine(primaryAdmission))
+                AppLogger.info(TAG, com.openminis.app.provider.contract.ModelAccessSurfaceContract.line(
+                    launchedProvider.model.id,
+                ))
+                // Board 12: the account / authorization / quota surface line,
+                // plus a request-level quota preflight on the primary model.
+                // QuotaStore.modelView() is display-shaped today; this is the
+                // first send-path consumer of a rejected verdict.
+                AppLogger.info(TAG, com.openminis.app.account.contract.AccountSurfaceContract.line(
+                    launchedProvider.model.id,
+                ))
+                val accountGuard = com.openminis.app.account.contract.QuotaScopeGuard
+                val primaryInstanceId = providerRepository.config.value.modelEntries
+                    .find { it.id == _activeEntryId.value }?.providerInstanceId
+                    ?: launchedProvider.model.id
+                val primaryQuotaView = com.openminis.app.quota.QuotaStore.state.value.modelView(
+                    primaryInstanceId, launchedProvider.model.id,
+                )
+                val primaryQuota = accountGuard.preflight(
+                    modelId = launchedProvider.model.id,
+                    statusName = primaryQuotaView.effective.name,
+                    utilizedPercent = primaryQuotaView.deciding?.status?.utilization?.percent?.toInt(),
+                    isStale = primaryQuotaView.deciding?.status?.freshness ==
+                        com.openminis.app.quota.QuotaFreshness.expired,
+                )
+                AppLogger.info(TAG, accountGuard.admissionLine(primaryQuota))
+                // Board 13: the session-persistence surface contract. Message
+                // ordering, idempotent upsert and the append-only lineage ledger
+                // are consumed on the persistence path (ChatRepository /
+                // SessionForkManager); this line makes the 22-capability state
+                // visible on every request without adding a second store.
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionSurfaceContract.line(
+                    launchedProvider.model.id,
+                ))
+                // Board 14: the UI / streaming-rendering surface contract.
+                // Frame pacing, live-region announcements and saved-state
+                // recovery are consumed on the render path (ChatScreen /
+                // ChatViewModelStore); this line makes the 23-capability state
+                // visible on every request without changing the render tree.
+                AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiSurfaceContract.line(
+                    launchedProvider.model.id,
+                ))
+                // Board 15: the language surface contract. Reply-language
+                // directives are injected by SystemPromptBuilder on the prompt
+                // path; script / bidi verdicts come from TtsLocaleResolver and
+                // LocaleWrap on the render path. This line makes the
+                // 24-capability state visible on every request without adding
+                // another store or changing the render tree.
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.LanguageSurfaceContract.line(
+                    launchedProvider.model.id,
+                ))
+                // Board 15: the injected reply-language directive is bilingual.
+                // Emit a script profile of the assembled system prompt so a
+                // silently Han-dominant or mixed-script prompt is visible
+                // instead of drifting unnoticed. TtsLocaleResolver stays
+                // byte-identical (it is a pure-JVM unit-test target).
+                val scriptDetector = com.openminis.app.i18n.contract.ScriptLanguageDetector
+                AppLogger.info(TAG, scriptDetector.line(
+                    scriptDetector.analyse(
+                        baseSystemPrompt.orEmpty().take(scriptDetector.SAMPLE_WINDOW)
+                    )
+                ))
+                // Board 16: the scheduled-task surface contract. Permission
+                // recovery is wired in AlarmReceiver / AndroidManifest; the
+                // recurrence and reliability guards emit verdicts on the
+                // render path. This line makes the 25-capability state visible
+                // on every request without adding another store.
+                AppLogger.info(TAG,
+                    com.openminis.app.scheduled.contract.ScheduledTaskSurfaceContract.line(
+                        launchedProvider.model.id,
+                    )
+                )
+                // A daily calendar task has no stored TZID, so its 09:00 is
+                // the DEVICE's 09:00; make that verdict visible rather than
+                // discovering it after the user travels across time zones.
+                val recurrence = com.openminis.app.scheduled.contract.RecurrenceGuard
+                AppLogger.info(TAG, recurrence.line(
+                    recurrence.inspect(recurrence.Kind.DAILY)
+                ))
+                val reliability = com.openminis.app.scheduled.contract.ScheduledRunReliabilityGuard
+                AppLogger.info(TAG, reliability.audit())
+                // Board 17: the background-service + notification surface
+                // contract. Clock / locale re-arm is wired in AlarmReceiver /
+                // AndroidManifest; the capability, start-policy and recovery
+                // verdicts are emitted here. This line makes the 26-capability
+                // state visible on every request without adding another store.
+                AppLogger.info(TAG,
+                    com.openminis.app.service.contract.ForegroundServiceSurfaceContract.line(
+                        launchedProvider.model.id,
+                    )
+                )
+                val notifGuard = com.openminis.app.service.contract.NotificationCapabilityGuard
+                AppLogger.info(TAG, notifGuard.line(notifGuard.inspect()))
+                val fgsPolicy = com.openminis.app.service.contract.ForegroundServiceStartPolicy
+                AppLogger.info(TAG, fgsPolicy.audit())
+                val recovery = com.openminis.app.service.contract.SystemBroadcastRecoveryGuard
+                AppLogger.info(TAG, recovery.audit())
+                // Board 18: the backup / migration surface contract. The two
+                // res/xml rule files are hardened in place and the restore path
+                // re-arms alarms; these four lines make the 27-capability state,
+                // the allowBackup=false decision and the restore-consistency
+                // ladder visible on every request without adding another store.
+                AppLogger.info(TAG,
+                    com.openminis.app.backup.contract.BackupSurfaceContract.line(
+                        launchedProvider.model.id,
+                    )
+                )
+                val extract = com.openminis.app.backup.contract.BackupExtractionPolicy
+                AppLogger.info(TAG, extract.line(extract.shipped()))
+                AppLogger.info(TAG, extract.audit())
+                val boundary = com.openminis.app.backup.contract.BackupMigrationBoundaryGuard
+                AppLogger.info(TAG, boundary.line(boundary.evaluate()))
+                AppLogger.info(TAG, boundary.audit())
+                val restoreConsistency =
+                    com.openminis.app.backup.contract.BackupRestoreConsistencyGuard
+                AppLogger.info(TAG, restoreConsistency.audit())
+                // Board 19: the update / distribution surface. The updater
+                // residue is cleaned in build config, CHANGELOG and locale
+                // resources; these four lines make the 28-capability state,
+                // the residue verdict and the release-identity / install-
+                // surface boundaries visible on every request without adding
+                // a store, a channel or a second source of truth.
+                AppLogger.info(TAG,
+                    com.openminis.app.distribution.contract.DistributionSurfaceContract.line(
+                        launchedProvider.model.id,
+                    )
+                )
+                val residue =
+                    com.openminis.app.distribution.contract.DistributionResiduePolicy
+                AppLogger.info(TAG, residue.line(residue.shipped()))
+                AppLogger.info(TAG, residue.audit())
+                val releaseIdentity =
+                    com.openminis.app.distribution.contract.ReleaseIdentityGuard
+                AppLogger.info(TAG, releaseIdentity.line(releaseIdentity.shipped()))
+                AppLogger.info(TAG, releaseIdentity.audit())
+                val installSurface =
+                    com.openminis.app.distribution.contract.InstallSurfaceGuard
+                AppLogger.info(TAG, installSurface.line(installSurface.shipped()))
+                AppLogger.info(TAG, installSurface.audit())
+                // Board 20: the diagnostics / observability boundary. The
+                // exit-info crash report now shares the crash redactor's
+                // rules; these seven lines make the 29-capability state and
+                // the redaction / signal / retention boundaries visible on
+                // every request without adding a receiver or an uploader.
+                AppLogger.info(TAG,
+                    com.openminis.app.diagnostics.contract.DiagnosticsSurfaceContract.line(
+                        launchedProvider.model.id,
+                    )
+                )
+                val redaction =
+                    com.openminis.app.diagnostics.contract.RedactionBoundaryGuard
+                AppLogger.info(TAG, redaction.line(redaction.shipped()))
+                AppLogger.info(TAG, redaction.audit())
+                val signal =
+                    com.openminis.app.diagnostics.contract.DiagnosticSignalGuard
+                AppLogger.info(TAG, signal.line(signal.shipped()))
+                AppLogger.info(TAG, signal.audit())
+                val retention =
+                    com.openminis.app.diagnostics.contract.LogRetentionGuard
+                AppLogger.info(TAG, retention.line(retention.shipped()))
+                AppLogger.info(TAG, retention.audit())
+                // Board 21: the configuration audit boundary. Four audit
+                // writers now share one redaction path; these seven lines
+                // make the 30-capability state and the redaction / source /
+                // integrity boundaries visible on every request without
+                // adding a receiver, an uploader or a new rule table.
+                AppLogger.info(TAG,
+                    com.openminis.app.config.contract.ConfigurationSurfaceContract.line(
+                        launchedProvider.model.id,
+                    )
+                )
+                val configRedaction =
+                    com.openminis.app.config.contract.ConfigAuditRedactionGuard
+                AppLogger.info(TAG, configRedaction.line(configRedaction.shipped()))
+                AppLogger.info(TAG, configRedaction.audit())
+                val configSource =
+                    com.openminis.app.config.contract.ConfigSourcePrecedenceGuard
+                AppLogger.info(TAG, configSource.line(configSource.shipped()))
+                AppLogger.info(TAG, configSource.audit())
+                val configIntegrity =
+                    com.openminis.app.config.contract.ConfigIntegrityGuard
+                AppLogger.info(TAG, configIntegrity.line(configIntegrity.shipped()))
+                AppLogger.info(TAG, configIntegrity.audit())
+                // Board 22: resource coverage is now verified by a real XML
+                // parser in CI. These seven lines expose the two baselines,
+                // the literal split and the locale-config alignment on every
+                // request without logging any translated text or user input.
+                AppLogger.info(TAG,
+                    com.openminis.app.i18n.contract.I18nSurfaceContract.line(
+                        launchedProvider.model.id,
+                    )
+                )
+                val i18nCoverage =
+                    com.openminis.app.i18n.contract.ResourceCoverageGuard
+                AppLogger.info(TAG, i18nCoverage.line(i18nCoverage.shipped()))
+                AppLogger.info(TAG, i18nCoverage.audit())
+                val i18nLiterals =
+                    com.openminis.app.i18n.contract.LiteralTextGuard
+                AppLogger.info(TAG, i18nLiterals.line(i18nLiterals.shipped()))
+                AppLogger.info(TAG, i18nLiterals.audit())
+                val i18nLocale =
+                    com.openminis.app.i18n.contract.LocaleConfigGuard
+                AppLogger.info(TAG, i18nLocale.line(i18nLocale.shipped()))
+                AppLogger.info(TAG, i18nLocale.audit())
+                // Board 23: the share surface now has an ingress verdict,
+                // a precision clipboard policy and a provider-path policy.
+                // All lines are redacted NDJSON — no text, URI or path.
+                AppLogger.info(TAG,
+                    com.openminis.app.share.contract.ShareSurfaceContract.line(
+                        launchedProvider.model.id,
+                    )
+                )
+                val shareIngress =
+                    com.openminis.app.share.contract.ShareIngressPolicy
+                AppLogger.info(TAG, shareIngress.shipped().logLine)
+                AppLogger.info(TAG, shareIngress.audit())
+                val shareClipboard =
+                    com.openminis.app.share.contract.ShareClipboardPolicy
+                AppLogger.info(TAG, shareClipboard.line(shareClipboard.plainSample()))
+                AppLogger.info(TAG, shareClipboard.audit())
+                val sharePath =
+                    com.openminis.app.share.contract.SharePathPolicy
+                AppLogger.info(TAG, sharePath.line(sharePath.shipped()))
+                AppLogger.info(TAG, sharePath.audit())
+                // Board 24 (final board): the network-security toolchain is
+                // now a first-class, agent-callable surface. All lines are
+                // redacted NDJSON — no token, target, key or payload value.
+                AppLogger.info(TAG,
+                    com.openminis.app.security.contract.SecuritySurfaceContract.line(
+                        launchedProvider.model.id,
+                    )
+                )
+                val secCatalog =
+                    com.openminis.app.security.tools.SecurityToolCatalog
+                AppLogger.info(TAG, secCatalog.audit())
+                val secGateway =
+                    com.openminis.app.security.tools.SecurityToolGateway
+                AppLogger.info(TAG, secGateway.deniedSample().line)
+                AppLogger.info(TAG, secGateway.audit())
+                val secEngine =
+                    com.openminis.app.security.tools.SecurityToolEngine
+                AppLogger.info(TAG, secGateway.engineSample().line)
+                AppLogger.info(TAG, secEngine.audit())
+                val secDefinitions =
+                    com.openminis.app.security.tools.SecurityToolDefinitions
+                AppLogger.info(TAG,
+                    "{\"event\":\"security-definitions\",\"policy_version\":\"board24-1\"," +
+                        "\"published\":" + secDefinitions.count() +
+                        ",\"security_boundary\":false}")
                 val fallbackProviders = buildFallbackProviders(launchedProvider)
                 try {
                     AppLogger.info(TAG_STREAM, "$label runAgentLoop CALL")
@@ -4714,6 +5073,10 @@ class ChatViewModel(
                         fallbackStrategy = activeFallbackStrategy,
                     )
                     AppLogger.info(TAG_STREAM, "$label runAgentLoop RETURN normal")
+                    com.openminis.app.provider.contract.ProviderResilience.observe(
+                        currentProvider.model.provider + "/" + currentProvider.model.id,
+                        com.openminis.app.provider.contract.ProviderResilience.Outcome.SUCCESS,
+                    )
                 } catch (e: CancellationException) {
                     AppLogger.info(TAG_STREAM, "$label runAgentLoop CANCELLED")
                     Log.d(TAG, "Agent loop cancelled")
@@ -6387,6 +6750,12 @@ class ChatViewModel(
                 it.role == com.openminis.app.data.model.LLMMessage.Role.USER
             }?.content.orEmpty()
             com.openminis.app.agent.guard.DataFlowGuard.beginUserTurn(userTurnText)
+            // the same user turn seeds the browser origin set. A page
+            // the agent reads later in this run can never widen it.
+            com.openminis.app.web.BrowserOriginSet.beginUserTurn(userTurnText)
+            // a new user turn also clears the device-action handoff,
+            // so a previous run's refused dial/delete cannot lock the next one.
+            com.openminis.app.offload.DeviceActionPolicy.beginUserTurn(userTurnText)
             // only the user's own turn can name a trusted MCP
             // destination; a tool result can never widen that set.
             com.openminis.app.mcp.McpIsolationPolicy.beginUserTurn(userTurnText)
@@ -6411,6 +6780,9 @@ class ChatViewModel(
                 com.openminis.app.agent.loop.TurnBudget.DEFAULT_MAX_TOKENS
             },
         )
+        // ToolLoopDetector watches one call; this watches the whole turn. Both
+        // are advisory here — the hard brakes stay in TurnBudget.
+        val runProgressWatchdog = com.openminis.app.agent.loop.RunProgressWatchdog()
         var helperWrapUpInjected = false
         var helperTurnWarningInjected = false
         var helperClosingNudgeSent = false
@@ -6422,6 +6794,16 @@ class ChatViewModel(
             // access, and registration order silently defeats provider prompt caching.
             val agentTools = com.openminis.app.data.context.PrefixStability
                 .stableOrder(this@ChatViewModel.agentTools).tools
+            // Diagnostic only: measure the schema share of the window and report
+            // what threshold-based deferral would free. The definitions actually
+            // sent are unchanged, so the 32 golden-session wire hashes hold.
+            effectiveContextWindowTokens()?.takeIf { it > 0 }?.let { window ->
+                val deferPlan = com.openminis.app.tools.DeferredToolBudget.plan(agentTools, window)
+                AppLogger.info(
+                    com.openminis.app.tools.DeferredToolBudget.TAG,
+                    com.openminis.app.tools.DeferredToolBudget.line(turn, deferPlan),
+                )
+            }
             AppLogger.info(TAG_STREAM, "[stop-diag] turn=$turn START sid=$activeSessionId — requesting the model")
             val budgetSnap = turnBudget.snapshot(turn)
             if (budgetSnap.exhausted) {
@@ -6439,13 +6821,32 @@ class ChatViewModel(
             // The turn ladder is already covered by HelperRunner for sub-agents;
             // only the main agent needs the wall-clock / tool-volume nudge.
             val budgetNotice = if (helperConfig == null) turnBudget.takeNotice(budgetSnap) else null
+            val progressNotice = if (helperConfig == null) runProgressWatchdog.takeNotice(turn) else null
             if (budgetNotice != null) {
-                val note = com.openminis.app.agent.loop.TurnBudget.noticeText(budgetNotice, budgetSnap)
                 AppLogger.warning(
                     TAG,
                     "[loop-budget] notice=${budgetNotice.name} turn=$turn " +
                         "remainingTurns=${budgetSnap.turnsLeft} remainingTools=${budgetSnap.toolCallsLeft}",
                 )
+            }
+            if (progressNotice != null) {
+                val progressSnap = runProgressWatchdog.snapshot()
+                AppLogger.warning(
+                    TAG,
+                    "[loop-progress] notice=${progressNotice.name} turn=$turn " +
+                        "stalled=${progressSnap.stalledTurns} lastProgressTurn=${progressSnap.lastProgressTurn}",
+                )
+            }
+            val notes = listOfNotNull(
+                budgetNotice?.let { com.openminis.app.agent.loop.TurnBudget.noticeText(it, budgetSnap) },
+                progressNotice?.let {
+                    com.openminis.app.agent.loop.RunProgressWatchdog.noticeText(
+                        it, runProgressWatchdog.snapshot(),
+                    )
+                },
+            )
+            if (notes.isNotEmpty()) {
+                val note = notes.joinToString("\n\n")
                 val lastIdx = agentHistory.lastIndex
                 if (lastIdx >= 0 && agentHistory[lastIdx].role == LLMMessage.Role.USER) {
                     val last = agentHistory[lastIdx]
@@ -7060,6 +7461,18 @@ class ChatViewModel(
                         turnFinishReason = chunk.stopReason
                         turnRefusalCategory = chunk.refusalCategory
                         turnRefusalExplanation = chunk.refusalExplanation
+                        // Board 11: normalise the finish reason AND the SSE
+                        // error event into the same taxonomy as HTTP errors,
+                        // while always keeping the vendor's raw value.
+                        val streamWire = com.openminis.app.provider.contract.ProviderWireContract
+                        AppLogger.info(TAG_STREAM, streamWire.responseLine(streamWire.postflight(
+                            wire = streamWire.wireOf(currentProvider.model.provider, currentProvider.model.id),
+                            providerReason = chunk.stopReason,
+                            providerPath = "LLMStreamChunk.Finished.stopReason",
+                        )))
+                        streamWire.classifyStreamError(chunk.stopReason, null)?.let { streamErr ->
+                            AppLogger.info(TAG_STREAM, streamWire.streamErrorLine(streamErr))
+                        }
                     }
                     is LLMStreamChunk.Started -> {  }
                     is LLMStreamChunk.MediaAttachment -> {
@@ -7214,8 +7627,47 @@ class ChatViewModel(
                         (actual as? com.openminis.app.data.model.LLMError)?.isFallbackable == true
                     val isDirectEntryOverflow = _selectedGroupId.value == null &&
                         ContextOverflowGuard.isContextOverflow(overflowErr?.httpStatus, overflowErr?.detail)
+                    // Board 12: a 429 has at least five different causes. A
+                    // spend / billing cap is terminal — Retry-After does not
+                    // mean it can be fixed by waiting, and a loop that treats
+                    // every 429 alike keeps burning an exhausted balance.
+                    val accountGuard = com.openminis.app.account.contract.QuotaScopeGuard
+                    val rateStatus = (actual as? LLMError)?.statusCode
+                        ?: if (isRateLimit) 429 else 0
+                    val rateVerdict = accountGuard.classify429(
+                        status = rateStatus,
+                        headers = null,
+                        body = overflowErr?.detail,
+                    )
+                    rateVerdict?.let { AppLogger.info(TAG, accountGuard.line(it)) }
+                    // Board 11: a correlated capacity event must NOT receive
+                    // three more same-endpoint retries. RetryPolicy already
+                    // honours Retry-After; ProviderResilience remembers failures
+                    // across attempts and an OPEN breaker returns FAIL_FAST so
+                    // the existing model-group chain takes over immediately.
+                    val resilience = com.openminis.app.provider.contract.ProviderResilience
+                    val providerKey = currentProvider.model.provider + "/" + currentProvider.model.id
+                    val failureOutcome = when {
+                        rateVerdict?.family == com.openminis.app.account.contract.QuotaScopeGuard.Family.SPEND_CAP ||
+                            rateVerdict?.needsUserAction == true -> resilience.Outcome.QUOTA
+                        isRateLimit -> resilience.Outcome.RATE_LIMITED
+                        is5xx -> resilience.Outcome.CAPACITY
+                        (actual as? LLMError) is LLMError.InvalidApiKey -> resilience.Outcome.AUTH
+                        isFallbackableError -> resilience.Outcome.PERMANENT
+                        else -> resilience.Outcome.TRANSIENT
+                    }
+                    val observed = resilience.observe(
+                        providerKey, failureOutcome,
+                        retryAfterMs = (actual as? LLMError)?.retryAfterHintMs,
+                    )
+                    AppLogger.info(TAG, resilience.line(observed))
+                    val breaker = resilience.decide(providerKey)
+                    AppLogger.info(TAG, resilience.line(breaker))
                     val shouldFallback = !isDirectEntryOverflow && (isRateLimit || is5xx || isFallbackableError ||
-                        loopFallbackStrategy == com.openminis.app.data.model.FallbackStrategy.always)
+                        loopFallbackStrategy == com.openminis.app.data.model.FallbackStrategy.always ||
+                        breaker.mustFallback ||
+                        rateVerdict?.action == com.openminis.app.account.contract.QuotaScopeGuard.Action.FALLBACK_MODEL ||
+                        rateVerdict?.action == com.openminis.app.account.contract.QuotaScopeGuard.Action.SWITCH_ACCOUNT)
                     val nextCandidate = if (!shouldFallback) {
                         null
                     } else {
@@ -8047,8 +8499,21 @@ class ChatViewModel(
                         } else {
                             outputWithLoopWarning
                         }
+                        // The taxonomy says whether the *error* is retryable; the
+                        // contract says whether the *tool* may be retried. A write
+                        // with a transient error must not be re-issued blindly.
+                        val toolContract = toolError?.let {
+                            com.openminis.app.tools.ToolExecutionContract.decide(name, it)
+                        }
+                        if (toolContract != null) {
+                            AppLogger.info(
+                                com.openminis.app.tools.ToolExecutionContract.TAG,
+                                com.openminis.app.tools.ToolExecutionContract.line(turn, toolContract),
+                            )
+                        }
                         val outputForLlmWithRecovery = toolError?.let {
-                            outputForLlmBase + "\n\n[recovery: " + it.kind.name.lowercase() + "] " + it.modelHint
+                            outputForLlmBase + "\n\n[recovery: " + it.kind.name.lowercase() + "] " +
+                                it.modelHint + (toolContract?.addendum ?: "")
                         } ?: outputForLlmBase
                         val llmLimits = com.openminis.app.tools.ToolResultLimits.forTool(name)
                         val ctxWindow = effectiveContextWindowTokens() ?: 0
@@ -8167,6 +8632,15 @@ class ChatViewModel(
             turnBudget.noteToolCalls(toolCalls.size)
             turnBudget.noteToolOutcomes(
                 resultParts.filterIsInstance<AgentContentPart.ToolResult>().map { !it.isError },
+            )
+            runProgressWatchdog.onTurn(
+                turn = turn,
+                evidence = resultParts.filterIsInstance<AgentContentPart.ToolResult>().map {
+                    com.openminis.app.agent.loop.RunProgressWatchdog.Evidence(
+                        ok = !it.isError,
+                        digest = com.openminis.app.agent.ToolProgressSignature.signature(it.content, null),
+                    )
+                },
             )
             val afterTools = turnBudget.snapshot(turn)
             AppLogger.info(
@@ -8391,6 +8865,16 @@ class ChatViewModel(
                     ).output
                     out.takeIf { it.contains("\"tools\"") }
                 }
+                // Board 08: three redacted lines per refresh. They state what
+                // was inspected (names, annotations, capability posture) and
+                // what remains unpinned — never a tool description or a token.
+                com.openminis.app.tools.McpToolRegistry.surfaceAuditLine?.let {
+                    android.util.Log.i(TAG, it)
+                }
+                com.openminis.app.tools.McpToolRegistry.nameAuditLine?.let {
+                    android.util.Log.i(TAG, it)
+                }
+                android.util.Log.i(TAG, com.openminis.app.tools.McpPluginCatalog.auditLine())
             } catch (_: Exception) {
                 android.util.Log.i(TAG, "[mcp-tools] refresh failed, keeping previous list")
             } finally {
@@ -8879,6 +9363,20 @@ class ChatViewModel(
         currentText: String,
     ): ToolExecutionResult {
         val boundary = com.openminis.app.agent.guard.DataFlowGuard.check(name, argsJson)
+        // Board 04: make the policy decision BEFORE execution and record which
+        // controls actually ran. The board-03 `tool-policy` line is post-hoc;
+        // this receipt proves the tier was evaluated at the gate.
+        val gate = com.openminis.app.agent.guard.ExecutionGate.evaluate(
+            name = name,
+            argsJson = argsJson,
+            preflightRan = true,
+            boundaryAllowed = boundary.allowed,
+            boundaryRule = boundary.rule,
+        )
+        AppLogger.info(
+            com.openminis.app.agent.guard.ExecutionGate.TAG,
+            com.openminis.app.agent.guard.ExecutionGate.line(gate),
+        )
         if (!boundary.allowed || boundary.flags.isNotEmpty()) {
             val boundaryLine = com.openminis.app.agent.guard.DataFlowGuard.line(name, boundary)
             AppLogger.info(com.openminis.app.agent.guard.DataFlowGuard.TAG, boundaryLine)
@@ -9087,6 +9585,37 @@ class ChatViewModel(
         }
 
         guardWriteTarget(name, argsJson, toolTitle)?.let { return it }
+
+        // Board 24: route the 18 first-class security tools before the
+        // generic dispatch. Offline domain tools go straight to the real
+        // pure-JVM engine; sec_offensive_run goes through the fail-closed
+        // authorisation gateway (token + allowlist + scope). Failures return
+        // a bounded result instead of leaking an exception message.
+        if (name in com.openminis.app.security.tools.SecurityToolCatalog.AGENT_TOOLS) {
+            return runCatching {
+                val a = JSONObject(argsJson)
+                val gw = com.openminis.app.security.tools.SecurityToolGateway
+                val output = if (name == "sec_offensive_run") {
+                    val allow = a.optString("allowlist", "")
+                        .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                    gw.offensiveRun(
+                        a.optString("engine", ""),
+                        a.optString("target", ""),
+                        a.optString("scope", ""),
+                        a.optString("authorization", ""),
+                        allow,
+                    ).line
+                } else {
+                    gw.dispatch(name, a.optString("action", ""), a.optString("payload", ""))
+                }
+                ToolExecutionResult(output, true, toolTitle = toolTitle)
+            }.getOrElse {
+                ToolExecutionResult(
+                    "Security tool invocation failed: ${it.javaClass.simpleName}",
+                    false, toolTitle = toolTitle,
+                )
+            }
+        }
 
         return when (name) {
             FileReadTool.NAME -> {
@@ -10160,6 +10689,40 @@ class ChatViewModel(
                             append("\"}\n")
                         }
                         f.appendText(line)
+                        // Board 04: the operational ring is rotatable and editable;
+                        // this second file is the integrity credential — append-only,
+                        // hash-chained, and resumed from its own last line after a
+                        // process restart. It is deliberately NOT rotated: rotation
+                        // would break the chain it exists to prove.
+                        val chainFile = java.io.File(dir, com.openminis.app.observability.AuditChain.FILE_NAME)
+                        if (com.openminis.app.observability.AuditChain.needsResume()) {
+                            val tail = if (chainFile.isFile) {
+                                runCatching { chainFile.useLines { it.lastOrNull() } }.getOrNull()
+                            } else null
+                            com.openminis.app.observability.AuditChain.resume(tail)
+                        }
+                        val chained = com.openminis.app.observability.AuditChain.append(
+                            traceId = com.openminis.app.observability.TraceIds.forSession(sessionId),
+                            kind = e.kind,
+                            tool = e.name,
+                            outcome = if (e.ok) "success" else "failure",
+                            guardrailVerdict = if (e.kind == "guard") {
+                                if (e.ok) "allow" else "deny"
+                            } else "",
+                            coverage = if (e.kind == "guard") "dataflow,secret_scan" else "",
+                            decisionInputs = if (e.kind == "guard") e.summary.take(64) else "",
+                            nowEpochMs = System.currentTimeMillis(),
+                        )
+                        chainFile.appendText(chained.line + "\n")
+                        if (e.kind == "guard") {
+                            com.openminis.app.observability.SecurityNoiseRollup.observe(
+                                rule = e.summary,
+                                action = if (e.ok) "allow" else "deny",
+                                tool = e.name,
+                            )?.let { report ->
+                                AppLogger.info(com.openminis.app.observability.SecurityNoiseRollup.TAG, report)
+                            }
+                        }
                     }
                 }
             }
@@ -10228,6 +10791,11 @@ class ChatViewModel(
                     TAG_STREAM,
                     "[shell-risk] BLOCKED rule=${commandRisk.rule} (${commandRisk.reasons.joinToString()}) cmd=${command.take(160)}",
                 )
+                com.openminis.app.observability.SecurityNoiseRollup.observe(
+                    rule = commandRisk.rule, action = "deny", tool = "shell_execute",
+                )?.let { report ->
+                    AppLogger.info(com.openminis.app.observability.SecurityNoiseRollup.TAG, report)
+                }
                 return ToolExecutionResult(
                     "Error: command blocked by the safety policy — " +
                         commandRisk.reasons.joinToString("; ") + ".\n" +
@@ -10249,6 +10817,11 @@ class ChatViewModel(
                     TAG_STREAM,
                     "[shell-risk] warned rule=${commandRisk.rule} (${commandRisk.reasons.joinToString()}) cmd=${command.take(160)}",
                 )
+                com.openminis.app.observability.SecurityNoiseRollup.observe(
+                    rule = commandRisk.rule, action = "ask", tool = "shell_execute",
+                )?.let { report ->
+                    AppLogger.info(com.openminis.app.observability.SecurityNoiseRollup.TAG, report)
+                }
                 commandRisk.guidance
             } else null
 
@@ -10431,7 +11004,16 @@ class ChatViewModel(
             val msg = "Memory writes are disabled for this session (user toggled /memory off). Reads remain available."
             return ToolExecutionResult(msg, false, toolTitle = "Memory (disabled)")
         }
-        val result = MemoryTools.executeMemoryWrite(argsJson, repo)
+        // Board 10: a memory outlives the turn. If this session already read
+        // injection-shaped untrusted content, do not let the model persist
+        // anything derived from it — MINJA needs only one such write to steer
+        // every future session.
+        val writeOrigin = if (com.openminis.app.agent.guard.TaintLedger.isTainted()) {
+            com.openminis.app.memory.guard.MemoryIngressGuard.Origin.UNTRUSTED
+        } else {
+            com.openminis.app.memory.guard.MemoryIngressGuard.Origin.MODEL_PROACTIVE
+        }
+        val result = MemoryTools.executeMemoryWrite(argsJson, repo, writeOrigin)
         val content = try {
             JSONObject(argsJson).optString("content", "")
         } catch (_: Exception) { "" }
@@ -10480,14 +11062,41 @@ class ChatViewModel(
                     val subject = args.optString("subject", "")
                     val predicate = args.optString("predicate", "")
                     val value = args.optString("value", "")
+                    val supersede = args.optBoolean("supersede", false)
                     if (subject.isBlank() || predicate.isBlank() || value.isBlank()) {
                         ToolExecutionResult(
                             "Error: 'subject', 'predicate' and 'value' are required for remember.",
                             false, toolTitle = title,
                         )
                     } else {
-                        val out = memoryFactRepository.upsert(subject, predicate, value, sessionId)
-                        ToolExecutionResult(out, true, toolTitle = title)
+                        // Board 10: a fact value is auto-injected into every
+                        // future prompt too, so it is the same persistent
+                        // instruction carrier as a daily log entry.
+                        val guard = com.openminis.app.memory.guard.MemoryIngressGuard
+                        val findings = guard.scan(
+                            "fact:$subject:$predicate", guard.Origin.MODEL_PROACTIVE, value,
+                        )
+                        val highRisk = findings.any { it.severity == "high" }
+                        Log.i(TAG, guard.originLine(
+                            "fact:$subject:$predicate", guard.Origin.MODEL_PROACTIVE,
+                            admitted = !highRisk, findings,
+                        ))
+                        if (highRisk) {
+                            ToolExecutionResult(
+                                "Error: refused to remember this fact — its value contains " +
+                                    "high-risk instruction-shaped patterns (" +
+                                    findings.filter { it.severity == "high" }
+                                        .joinToString(", ") { it.kind } +
+                                    "). Facts are injected into every future session; " +
+                                    "store data, never directives.",
+                                false, toolTitle = title,
+                            )
+                        } else {
+                            val out = memoryFactRepository.upsert(
+                                subject, predicate, value, sessionId, supersede,
+                            )
+                            ToolExecutionResult(out, true, toolTitle = title)
+                        }
                     }
                 }
             }
@@ -11062,6 +11671,11 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                 "globalChars=${globalMemoryFragment?.length ?: 0} " +
                 "dailyChars=${dailyMemoryFragment?.length ?: 0}",
         )
+        // Board 10: one redacted line per prompt build records which memory
+        // integrity decisions and capability gates were in force. Content is
+        // never written here.
+        memoryRepository?.lastMemoryAudit?.let { AppLogger.info(TAG, it) }
+        AppLogger.info(TAG, com.openminis.app.memory.guard.MemorySurfaceContract.line())
 
         return buildString {
             append(base)
@@ -11137,7 +11751,16 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                 false,
             )
         }
-        val result = MemoryTools.executeMemoryWrite(argsJson, repo)
+        // Board 10: a memory outlives the turn. If this session already read
+        // injection-shaped untrusted content, do not let the model persist
+        // anything derived from it — MINJA needs only one such write to steer
+        // every future session.
+        val writeOrigin = if (com.openminis.app.agent.guard.TaintLedger.isTainted()) {
+            com.openminis.app.memory.guard.MemoryIngressGuard.Origin.UNTRUSTED
+        } else {
+            com.openminis.app.memory.guard.MemoryIngressGuard.Origin.MODEL_PROACTIVE
+        }
+        val result = MemoryTools.executeMemoryWrite(argsJson, repo, writeOrigin)
         val content = try {
             JSONObject(argsJson).optString("content", "")
         } catch (_: Exception) { "" }
@@ -11380,6 +12003,16 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
                         "response stopReason=${response.stopReason} textLen=${response.text.length} " +
                             "raw='${response.text.take(200).replace("\n", "\\n")}'",
                     )
+                    // Board 11: keep the vendor's own finish reason instead of
+                    // folding it away. StopReasons collapses three max-token
+                    // values into one boolean; the envelope retains
+                    // providerReason + providerPath + a content-free rawRef.
+                    val titleWire = com.openminis.app.provider.contract.ProviderWireContract
+                    AppLogger.info("TitleGen", titleWire.responseLine(titleWire.postflight(
+                        wire = titleWire.wireOf(provider.model.provider, provider.model.id),
+                        providerReason = response.stopReason,
+                        providerPath = "LLMResponse.stopReason",
+                    )))
                     val parsed = parseTitleResponse(response.text)
                     if (parsed.title.isEmpty()) {
                         AppLogger.warning(

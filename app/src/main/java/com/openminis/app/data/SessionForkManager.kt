@@ -26,6 +26,32 @@ class SessionForkManager(
             modelId = source.modelId,
             title = dupTitle,
         )
+        // Record a typed prefix-fork verdict with lineage metadata
+        // (parentSessionId, childSessionId, boundarySeq, seedLength). The
+        // existing full-row copy below is deliberately unchanged this board;
+        // this line makes the missing ancestry explicit instead of silent.
+        val ledger = com.openminis.app.data.session.contract.SessionLineageLedger
+        val liveEvents = ledger.events(sessionId)
+        val seedEvents = if (liveEvents.isNotEmpty()) liveEvents else messages.mapIndexed { i, m ->
+            com.openminis.app.data.session.contract.SessionLineageLedger.SessionEvent(
+                seq = i + 1L,
+                kind = if (m.role.equals("user", ignoreCase = true)) {
+                    com.openminis.app.data.session.contract.SessionLineageLedger.EventKind.USER_MESSAGE
+                } else {
+                    com.openminis.app.data.session.contract.SessionLineageLedger.EventKind.ASSISTANT_MESSAGE
+                },
+                refId = m.id,
+                fingerprint = com.openminis.app.data.repository.ChatRepository.fingerprintOf(m.partsJson),
+            )
+        }
+        val forkVerdict = ledger.fork(
+            sourceSessionId = sessionId,
+            childSessionId = new.id,
+            boundarySeq = seedEvents.lastOrNull()?.seq ?: 0L,
+            events = seedEvents,
+            turnOpenAtBoundary = false,
+        )
+        AppLogger.info(TAG, ledger.forkLine(forkVerdict))
         if (source.category != null) {
             chatRepository.updateSessionTitleAndCategory(new.id, dupTitle, source.category)
         }

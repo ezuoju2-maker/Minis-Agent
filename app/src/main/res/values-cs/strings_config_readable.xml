@@ -166,10 +166,6 @@
     <string name="cfgr_expand_thinking_while_streaming">Rozbalit uvažování během streamování</string>
     <string name="cfgr_speech_volume">Hlasitost řeči</string>
     <string name="cfgr_show_scheduled_task_count_on_home">Zobrazit počet naplánovaných úloh na domovské obrazovce</string>
-    <string name="cfgr_update_channel">Kanál aktualizací</string>
-    <string name="cfgr_stable">Stabilní</string>
-    <string name="cfgr_beta">Beta</string>
-    <string name="cfgr_check_for_updates_automatically">Automaticky vyhledávat aktualizace</string>
     <string name="cfgr_backup_device_name">Název zařízení pro zálohu</string>
     <string name="cfgr_app_font_size">Velikost písma aplikace</string>
     <string name="cfgr_response_idle_timeout">Časový limit nečinnosti odpovědi</string>

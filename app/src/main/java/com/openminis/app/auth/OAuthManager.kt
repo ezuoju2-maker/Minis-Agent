@@ -77,6 +77,13 @@ abstract class OAuthManager(
             MessageDigest.getInstance("SHA-256").digest(blob.toByteArray())
                 .joinToString("") { "%02x".format(it) }
 
+        /** Content-free refresh-token version for the board-12 coordinator; never the token itself. */
+        private fun tokenVersionOf(raw: String): String =
+            if (raw.isEmpty()) "" else MessageDigest.getInstance("SHA-256")
+                .digest(raw.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+                .take(16)
+
         internal fun refreshedTokens(stored: JSONObject, response: JSONObject, usedRefreshToken: String): JSONObject {
             if (!response.has("refresh_token")) response.put("refresh_token", usedRefreshToken)
             val idToken = stored.optString("id_token", "")
@@ -261,6 +268,23 @@ abstract class OAuthManager(
         val stored = loadStoredTokens() ?: return@withContext false
         val refreshToken = stored.optString("refresh_token", "").ifEmpty { return@withContext false }
 
+        // Single-flight refresh. Two concurrent callers seeing the
+        // same expired access token must not both POST the same refresh token —
+        // the server rotates it on the first request and the second gets
+        // invalid_grant. Only the LEAD proceeds; WAIT / COOLDOWN / REAUTH
+        // return false so validAccessToken() keeps the still-valid token
+        // instead of forcing a re-login. Subclasses that override this method
+        // keep their own Mutex; this wiring covers the inheriting managers.
+        val coordinator = com.openminis.app.account.contract.TokenRefreshCoordinator
+        val providerKey = "${this@OAuthManager.javaClass.simpleName}/$instanceId"
+        val beginVerdict = coordinator.begin(
+            providerKey = providerKey,
+            tokenVersion = tokenVersionOf(refreshToken),
+            expiresAtMs = stored.optLong("expire_at", 0L),
+        )
+        Log.i(TAG, coordinator.line(beginVerdict))
+        if (!beginVerdict.mayProceed) return@withContext false
+
         try {
             val params = mutableMapOf(
                 "grant_type" to "refresh_token",
@@ -281,18 +305,43 @@ abstract class OAuthManager(
 
             if (responseCode !in 200..299) {
                 Log.e(TAG, "Token refresh failed: $responseCode")
-                if (isRefreshRejected(responseCode, responseBody, DEFAULT_FATAL_REFRESH_CODES)) {
-                    markNeedsReauth(refreshToken)
-                }
+                val fatal = isRefreshRejected(responseCode, responseBody, DEFAULT_FATAL_REFRESH_CODES)
+                if (fatal) markNeedsReauth(refreshToken)
+                // If the stored refresh token changed while we were in flight,
+                // another client already rotated: this is a conflict, NOT a
+                // dead account. The coordinator refuses to mark re-auth.
+                val currentVersion = tokenVersionOf(
+                    loadStoredTokens()?.optString("refresh_token", "").orEmpty(),
+                )
+                val kind = if (fatal)
+                    com.openminis.app.account.contract.TokenRefreshCoordinator.FailureKind.INVALID_GRANT
+                else com.openminis.app.account.contract.TokenRefreshCoordinator.FailureKind.SERVER
+                Log.i(TAG, coordinator.resultLine(coordinator.recordFailure(
+                    providerKey = providerKey,
+                    generation = beginVerdict.generation,
+                    kind = kind,
+                    observedTokenVersion = currentVersion,
+                )))
                 return@withContext false
             }
 
             val json = refreshedTokens(stored, JSONObject(responseBody), refreshToken)
             saveTokens(json)
+            Log.i(TAG, coordinator.resultLine(coordinator.recordSuccess(
+                providerKey = providerKey,
+                generation = beginVerdict.generation,
+                newTokenVersion = tokenVersionOf(json.optString("refresh_token", "")),
+                expiresAtMs = json.optLong("expire_at", 0L),
+            )))
             onTokensRefreshed(json)
             true
         } catch (e: Exception) {
             Log.e(TAG, "Token refresh error", e)
+            Log.i(TAG, coordinator.resultLine(coordinator.recordFailure(
+                providerKey = providerKey,
+                generation = beginVerdict.generation,
+                kind = com.openminis.app.account.contract.TokenRefreshCoordinator.FailureKind.NETWORK,
+            )))
             false
         }
     }

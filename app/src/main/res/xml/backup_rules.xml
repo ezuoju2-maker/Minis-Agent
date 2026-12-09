@@ -1,3 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Board 18 (backup and migration).
+     This is the Android 11-and-below (API 30 or below) full-backup-content rule set.
+     AndroidManifest.xml explicitly sets android:allowBackup="false", so the
+     platform Auto Backup / D2D transfer channels are DISABLED and these rules
+     are defence-in-depth, not live configuration. The app's own encrypted
+     "minisbak/1" package is the single supported migration path: restoring
+     EncryptedSharedPreferences onto a new device would fail because the
+     wrapping Android Keystore key is device-local.
+     Both rule files are kept correct so that a future, on-device-validated
+     flip of allowBackup stays safe. Do not delete them. -->
 <full-backup-content>
     <exclude domain="sharedpref" path="provider_secrets.xml" />
     <exclude domain="sharedpref" path="provider_secrets_plain_fallback.xml" />
@@ -17,4 +28,11 @@
     <exclude domain="sharedpref" path="github_accounts_plain_fallback.xml" />
     <exclude domain="sharedpref" path="github_prefs.xml" />
     <exclude domain="sharedpref" path="github_prefs_plain_fallback.xml" />
+    <!-- Board 18: never let Auto Backup copy a live WAL-mode SQLite database.
+         The main file plus -wal / -shm sidecars are not a consistent snapshot;
+         the app serializes Room rows to JSONL instead. minis.db also easily
+         exceeds the 25 MB Auto Backup quota. -->
+    <exclude domain="database" path="minis.db" />
+    <exclude domain="database" path="minis.db-wal" />
+    <exclude domain="database" path="minis.db-shm" />
 </full-backup-content>

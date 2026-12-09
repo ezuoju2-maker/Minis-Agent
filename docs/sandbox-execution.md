@@ -124,7 +124,7 @@ reached the run trace, and a seccomp retry still received a fresh full timeout.
 The loop closes at `ExecutionCoordinator` without touching
 `FreshProcessShell`'s stdout reader.
 
-`SandboxBudgetClock` is the runtime half of the contract. One clock is created
+`SandboxBudgetClock` is the runtime clock of the contract. One instance is created
 per `execute()` call with `D = start + timeout`; queue wait, the fresh/warm
 attempt and a seccomp retry all draw `min(stepBudget, remaining(D, now))` from
 it. A retry that wakes with 100 ms left gets 100 ms, not another full timeout;
@@ -161,14 +161,135 @@ The exact `StreamStats` for both streams are exposed through `stdoutStats()` /
 unchanged. `SandboxBoundedCaptureTest` replays the read-loop contract without
 an Android process.
 
+## Host-bind governance (board 05)
+
+`buildProotCommand()` deliberately binds the host's `/proc`, `/sys` and `/dev`
+into the guest, plus any folder the user selected under
+`/var/minis/mounts/<name>`. These are the holes the sandbox opens on purpose.
+The blast radius of a sandbox is not set by the isolation technology but by the
+host-side code serving those holes — two published microVM escapes crossed the
+hardware boundary through symlink races on a workspace share and a guest-to-host
+Unix socket forward without ever touching the virtualisation layer.
+
+PRoot is a userspace path-translation runner on `ptrace`. It has no mount
+namespace of its own to hide a path, so the only place a bind can be governed
+is the host side, before the `-b` argument is built. `HostBindPolicy` is that
+host-side gate:
+
+- the three system channels are `ACKNOWLEDGED_RISK`, never a silent allow. Each
+  names its residual explicitly: `/proc/self/exe`, `/proc/*/fd` and host PID
+  visibility for `/proc`; `/dev/socket/*` AF_UNIX endpoints for `/dev` — a
+  network namespace does **not** cover `AF_UNIX`, so those endpoints remain a
+  documented open gap; `/sys` exposes host device and kernel knobs;
+- a user-selected external mount is ALLOW only when its guest path is under
+  `/var/minis/mounts/`, its host path is absolute, has no `..` segment or NUL,
+  canonicalises outside the denied roots, and carries no credential marker.
+  `File.canonicalPath` is checked as well as the literal string, so a symlink
+  whose target resolves into a protected root is refused;
+- denied roots include `/data/data`, `/data/user`, `/proc`, `/sys`, `/dev`,
+  `/system`, `/vendor`, `/etc`, `/run`, `/var/run`, `/dev/socket`,
+  `/sdcard/Android/data` and `/var/minis` itself. Denied markers include
+  `.ssh`, `id_rsa`, `.gnupg`, `.aws`, `credentials`, `keystore` and `.minis`;
+- every decision emits one redacted `host-bind` NDJSON line that carries the
+  rule id and the guest path but **never the host path**. `systemChannelsLine()`
+  is emitted once when the argv is assembled so the acknowledged holes appear
+  in the run report.
+
+`SessionMounts.build()` applies the policy to `externalMounts`; a refused bind
+is added to `skipped` and never reaches `-b`. The internal session/global
+directories are not re-checked — they are created by the app itself under its
+own `filesDir`. `SandboxAuditLine` and the existing bind-order contract are
+unchanged.
+
+## Capability negotiation (board 05)
+
+The prose list in "What PRoot does not guarantee" could not be consumed by a
+gate, could not be asserted in CI, and rotted quietly when the runtime changed.
+`SandboxCapabilityContract` turns it into a policy of 14 capabilities with a
+three-state vocabulary:
+
+- **PROVIDED** — the supervisor actively enforces it: path translation,
+  one end-to-end deadline, the audit line, host-bind governance;
+- **PARTIAL** — enforced with a named limit: process-group kill is lifecycle
+  management not containment; output bounds cover captured bytes only; the
+  seccomp filter can be turned off by the documented fallback;
+- **ABSENT** — no kernel-level guarantee: readonly rootfs, network namespace,
+  PID namespace, detached containment, rlimit/cgroup, host-bind secrecy and
+  AF_UNIX egress control. These seven are the honest answer to "is this a
+  security boundary?" — the runtime shares the host kernel.
+
+`requiredGates()` derives the compensating controls from the ABSENT/PARTIAL set
+alone (path access + command risk for the missing readonly rootfs; web URL
+policy + data-flow guard for the missing network namespace; host-bind policy and
+an explicit `af_unix_documented_gap` for the unconfined Unix socket path). It
+never upgrades a status and never claims a namespace exists. A `seccomp`
+fallback run adds its own declared gate.
+
+`ExecutionCoordinator.emitAudit()` emits one `sandbox-capability` NDJSON line
+next to the `SandboxAuditLine` on **every** execution path, carrying the
+strategy, `seccomp_fallback`, the `trace_id` correlation pointer, the three
+status counts, the absent capability names, and `security_boundary: false`.
+A run report can now answer "under what isolation level did this command
+actually run?" without reading prose. The board-13 wiring contract
+`SandboxBudgetClock.forTimeout(` is deliberately kept.
+
+## Monotonic budget clock (board 05)
+
+`SandboxBudgetClock.forTimeout()` — the **production** factory used by
+`ExecutionCoordinator` — now derives `nowMs()` from `System.nanoTime()`, a JVM
+monotonic source, mapped into the epoch-ms domain that `ExecutionBudget`,
+`ShellTimeoutPolicy` and the `sandbox_budget` NDJSON line all speak. A
+forwards NTP jump can no longer truncate a run that barely started; a backwards
+jump can no longer inflate `remainingMs()` beyond the original budget. The
+public shape (`start_ms` / `now_ms` / `deadline_ms`, the injectable `clock`
+parameter, the `forTimeout` name) is unchanged; the snapshot gains a
+`monotonic` boolean so a report can tell the two modes apart. The original
+wall-clock mode remains available for callers that explicitly want it, and its
+existing composition tests stay authoritative.
+
+Duration **measurements** in `ExecutionCoordinator` still use
+`System.currentTimeMillis()` and can be skewed by a jump, but they never decide
+whether a step may start — the deadline does.
+
 ## Known gaps
 
 - **No CPU / RSS / file-byte attribution.** The sandbox emits `SandboxAuditLine`
   live with real per-stream byte stats, but there is still no `rlimit` / cgroup
   accounting pass on this Android runtime: that is not yet wired, so the line
-  cannot report CPU time, peak RSS or file bytes written.
-- **Wall-clock deadline, not monotonic.** `SandboxBudgetClock` uses
-  `System.currentTimeMillis()` so a clock jump can shrink the budget. Moving it
-  to `elapsedRealtime()` is the next increment.
-- **No `previous_response`-style capability negotiation for the sandbox.**
-  `SandboxToolchain` / `ToolchainBootstrap` still probe tools ad hoc.
+  cannot report CPU time, peak RSS or file bytes written. `GlobalShellThrottle`
+  admission and `BoundedOutputAccumulator` are the compensating controls, not
+  substitutes for `cpu.max` / `memory.max` / `pids.max` / `io.max`.
+- **Wall-clock deadline: fixed on the production path.** `forTimeout()` is now
+  monotonic. The remaining exposure is the five `System.currentTimeMillis()`
+  duration measurements in `ExecutionCoordinator`, which affect reporting
+  only. `elapsedRealtime()` would require an Android API in a pure-JVM object;
+  `System.nanoTime()` gives the same monotonicity without breaking JVM tests.
+- **No `previous_response`-style capability negotiation for the toolchain.**
+  `SandboxCapabilityContract` declares the *runtime* isolation level, but
+  `SandboxToolchain` / `ToolchainBootstrap` still probe tools ad hoc; there is
+  no negotiated tool capability set.
+- **AF_UNIX egress is genuinely open.** A network namespace would not cover it,
+  and `/dev/socket/*` is bound into the guest. `HostBindPolicy` refuses
+  socket-bearing host roots for *user-selected* mounts, but the system `/dev`
+  bind remains. Closing it needs a real mount namespace (a bwrap-style
+  migration) or an execve-level broker, not another path check.
+- **No external anchoring for these records.** `host-bind` and
+  `sandbox-capability` go to `AppLogger`, not to the board-04 `audit-chain`.
+  They are evidence in the run report, not tamper-evident credentials.
+- **No kernel-level isolation.** `SandboxCapabilityContract` names seven ABSENT
+  capabilities; a workload on the shared host kernel is still one system call
+  away from the host. Moving to gVisor / a microVM is a platform decision, not
+  a policy object.
+
+## Board 05 tests
+
+| Object | Test | Cases |
+| --- | --- | --- |
+| `HostBindPolicy` | `HostBindPolicyTest` | 18 |
+| `SandboxCapabilityContract` | `SandboxCapabilityContractTest` | 16 |
+| `SandboxBudgetClock` (monotonic) | `SandboxMonotonicBudgetTest` | 13 |
+
+All three are pure JVM. Wiring is additionally pinned with `ProductionSources`
+source-level contracts; the independent Python replica and the static
+`--strict` gate are re-run on the synced worktree. Build artefacts and on-device
+behaviour remain in the final CI pass.

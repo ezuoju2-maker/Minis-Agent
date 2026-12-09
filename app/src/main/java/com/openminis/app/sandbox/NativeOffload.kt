@@ -343,6 +343,9 @@ object NativeOffloadServer {
         if (!loggedPeerUid) {
             loggedPeerUid = true
             Log.i(TAG, "offload client uid=$peerUid accepted (app uid)")
+            // Board 07: one capability-contract line per process, not one per
+            // command. It states the 7/21 gate coverage and the ABSENT set.
+            Log.i(TAG, com.openminis.app.offload.DeviceCapabilityContract.line())
         }
         val request = readRequest(DataInputStream(client.inputStream)) ?: return
         val output = DataOutputStream(client.outputStream)
@@ -365,17 +368,52 @@ object NativeOffloadServer {
                 Log.w(TAG, "no handler registered for '$name' (known=${handlers.keys})")
                 NativeOffloadResult(exitCode = 127, output = "native_offload: no handler for '$name'\n")
             } else {
-                try {
-                    handler.handle(NativeOffloadRequest(
-                        pid = pid,
-                        argv = argv,
-                        env = env,
-                        cwd = cwd,
-                        sessionId = env["MINIS_CHAT_SESSION_ID"]?.takeIf { it.isNotEmpty() },
-                    ))
-                } catch (e: Exception) {
-                    Log.w(TAG, "handler '$name' threw: ${e.message}", e)
-                    NativeOffloadResult(exitCode = 1, output = "native_offload: ${e.message}\n")
+                // The single executor-side gate for all 21 device
+                // offload commands. Only 7 handlers call OffloadGate internally;
+                // this covers the other 14 too. The gate is ADDITIVE — ALLOW
+                // merely lets the call continue to the handler, where the
+                // existing per-tool permission decision still applies.
+                val tail = argv.drop(1)
+                val asksHelp = tail.any { it == "-h" || it == "--help" || it == "help" }
+                val sub = tail.firstOrNull { !it.startsWith("-") }
+                val tainted = com.openminis.app.agent.guard.TaintLedger.isTainted()
+                val handoff = com.openminis.app.offload.DeviceActionPolicy.handoffRequired()
+                val intentVerdict = if (name == "android-open") {
+                    com.openminis.app.offload.DeviceIntentPolicy.check(sub).also {
+                        Log.i(TAG, com.openminis.app.offload.DeviceIntentPolicy.line(it))
+                    }
+                } else null
+                val verdict = com.openminis.app.offload.DeviceActionPolicy.decide(
+                    command = name,
+                    subcommand = sub,
+                    intent = intentVerdict,
+                    tainted = tainted,
+                    handoffRequired = handoff,
+                )
+                Log.i(TAG, com.openminis.app.offload.DeviceActionPolicy.line(verdict))
+                if (!asksHelp && !verdict.allowed) {
+                    com.openminis.app.offload.DeviceActionPolicy.noteRefusal()
+                    val body = org.json.JSONObject()
+                        .put("error", "device_action_denied")
+                        .put("command", name)
+                        .put("rule", verdict.rule)
+                        .put("message", verdict.reason.ifBlank { "Blocked device action: ${verdict.rule}" })
+                        .toString()
+                    NativeOffloadResult(126, body + "\n")
+                } else {
+                    if (verdict.allowed) com.openminis.app.offload.DeviceActionPolicy.noteAllow()
+                    try {
+                        handler.handle(NativeOffloadRequest(
+                            pid = pid,
+                            argv = argv,
+                            env = env,
+                            cwd = cwd,
+                            sessionId = env["MINIS_CHAT_SESSION_ID"]?.takeIf { it.isNotEmpty() },
+                        ))
+                    } catch (e: Exception) {
+                        Log.w(TAG, "handler '$name' threw: ${e.message}", e)
+                        NativeOffloadResult(exitCode = 1, output = "native_offload: ${e.message}\n")
+                    }
                 }
             }
         } finally {

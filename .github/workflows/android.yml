@@ -201,6 +201,26 @@ jobs:
       - name: Sandbox CLI assets
         run: |
           python3 scripts/check-cli-assets.py | tee cli-assets.txt
+      # Board 22: docs/i18n.md used to be a hand-written table that drifted
+      # when board 19 removed three dead strings from all 23 language dirs,
+      # and it counted only 1 of the 3 default string files. This gate parses
+      # every XML with a real parser and fails on drift or on a NEW
+      # default-locale-missing key.
+      - name: Verify i18n coverage against resources
+        run: |
+          python3 scripts/verify_i18n_coverage.py --strict | tee i18n-coverage.txt
+      # Board 23: 13 chooser sites carry EXTRA_STREAM; Android 12+ needs a
+      # ClipData grant for the share-sheet preview. This gate lists the sites
+      # and fails if the number WITHOUT a grant ever grows above the known 11.
+      - name: Verify outbound share clipData grants
+        run: |
+          python3 scripts/verify_share_clipdata.py --strict | tee share-clipdata.txt
+      # Board 24: the security toolchain must stay registered, gated and
+      # inventoried. This gate fails if an offensive tool loses its
+      # authorisation gate or a tool claims a backend it does not have.
+      - name: Verify security toolchain registration
+        run: |
+          python3 scripts/verify_security_toolchain.py --strict | tee security-toolchain.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -208,6 +228,9 @@ jobs:
           path: |
             audit.txt
             cli-assets.txt
+            i18n-coverage.txt
+            share-clipdata.txt
+            security-toolchain.txt
           if-no-files-found: warn
 
 

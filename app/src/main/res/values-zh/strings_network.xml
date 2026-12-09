@@ -3,7 +3,7 @@
     <string name="network_settings_subtitle">Tailscale、代理与路由</string>
     <string name="network_default_route">默认路由</string>
     <string name="network_default_route_footer">所有设为“跟随默认”的部分都使用此路由。Tailscale 开启时，tailnet 内的地址始终经 Tailscale 连接，与路由设置无关。</string>
-    <string name="network_default_route_covers">App 自己发出的请求也使用此路由：检查更新、下载技能、语音、天气和聊天中的图片。服务商的模型列表、用量和登录跟随该服务商的路由。镜像测速始终直连，测的是本机网络本身。</string>
+    <string name="network_default_route_covers">App 自己发出的请求也使用此路由：下载技能、语音、天气和聊天中的图片。服务商的模型列表、用量和登录跟随该服务商的路由。镜像测速始终直连，测的是本机网络本身。</string>
     <string name="network_tailscale_footer">在 Minis 内部运行，不安装 VPN 配置：只有 Minis 自己的连接能访问你的 tailnet，且仅在 Minis 运行时有效。“使用子网路由”会让其他设备共享的网段（例如家庭网络）经 Tailscale 连接。</string>
     <string name="network_status">状态</string>
     <string name="network_status_starting">正在启动…</string>

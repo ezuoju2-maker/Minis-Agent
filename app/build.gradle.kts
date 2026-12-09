@@ -66,7 +66,6 @@ android {
             "GEMINI_OAUTH_SECRET",
             "\"${customizationValue("MINIS_GEMINI_OAUTH_SECRET")}\""
         )
-        buildConfigField("String", "UPDATE_CHANNEL", "\"stable\"")
 
         ndk {
             abiFilters += listOf("arm64-v8a")

@@ -116,6 +116,68 @@ an HTTP `403` there means "queued, wait with the server's delay", not "invalid
 key" — `auth/QoderApi.kt` parses the queue delay from it. Forcing that into a
 status table would break `QoderQueueTest`.
 
+## Model access contract (board 11)
+
+Three pure-JVM objects live in `provider/contract/`. Policy version:
+`board11-1`. None of them replaces the adapters, `RetryPolicy`,
+`HttpErrorClassifier` or `ProviderUsageParser`; they close gaps those layers do
+not own. Every audit line is redacted NDJSON with
+`security_boundary: false` — no key, no URL, no prompt body.
+
+**`ProviderWireContract`** — request preflight and response postflight.
+
+- A nine-capability `CapabilityMatrix` with a three-state `Certainty`
+  (`DECLARED_TRUE` / `DECLARED_FALSE` / **UNKNOWN**) and a `DeclaredSource`
+  trust ladder (`USER_OVERRIDE` → `ENDPOINT_REPORTED` → `CATALOG` →
+  `PROVIDER_DEFAULT` → `HEURISTIC` → `ABSENT`). A provider-wide modality
+  default — exactly what `LLMModel.effectiveInputModalities` returns — is a
+  **guess**, so it stays UNKNOWN. Only an endpoint-reported modality list can
+  produce DECLARED_TRUE / DECLARED_FALSE. UNKNOWN is never coerced to TRUE.
+- `preflight()` returns `ALLOW / ALLOW_WITH_WARNING / BLOCK`. A required
+  capability that is DECLARED_FALSE blocks; one that is UNKNOWN warns with a
+  concrete mitigation. A context window that came from `HEURISTIC` / `ABSENT`
+  (the hard-coded 128,000 fallback in both `LLMModel` and
+  `ModelContextWindowHeuristic`) is called out when the estimate is within
+  10% of it. `buildFallbackProviders()` is the runtime enforcement point: a
+  candidate that cannot serve the request shape is skipped instead of being
+  tried and failing upstream.
+- `postflight()` maps the four wires' finish reasons into one `FinishReason`
+  enum **and retains `providerReason`, `providerPath` and a content-free
+  `rawRef`**. `StopReasons.isMaxTokens()` folds `length` / `max_tokens` /
+  `max_output_tokens` into a boolean; the envelope keeps the vendor value so
+  an empty result or a tool call parsed as text remains diagnosable. It also
+  records the `UsageDialect`: Anthropic's `input_tokens` excludes cache
+  reads/writes while OpenAI / Gemini include them, and `ProviderUsageParser`
+  subtracts them. A caller that forgot the subtraction is flagged
+  `double_count_risk` — the documented up-to-2x billing bug.
+- `classifyStreamError()` gives Anthropic SSE `error` events, Responses
+  `response.failed` events and Gemini `RESOURCE_EXHAUSTED` a unified family
+  (`RATE_LIMIT / CAPACITY / QUOTA / AUTH / OVERFLOW / TRANSIENT / PERMANENT`)
+  with an HTTP-equivalent status plus `retryable` / `fallbackable` flags.
+  It is a classifier, **not** a rewiring of the SSE parsers — see Known gaps.
+
+**`ProviderResilience`** — per-provider `CLOSED / OPEN / HALF_OPEN` breaker.
+`RetryPolicy` already does jitter + Retry-After and `buildFallbackProviders()`
+already builds a chain, but nothing remembered that a provider was unhealthy
+across attempts: `CircuitBreaker`, `KeyRotator`, `cooldownMs` and `halfOpen`
+are zero hits on the provider path. A correlated 429 / 5xx streak (3) opens
+the breaker; `FAIL_FAST` hands over to the existing chain instead of sending
+three more retries into a saturated queue. Cooldown honours the server's
+`Retry-After` (clamped 1s–3min, base 30s, max 5min), and exactly one
+HALF_OPEN probe is allowed after it expires. Success or `reapprove()` closes.
+State is in memory only.
+
+**`ModelAccessSurfaceContract`** — **20 capabilities: 12 PROVIDED / 2 PARTIAL
+/ 6 ABSENT**, continuing the 17 (9/2/6) → 18 (10/2/6) → 19 (11/2/6) sequence
+of boards 08–10. The extra PROVIDED row is this surface's four-dialect
+normalisation layer. The 2 PARTIAL rows are precisely the two directions above:
+capability negotiation is now a single matrix but still declarative (no
+probing), and resilience now has a breaker but no key pool, no cross-region
+routing and no external health anchor. `requiredGates()` derives 42
+compensating controls from the missing set alone. `line()` emits
+`wire_dialects:4 / usage_dialects:4 / max_retries:3 /
+context_window_fallback:128000` with the ABSENT names.
+
 ## Known gaps
 
 - **Stream event errors are not fully aligned with HTTP errors.** A Responses
@@ -139,3 +201,35 @@ status table would break `QoderQueueTest`.
 - **Qoder's `HTTP 5…` text matching** classifies `501` as transient, unlike the
   shared table. It is a text heuristic on an exception message, not an HTTP
   response, and is listed here so the divergence is visible.
+- **Capability declarations are still declarative (board 11).** The new matrix
+  never probes a model. UNKNOWN produces a warning and an explicit
+  `model_overrides` suggestion, not a refusal; `LLMModel.contextWindowTokens`
+  and `ModelContextWindowHeuristic` still carry the parallel 128,000 fallback.
+  `preflight()` sees only the `RequestShape` the caller supplies — the default
+  shape asserts tools alone, so a screenshot-bearing turn is not yet blocked
+  at the primary-provider call site. The enforcement point is the fallback
+  candidate list.
+- **No key pool, weighted rotation or multi-dimension fallback (board 11).**
+  One credential per `ProviderInstance`; a 429 on that key cannot be survived
+  in-process. Degradation exists at the model level only, not at the vendor,
+  region, protocol or business level. `ProviderResilience` reduces the blast
+  radius by failing fast, but does not add those dimensions.
+- **Stream-event / HTTP parity is classified, not rewired (board 11).**
+  `classifyStreamError()` gives SSE error events a taxonomy and an
+  HTTP-equivalent status, but the Anthropic and Responses stream parsers still
+  build `LLMError` objects through their own mapping. A `response.failed`
+  event therefore still lacks `httpStatus` at runtime. Changing that needs an
+  `LLMError` shape that can carry a stream-event detail on `RateLimited`.
+- **Breaker state is in memory (board 11).** Restarting the app clears every
+  provider health record; a `reapprove()` is an in-process call, not a
+  governance record. There is no detached, versioned health or pricing ledger.
+- **No per-provider p95 SLO or cost-per-successful-request alerting (board 11).**
+  `StreamPerfMonitor`, `RunTrace.traceId` and redaction-safe token attributes
+  exist, but no p50/p95 TTFT histogram, cache-hit-rate collapse alert or
+  error-diversity alert is derived. `CostAttribution` deliberately ships no
+  price table: "a stale dollar figure is worse than no figure".
+- **No real-device validation (board 11).** No `assembleDebug`, JVM suite or
+  on-device provider call was run locally; there is no kotlinc / gradle /
+  Android SDK in the workspace. The three new Kotlin files were checked for
+  delimiter balance, pure-JVM dependencies and semantics only. Final CI
+  (`android.yml`, `mcp-protocol.yml`) owns the real build.

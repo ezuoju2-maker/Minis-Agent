@@ -103,7 +103,13 @@ object ExitInfoCollector {
         }
 
         return try {
-            out.writeText(body)
+            // `exitinfo-*.log` shares filesDir/logs/ with crash-*.log.
+            // The platform description, abort message, resource watermark and
+            // raw tombstone can carry paths, argv and pasted credentials, so the
+            // whole body goes through the SAME rules as crash-*.log. Use the
+            // unbounded variant: this report already caps the tombstone at
+            // MAX_TRACE_BYTES, and the 24 kB crash cap would erase it.
+            out.writeText(CrashLogRedactor.redactUnbounded(body))
             true
         } catch (t: Throwable) {
             Log.w(TAG, "write failed for ${out.name}: ${t.message}")

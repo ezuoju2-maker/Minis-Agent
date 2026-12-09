@@ -120,6 +120,11 @@ BLOCK 级命令不受污点影响，永远是拒绝。
   action / rule / markers / private / untrusted / tainted / trifecta / flags），并在
   `TraceLog` 留 `kind=guard`。规则 id 而不是散文，便于按 `rule` 聚合噪声。
 - **事件落盘**：`/root/.minis/events.jsonl`，超过 2MB 轮转，断线后可按事件复盘。
+  这是**操作回放**，不是完整性凭证（见第七节）。
+- **完整性凭证**：同目录 `audit-chain.jsonl` 只追加、不轮转、哈希链；见第七节。
+- **执行前凭证**：每次工具调用在执行前产出一条 `execution-gate` receipt，声明策略档位、
+  `args_hash` 与哪些控制真的跑了；见第八节。
+- **规则噪声**：`security-noise` NDJSON 按规则 id 聚合，并给出误判候选；见第十节。
 - **配置变更**：`config/audit/ConfigAuditLog` 单独记录谁改了哪个配置项。
 - **构建期**：CI 的 `audit` 作业 + `secrets.yml` 的 gitleaks，防止密钥进仓库。
 
@@ -141,13 +146,28 @@ BLOCK 级命令不受污点影响，永远是拒绝。
    真正的兜底是"WARN 一律要确认"，污点只是把批量放行这道口子收窄。
 2. `ALLOW_ALWAYS` 不受污点影响：用户明确选过"永久允许这一类命令"，本轮不改这个语义；
    它只对完全相同的命令指纹生效，不会扩散到别的命令。
-3. 工具调用已有 `TraceLog` 常规事件（板块 3 接通了 fresh 调用、缓存命中与 preflight
-   拒绝），但 `kind=guard` / `approval` 之外的细粒度安全事件仍只有 NDJSON 日志，没有
-   按规则 id 自动生成的噪声报表。
+3. **本轮已补**：`SecurityNoiseRollup` 消费 `security-boundary` / `[shell-risk]` /
+   guard 事件里的 `rule`，按规则 id 聚合 allow/deny/ask、按工具去重、每 20 条输出一条
+   `security-noise` 报表，并标出「单一工具上反复拒绝且无放行」的误判候选。剩余缺口：
+   报表仍是本地对象，没有跨会话持久化与趋势图。
 4. 沙箱靠 PRoot，不是内核级隔离；`SandboxGuard` 只做路径与命令层面的约束。
-5. 规则 id 只进日志，没有做成"哪个规则最吵"的自动报表；噪声统计目前靠 grep 事件流。
+5. **本轮已补**：噪声统计不再靠 grep 事件流；`top(n)` 与 `falsePositiveCandidates()`
+   是纯 JVM 可测对象。剩余缺口：候选只提示人工复核，不会自动放宽规则——这是刻意的，
+   一次误判弹窗、十次误判就会让用户点「本会话全部放行」。
 6. `stripComments` 只去整行 `#`：行尾注释里若有 `# rm -rf /` 不参与判定，但也不会被误判，
    因为它和真命令在同一行。
+7. **哈希链不是签名**：能改写整份文件并能重算全部 hash 的操作者可以伪造一条自洽的链。
+   本地链能检测编辑 / 插入 / 删除 / 重排 / seq 断点，但外部锚定（固定 Merkle root 或
+   Ed25519 签名）尚未实现；见第七节。
+8. **策略门仍不是硬闸**：`execution-gate` 记录了执行前的决策与覆盖，但 `ASK` / `DENY`
+   不改变运行时控制流。把档位变成第二道闸会改动所有内置工具的行为，留给最终 CI 全绿后
+   单独切换；见第八节。
+9. `ToolCallPolicy.Tier.REFUSE` 在当前 `ToolCatalog` 里没有任何 `Risk.BLOCK` 条目，
+   `audit()` 的 `refuse` 计数为 0。档位已声明、分支已用 `tierOverride` 做契约测试，
+   但没有真实工具映射到它。
+10. 配置变更审计 `ConfigAuditLog` 仍是 SQLite，带 `clearAll()` / `markReverted()`：
+    它能回答「谁改了配置」，不能回答「这条记录事后有没有被改」。哈希链目前只覆盖
+    工具事件流，没有覆盖配置表。
 
 
 ## 九、网页抓取出口（板块 10）
@@ -201,3 +221,214 @@ It is deliberately not an intent classifier: a paraphrased injection leaves
 no fragment, and the guard says so. Like `DataFlowGuard`, it does not consult
 the approval mode; "allow everything for this session" is a decision about
 prompts, not about data leaving the device. See [`mcp.md`](mcp.md).
+
+## 七、审计完整性（board 04）
+
+`events.jsonl` 记得很全，但证明不了什么：2,000 条的 `TraceLog` 环形缓冲有 `clear()`，
+2 MB 轮转会丢历史，`ConfigAuditLog` 有 `clearAll()` 和 `markReverted()`。可编辑的日志
+不是审计日志。可信日志需要三样东西：**哈希链**（每条承诺前一条）、**序列号连续性**
+（缺口可见）、以及**独立于生产设施的验证器**。
+
+`observability/AuditChain.kt` 是磁盘上的完整性凭证，不是操作日志的第二份拷贝：
+
+- 每条记录是一个 **wide event**：`trace_id` / `tool` / `args_hash`（绝不写参数明文）/
+  `irreversible` / `decision_inputs` / `guardrail_policy` / `guardrail_verdict` /
+  `coverage` / `outcome` / `result_hash` / `prev_hash` / `ts`。这回答的是「谁授权了什么、
+  哪些控制真的跑了」，而不是「发生了什么」。
+- `hash = sha256(canonical(payload))`，`prev_hash` 指向前一条；NDJSON 行本身就是
+  canonical payload 加一个尾部 `hash` 字段，所以 `verify(lines)` **不需要 JSON 解析器**，
+  任何字节改动都会让重算的 hash 失配。
+- `verify()` 区分 `hash-mismatch` / `prev-hash-mismatch` / `seq-gap` /
+  `missing-hash` / `malformed-hash`，返回第一个断裂行索引。它检测编辑、插入、删除、
+  重排和序列号断点；seq 连续性是**相对首行**的，首行 `prev_hash` 被当作外部锚点接受，
+  所以跨进程恢复后「首行 seq > 1、prev_hash 非 genesis」的链片段仍可验证。
+- `resume(lastLine)` 在进程重启后从文件末行恢复 `prev_hash` 与 `seq`。`installEventSink()`
+  在第一次写入前懒调用它——此时 session 目录才确定。空文件走 genesis，无法解析的尾行
+  记一次 `failures_to_log` 而不是静默开新链。
+- `heartbeat()` 给静默期一条单调记录；`noteFailureToLog()` 计数「写不进去」这个应该告警
+  的条件；`stats()` 与 `line()` 暴露状态。
+- 文件**故意不轮转**：轮转会切断它存在的意义。操作回放仍走 2 MB 轮转的 `events.jsonl`。
+
+接线是行为级的：`ChatViewModel.installEventSink()` 在写 `events.jsonl` 的同时，把同一
+`TraceEvent` 变成一条链式 wide event 追加到 `audit-chain.jsonl`。`TraceEvent` 的结构、
+`TraceLog.toNdjson()` 和 `events.jsonl` 的行格式**逐字未改**，所以 `TraceLogTest` 与
+`ObservabilityContractTest` 的契约保持。
+
+**明确的限制**：能改写整份文件并重算全部 hash 的操作者可以伪造一条自洽的链（单测里
+专门记录了这个边界）。真正的防篡改需要外部锚定——固定到独立存储的 Merkle root 或
+Ed25519 签名，且验证不依赖生产设施。这是下一步，不是本节声称已完成的能力。
+
+## 八、执行前策略门与覆盖声明（board 04）
+
+日志不是授权。板块 3 的 `tool-policy` 行写在**工具结果返回之后**（`ChatViewModel`
+~8065），所以档位是可观测的、不是一道闸。同时，一个审计者问「这个控制是执行了，
+还是只是查了没发现问题？」——现状没有记录能区分 `did not run` 与 `ran and found nothing`。
+
+`agent/guard/ExecutionGate.kt` 在**执行前**产出决策与 receipt：
+
+- 在这里解析 `ToolCallPolicy.resolve(name).tier`，把档位从 post-hoc 前移到门口；
+- 逐项声明 `coverage`：`preflight` / `risk_tier` / `dataflow` / `secret_scan` /
+  `taint_ledger` / `approval_policy` / `path_policy`，状态为 `evaluated` /
+  `not_applicable` / `did_not_run`；
+- **deny by default**：任何 `did_not_run`（包括适用却跳过的可选控制）都判 DENY；
+  必需控制被标成 `not_applicable` 同样判 DENY。`REFUSE` 档、数据流拒绝、缺失 preflight
+  都是 DENY；`ASK` 永远是 ASK，污点与否都不自动放行；
+- receipt 带 `args_hash`（16 hex FNV-1a）、`policy_version`、coverage 串与 `reason`，
+  一行 `execution-gate` NDJSON，不写参数明文；
+- `secret_scan` 与 `taint_ledger` 被标为 `evaluated`，因为 `DataFlowGuard.check()` 内部
+  确实调用了 `SecretScan.first(argsJson)` 与 `TaintLedger.isTainted()`——这是**举证**，
+  不是假设。
+
+接线在 `executeToolCached()` 里 `DataFlowGuard.check()` 之后、任何执行之前；控制流不变。
+板块 3 的 `tool-policy` 行保留（既有契约）。把 `ASK` / `DENY` 变成硬闸会改动所有内置
+工具的运行时行为，属于最终 CI 全绿后的单独切换，记在第六节第 8 条。
+
+`ToolCallPolicy.Tier.REFUSE` 目前没有真实工具映射（`ToolCatalog` 无 `Risk.BLOCK` 条目），
+`audit()` 的 `refuse` 计数为 0。`evaluate()` 提供 `tierOverride` 以便契约测试覆盖该分支，
+生产接线不传。
+
+## 十、规则噪声报表（board 04）
+
+第六节原第 3/5 条自认：「没有按规则 id 自动生成的噪声报表」「哪个规则最吵靠 grep」。
+这不只是报表不便：本文档第 2.5 节已经论证，十次误判的代价是用户直接点「本会话全部
+放行」——那才是真正的安全损失。
+
+`observability/SecurityNoiseRollup.kt` 消费三处既有的 `rule` 字段：
+`DataFlowGuard.line()` 的 `security-boundary`、`CommandRiskPolicy.Assessment.rule` 的
+`[shell-risk]` BLOCK/WARN、以及 `TraceEvent(kind="guard")` 的 summary。它给出：
+
+- 按规则 id 的桶：total / allow / deny / ask、去重工具集、首末 seq，桶上限 256，
+  溢出计数不抛异常；
+- `top(n)` 稳定排序，`falsePositiveCandidates()` 找出「同一工具上 ≥5 次 deny 且零 allow」
+  的规则——提示人工复核，**绝不自动放宽**；
+- 每 20 条观测返回一条 `security-noise` NDJSON 报表，不需要定时器或后台任务；
+- `normalizeRule()` 把散文式 summary（沙箱拒绝理由）折叠成 `prose:<hash>` 桶，避免
+  无限基数。
+
+接线三处：事件 sink 里的 guard 分支、shell-risk 的 BLOCK 与 WARN 分支。规则文本本身
+不进报表，只进 id。
+
+## 十一、测试与验证（board 04）
+
+| 关注 | 测试 | 用例 |
+| --- | --- | --- |
+| 哈希链、篡改/删除/插入/重排/seq、外部锚点、跨重启恢复、心跳、接线 | `observability/AuditChainTest` | 21 |
+| 执行前决策、deny-by-default、覆盖声明、档位、receipt | `agent/guard/ExecutionGateTest` | 16 |
+| 规则 id 归一化、聚合、TopN、误判候选、报表周期、上限 | `observability/SecurityNoiseRollupTest` | 14 |
+
+三个对象都是纯 JVM、零 Android import；接线同时用 `ProductionSources` 做源码级契约
+断言。独立 Python 复刻交叉验证三套状态机 **45/45**，静态 `--strict` 门禁在同步后的
+真实工作区重跑（`strict rules failing: none`）。构建产物、真机行为与账号侧 Actions
+仍未执行，统一在最终原子提交后出具。
+
+## 十二、账号授权与配额（用户序列板块 12 / board12-1）
+
+**编号说明**：仓库内部 `board` 标签与用户的 24 板块序列不是同一坐标系。本文档第 201
+行已有 `## MCP cross-server isolation (board 12)`，远端 `main` 的提交信息写 `(board 13)`。
+本节按**用户序列第 12 板块**编号，策略版本统一为 `board12-1`，不重命名任何历史标签。
+
+这一层同样是「补缺口」，不是从零建。`auth/` 下有 8 个 OAuth manager（统一抽象
+`OAuthManager.forInstance()` 分发 7 种 `ProviderType`），PKCE S256、一次性严格 `state`
+比对、Copilot / Kimi / GitHub 三套 device flow、loopback callback + 前台门 + 等待服务、
+MCP OAuth 发现与存储、加密 prefs、URL / JSON / body 三层脱敏、备份凭据恢复、致命刷新码
+与「令牌已轮换则不标重登」的陈旧保护。`quota/` 下有 19 个 vendor、池类型 / verdict /
+阈值 / 新鲜度 / 绑定证据等级、刷新退避门和完整 UI。把这些列成「缺口」不诚实。
+
+对照调研，三处真缺口是源码可直接举证的：
+
+1. **刷新并发保护不统一。** `ClaudeOAuthManager` / `GeminiOAuthManager` /
+   `CopilotOAuthManager` / `KimiOAuthManager` 各自带 per-instance `Mutex`；但
+   `OpenAIOAuthManager` / `OpenRouterOAuthManager` 继承无锁的基类 `refreshToken()`，
+   `XAIOAuthManager` override `refreshToken()` 无锁，`WorkBuddyOAuthManager` override
+   `validAccessToken()` 无锁 —— **4 个 manager 没有并发保护**。这正是多客户端令牌竞态：
+   两个调用同时看到过期的 access token、都 POST 同一个 refresh token，服务端在第一个
+   请求上轮换并作废旧的，第二个拿到 `invalid_grant` 被迫重新登录。
+2. **429 被当成一种错误，配额只用于展示。** 全仓 `X-RateLimit-Scope` / `subject_model` /
+   `TOKEN_QUOTA_EXCEEDED` / `RATE_LIMIT_EXCEEDED` / `credit_balance_exhausted` /
+   `organization_spend_limit_exceeded` **0 命中**；`RetryPolicy` 只认 `insufficient_quota`
+   等少量终端标记。`QuotaStatus` / `QuotaPool.Verdict.rejected` 在 `QuotaRules` 里算得很
+   完整，但 `ChatViewModel` 唯一一处 quota 引用是 `composerQuotaPart()` —— 给输入框渲染
+   一行提示，**发送路径上没有任何消费者**。OpenAI 说得很直白：`Retry-After` 不意味着
+   配额、计费或其他需要用户处理的错误可以靠重试解决。
+3. **凭据泄露事件编排、RFC 9207 `iss`、每请求身份归因缺位。**
+   `suspectedLeak` / `credentialIncident` / `rotationPlan`、`iss` / `issuerCheck` /
+   `mix_up`、`credentialId` / `tenant_id` / `feature_name` 在授权与用量路径上均为
+   **0 命中**。`logout()` 只删三个本地 prefs 键，不调用撤销端点、不广播黑名单。
+
+### 本轮新增三个纯 JVM 对象（`account/contract/`）
+
+**`TokenRefreshCoordinator.kt`** — per-provider `IDLE / REFRESHING / COOLDOWN /
+REAUTH_REQUIRED` 单飞机：
+- 每个 (provider, instance) 每代只有一个 `LEAD`，并发调用得到 `WAIT` 并复用结果；
+- `generation` 校验让旧尝试的迟到结果**永远不能覆盖**新令牌；
+- `ROTATION_CONFLICT`：失败时若存储的 refresh token 版本已变，说明别的客户端先轮换了，
+  **绝不标重登** —— 把 `OAuthManager.markNeedsReauth()` 的局部规则统一化；
+- 可配置的提前刷新窗口与时钟偏移容差（基类 `validAccessToken()` 原本硬编码 4 小时）、
+  三次连续失败的递归上限、尊重 `Retry-After` 的冷却、显式 `reapprove()`。
+- 接线在 `OAuthManager.refreshToken()` 基类。`WAIT / COOLDOWN / REAUTH` 返回 false，
+  由 `validAccessToken()` 退化成继续使用尚未真正过期的旧令牌，而不是触发第二次刷新或
+  强制重登。**已自带 Mutex / override 的 4 个 manager 不在本次接线覆盖内**（见薄弱点）。
+
+**`QuotaScopeGuard.kt`** — 429 与请求级配额闸门：
+- 六个规则（5 个成因 + generic）把 429 分成 `REQUEST_RATE / TOKEN_RATE / SPEND_CAP /
+  FREE_DAILY / UPSTREAM_CAPACITY / GENERIC`；解析 `X-RateLimit-Scope`
+  （`api_key / subject / subject_model`）、`X-RateLimit-Limit/Remaining/Reset` 与
+  `Retry-After`；给出 `RETRY_AFTER / ROTATE_KEY / SWITCH_ACCOUNT / WAIT_RESET /
+  USER_ACTION / FALLBACK_MODEL` 六种动作。
+- `preflight()` 把 `QuotaStatus` 变成 `ALLOW / WARN / ROUTE / BLOCK / UNKNOWN`：
+  80% 告警、**92% 发车前预路由**、`exhausted` / `rateLimited` 直接 BLOCK，stale 快照只
+  告警不当硬事实，UNKNOWN 不拦但记账。明确写出「平台的预算可能只是告警、用量统计有延迟」，
+  所以这是本地保守闸门，不是声称服务端会强制。
+
+**`AccountSurfaceContract.kt`** — **21 项能力：13 PROVIDED / 2 PARTIAL / 6 ABSENT**，
+延续板块 8–11 的 17(9/2/6) → 18(10/2/6) → 19(11/2/6) → 20(12/2/6) 递增，
+`requiredGates()` 从 42 增至 **43**。2 个 PARTIAL 恰是本轮补而未完的两方向。
+
+### 接线点（均在既有源码上扩展，不替换既有决策）
+
+- `ChatViewModel` 主请求启动处：`AccountSurfaceContract.line()` + 主模型 `quota-preflight`
+  审计行（紧邻板块 11 的两条契约行）。
+- `ChatViewModel.buildFallbackProviders()`：候选在通过板块 11 的能力准入后，再过一次
+  配额准入；`!quotaAdmission.admitted` 就跳过，避免把请求回退到已耗尽的池。
+- `ChatViewModel` 失败决策处：`classify429()` 分类；`SPEND_CAP` / `USER_ACTION` 把
+  `ProviderResilience` 的 outcome 直接设为终端 `QUOTA`（立即打开熔断、交给既有
+  fallback 链），`FALLBACK_MODEL` / `SWITCH_ACCOUNT` 并入 `shouldFallback`。
+- `OAuthManager.refreshToken()` 基类：单飞 begin / success / failure 三处接线。
+
+所有审计行是脱敏 NDJSON，`security_boundary: false`，不写 key / token / URL / prompt 正文；
+三个新对象零 Android / 零 org.json import。
+
+### 本轮新增薄弱点
+
+- **刷新协调器只覆盖继承基类的 manager**：XAI / WorkBuddy 各自 override 绕过基类接线，
+  OpenAI / OpenRouter 虽被覆盖但无跨进程锁、无 DPoP 绑定；状态仅在内存，重启清空。
+- **429 分类器未改 parser**：`HttpErrorClassifier` 与 SSE 流解析器仍各自构造 `LLMError`，
+  运行时 `httpStatus` / `RateLimited` 差异仍在；本轮只做分类与决策，不做重接线。
+- **配额预检读的是展示态快照**：`QuotaStore.modelView()` 可能 stale；平台预算「只是告警」
+  与用量统计延迟是文档化的现实，本地闸门不能当作服务端硬限。
+- **无凭据泄露事件编排**：标记疑似 → 受控建替代 → 切流量 → 撤销 → 搜索源码 / CI 日志 /
+  产物 / 备份 → 关联用量与用户活动 → 通知负责人 → 消除根因，这条链不存在。
+- **无 RFC 9207 `iss` / 多 IdP mix-up 防护**：`stateMatches()` 只校验 state；接多个 IdP 时
+  回调仅带 code，PKCE 也挡不住把 code + verifier 送到错误 token 端点。
+- **无每请求身份与成本归因**：token 数已统计并脱敏进 span，但没有 credential / session /
+  feature / tenant 标签，无法把一次成本上涨追到具体账号或功能。
+- **无按 Key 的本地硬预算闸门与告警**：`spendCap` 只为展示解析；没有 50–80% 告警阈值、
+  没有本地 TPM / 请求上限、没有 detached 预算账本。
+- **无多账号进程级隔离矩阵**：`ProviderInstance.id` 只做加密 prefs 命名空间，没有独立
+  目录 / 端口 / 凭据作用域 / 文件锁，也没有「OAuth bundle 绝不进 git / CI / 日志」的
+  可执行红线。
+- **`logout()` 无撤销广播**：删本地三个键而已，上游令牌在过期前仍有效，其他客户端不可见。
+- **无真机构建**：本地只有 JRE 11，三个新 Kotlin 文件做了词法平衡、纯 JVM 依赖扫描与
+  人工语义复核，六条 429 规则用真实 JVM `Pattern` 编译并跑样例；Kotlin 本体未编译，
+  统一在最终原子提交后由账号侧 Actions 出具。
+
+
+## 十三、网络安全工具链（board24-1，最终板块）
+
+板块 24 把「安全工具」从一堆只能靠 `shell_execute` 猜命令的 PRoot 包，变成 agent 可直接调用的一等工具。四处接线：`ToolCatalog` 新增 `Category.SECURITY` 与 18 行注册、`AgentTools.buildTools()` 发布 18 个 definition、`ToolCallPolicy` 分级并标注运行时授权门、`ChatViewModel.executeTool` 路由到 `SecurityToolGateway`。
+
+**授权模型**。13 个攻击性引擎（nmap / sqlmap / nikto / gobuster / ffuf / hydra / john / hashcat / mitmproxy / impacket / nuclei / zaproxy / metasploit）默认 DENY；`sec_offensive_run` 需要同时给出 `AUTH-` 前缀的 token、**显式**目标 allowlist（空则不允许任何目标）与非空 scope。6 个 DENY 理由都只返回有界 NDJSON，不记 target / token / payload。标准 bootstrap 继续用 `grep -v '^offsec'` 排除两组 offsec，本轮**没有削弱**这个既有决定。
+
+**分层诚实**。25 个 ON_DEVICE 工具是真实纯 JVM 实现、离线开箱即用；15 个 SANDBOX 工具只是**已声明**，需 `minis-sandbox install offsec offsec-py` 显式安装；8 个 EXTERNAL 工具（nuclei / ZAP / trivy / semgrep / YARA / Volatility / Metasploit / Wireshark）返回 `NEEDS_BACKEND`，不假装跑过。这与本文前面各节的 fail-closed 姿态一致，也与板块 04「不把未验证的东西包装成通过」一致。
+
+完整清单见 `docs/security-toolchain.md`；门禁 `python3 scripts/verify_security_toolchain.py --strict`。

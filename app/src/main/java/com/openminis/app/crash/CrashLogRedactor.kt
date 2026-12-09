@@ -3,7 +3,15 @@ package com.openminis.app.crash
 /**
  * Crash files carry 200 lines of logcat, and logcat can carry paths, arguments,
  * page text and pasted credentials. Everything written to a crash file goes
- * through [redact] first.
+ * through the shared [RULES] first — either [redact] (bounded) or
+ * [redactUnbounded] (for callers that already cap the payload themselves).
+ *
+ * Board 19→20 finding: `ExitInfoCollector` wrote `exitinfo-*.log` into the very
+ * same `filesDir/logs/` directory as `crash-*.log`, but its body (platform
+ * `description`, tombstone summary and up to 256 kB of raw tombstone) bypassed
+ * this redactor entirely. Both writers now share [RULES]; the exit-info path
+ * uses [redactUnbounded] so its existing 256 kB cap is not silently replaced
+ * by the 24 kB crash-file cap.
  *
  * This is the last line of defence, not the first: `ShellExecutor` logs a command
  * shape ("tool args=3 id=…") instead of the command itself.
@@ -27,10 +35,22 @@ object CrashLogRedactor {
     private const val MAX_LINE = 400
     private const val MAX_TOTAL = 24_000
 
-    fun redact(text: String): String {
+    /**
+     * Apply the shared secret/credential substitutions without any size cap.
+     * For callers that already bound their own input (e.g. `ExitInfoCollector`
+     * caps a tombstone at 256 kB). Truncation is deliberately NOT done here:
+     * a silent 24 kB cut would destroy the evidence this report exists to keep.
+     */
+    fun redactUnbounded(text: String): String {
         if (text.isEmpty()) return text
         var out = text
         for ((pattern, replacement) in RULES) out = pattern.replace(out, replacement)
+        return out
+    }
+
+    fun redact(text: String): String {
+        if (text.isEmpty()) return text
+        var out = redactUnbounded(text)
         out = out.lineSequence().joinToString("\n") { line ->
             if (line.length > MAX_LINE) line.take(MAX_LINE) + "…" else line
         }

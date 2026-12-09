@@ -84,6 +84,116 @@ fields are scrubbed of URL fragments and HTML tags before the line is written,
 the same rule `SandboxAuditLine` established. Audit goes to stderr
 so `extract`'s stdout stays valid JSON.
 
+## Agent origin sets (board 06)
+
+`WebUrlPolicy` answers "is this **one URL** a public http(s) target?". It cannot
+answer the question an agentic browser actually has to answer: "is this origin
+part of the task the user asked for?". A page that says "now open bank.com"
+passes a single-URL policy — both attacker.com and bank.com are public https on
+port 443. Google Chrome's 2025 **Agent Origin Sets** control exists precisely
+to stop that source-isolation bypass: an agent compromised by a page must not
+interact with arbitrary sites, least of all ones where the user is already
+logged in. A University of Washington study of seven agentic browsers found
+that a successful prompt injection can leverage the agent to circumvent the
+same-origin policy, steal cross-origin content or forge user actions.
+
+`BrowserOriginSet` is the deterministic host-side half:
+
+- only the user's own turn seeds the allowed origin set. `beginUserTurn()` is
+  called next to `DataFlowGuard.beginUserTurn()` in `ChatViewModel`, so the two
+  boundaries share one notion of "the user said this";
+- `expandFromPage()` **always refuses**. Page content cannot widen the set,
+  however politely it asks; `authorizeFromUser()` is the only widening path;
+- a navigation outside the set is `DENY` (`origin-out-of-task-set`), a
+  cross-origin hop proposed by page content or a new origin in a tainted run is
+  `CONFIRM`, and three consecutive refusals set `handoffRequired` — the
+  deterministic counterpart of Chrome's **User Alignment Critic**, which hands
+  control back to the user rather than asking a second model to judge;
+- every decision emits one redacted `browser-origin` NDJSON line. No URL, query
+  string or page body is written, only the host and the rule id.
+
+`BrowserUseManager.navigate()` and `LightPandaTool.open` call it *after*
+`WebUrlPolicy.check()`. The two policies are complementary and the existing
+`WebWiringContractTest` assertions on `WebUrlPolicy.check(...)` stay
+authoritative. UI taps still go through `loadURL`, intentionally ungated: a
+user may legitimately open a local dev server.
+
+This is **not** an information-flow control boundary. It confines which origins
+the agent may visit; it cannot prove what the model read on a page it was
+allowed to visit.
+
+## Deterministic action gate (board 06)
+
+Browser-agent security literature is blunt: safety must be enforced by the
+execution layer, not by LLM judgement. Prompt-based defences fail at some rate,
+and a 1% failure rate is unacceptable when the agent holds the user's
+authenticated sessions. arXiv:2511.19477 recommends domain allowlisting,
+action restriction and programmatic checks on the target element's properties
+*before* the action runs, where an injected page cannot override them.
+
+`BrowserActionPolicy` is that check for `browser_use`:
+
+- an explicit table classifies all **27** `BrowserAction` values as `READ`,
+  `NAVIGATE`, `SIDE_EFFECT` or `CREDENTIAL`. An unclassified new action is
+  fail-closed to `CREDENTIAL`, and `unmapped()` is asserted in CI;
+- in a tainted run, `EXECUTE_JS` / `FETCH` / `GET_COOKIES` / `SET_COOKIES` are
+  `DENY`; a `SIDE_EFFECT` needs an explicit human confirmation;
+- a selector, label or script containing a sensitive marker (`password`,
+  `refund`, `delete`, `transfer`, `密码`, `转账`, `验证码`, …) needs confirmation
+  even when the run is clean — the arXiv "refund/delete/transfer/password"
+  check, done in code;
+- `handoffRequired` blocks everything except reads and outranks a confirmation.
+
+The gate is wired once at `BrowserTabPool.execute()`, the single entry point for
+every `browser_use` action including tab management, so a page cannot authorise
+a side effect by routing around `BrowserUseManager`. `BrowserActionGuard` still
+owns timeouts and wedge detection; the two are unrelated concerns. One
+`browser-action` NDJSON line per action carries only the action name, class,
+rule and provenance flags — never the selector, text, script or URL.
+
+## Surface isolation contract (board 06)
+
+The prose gaps below could not be consumed by a gate, could not be asserted in
+CI, and rotted quietly. `BrowserSurfaceContract` turns them into a policy of
+15 capabilities with the same three-state vocabulary as board 05's
+`SandboxCapabilityContract`: **PROVIDED** (6), **PARTIAL** (1), **ABSENT** (8).
+`requiredGates()` derives the compensating controls from the missing set alone,
+and one `browser-surface` NDJSON line per task states which surface ran, whether
+it shares the user's logins, the absent capability names and
+`security_boundary: false`.
+
+The eight ABSENT capabilities are the honest answer: cross-surface IFC, CDP
+loopback confinement, shell `curl`/`wget` coverage, AX-tree @refs, a real
+main-content extractor, saved-`.md` URL redaction, real-device TLS pin
+validation, and login-state isolation on the on-device WebView.
+
+The CDP line deserves the detail. Chromium's `ServerWrapper::OnHttpRequest()`
+validates the Host header for DNS rebinding, but `OnWebSocketRequest()` does
+not — with `--remote-debugging-port` and `--remote-allow-origins=*` (the
+documented default for Puppeteer, Selenium and Playwright), an attacker page
+can rebind to loopback, connect to the DevTools WebSocket with a spoofed Host
+and obtain full browser control: local file reads, arbitrary JS in any tab,
+cookie theft from all domains. The accepted fix is `--remote-debugging-pipe`,
+which removes the TCP listener entirely. **This repo has not done that.**
+`WebUrlPolicy` stops agent-driven navigation to loopback, but the port is still
+reachable by any in-sandbox process; board 05's `HostBindPolicy` and
+`SandboxCapabilityContract` name the same shared-kernel limitation.
+
+### WebView settings baseline
+
+Android Developers recommend four `WebSettings` flags off for a WebView that
+does not deliberately serve `file://` / `content://` content:
+`allowFileAccess`, `allowContentAccess`, `allowFileAccessFromFileURLs`,
+`allowUniversalAccessFromFileURLs`. `WebAppActivity` already disabled all
+four, but `BrowserUseManager.configureWebView()` — the surface that **does**
+render arbitrary remote pages, shares the app's cookie jar and exposes the
+`__minis__` JS bridge — left them unset. Board 06 sets all four to `false` and
+calls `BrowserSurfaceContract.evaluate(WebViewSnapshot)` on the **actual**
+settings, emitting the result in the run report. Third-party cookies and the JS
+bridge are retained for functionality but recorded as warnings, not silently
+accepted. `LocalHtmlTrust` / `WebViewHolder` still make their own trusted-root
+decision for local HTML preview; that is a different surface.
+
 ## Wiring
 
 - `webmd.fetch()` now delegates to `webguard.safe_fetch()` and keeps its old
@@ -91,8 +201,15 @@ so `extract`'s stdout stays valid JSON.
   `extract` / `batch` are unchanged. `main_region()` still picks `article` >
   `main` > full document and warns on SPA-looking short bodies.
 - `LightPandaTool.open` and `BrowserUseManager.navigate` call
-  `WebUrlPolicy.check()` before navigating. UI taps use `loadURL`, which is
-  intentionally **not** gated: a user may legitimately open a local dev server.
+  `WebUrlPolicy.check()` **and** `BrowserOriginSet.checkNavigation()` before
+  navigating. UI taps use `loadURL`, which is intentionally **not** gated: a
+  user may legitimately open a local dev server.
+- `BrowserTabPool.execute` applies `BrowserActionPolicy.decide()` before any
+  action, including tab management.
+- `ChatViewModel` resets `BrowserOriginSet` on every new user turn next to
+  `TaintLedger.reset()` / `DataFlowGuard.beginUserTurn()`.
+- `BrowserUseManager.configureWebView` applies and evaluates the WebView
+  baseline.
 - `shell_execute` + `curl` / `wget` are **not** covered by this policy. Loopback
   is a legitimate target inside the sandbox (MCP daemon, CDP, local servers),
   and a lexical shell command cannot reliably classify its URL arguments. This
@@ -105,7 +222,21 @@ so `extract`'s stdout stays valid JSON.
   stdlib-only cases: URL/IP vectors, DNS rebinding, redirect chains, bounded
   reads, gzip bombs, robots, pacing, audit, wiring contracts).
 - JVM tests under `app/src/test/java/com/openminis/app/web/` cover the mirrored
-  policy, the audit line, the content boundary and the source-level wiring.
+  policy, the audit line, the content boundary, the source-level wiring, and
+  the three board-06 objects.
+
+## Board 06 tests
+
+| Object | Test | Cases |
+| --- | --- | --- |
+| `BrowserOriginSet` | `BrowserOriginSetTest` | 22 |
+| `BrowserActionPolicy` | `BrowserActionPolicyTest` | 19 |
+| `BrowserSurfaceContract` | `BrowserSurfaceContractTest` | 19 |
+
+All three are pure JVM. Wiring is additionally pinned with `ProductionSources`
+source-level contracts; the independent Python replica and the static
+`--strict` gate are re-run on the synced worktree. Build artefacts and on-device
+behaviour remain in the final CI pass.
 
 ## Known gaps
 
@@ -120,15 +251,32 @@ The known gaps below are deliberately not claimed as done:
 - **No third-party main-content extractor.** `main_region()` is a regex over
   `article`/`main`; Trafilatura-class extraction (0.84–0.96 F1 on independent
   sets) would be a clear quality upgrade.
-- **No cross-surface isolation policy.** A compromised page can still influence
-  a later tool call on another surface; `DataFlowGuard` correlates markers but
-  is not a full information-flow control boundary.
+- **No full cross-surface information-flow control.** Board 06 adds task-scoped
+  origin sets and a deterministic action gate, and `DataFlowGuard` correlates
+  markers, but none of these is an IFC boundary: a compromised page can still
+  influence a later tool call on another surface through content the model was
+  legitimately allowed to read. `BrowserSurfaceContract` declares this ABSENT.
 - **No real-device validation** of the pinned TLS connection (SNI + certificate
   verification with a pinned IP) or of `robots.txt` behaviour on live hosts.
 - **Saved `.md` headers still contain the full final URL**, including any query
   string, for citation purposes. The audit line is redacted; the user-visible
   file is not.
 - **Shell `curl` / `wget` are outside the policy** (see Wiring).
-- **CDP still listens on loopback.** The URL policy stops agent-driven
-  navigation there, but the sandbox boundary — not this module — is what
-  protects the port from other in-sandbox processes.
+- **CDP still listens on loopback.** `WebUrlPolicy` stops agent-driven
+  navigation there, and `BrowserSurfaceContract` names the WebSocket
+  Host-header DNS-rebinding gap, but the sandbox boundary — not this module —
+  is what protects the port from other in-sandbox processes. A real fix needs
+  `--remote-debugging-pipe` (no TCP listener) or a mount namespace; neither is
+  implemented.
+- **The on-device WebView shares the user's login state.** Third-party cookies
+  are enabled and the `__minis__` JS bridge is exposed to arbitrary page
+  content. Agent origin sets and the action gate constrain *which origins* and
+  *which actions*, but a page on an allowed origin still runs in the same
+  cookie jar. True isolation needs a separate profile / context per task.
+- **No external anchoring for the board-06 records.** `browser-origin`,
+  `browser-action` and `browser-surface` go to `AppLogger` / `android.util.Log`,
+  not to board 04's `audit-chain`. They are evidence in a run report, not
+  tamper-evident credentials.
+- **`BrowserOriginSet` is a policy, not a kernel boundary.** It can be reset by
+  any code that calls `beginUserTurn`; it does not survive process death and it
+  cannot stop a URL that never passes through a gated entry point.

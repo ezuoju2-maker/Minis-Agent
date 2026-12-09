@@ -492,6 +492,17 @@ object ExecutionCoordinator {
             ),
         )
         com.openminis.app.logging.AppLogger.info(SandboxRunAudit.TAG, report.auditLine)
+        // State the isolation level this command actually ran
+        // under. ABSENT capabilities are named, not hidden, and the derived
+        // gate list says which compensating controls had to be live.
+        com.openminis.app.logging.AppLogger.info(
+            SandboxCapabilityContract.TAG,
+            SandboxCapabilityContract.line(
+                strategy = strategy,
+                seccompFallback = seccompFallback,
+                traceId = traceId,
+            ),
+        )
     }
 
     private fun notStarted(sessionId: String, phase: String, command: String): CommandResult {

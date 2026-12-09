@@ -2254,8 +2254,45 @@ fun ChatScreen(
                                 live = liveRows.size,
                                 streamEmpty = stream.isEmpty(),
                             )
+                            // Turn the real flatten duration into an
+                            // assertable frame-budget verdict, and emit the
+                            // live-region / announcement policy for this tick.
+                            // The existing .conflate().sample(80L) pipeline is
+                            // unchanged; these are redacted audit lines only.
+                            val flattenNs = System.nanoTime() - tickStartNs
+                            val frameBudget = com.openminis.app.ui.chat.contract.StreamFrameBudget
+                            android.util.Log.i("ChatScreen", frameBudget.line(
+                                frameBudget.observe(
+                                    surface = "flatten",
+                                    frameMs = flattenNs / 1_000_000.0,
+                                    pendingChunks = liveRows.size,
+                                    baselineSampleMs = frameBudget.FLATTEN_SAMPLE_MS,
+                                ),
+                            ))
+                            val a11y = com.openminis.app.ui.chat.contract.StreamA11yGuard
+                            android.util.Log.i("ChatScreen", a11y.regionLine(
+                                a11y.regionFor(
+                                    isStreaming = stream.isNotEmpty(),
+                                    userScrolledAway = userScrolledAway,
+                                    hasVisibleHeading = true,
+                                ),
+                            ))
+                            val announceVerdict = if (stream.isEmpty() && streamWasActive) {
+                                a11y.onStreamEnd(finalText = "", firstFrameDone = true)
+                            } else {
+                                a11y.onChunk(
+                                    chunkText = if (liveRows.isNotEmpty()) "streaming" else "",
+                                    nowMs = System.currentTimeMillis(),
+                                    lastAnnouncedMs = 0L,
+                                    lastAnnouncedText = "",
+                                    firstFrameDone = true,
+                                    isStreaming = stream.isNotEmpty(),
+                                    userScrolledAway = userScrolledAway,
+                                )
+                            }
+                            android.util.Log.i("ChatScreen", a11y.line(announceVerdict))
                             com.openminis.app.diagnostics.StreamPerfMonitor.tick(
-                                flattenNanos = System.nanoTime() - tickStartNs,
+                                flattenNanos = flattenNs,
                                 frozenReused = frozenReused,
                                 frozenRows = frozenRows.size,
                                 liveRows = liveRows.size,

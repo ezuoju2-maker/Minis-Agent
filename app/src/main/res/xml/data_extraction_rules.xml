@@ -1,5 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Board 18 (backup and migration).
+     Android 12+ (API 31 or higher) data-extraction-rules. On these devices the
+     platform ignores android:fullBackupContent when this attribute exists.
+     AndroidManifest.xml explicitly sets android:allowBackup="false", so both
+     channels are DISABLED and these rules are defence-in-depth, not live
+     configuration. The app's own encrypted "minisbak/1" package is the only
+     supported migration path. Keep both channels correct anyway.
+     cloud-backup: require end-to-end encryption when one is available.
+     device-transfer: D2D never uploads to a server, so the encryption flag
+     does not apply; its exclusion set is deliberately identical. -->
 <data-extraction-rules>
-    <cloud-backup>
+    <cloud-backup disableIfNoEncryptionCapabilities="true">
         <exclude domain="sharedpref" path="provider_secrets.xml" />
         <exclude domain="sharedpref" path="provider_secrets_plain_fallback.xml" />
         <exclude domain="sharedpref" path="env_var_values.xml" />
@@ -15,9 +26,14 @@
         <exclude domain="sharedpref" path="minis_network_secrets.xml" />
         <exclude domain="sharedpref" path="minis_network_secrets_plain_fallback.xml" />
         <exclude domain="sharedpref" path="github_accounts.xml" />
-    <exclude domain="sharedpref" path="github_accounts_plain_fallback.xml" />
-    <exclude domain="sharedpref" path="github_prefs.xml" />
+        <exclude domain="sharedpref" path="github_accounts_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="github_prefs.xml" />
         <exclude domain="sharedpref" path="github_prefs_plain_fallback.xml" />
+        <!-- Board 18: a live WAL-mode DB is not a consistent snapshot, and
+             minis.db easily exceeds the 25 MB Auto Backup quota. -->
+        <exclude domain="database" path="minis.db" />
+        <exclude domain="database" path="minis.db-wal" />
+        <exclude domain="database" path="minis.db-shm" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="provider_secrets.xml" />
@@ -35,8 +51,12 @@
         <exclude domain="sharedpref" path="minis_network_secrets.xml" />
         <exclude domain="sharedpref" path="minis_network_secrets_plain_fallback.xml" />
         <exclude domain="sharedpref" path="github_accounts.xml" />
-    <exclude domain="sharedpref" path="github_accounts_plain_fallback.xml" />
-    <exclude domain="sharedpref" path="github_prefs.xml" />
+        <exclude domain="sharedpref" path="github_accounts_plain_fallback.xml" />
+        <exclude domain="sharedpref" path="github_prefs.xml" />
         <exclude domain="sharedpref" path="github_prefs_plain_fallback.xml" />
+        <!-- Board 18: same WAL / quota reasoning as cloud-backup. -->
+        <exclude domain="database" path="minis.db" />
+        <exclude domain="database" path="minis.db-wal" />
+        <exclude domain="database" path="minis.db-shm" />
     </device-transfer>
 </data-extraction-rules>

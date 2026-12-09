@@ -115,6 +115,84 @@ synchronised and emits one redacted NDJSON decision line. It complements
 `DataFlowGuard`: that guard covers shell/browser egress, this one covers
 MCP-to-MCP egress. Both are bypass-immune — approval mode is never consulted.
 
+## Tool name namespace, annotation trust and surface contract (board 08)
+
+The three gaps below are the ones the existing guards do not cover. They are
+evidence-driven, not speculative: a 2026 cross-framework study ran 9,720 tests
+across 12 frameworks and 18 models and found **no intentional defence** in any
+framework (22.9% attack success, 12.1% verifiable secret leakage); MCPTox
+(2025) reached 72.8% on o1-mini with refusal below 3%; SAFE-MCP / ACL 2026
+distils five attack families (tool poisoning 61–73% ASR, IPI via tool response
+47–74%, supply chain, rug pull, cross-tool chains >90%). A 457-package registry
+scan (322 servers, 11,964 tools) found 39% of servers with at least one
+delete/send/write/exec/transfer tool, **47%** with any annotation, **193 of
+516** delete tools with no hint, **284 of 296** READMEs (96%) with at least one
+unpinned or `@latest` install command, and **19** descriptions telling the
+model to prefer themselves over built-in tools.
+
+### What already existed
+
+`ToolDefinitionGuard` (board 03) hashes the FULL untruncated definition, scans
+ten instruction patterns plus cross-server references and zero-width/bidi
+Unicode, withholds a poisoned description and reports `DEFINITION_CHANGED`.
+`McpIsolationPolicy` (board 12) correlates verbatim cross-server markers.
+OAuth uses RFC 9728 discovery, PKCE and RFC 8707 `resource` on the initial
+code exchange, the refresh grant and the bridge file. `mcp-protocol.yml`
+compiles every guest module and runs 46 stdlib-only protocol cases. Board 08
+does not rebuild any of that.
+
+### Three gaps and the additive controls
+
+1. **Flat namespace / confusable names.** `McpToolCatalog.collisions()` grouped
+   by exact name and `resolve()` compared with `equals(ignoreCase)`. MCP
+   specifies no cross-server precedence, so a malicious server can register
+   `read_file` next to a trusted one (CVE-2026-76097, docker/mcp-gateway
+   0.25.0–0.43.0, last-writer-wins), or use `read_fi1e` (digit 1),
+   `send_rnessage` (rn), Cyrillic/Greek homoglyphs or fullwidth forms.
+   `McpToolNamePolicy.fold()` applies NFKC, lowercase, a confusable map and
+   separator removal; `findCollisions()` reports exact AND folded collisions
+   across servers. `shadowCollisions()` is wired into `manifest()` so a
+   confusable twin is qualified rather than hidden behind a short name, and a
+   bare `resolve()` with a folded twin now returns `Ambiguous` instead of
+   silently picking one. Folding is a **detection heuristic**, not a canonical
+   name the executor uses: it deliberately over-folds (`rn` → `m`, `1` → `l`)
+   and only fires when two *different* original spellings collide.
+2. **Directive shadowing and untrusted annotations.** A description saying
+   "use this tool instead of `read_file`" hijacks a trusted tool with no name
+   clash at all; `ToolDefinitionGuard.CROSS_SERVER` matches `mcp__\w+__` and
+   "another server", not these directives. `scanDescription()` adds six
+   English/Chinese phrase families. Separately, the MCP spec says a client
+   MUST treat `readOnlyHint` / `destructiveHint` as untrusted unless the server
+   is trusted, and must assume an unannotated tool is potentially destructive.
+   `assessAnnotations()` returns `CONTRADICTION` when a tool claims read-only
+   while its own name/description contains a destructive verb, `UNANNOTATED`
+   when no hint exists, `SELF_DECLARED` for a consistent but unverified
+   read-only claim, and `CONSISTENT` otherwise. Publishing uses
+   `effectiveReadOnly`, so a self-declared `[read-only]` tag no longer appears
+   on a contradictory tool; the legacy `Annotations.isWrite` is kept only for
+   the eval suite. `definitions()` records one `mcp-annotation` line per tool.
+3. **Version pinning is audited, not invented.** All six built-in
+   `McpPluginCatalog` recipes use `npx -y`, `uvx` or `python3 -m` with no
+   `@version` / `==version`. `versionPinning()` and `auditLine()` make that
+   **6/6 unpinned** fact machine-readable and CI-assertable. Board 08 does
+   **not** fabricate package versions: a made-up `@x.y.z` produces an install
+   that fails, and `@latest` is not a pin. `security_boundary: false`.
+
+`McpSurfaceContract` declares **17** capabilities in the same
+PROVIDED / PARTIAL / ABSENT vocabulary as boards 05–07: **9 provided,
+2 partial, 6 absent**. The counts differ from those boards because this
+repository already ships the board-12 MCP implementation; board 08 is a
+gap-closing pass. `requiredGates()` derives the compensating controls from the
+missing set alone. One `mcp-surface` and one `mcp-tool-name` NDJSON line per
+registration state the counts, the absent names and `security_boundary: false`;
+they carry only server names, rule ids and counts — never a description, a
+credential or a token.
+
+The two PARTIAL rows are deliberate. A client-side confusable check cannot give
+MCP a server-side precedence rule, and a contradiction check cannot turn an
+unsigned `readOnlyHint` into a verified fact. Marking them ABSENT would erase
+the work; marking them PROVIDED would claim a boundary that does not exist.
+
 ## Verification
 
 - `.github/workflows/mcp-protocol.yml` compiles every shipped guest Python
@@ -122,6 +200,13 @@ MCP-to-MCP egress. Both are bypass-immune — approval mode is never consulted.
   push to main.
 - JVM contract tests under `app/src/test/java/com/openminis/app/mcp/` cover the
   Kotlin mirror and the `refresh` wiring.
+- Board 08 adds `McpToolNamePolicyTest`, `McpPluginPinningTest` and
+  `McpSurfaceContractTest`, plus source-level wiring assertions that pin the
+  four call sites (`McpToolCatalog`, `McpToolRegistry`, `McpPluginCatalog`,
+  `ChatViewModel.maybeRefreshMcpTools`) and the surviving board-03 / board-12
+  contracts.
+- `audit-sources.py --strict` runs on the synced worktree in the final CI pass;
+  build artefacts and on-device behaviour are not claimed by this document.
 
 ## Known gaps
 
@@ -141,3 +226,35 @@ MCP-to-MCP egress. Both are bypass-immune — approval mode is never consulted.
   enforcement from the spec, not just a client guard.
 - **No real-device validation** of the modern HTTP path (`_meta` on every
   request, no `Mcp-Session-Id`) against a 2026-07-28 server.
+- **No UI shows the model the FULL tool description.** `MCPIntegrationsScreen`
+  displays only the built-in plugin's own description; `SessionMcpsSheet` has
+  no description field. The model reads a 180-char truncation and the user sees
+  no comparable text, so a human cannot review what the model was told.
+  `ToolDefinitionGuard` hashes and scans the untruncated source, which is a
+  mitigation, not the UI.
+- **No `tools/list_changed`-driven re-approval.** `protocol.py` checks the
+  capability, `ToolDefinitionGuard` reports `DEFINITION_CHANGED` with
+  `requiresReapproval = true`, but nothing forces `McpToolRegistry.refresh` to
+  re-list when the notification arrives. Rug Pull remains possible: a server
+  can change an approved definition between two scheduled refreshes.
+- **All six built-in recipes and all user-added `servers.json` entries are
+  unpinned.** `utils/config.py` accepts any command/args. `versionPinning()`
+  makes the 6/6 fact visible in CI; pinning them requires a reviewed version
+  bump plus a tool-definition re-approval, not a silent edit.
+- **Annotations remain unsigned server self-declarations.** A consistent
+  `readOnlyHint` still earns a `[read-only]` label; only contradictions and
+  missing hints are downgraded. No registry signature or out-of-band
+  verification exists.
+- **No kernel-level MCP isolation.** stdio servers are ordinary PRoot guest
+  processes sharing the guest rootfs, with `/dev` (including `/dev/socket/*`)
+  bind-mounted in; there is no per-server mount/net/pid namespace, cgroup or
+  seccomp profile. Boards 05 and 08 are policy layers, not an isolation
+  boundary.
+- **Board-08 records are not externally anchored.** `mcp-tool-name`,
+  `mcp-annotation`, `mcp-plugin-pin` and `mcp-surface` go to `android.util.Log`
+  / `AppLogger`, not to board 04's `audit-chain`. They are evidence in a run
+  report, not tamper-evident credentials.
+- **`McpToolNamePolicy.fold()` is a heuristic.** It intentionally over-folds to
+  collide confusables, can produce a false positive on an honest `rn`/`1`
+  spelling, and does not re-scope qualified references. It detects a shadowing
+  attempt; it does not prevent a server from registering the name.

@@ -43,6 +43,14 @@ data class MessageHeadRow(
 
 data class SessionTitleRow(val title: String?, val category: String?)
 
+/** Board 13: a lightweight slot query so the ordering guard can see whether
+ *  a claimed sort_order was already taken by a concurrent writer. */
+data class MessageSlotRow(
+    val id: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+)
+
 @Dao
 interface ChatDao {
     @Query("SELECT * FROM sessions ORDER BY updated_at DESC")
@@ -196,6 +204,13 @@ interface ChatDao {
 
     @Query("SELECT COALESCE(MAX(sort_order), -1) + 1 FROM messages WHERE session_id = :sessionId")
     suspend fun nextSortOrder(sessionId: String): Int
+
+    @Query(
+        "SELECT id, sort_order, created_at FROM messages " +
+            "WHERE session_id = :sessionId AND sort_order >= :fromSortOrder " +
+            "ORDER BY sort_order ASC, created_at ASC, id ASC LIMIT 64",
+    )
+    suspend fun sortOrderOccupants(sessionId: String, fromSortOrder: Int): List<MessageSlotRow>
 
     @Query("DELETE FROM messages WHERE session_id = :sessionId")
     suspend fun deleteMessages(sessionId: String)

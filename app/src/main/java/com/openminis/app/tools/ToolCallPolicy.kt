@@ -93,15 +93,37 @@ object ToolCallPolicy {
         if (e == null) {
             return Decision(name, Tier.ASK, "unknown-tool", "not in the registry; conservative ask")
         }
+        // Board 24: SECURITY is a registered category like any other, but
+        // sec_offensive_run additionally passes through a runtime
+        // fail-closed authorisation gate (token + allowlist + scope) that a
+        // catalogue tier alone cannot express. Say so in the audit line.
+        val securityGate = e.category == ToolCatalog.Category.SECURITY &&
+            name == "sec_offensive_run"
         return Decision(
             tool = name,
             tier = fromCatalogRisk(e.risk),
-            source = "catalog",
-            reason = "registered ${e.category.name} ${e.risk.name}",
+            source = if (securityGate) "catalog+security-gateway" else "catalog",
+            reason = "registered ${e.category.name} ${e.risk.name}" +
+                if (securityGate) " + runtime-authorisation-gate" else "",
             untrustedOutput = e.category == ToolCatalog.Category.WEB ||
                 e.category == ToolCatalog.Category.BROWSER ||
                 e.category == ToolCatalog.Category.MCP ||
                 !e.offline,
+        )
+    }
+
+    /** Board 24: every shipped SECURITY name must resolve to a tier. */
+    fun securityAudit(): Audit {
+        val decisions = ToolCatalog.BUILT_IN
+            .filter { it.category == ToolCatalog.Category.SECURITY }
+            .map { resolve(it.name) }
+        return Audit(
+            tools = decisions.size,
+            auto = decisions.count { it.tier == Tier.AUTO },
+            ask = decisions.count { it.tier == Tier.ASK },
+            refuse = decisions.count { it.tier == Tier.REFUSE },
+            unregistered = decisions.filter { it.source == "unknown-tool" }.map { it.tool },
+            mcpGatewayTier = resolve("mcp_call").tier,
         )
     }
 

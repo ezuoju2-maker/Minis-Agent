@@ -31,8 +31,23 @@ object ChatViewModelStore {
 
     @Synchronized
     fun existing(sessionId: String): ChatViewModel? {
-        val store = stores[resolveKey(sessionId)] ?: return null
-        return viewModelIn(store)
+        val store = stores[resolveKey(sessionId)]
+        val vm = store?.let { viewModelIn(it) }
+        // Make the saved-state gap explicit. There is no
+        // SavedStateHandle in this repo yet, so a cache miss can only be
+        // classified as COLD_START — never as a recoverable PROCESS_DEATH.
+        // The verdict is an audit line, not a behavioural change.
+        val guard = com.openminis.app.ui.chat.contract.UiStateRecoveryGuard
+        Log.i(TAG, guard.line(
+            guard.recover(
+                hasInMemoryViewModel = vm != null,
+                hasSavedSessionId = false,
+                isProcessDeath = false,
+                streamWasActive = vm?.hasWorkInFlight() == true,
+            ),
+        ))
+        Log.i(TAG, guard.slotLine(guard.classify("activeSessionId")))
+        return vm
     }
 
     private fun viewModelIn(store: ViewModelStore): ChatViewModel? = runCatching {

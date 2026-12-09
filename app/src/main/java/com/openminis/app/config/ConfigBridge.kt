@@ -493,8 +493,8 @@ object ConfigBridge {
                             id = UUID.randomUUID().toString(),
                             at = now, actor = actor, sessionId = sessionId,
                             scope = r.scope, key = r.rawPath,
-                            oldValueJSON = r.oldValue.jsonString(),
-                            newValueJSON = r.newValue.jsonString(),
+                            oldValueJSON = auditOldOf(r).jsonString(),
+                            newValueJSON = auditNewOf(r).jsonString(),
                             confirmedAt = null, status = ConfigAuditStatus.TIMEOUT,
                             revertOf = null, caption = caption,
                             readable = readables.getOrNull(i),
@@ -516,8 +516,8 @@ object ConfigBridge {
                             id = UUID.randomUUID().toString(),
                             at = now, actor = actor, sessionId = sessionId,
                             scope = r.scope, key = r.rawPath,
-                            oldValueJSON = r.oldValue.jsonString(),
-                            newValueJSON = r.newValue.jsonString(),
+                            oldValueJSON = auditOldOf(r).jsonString(),
+                            newValueJSON = auditNewOf(r).jsonString(),
                             confirmedAt = now, status = ConfigAuditStatus.REJECTED,
                             revertOf = null, caption = caption,
                             readable = readables.getOrNull(i),
@@ -546,8 +546,8 @@ object ConfigBridge {
                             ConfigAuditEntry(
                                 id = auditId, at = now, actor = actor, sessionId = sessionId,
                                 scope = r.scope, key = r.rawPath,
-                                oldValueJSON = r.oldValue.jsonString(),
-                                newValueJSON = r.newValue.jsonString(),
+                                oldValueJSON = auditOldOf(r).jsonString(),
+                                newValueJSON = auditNewOf(r).jsonString(),
                                 confirmedAt = now, status = ConfigAuditStatus.REJECTED,
                                 revertOf = null, caption = caption,
                                 readable = readable,
@@ -556,10 +556,10 @@ object ConfigBridge {
                         continue
                     }
                     try {
-                        var effectiveOldJSON = r.oldValue.jsonString()
-                        var effectiveNewJSON = r.newValue.jsonString()
-                        var effectiveOldDisplay = r.oldValue.displayString
-                        var effectiveNewDisplay = r.newValue.displayString
+                        var effectiveOldJSON = auditOldOf(r).jsonString()
+                        var effectiveNewJSON = auditNewOf(r).jsonString()
+                        var effectiveOldDisplay = auditOldOf(r).displayString
+                        var effectiveNewDisplay = auditNewOf(r).displayString
                         val displayName: String
                         val displayPath: String
                         if (r.collection != null && r.collectionVerb != null) {
@@ -576,7 +576,7 @@ object ConfigBridge {
                                         ?: throw ConfigError.InvalidValue(
                                             "${r.collection.basePath}.remove expects a string entry id."
                                         )
-                                    val snapshot = snapshotCollectionChild(r.collection, entryId)
+                                    val snapshot = auditSafe(snapshotCollectionChild(r.collection, entryId))
                                     r.collection.remove(entryId)
                                     effectiveOldJSON = snapshot.jsonString()
                                     effectiveOldDisplay = snapshot.displayString
@@ -691,6 +691,38 @@ object ConfigBridge {
         if (v.value.startsWith("\$\$")) return v
         if (v.value.isEmpty()) return v
         return ConfigValue.Str("••• (hidden)")
+    }
+
+    /**
+     * Board 21: ONE redaction boundary for every value that lands in
+     * `config_audit` or in a bridge response.
+     *
+     * Before this change only the APPLIED row used `r.auditNewValue` /
+     * `redactingSecrets()`. The TIMEOUT row, the batch-REJECTED row, the
+     * per-row REJECTED row and the REMOVE snapshot wrote `r.newValue` /
+     * `r.oldValue` / the raw child snapshot verbatim. All of them are rendered
+     * by `ConfigAuditScreen` via `displayJSON(entry.oldValueJSON)` and
+     * `displayJSON(entry.newValueJSON)`, so a key the user CANCELLED — or the
+     * previous key of a field being changed — was persisted in cleartext on
+     * the very screen that is supposed to review the change.
+     *
+     * One SQLite table, four writers, one set of rules. `redactingSecrets()`
+     * handles object-shaped payloads (collection add/remove, child snapshot);
+     * `maskScalarSecret()` handles the scalar secret fields whose leaf name is
+     * in `ConfigValue.SECRET_KEYS`.
+     */
+    private fun auditSafe(v: ConfigValue): ConfigValue = v.redactingSecrets()
+
+    private fun auditNewOf(r: Resolved): ConfigValue =
+        r.auditNewValue ?: auditSafe(r.newValue)
+
+    private fun auditOldOf(r: Resolved): ConfigValue {
+        val old = auditSafe(r.oldValue)
+        return if (r.auditNewValue != null && old is ConfigValue.Str) {
+            maskScalarSecret(old)
+        } else {
+            old
+        }
     }
 
     private fun augmentWithEntryId(payload: ConfigValue, entryId: String): ConfigValue {

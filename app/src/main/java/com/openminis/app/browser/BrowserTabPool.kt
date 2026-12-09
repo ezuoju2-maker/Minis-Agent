@@ -426,6 +426,30 @@ class BrowserTabPool(private val context: Context) : BrowserTabPoolRegistry.Regi
         singleTab: Boolean = false,
         owner: String? = null,
     ): BrowserActionResult {
+        // The deterministic action gate lives at the single entry
+        // point for every browser_use action, including tab management, so a
+        // page cannot authorise a side effect by routing around the manager.
+        val taintedForAction = com.openminis.app.agent.guard.TaintLedger.isTainted()
+        val handoffForAction = com.openminis.app.web.BrowserOriginSet.handoffRequired()
+        val actionVerdict = com.openminis.app.web.BrowserActionPolicy.decide(
+            action = input.action,
+            selector = input.selector,
+            text = input.text,
+            script = input.script,
+            tainted = taintedForAction,
+            handoffRequired = handoffForAction,
+        )
+        android.util.Log.i(
+            "browser-action",
+            com.openminis.app.web.BrowserActionPolicy.line(input.action, actionVerdict),
+        )
+        if (!actionVerdict.allowed) {
+            com.openminis.app.web.BrowserOriginSet.noteRefusal()
+            return BrowserActionResult.error(
+                "Blocked browser action: ${actionVerdict.rule} — ${actionVerdict.reason}",
+            )
+        }
+        com.openminis.app.web.BrowserOriginSet.noteAllow()
         fun ownershipViolation(tabId: Int?): BrowserActionResult? {
             if (tabId == null || isPrivileged(owner)) return null
             if (!_tabs.value.any { it.id == tabId }) return null

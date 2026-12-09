@@ -166,10 +166,6 @@
     <string name="cfgr_expand_thinking_while_streaming">Expand Thinking While Streaming</string>
     <string name="cfgr_speech_volume">Speech volume</string>
     <string name="cfgr_show_scheduled_task_count_on_home">Show scheduled task count on Home</string>
-    <string name="cfgr_update_channel">Update channel</string>
-    <string name="cfgr_stable">Stable</string>
-    <string name="cfgr_beta">Beta</string>
-    <string name="cfgr_check_for_updates_automatically">Check for updates automatically</string>
     <string name="cfgr_backup_device_name">Backup device name</string>
     <string name="cfgr_app_font_size">App font size</string>
     <string name="cfgr_response_idle_timeout">Response idle timeout</string>

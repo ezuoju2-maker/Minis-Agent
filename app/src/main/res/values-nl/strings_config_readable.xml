@@ -166,10 +166,6 @@
     <string name="cfgr_expand_thinking_while_streaming">Denken uitvouwen tijdens streamen</string>
     <string name="cfgr_speech_volume">Spraakvolume</string>
     <string name="cfgr_show_scheduled_task_count_on_home">Aantal geplande taken tonen op Home</string>
-    <string name="cfgr_update_channel">Updatekanaal</string>
-    <string name="cfgr_stable">Stabiel</string>
-    <string name="cfgr_beta">Bèta</string>
-    <string name="cfgr_check_for_updates_automatically">Automatisch naar updates zoeken</string>
     <string name="cfgr_backup_device_name">Apparaatnaam voor back-up</string>
     <string name="cfgr_app_font_size">Lettergrootte app</string>
     <string name="cfgr_response_idle_timeout">Time-out bij inactief antwoord</string>

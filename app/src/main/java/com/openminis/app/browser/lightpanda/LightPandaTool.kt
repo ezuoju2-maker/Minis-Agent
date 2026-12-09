@@ -102,6 +102,23 @@ object LightPandaTool {
                     // 169.254.169.254 and read the answer back into the model.
                     val verdict = com.openminis.app.web.WebUrlPolicy.check(url)
                     if (!verdict.allowed) return fail("Blocked URL: ${verdict.reason}")
+                    // The headless surface shares the same task-scoped
+                    // origin set as the on-device WebView. A page cannot aim it
+                    // at a different public origin mid-task.
+                    val originVerdict = com.openminis.app.web.BrowserOriginSet.checkNavigation(
+                        url = url,
+                        source = com.openminis.app.web.BrowserOriginSet.Source.AGENT,
+                        tainted = com.openminis.app.agent.guard.TaintLedger.isTainted(),
+                    )
+                    android.util.Log.i(
+                        "browser-origin",
+                        com.openminis.app.web.BrowserOriginSet.line(originVerdict),
+                    )
+                    if (!originVerdict.allowed) {
+                        com.openminis.app.web.BrowserOriginSet.noteOutcome(originVerdict)
+                        return fail("Blocked origin: ${originVerdict.rule} — ${originVerdict.reason}")
+                    }
+                    com.openminis.app.web.BrowserOriginSet.noteAllow()
                     client.navigate(url)
                     val title = client.evaluateString("document.title")
                     val text = readable(client)

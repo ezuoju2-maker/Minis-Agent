@@ -166,10 +166,6 @@
     <string name="cfgr_expand_thinking_while_streaming">串流輸出時展開思考</string>
     <string name="cfgr_speech_volume">朗讀音量</string>
     <string name="cfgr_show_scheduled_task_count_on_home">首頁圖示顯示排程任務數量</string>
-    <string name="cfgr_update_channel">更新頻道</string>
-    <string name="cfgr_stable">正式版</string>
-    <string name="cfgr_beta">測試版</string>
-    <string name="cfgr_check_for_updates_automatically">自動檢查更新</string>
     <string name="cfgr_backup_device_name">備份裝置名稱</string>
     <string name="cfgr_app_font_size">應用字號</string>
     <string name="cfgr_response_idle_timeout">回應閒置逾時</string>

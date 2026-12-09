@@ -6,7 +6,6 @@ package com.openminis.app.agent.loop
  * re-reading the conversation: how many turns, which tools, why it stopped,
  * how much budget was left.
  *
- * Deliberately dependency-free (no org.json, no Android) so it can be asserted
  * in a plain JVM test and emitted from any thread.
  */
 data class LoopTurnRecord(

@@ -27,10 +27,25 @@ against name / tags / summary / domain with filler words removed and a stable
 relevance score, so "how do i extract pdf" resolves instead of failing on an
 AND match. Each hit also carries the normalised approval tier.
 
+Runtime MCP definitions pass through `ToolDefinitionGuard` before publication.
+The registry truncates a description to 180 characters for the prompt; the
+guard hashes the **full** source text, the parameter names, the annotations,
+the required list and every parameter description. A changed pin is a rug pull
+and is reported as `definition-changed`; instruction-shaped metadata, boundary
+forgeries, hidden Unicode and cross-server references are `poisoned` and the
+published description is replaced with a neutral one. One `tool-definition`
+line per definition lands in `McpToolRegistry.definitionAudit` (turn 0 =
+registration time). This is the definition channel; the result channel is
+already covered by `UntrustedContent.wrap` and `TaintLedger`.
+
 Definitions are still sent in full every turn. MCP recommends switching to
 threshold-based deferred loading once tool schemas reach 1–5% of the window
-(`auto:5`); measuring that share and deferring the cold tail is the next step,
-not something this file claims is done.
+(`auto:5`). `DeferredToolBudget` now measures that share on every turn and emits
+one `tool-defer` line with the resident set, the cold tail and the tokens a
+switch would free. The switch itself is deliberately not applied: 32 golden
+session wire hashes pin the exact request, so changing which definitions are
+sent belongs behind a CI green light. This is measurement and policy, not a
+claim that deferral is live.
 
 ## Health
 
@@ -51,6 +66,15 @@ one short hint appended to the result the model sees. A timeout on a write is
 marked `unknown_execution`: the tool may already have changed state. Each
 failure writes one `tool-error` NDJSON line, giving the trace an `error_type`
 instead of a bare failure counter.
+
+`tools/ToolExecutionContract.kt` crosses that error classification with the
+tool's side effect. `retryable` alone is not a retry permission: a `file_write`
+that returns "connection reset" must not be re-issued, because the write may
+already have landed. Reads get at most two attempts with backoff; writes,
+external sends and irreversible actions get zero, plus a state-check, an
+idempotency-key and a confirmation requirement. The corrected hint — the
+taxonomy hint verbatim plus the side-effect addendum — is what the model sees
+in `[recovery: …]`, and one `tool-contract` line records the decision.
 
 ## Approval
 
@@ -76,3 +100,117 @@ redirect re-validation — with bounded reads, RFC 9309 robots handling,
 per-host pacing and one redacted audit line per attempt. Nothing here claims
 JS rendering for `minis-web` or a numbered accessibility-tree snapshot for the
 headless tool; both are listed as gaps in that document.
+
+## Definition integrity
+
+OWASP's MCP cheat sheet asks for a hash of the complete tool definition and a
+re-review on any change. A 2026 cross-framework study (9,720 tests, 12
+frameworks, 18 models) found no intentional defence anywhere, 22.9% attack
+success, and a regex description scanner catching only 20 of 45 scenarios —
+so scanning is a layer, not the control. Tool poisoning hides instructions in
+descriptions, parameter schemas or return values; a rug pull silently changes
+an already-approved definition; tool shadowing makes one server's description
+reference another server's tools.
+
+`ToolDefinitionGuard` implements the control. `fingerprint()` covers the
+untruncated source description, sorted parameter names, annotation booleans,
+required list, property ordering and every parameter description. `scan()`
+checks instruction-shaped English and Chinese patterns, `[INST]` / `<|im_start|>`
+role markers, `<external_content` forgeries, zero-width and bidi Unicode, and
+cross-server `mcp__…__` references. Severity is explicit: a benign
+`IMPORTANT:` is recorded as medium and does not block a whole server, while a
+high-risk finding replaces the published description with a neutral one.
+`inspect()` keeps a pin per qualified name and reports `first-seen`,
+`unchanged`, `definition-changed` or `poisoned`. `McpToolRegistry.clear()`
+resets the pins with the roster, so a re-ingest cannot masquerade as unchanged.
+
+Wiring is behavioural: `McpToolRegistry.definitions()` calls `inspect()` on
+every published definition and returns the sanitised one. Definition count,
+names, required lists and parameter shapes are untouched, so the existing
+registry contract tests still hold. The audit lines are pure strings — no
+Android logging inside the pure-JVM object, so unit tests run without a mocked
+`Log`.
+
+## Deferred loading
+
+Anthropic's Tool Search Tool excludes deferred definitions from the initial
+prompt entirely: 50+ MCP tools fell from ~72K to ~3K tokens (85% reduction),
+Opus 4 tool-selection accuracy rose 49% → 74%, and the system prompt plus core
+tool block stay cacheable. MCP's own `auto:5` recommendation defers the cold
+tail once schemas reach 1–5% of the window.
+
+`DeferredToolBudget.plan()` estimates each definition's wire size, computes the
+share of the window, and — when the share exceeds the threshold — builds a
+resident set of `tool_search` + `mcp_call` + AUTO-tier tools within the
+`window × threshold` budget, deferring the rest in stable name order. It never
+loses a definition: `visible ∪ deferred` is exactly the input set. One
+`tool-defer` line per turn carries `schema_tokens`, `ratio`, `triggered`,
+`visible`, `deferred` and `saved_tokens`.
+
+Wiring is diagnostic in this round, exactly like the board-02 adaptive
+compaction threshold. The 32 `ctx-golden/android/C01..C32.json` sessions hash
+the outbound wire; removing definitions changes that hash. The line makes the
+cost of the current layout visible before any behaviour is switched.
+
+## Execution contract
+
+Production guidance separates reads from writes: reads may retry with backoff
+and jitter, writes need an idempotency key and a confirmation step, a timeout
+on a write is `unknown_execution`, and a tool that fails twice with the same
+error must stop. The registry is supposed to carry `read/write/irreversible`
+metadata so the executor enforces this rather than trusting the model.
+
+`ToolExecutionContract.effectOf()` derives the effect from `ToolCatalog.Risk`,
+category and name (unknown tools fail closed to a write). `decide()` crosses it
+with `ToolErrorTaxonomy.Verdict`: a `retryable` transient error on a write
+becomes `allow_retry=false`, `reason=write-side-effect-overrides-retryable`,
+plus `state_check`, `idempotency_key` and (for external sends) `confirmation`.
+The `addendum` is appended verbatim after the taxonomy hint, so the model's
+`[recovery: …]` channel now says "do NOT retry" where it previously said "a
+short backoff retry may work". One `tool-contract` line records the decision.
+
+Wiring is behavioural: `ChatViewModel` still emits the taxonomy hint verbatim
+(the existing `ToolSystemWiringTest` asserts `it.modelHint`), then appends the
+contract addendum. Control flow is unchanged — this changes what the model is
+told, not what the executor does.
+
+## Tests
+
+| Concern | Test | Cases |
+|---|---|---|
+| Definition hashing, poisoning, rug pull, pin lifecycle | `tools/ToolDefinitionGuardTest` | 14 |
+| Schema share, resident set, determinism, NDJSON | `tools/DeferredToolBudgetTest` | 12 |
+| Effect classification, retry overrides, state check, NDJSON | `tools/ToolExecutionContractTest` | 13 |
+
+All three objects are pure JVM with no Android import; their behaviour is
+asserted without a ViewModel, a device or a mocked logger.
+
+
+## Network-security toolchain (board24-1)
+
+Board 24 adds a fifteenth category, `SECURITY`, and **18** first-class tool
+definitions (39 -> 57 registry rows). It is the first board to govern the
+security tool surface: the PRoot catalogue had declared two `offsec` groups
+(12 apt packages + 3 pip libraries) all along, and the standard bootstrap
+deliberately excluded them, but no security tool was ever registered as an
+agent-callable name.
+
+- **16 domain tools** (`sec_recon` ... `sec_offensive`) run a real, offline,
+  pure-JVM engine: IOC extraction, CVSS v3.1, JWT / CSP / header audits,
+  secret scanning, Sigma / YARA-style matching, SBOM, STIX, MASVS checks and
+  more. All are `Risk.SAFE` / `AUTO` / offline.
+- **`sec_offensive_run`** is the single `ASK`-tier entry for 23 SANDBOX and
+  EXTERNAL engines. 13 active-scanning engines are `authorizedOnly`: a token,
+  an explicit target allowlist and a written scope are all required, and the
+  default is DENY.
+- **`sec_catalog`** is the deferred-discovery entry. It returns the full
+  48-tool / 16-domain / 3-backend inventory on demand, so 48 schemas never
+  enter the cached prefix — the same trick `tool_search` uses.
+
+`ToolCatalog.BUILT_IN`, `AgentTools.buildTools()`, `ToolCallPolicy.resolve()`
+and `ChatViewModel.executeTool` were all extended; the dispatch lands in
+`SecurityToolGateway`. Full inventory, authorisation model and the honest
+limits (15 sandbox packages were never installed here; 8 external engines
+fail closed with `NEEDS_BACKEND`) are in `docs/security-toolchain.md`.
+
+Gate: `python3 scripts/verify_security_toolchain.py --strict`.

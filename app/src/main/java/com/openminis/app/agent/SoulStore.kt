@@ -313,6 +313,16 @@ object SystemPromptBuilder {
 
         val style = (file?.metadata?.style ?: "").trim()
 
+        // `lang` was persisted by SoulMDParser and exposed as the
+        // `soul.lang` config field, but this identity section never read it —
+        // so the "preferred response language" had zero effect on a normal
+        // answer. Inject a real instruction on every return path below.
+        val soulLang = (file?.metadata?.lang ?: SoulMetadata.DEFAULT.lang)
+            .trim().lowercase()
+        val replyLanguage = com.openminis.app.i18n.contract.ReplyLanguageGuard
+        val replyDirective = replyLanguage.directive(soulLang)
+        AppLogger.info(TAG, replyLanguage.line(replyDirective))
+
         val identity = IDENTITY_TEMPLATE.replace("{name}", name)
         val identityTrimmed = identity.trimEnd()
 
@@ -331,13 +341,15 @@ object SystemPromptBuilder {
         val body = file?.body
         val trimmed = body?.trim().orEmpty()
         if (trimmed.isEmpty()) {
-            return identityTrimmed + styleBlock(style) + "\n\n" + soulEditHint + "\n\n"
+            return identityTrimmed + styleBlock(style) + replyDirective.text +
+                "\n\n" + soulEditHint + "\n\n"
         }
 
         val check = SoulStore.isOverLimit(trimmed)
         if (check.isOverLimit) {
             AppLogger.warning(TAG, "personality body is over the language-aware limit ($check) — falling back to identity-only system prompt.")
-            return identityTrimmed + styleBlock(style) + "\n\n" + soulEditHint + "\n\n"
+            return identityTrimmed + styleBlock(style) + replyDirective.text +
+                "\n\n" + soulEditHint + "\n\n"
         }
 
         val personality = scrubInjections(trimmed)
@@ -346,6 +358,7 @@ object SystemPromptBuilder {
             "\n\nPersonality (from SOUL.md — your character and voice; defer to the user's latest message when it conflicts with anything here):\n" +
             personality +
             styleBlock(style) +
+            replyDirective.text +
             "\n\n" +
             soulEditHint +
             "\n\n"

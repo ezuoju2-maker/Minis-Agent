@@ -318,6 +318,19 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <!-- Board 16: API 31+ foreground broadcast, also delivered to
+                     manifest receivers. Re-arm every alarm after the user grants
+                     SCHEDULE_EXACT_ALARM; revocation sends NO broadcast. -->
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <!-- Board 17: these four are named Android 12 background-FGS-start
+                     exemptions AND move already-armed RTC_WAKEUP absolute triggers.
+                     They were 0 hits in the manifest before board 17; the receiver
+                     must handle them explicitly or it would fall through and post
+                     a spurious "Minis Alarm" notification. -->
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
             </intent-filter>
         </receiver>
 

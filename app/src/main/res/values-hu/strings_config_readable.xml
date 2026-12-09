@@ -166,10 +166,6 @@
     <string name="cfgr_expand_thinking_while_streaming">Gondolkodás kibontása streamelés közben</string>
     <string name="cfgr_speech_volume">Beszéd hangereje</string>
     <string name="cfgr_show_scheduled_task_count_on_home">Ütemezett feladatok számának megjelenítése a kezdőlapon</string>
-    <string name="cfgr_update_channel">Frissítési csatorna</string>
-    <string name="cfgr_stable">Stabil</string>
-    <string name="cfgr_beta">Béta</string>
-    <string name="cfgr_check_for_updates_automatically">Frissítések automatikus keresése</string>
     <string name="cfgr_backup_device_name">Biztonsági mentés eszközneve</string>
     <string name="cfgr_app_font_size">Az app betűmérete</string>
     <string name="cfgr_response_idle_timeout">Válasz tétlenségi időkorlátja</string>

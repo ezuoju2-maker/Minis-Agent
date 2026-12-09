@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.FileProvider
 import com.openminis.app.R
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.chat.rememberMarkdownPrewarmer
@@ -335,15 +334,20 @@ private fun ChatSharePdfPreview(result: ChatExportRenderer.Result) {
     )
 }
 
+/**
+ * Board 23: route through FileSharing so the provider-path policy applies,
+ * and attach a ClipData URI grant before the chooser. On Android 12+ the
+ * system share sheet needs that grant to render its preview. [citation:11]
+ */
 internal fun shareExport(context: Context, file: File, format: ChatExportOptions.Format) {
     runCatching {
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val sharing = com.openminis.app.share.FileSharing
+        val uri = sharing.uriFor(context, file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = if (format == ChatExportOptions.Format.PDF) "application/pdf" else "image/png"
-            putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, file.nameWithoutExtension)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
+        sharing.attachStream(intent, uri, file.nameWithoutExtension)
         context.startActivity(
             Intent.createChooser(intent, null).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
         )

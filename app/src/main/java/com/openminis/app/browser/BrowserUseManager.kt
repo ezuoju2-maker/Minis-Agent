@@ -55,18 +55,26 @@ class BrowserUseManager(
         private const val MAX_DOM_STABLE_TIMEOUT_MS = 60_000
 
         @SuppressLint("SetJavaScriptEnabled")
+        @Suppress("DEPRECATION")
         fun configureWebView(webView: WebView, profile: UserAgentProfile, customUA: String? = null) {
             webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
             webView.settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true
-                @Suppress("DEPRECATION")
                 databaseEnabled = true
                 loadWithOverviewMode = true
                 useWideViewPort = true
                 builtInZoomControls = false
                 setSupportMultipleWindows(true)
                 mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                // Android Developers' baseline for a WebView that
+                // renders arbitrary remote pages. WebAppActivity already does
+                // this; the agent-controlled browser used to leave all four
+                // unset while it shares the user's cookie jar and a JS bridge.
+                allowFileAccess = false
+                allowContentAccess = false
+                allowFileAccessFromFileURLs = false
+                allowUniversalAccessFromFileURLs = false
                 val ua = customUA ?: profile.userAgentString
                 if (ua != null) userAgentString = ua
             }
@@ -74,6 +82,26 @@ class BrowserUseManager(
                 setAcceptCookie(true)
                 setAcceptThirdPartyCookies(webView, true)
             }
+            // Evaluate the *actual* settings, not the constants we just wrote,
+            // so a future change that re-enables file access shows up as a
+            // failure in the run report rather than passing silently.
+            val settings = webView.settings
+            val webViewSnapshot = com.openminis.app.web.BrowserSurfaceContract.WebViewSnapshot(
+                allowFileAccess = settings.allowFileAccess,
+                allowContentAccess = settings.allowContentAccess,
+                allowFileAccessFromFileURLs = settings.allowFileAccessFromFileURLs,
+                allowUniversalAccessFromFileURLs = settings.allowUniversalAccessFromFileURLs,
+                acceptThirdPartyCookies = true,
+                javascriptInterfaceNames = 1,
+            )
+            val webViewEvaluation = com.openminis.app.web.BrowserSurfaceContract.evaluate(webViewSnapshot)
+            android.util.Log.i(
+                "browser-surface",
+                com.openminis.app.web.BrowserSurfaceContract.line(
+                    com.openminis.app.web.BrowserSurfaceContract.Surface.ON_DEVICE,
+                    webViewEvaluation,
+                ),
+            )
         }
     }
 
@@ -714,6 +742,25 @@ class BrowserUseManager(
         // server). An agent-supplied target must be a public http(s) host.
         val verdict = com.openminis.app.web.WebUrlPolicy.check(normalized)
         if (!verdict.allowed) return BrowserActionResult.error("Blocked URL: ${verdict.reason}")
+
+        // A public URL is not automatically an in-scope origin. Only
+        // the user's own turn seeds the set; page content cannot widen it.
+        val originVerdict = com.openminis.app.web.BrowserOriginSet.checkNavigation(
+            url = normalized,
+            source = com.openminis.app.web.BrowserOriginSet.Source.AGENT,
+            tainted = com.openminis.app.agent.guard.TaintLedger.isTainted(),
+        )
+        android.util.Log.i(
+            "browser-origin",
+            com.openminis.app.web.BrowserOriginSet.line(originVerdict),
+        )
+        if (!originVerdict.allowed) {
+            com.openminis.app.web.BrowserOriginSet.noteOutcome(originVerdict)
+            return BrowserActionResult.error(
+                "Blocked origin: ${originVerdict.rule} — ${originVerdict.reason}",
+            )
+        }
+        com.openminis.app.web.BrowserOriginSet.noteAllow()
 
         val deferred = CompletableDeferred<Unit>()
         navigationDeferred = deferred

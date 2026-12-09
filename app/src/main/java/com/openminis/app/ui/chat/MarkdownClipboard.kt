@@ -3,22 +3,41 @@ package com.openminis.app.ui.chat
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
+import android.os.PersistableBundle
 
 object MarkdownClipboard {
 
     fun copyPlain(context: Context, markdown: String, label: String = "Message") {
         val plain = markdownToPlainText(markdown)
-        clipboard(context).setPrimaryClip(ClipData.newPlainText(label, plain))
+        setClip(context, ClipData.newPlainText(label, plain), plain)
     }
 
     fun copyMarkdown(context: Context, markdown: String, label: String = "Markdown") {
-        clipboard(context).setPrimaryClip(ClipData.newPlainText(label, markdown))
+        setClip(context, ClipData.newPlainText(label, markdown), markdown)
     }
 
     fun copyRichText(context: Context, markdown: String, label: String = "Rich Text") {
         val plain = markdownToPlainText(markdown)
         val html = markdownToHtml(markdown)
-        clipboard(context).setPrimaryClip(ClipData.newHtmlText(label, plain, html))
+        setClip(context, ClipData.newHtmlText(label, plain, html), markdown)
+    }
+
+    /**
+     * Board 23: mark ONLY credential-shaped content as sensitive so the
+     * Android 13+ keyboard GUI masks its clipboard preview [citation:3]
+     * [citation:5][citation:15]. Ordinary "copy this paragraph" keeps the
+     * old behaviour bit-for-bit rather than masking everything.
+     */
+    private fun setClip(context: Context, clip: ClipData, content: String) {
+        val policy = com.openminis.app.share.contract.ShareClipboardPolicy
+        val decision = policy.decide(content, Build.VERSION.SDK_INT)
+        if (decision.maskPreview) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(decision.extraName, true)
+            }
+        }
+        clipboard(context).setPrimaryClip(clip)
     }
 
     private fun clipboard(context: Context): ClipboardManager =

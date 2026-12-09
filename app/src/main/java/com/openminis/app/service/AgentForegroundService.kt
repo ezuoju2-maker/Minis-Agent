@@ -80,6 +80,22 @@ class AgentForegroundService : Service() {
                 putExtra(EXTRA_SESSION_COUNT, sessionCount)
                 putExtra(EXTRA_TOOL_STATUS, toolStatus)
             }
+            // Board 17: advisory FGS-start verdict. This is a LOG, not a gate —
+            // the try/catch below stays the real guard, so FgsStartGuardTest and
+            // the other 341 service JVM tests keep their exact try/catch shape.
+            // It makes "why was a background start allowed" assertable.
+            val appVisible = runCatching {
+                (context.applicationContext as? MinisApp)?.isAppForeground() ?: false
+            }.getOrDefault(false)
+            com.openminis.app.logging.AppLogger.info(
+                TAG,
+                com.openminis.app.service.contract.ForegroundServiceStartPolicy.line(
+                    com.openminis.app.service.contract.ForegroundServiceStartPolicy.evaluate(
+                        trigger = com.openminis.app.service.contract.ForegroundServiceStartPolicy.Trigger.USER_SEND,
+                        appVisible = appVisible,
+                    )
+                ),
+            )
             return try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     context.startForegroundService(intent)

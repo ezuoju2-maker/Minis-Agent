@@ -152,6 +152,13 @@ class ShareReceiverActivity : ComponentActivity() {
         when (singleSendSource(type, hasText = text != null)) {
             SingleSendSource.TEXT -> {
                 text ?: return
+                // Board 23: this text came from an arbitrary external app.
+                // Emit a bounded ingress verdict (length + pattern families
+                // only); the text itself is never written to the log.
+                val ingress = com.openminis.app.share.contract.ShareIngressPolicy
+                val decision = ingress.inspect(text)
+                AppLogger.info(TAG, ingress.logLine(
+                    decision.verdict, decision.length, decision.families))
                 if (text.length <= INLINE_TEXT_LIMIT) {
                     out += PendingShare.Item(PendingShare.Item.Kind.INLINE_TEXT, text)
                 } else {
@@ -187,7 +194,11 @@ class ShareReceiverActivity : ComponentActivity() {
             return
         }
         val type = intent.type ?: contentResolver.getType(uri) ?: ""
-        AppLogger.info(TAG, "ACTION_VIEW uri=$uri type=$type")
+        // Board 23: an external content URI can carry private paths, account
+        // names or tokens. Log only its scheme and a bounded mime, never the
+        // URI itself.
+        AppLogger.info(TAG, "ACTION_VIEW scheme=${uri.scheme ?: "unknown"} " +
+            "mime=${type.substringBefore(';').take(64)}")
         copyUriToStaging(uri, type)?.let {
             out += PendingShare.Item(PendingShare.Item.Kind.ATTACHMENT, it)
         }
@@ -237,7 +248,9 @@ class ShareReceiverActivity : ComponentActivity() {
         } catch (e: Exception) {
             runCatching { part.delete() }
             runCatching { dest.delete() }
-            AppLogger.warning(TAG, "copyUriToStaging($uri): ${e.message}")
+            // Board 23: neither the external URI nor the exception message
+            // (which may embed a provider path) is written to the log.
+            AppLogger.warning(TAG, "copyUriToStaging failed: ${e.javaClass.simpleName}")
             null
         }
     }
