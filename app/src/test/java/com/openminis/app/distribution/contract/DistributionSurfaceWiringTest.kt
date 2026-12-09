@@ -218,8 +218,10 @@ class DistributionSurfaceWiringTest {
         assertFalse(s.contains("UPDATE_CHANNEL"))
         assertTrue(s.contains("create(\"github\")"))
         assertTrue(s.contains("MINIS_STORE_FILE"))
-        assertTrue(s.contains("versionCode = 252"))
-        assertTrue(s.contains("versionName = \"2.2.21\""))
+        // Pinning the exact number made every release break this test while still
+        // proving nothing about the defect it guards (an orphan update channel).
+        assertTrue(Regex("versionCode = \\d+").containsMatchIn(s))
+        assertTrue(Regex("versionName = \"\\d+\\.\\d+\\.\\d+\"").containsMatchIn(s))
         assertTrue(s.contains("targetSdk = 36"))
     }
 
