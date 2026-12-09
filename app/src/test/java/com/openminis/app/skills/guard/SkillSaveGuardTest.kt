@@ -92,7 +92,7 @@ class SkillSaveGuardTest {
         val s = f.readText()
         for (marker in listOf(
             "def screen_text(text):", "HIGH_RISK_PATTERNS", "HIDDEN_CODEPOINTS",
-            "BOUNDARY_NOTICE", '"risk": screen_text(text)',
+            "BOUNDARY_NOTICE", "\"risk\": screen_text(text)",
             "skill-guest-index", "[REVIEW: ", "security_boundary",
         )) {
             assertTrue("guest skills.py missing $marker", s.contains(marker))

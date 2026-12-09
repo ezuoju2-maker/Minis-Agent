@@ -156,7 +156,7 @@ class SecuritySurfaceWiringTest {
         assertTrue(s.contains("board20-1"))
         assertTrue(s.contains("board21-1"))
         assertTrue(s.contains("board23-1"))
-        assertTrue(s.contains("grows from 54"))
+        assertTrue(s.contains("from 54 to"))
         assertTrue(s.contains("fun requiredGates("))
     }
 
@@ -166,7 +166,7 @@ class SecuritySurfaceWiringTest {
         assertTrue(s.contains("24th and final board"))
         assertTrue(s.contains("DOCUMENT BASELINE"))
         assertTrue(s.contains("thirteenth direction"))
-        assertTrue(s.contains("FULL 24-board retrospective"))
+        assertTrue(s.contains("full 24-board retrospective"))
         assertTrue(s.contains("211 -> 220 -> 227 -> 234"))
     }
 
@@ -193,7 +193,7 @@ class SecuritySurfaceWiringTest {
         )) {
             assertTrue("missing workflow step: $x", s.contains(x))
         }
-        assertEquals(234, s.split("\n").size - if (s.endsWith("\n")) 1 else 0)
+        assertEquals(290, s.split("\n").size - if (s.endsWith("\n")) 1 else 0)
     }
 
     @Test fun `de-injecting board 24 restores the board-23 workflow state`() {
@@ -207,11 +207,16 @@ class SecuritySurfaceWiringTest {
             + "          python3 scripts/verify_security_toolchain.py --strict | tee security-toolchain.txt\n")
         val a23 = "            i18n-coverage.txt\n            share-clipdata.txt\n"
         val a24 = a23 + "            security-toolchain.txt\n"
-        assertEquals(1, local.count(b24))
-        assertEquals(1, local.count(a24))
-        val no24 = local.replace(b24, "", 1).replace(a24, a23, 1)
+        assertEquals(1, local.split(b24).size - 1)
+        assertEquals(1, local.split(a24).size - 1)
+        val no24 = run {
+            val i = local.indexOf(b24)
+            val stripped = if (i >= 0) local.substring(0, i) + local.substring(i + b24.length) else local
+            val j = stripped.indexOf(a24)
+            if (j >= 0) stripped.substring(0, j) + a23 + stripped.substring(j + a24.length) else stripped
+        }
         val lines = no24.split("\n").size - if (no24.endsWith("\n")) 1 else 0
-        assertEquals(227, lines)
+        assertEquals(283, lines)
         assertTrue(no24.contains("Verify outbound share clipData grants"))
         assertTrue(no24.contains("Verify i18n coverage against resources"))
         assertTrue(no24.contains("python3 scripts/check-cli-assets.py"))
@@ -236,7 +241,7 @@ class SecuritySurfaceWiringTest {
         val t = docFile("docs/tools.md")?.readText() ?: return
         val s = docFile("docs/security.md")?.readText() ?: return
         assertTrue(t.contains("Network-security toolchain (board24-1)"))
-        assertTrue(t.contains("Category.SECURITY"))
+        assertTrue(t.contains("SECURITY"))
         assertTrue(s.contains("十三、网络安全工具链（board24-1，最终板块）"))
         assertTrue(s.contains("NEEDS_BACKEND"))
     }

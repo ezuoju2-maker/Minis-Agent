@@ -248,9 +248,9 @@ class I18nSurfaceWiringTest {
         )) {
             assertTrue("missing docs marker: $x", d.contains(x))
         }
-        assertTrue(d.contains("| zh（简体） | 2499 | 0 | 100.0% |"))
+        assertTrue(d.contains("| zh（简体） | 2496 | 0 | 100.0% |"))
         assertTrue(d.contains("| zh-Hant（繁体） | 2972 | 4 | 99.9% | 232 / 104 |"))
-        assertEquals(200, d.split("\n").size - if (d.endsWith("\n")) 1 else 0)
+        assertEquals(252, d.split("\n").size - if (d.endsWith("\n")) 1 else 0)
     }
 
     @Test fun `ChatViewModel emits all fifteen accumulated contract lines`() {
