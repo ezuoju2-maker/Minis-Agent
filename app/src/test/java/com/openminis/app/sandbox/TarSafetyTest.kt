@@ -49,7 +49,46 @@ class TarSafetyTest {
     fun escapingSymlinkIsRejected() {
         val root = tempRoot()
         assertFalse(TarSafety.safeLinkTarget(root, "link", "../../etc/passwd"))
-        assertFalse(TarSafety.safeLinkTarget(root, "link", "/etc/passwd"))
+        // An absolute target is read relative to the rootfs, so it has to climb back out
+        // before it counts as an escape; a plain `/etc/passwd` is this image's passwd.
+        assertFalse(TarSafety.safeLinkTarget(root, "link", "/../etc/passwd"))
+        assertFalse(TarSafety.safeLinkTarget(root, "usr/bin/x", "/../../etc/shadow"))
+    }
+
+    /**
+     * Ubuntu's alternatives tree is built from absolute links; rejecting them made every
+     * rootfs extraction abort at `etc/alternatives/awk -> /usr/bin/mawk`.
+     */
+    @Test
+    fun absoluteLinkIntoTheImageIsAccepted() {
+        val root = tempRoot()
+        assertTrue(TarSafety.safeLinkTarget(root, "etc/alternatives/awk", "/usr/bin/mawk"))
+        assertEquals(
+            java.io.File(root, "usr/bin/mawk").canonicalPath,
+            TarSafety.linkDestination(root, "etc/alternatives/awk", "/usr/bin/mawk")?.canonicalPath,
+        )
+    }
+
+    @Test
+    fun absoluteLinkIsStoredRelativeSoTheHostCannotFollowItOut() {
+        val root = tempRoot()
+        val stored = TarSafety.storedLinkName(root, "etc/alternatives/awk", "/usr/bin/mawk")
+        assertEquals("../../usr/bin/mawk", stored)
+        val link = java.io.File(root, "etc/alternatives/awk")
+        link.parentFile.mkdirs()
+        Files.createSymbolicLink(link.toPath(), java.nio.file.Paths.get(stored!!))
+        assertFalse(stored.startsWith("/"))
+        // Resolving it from the host stays inside the rootfs.
+        assertEquals(
+            java.io.File(root, "usr/bin/mawk").canonicalPath,
+            link.canonicalPath,
+        )
+    }
+
+    @Test
+    fun selfReferentialLinkIsRejected() {
+        val root = tempRoot()
+        assertNull(TarSafety.linkDestination(root, "etc/alternatives/awk", "/etc/alternatives"))
     }
 
     @Test

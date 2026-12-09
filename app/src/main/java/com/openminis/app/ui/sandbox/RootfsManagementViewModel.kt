@@ -32,6 +32,17 @@ class RootfsManagementViewModel : ViewModel() {
     private var backupDir: File? = null
     private var progressJob: Job? = null
 
+    // Opening this screen used to leave the user staring at an "install" button for a
+    // container that is already inside the APK. Start it here instead; once per screen.
+    private var autoInstallStarted = false
+
+    private fun autoInstallIfNeeded(context: Context, manager: RootfsManager) {
+        if (autoInstallStarted || manager.isInstalled) return
+        if (_uiState.value.isProcessing) return
+        autoInstallStarted = true
+        install(context)
+    }
+
     private fun observeInstallProgress(manager: RootfsManager) {
         progressJob?.cancel()
         progressJob = viewModelScope.launch {
@@ -78,6 +89,8 @@ class RootfsManagementViewModel : ViewModel() {
                     _uiState.value = _uiState.value.copy(rootfsSize = size)
                 } catch (_: Exception) { }
             }
+        } else {
+            autoInstallIfNeeded(context, manager)
         }
     }
 

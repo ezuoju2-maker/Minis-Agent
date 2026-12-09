@@ -53,17 +53,48 @@ internal object TarSafety {
     }
 
     /**
-     * Symlinks and hard links may point anywhere in the archive, but their resolved target
-     * must stay inside [root]. Absolute link names and `..` chains are rejected outright.
+     * Resolves a link target to the file it designates inside [root], or null when it would
+     * escape. An absolute target is not an attack by itself: inside a container image
+     * `/usr/bin/mawk` means "this image's /usr/bin/mawk", and Ubuntu's alternatives tree is
+     * built entirely out of such links. It is read relative to [root] instead of the host.
      */
-    fun safeLinkTarget(root: File, entryName: String, linkName: String): Boolean {
-        if (linkName.isBlank()) return false
-        if (linkName.startsWith("/") || linkName.startsWith("\\")) return false
-        val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return false
-        val link = safeTarget(canonicalRoot, entryName) ?: return false
-        val parent = link.parentFile ?: return false
-        val resolved = runCatching { File(parent, linkName).canonicalFile }.getOrNull() ?: return false
+    fun linkDestination(root: File, entryName: String, linkName: String): File? {
+        val target = linkName.trim()
+        if (target.isEmpty()) return null
+        val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return null
+        val link = safeTarget(canonicalRoot, entryName) ?: return null
+        val parent = link.parentFile ?: return null
+        val absolute = target.startsWith("/") || target.startsWith("\\")
+        val base = if (absolute) canonicalRoot else parent
+        val relative = if (absolute) target.trimStart('/', '\\') else target
+        if (relative.isEmpty()) return null
+        // Lexical check first: a `..` chain that leaves the root is never acceptable, whether
+        // or not the directory it points at happens to exist yet.
+        val lexical = runCatching { File(base, relative).canonicalFile }.getOrNull() ?: return null
         val rootPath = canonicalRoot.path.trimEnd(File.separatorChar)
-        return resolved.path == rootPath || resolved.path.startsWith(rootPath + File.separator)
+        val inside = lexical.path == rootPath || lexical.path.startsWith(rootPath + File.separator)
+        if (!inside) return null
+        // A link must not point at the directory it lives in; that is a symlink loop, and the
+        // extractor would then create a link that resolves to its own parent.
+        if (lexical == parent) return null
+        return lexical
     }
+
+    /**
+     * The name to hand to the filesystem for an entry's symlink. Absolute targets are stored
+     * as the equivalent relative path: identical inside the guest, but the host can no longer
+     * follow it out of the rootfs while the app itself is reading the tree.
+     */
+    fun storedLinkName(root: File, entryName: String, linkName: String): String? {
+        val destination = linkDestination(root, entryName, linkName) ?: return null
+        val canonicalRoot = runCatching { root.canonicalFile }.getOrNull() ?: return null
+        val link = safeTarget(canonicalRoot, entryName) ?: return null
+        val parent = link.parentFile ?: return null
+        val relative = runCatching { parent.toPath().relativize(destination.toPath()).toString() }
+            .getOrNull() ?: return null
+        return relative.replace(File.separatorChar, '/').ifEmpty { null }
+    }
+
+    fun safeLinkTarget(root: File, entryName: String, linkName: String): Boolean =
+        linkDestination(root, entryName, linkName) != null
 }

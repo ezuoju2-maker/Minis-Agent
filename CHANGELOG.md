@@ -3,6 +3,20 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.21 (versionCode 252)
+
+- **沙盒（重要修复）**：rootfs 解压把所有绝对路径符号链接当成越界攻击拒绝，Ubuntu 镜像里的
+  `etc/alternatives/awk -> /usr/bin/mawk` 让安装第一步就抛错，结果所有沙盒命令全部不可用。
+  现在绝对链接按镜像内路径解析并落盘为等价相对链接，`..` 爬出 rootfs 的仍会中止解压。
+- **沙盒**：硬链接改为建立真正的硬链接（失败时退回复制并保留可执行位），不再把 `gunzip`、
+  `perl5.x` 这类入口复制成丢了权限的普通文件。
+- **沙盒**：安装流程自动执行——容器随包内置，首次启动在后台解压，打开设置页也不再要求
+  先点「安装」；同一版本只自动尝试一次，失败后不反复重试。
+- **沙盒**：安装加互斥锁，启动路径与设置页同时触发不会并发解压同一个目录。
+- **沙盒**：解压前检查可用空间（要求 512 MB），不足时直接报出还需多少，而不是写到一半失败。
+- **测试**：`TarExtractionTest` 过去测的是手写的解压副本，现在直接调用生产实现；新增绝对链接、
+  越界链接、硬链接权限三组回归。
+
 ## 2.2.20 (versionCode 251)
 
 - **主循环**：运行预算增加 token 维度（主代理 5M / 子代理 1M），预算压力取轮次、工具、时长、token

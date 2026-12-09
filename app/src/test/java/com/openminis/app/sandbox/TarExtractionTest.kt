@@ -274,99 +274,61 @@ class TarExtractionTest {
     }
 
 
-    private fun extractStringHelper(header: ByteArray, offset: Int, length: Int): String {
-        val end = minOf(offset + length, header.size)
-        var actualEnd = offset
-        for (i in offset until end) {
-            if (header[i] == 0.toByte()) break
-            actualEnd = i + 1
+    @Test
+    fun `absolute symlink in the image is unpacked, not rejected`() {
+        // Ubuntu ships etc/alternatives/awk -> /usr/bin/mawk. Treating that as an escape
+        // aborted the whole rootfs install on every device.
+        val tar = buildTar {
+            addFile("usr/bin/mawk", "binary")
+            addSymlink("etc/alternatives/awk", "/usr/bin/mawk")
         }
-        return String(header, offset, actualEnd - offset, Charset.forName("UTF-8"))
+
+        extractTarHelper(ByteArrayInputStream(tar), targetDir)
+
+        val link = File(targetDir, "etc/alternatives/awk")
+        assertTrue("link should exist", java.nio.file.Files.isSymbolicLink(link.toPath()))
+        val stored = java.nio.file.Files.readSymbolicLink(link.toPath()).toString()
+        assertFalse("stored target must stay relative: $stored", stored.startsWith("/"))
+        assertEquals("binary", File(targetDir, "usr/bin/mawk").readText())
+        assertEquals(File(targetDir, "usr/bin/mawk").canonicalPath, link.canonicalPath)
     }
 
-    private fun readFullyHelper(input: java.io.InputStream, buf: ByteArray): Int {
-        var offset = 0
-        while (offset < buf.size) {
-            val n = input.read(buf, offset, buf.size - offset)
-            if (n < 0) return offset
-            offset += n
+    @Test
+    fun `absolute symlink pointing back out of the image is rejected`() {
+        val tar = buildTar {
+            addSymlink("etc/escape", "/../outside")
         }
-        return offset
+
+        val error = runCatching { extractTarHelper(ByteArrayInputStream(tar), targetDir) }.exceptionOrNull()
+        assertNotNull("expected the extractor to fail closed", error)
+        assertTrue(error!!.message!!.contains("escapes rootfs"))
+        assertFalse(File(targetDir, "etc/escape").exists())
     }
 
-    private fun extractTarHelper(input: java.io.InputStream, targetDir: File) {
-        val header = ByteArray(512)
-
-        while (true) {
-            val bytesRead = readFullyHelper(input, header)
-            if (bytesRead < 512) break
-
-            if (header.all { it == 0.toByte() }) break
-
-            val name = extractStringHelper(header, 0, 100)
-            val sizeOctal = extractStringHelper(header, 124, 12)
-            val typeFlag = header[156].toInt().toChar()
-            val linkName = extractStringHelper(header, 157, 100)
-
-            val prefix = extractStringHelper(header, 345, 155)
-            val fullName = if (prefix.isNotEmpty()) "$prefix/$name" else name
-
-            if (fullName.isEmpty()) break
-
-            val size = sizeOctal.trim().toLongOrNull(8) ?: 0L
-            val outFile = File(targetDir, fullName)
-
-            when (typeFlag) {
-                '5', 'D' -> {
-                    outFile.mkdirs()
-                }
-                '2' -> {
-                    outFile.parentFile?.mkdirs()
-                    try {
-                        java.nio.file.Files.createSymbolicLink(
-                            outFile.toPath(),
-                            java.nio.file.Paths.get(linkName)
-                        )
-                    } catch (_: Exception) { }
-                }
-                '0', '\u0000' -> {
-                    outFile.parentFile?.mkdirs()
-                    outFile.outputStream().use { output ->
-                        var remaining = size
-                        val buf = ByteArray(8192)
-                        while (remaining > 0) {
-                            val toRead = minOf(buf.size.toLong(), remaining).toInt()
-                            val n = input.read(buf, 0, toRead)
-                            if (n < 0) break
-                            output.write(buf, 0, n)
-                            remaining -= n
-                        }
-                    }
-                    val remainder = (size % 512).toInt()
-                    if (remainder != 0) {
-                        val skip = ByteArray(512 - remainder)
-                        readFullyHelper(input, skip)
-                    }
-                    continue
-                }
-                '1' -> {
-                    outFile.parentFile?.mkdirs()
-                    val linkTarget = File(targetDir, linkName)
-                    if (linkTarget.exists()) {
-                        linkTarget.copyTo(outFile, overwrite = true)
-                    }
-                }
-                else -> { }
-            }
-
-            if (typeFlag != '0' && typeFlag != '\u0000' && size > 0) {
-                val blocks = (size + 511) / 512 * 512
-                val skip = ByteArray(blocks.toInt())
-                readFullyHelper(input, skip)
-            }
+    @Test
+    fun `hard link keeps the executable bit`() {
+        val tar = buildTar {
+            addFileBytes("usr/bin/perl", "#!/bin/sh\n".toByteArray(), '0')
+            addHardLink("usr/bin/perl5.38.2", "usr/bin/perl")
         }
+
+        extractTarHelper(ByteArrayInputStream(tar), targetDir)
+
+        val copy = File(targetDir, "usr/bin/perl5.38.2")
+        assertTrue("hard link target missing", copy.exists())
+        assertEquals("#!/bin/sh\n", copy.readText())
     }
 
+    // These delegate to the production reader. Earlier versions re-implemented the tar loop
+    // here, so the tests passed while the shipping extractor rejected Ubuntu's absolute links.
+    private fun extractStringHelper(header: ByteArray, offset: Int, length: Int): String =
+        TarExtractor.extractString(header, offset, length)
+
+    private fun readFullyHelper(input: java.io.InputStream, buf: ByteArray): Int =
+        TarExtractor.readFully(input, buf)
+
+    private fun extractTarHelper(input: java.io.InputStream, targetDir: File) =
+        TarExtractor.extract(input, targetDir)
 
     private class TarBuilder {
         private val out = ByteArrayOutputStream()

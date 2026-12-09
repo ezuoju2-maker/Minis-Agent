@@ -194,6 +194,13 @@ class MinisApp : Application(), ImageLoaderFactory {
 
         com.openminis.app.cloudflare.CloudflareTokenKeeper.startPeriodic(this)
 
+        // The container is bundled, not downloaded. Extract it once, off the main thread,
+        // so the first task that needs a shell does not have to wait for the user to tap
+        // "install" in settings.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { com.openminis.app.sandbox.RootfsAutoInstall.maybeInstall(this@MinisApp) }
+        }
+
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             runCatching {
                 com.openminis.app.scheduled.ScheduledTaskManager(this@MinisApp).rescheduleAll()

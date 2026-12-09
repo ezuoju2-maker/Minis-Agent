@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -12,7 +14,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FilterInputStream
 import java.io.InputStream
-import java.nio.charset.Charset
 import java.util.zip.GZIPInputStream
 
 sealed class RootfsInstallState {
@@ -40,16 +41,36 @@ class RootfsManager private constructor(private val context: Context) {
     )
     val installState: StateFlow<RootfsInstallState> = _installState.asStateFlow()
 
-    suspend fun installIfNeeded() = withContext(Dispatchers.IO) {
+    // Two callers can ask for the rootfs at once — the boot path and the settings screen —
+    // and both would extract into the same directory. Serialise, and re-read the state inside.
+    private val installMutex = Mutex()
+
+    suspend fun installIfNeeded() = installMutex.withLock {
+        withContext(Dispatchers.IO) { installLocked() }
+    }
+
+    private suspend fun installLocked() {
         if (isInstalled) {
             Log.d(TAG, "Rootfs already installed at $rootfsDir")
             _installState.value = RootfsInstallState.Installed
-            return@withContext
+            return
         }
 
         try {
             _installState.value = RootfsInstallState.Preparing
             Log.i(TAG, "Installing Ubuntu 24.04 rootfs...")
+
+            // Extracting 96 MB of small files costs far more than 96 MB of blocks, and the
+            // failure mode when the volume is full is an opaque write error halfway through.
+            // Check first so the message can name the number instead.
+            val free = runCatching { context.filesDir.usableSpace }.getOrDefault(Long.MAX_VALUE)
+            if (free < MIN_FREE_BYTES_FOR_ROOTFS) {
+                throw java.io.IOException(
+                    "not enough storage: the container needs about " +
+                        "${MIN_FREE_BYTES_FOR_ROOTFS / (1024 * 1024)} MB free, only " +
+                        "${free / (1024 * 1024)} MB left"
+                )
+            }
 
             if (rootfsDir.exists()) {
                 rootfsDir.deleteRecursively()
@@ -477,124 +498,15 @@ class RootfsManager private constructor(private val context: Context) {
     }
 
 
-    internal fun extractTar(input: InputStream, targetDir: File) {
-        val header = ByteArray(512)
-        val limits = TarSafety.Limits()
+    // Kept as thin delegates so the instrumented tests and the installer share one reader.
+    internal fun extractTar(input: InputStream, targetDir: File) = TarExtractor.extract(input, targetDir)
 
-        while (true) {
-            val bytesRead = readFully(input, header)
-            if (bytesRead < 512) break
+    internal fun extractString(header: ByteArray, offset: Int, length: Int): String =
+        TarExtractor.extractString(header, offset, length)
 
-            if (header.all { it == 0.toByte() }) break
+    internal fun readFully(input: InputStream, buf: ByteArray): Int = TarExtractor.readFully(input, buf)
 
-            val name = extractString(header, 0, 100)
-            val modeOctal = extractString(header, 100, 8)
-            val sizeOctal = extractString(header, 124, 12)
-            val typeFlag = header[156].toInt().toChar()
-            val linkName = extractString(header, 157, 100)
-            val mode = modeOctal.trim().toIntOrNull(8) ?: 0
-
-            val prefix = extractString(header, 345, 155)
-            val fullName = if (prefix.isNotEmpty()) "$prefix/$name" else name
-
-            if (fullName.isEmpty()) break
-
-            val size = sizeOctal.trim().toLongOrNull(8) ?: 0L
-            // Fail closed on any entry that escapes the rootfs, on oversized entries and on
-            // archives with too many entries. A half-extracted tree is deleted by the caller.
-            limits.record(size)
-            val outFile = TarSafety.safeTarget(targetDir, fullName)
-                ?: throw java.io.IOException("tar entry escapes rootfs: $fullName")
-
-            when (typeFlag) {
-                '5', 'D' -> {
-                    if (!outFile.mkdirs() && !outFile.isDirectory) {
-                        throw java.io.IOException("cannot create directory entry: $fullName")
-                    }
-                }
-                '2' -> {
-                    if (!TarSafety.safeLinkTarget(targetDir, fullName, linkName)) {
-                        throw java.io.IOException("tar symlink escapes rootfs: $fullName -> $linkName")
-                    }
-                    outFile.parentFile?.mkdirs()
-                    java.nio.file.Files.createSymbolicLink(
-                        outFile.toPath(),
-                        java.nio.file.Paths.get(linkName)
-                    )
-                }
-                '0', '\u0000' -> {
-                    outFile.parentFile?.mkdirs()
-                    outFile.outputStream().use { output ->
-                        var remaining = size
-                        val buf = ByteArray(8192)
-                        while (remaining > 0) {
-                            val toRead = minOf(buf.size.toLong(), remaining).toInt()
-                            val n = input.read(buf, 0, toRead)
-                            if (n < 0) break
-                            output.write(buf, 0, n)
-                            remaining -= n
-                        }
-                    }
-                    if (mode and 0b001_001_001 != 0) {
-                        outFile.setExecutable(true, false)
-                    }
-                    val remainder = (size % 512).toInt()
-                    if (remainder != 0) {
-                        skipFully(input, (512 - remainder).toLong())
-                    }
-                    continue
-                }
-                '1' -> {
-                    if (!TarSafety.safeLinkTarget(targetDir, fullName, linkName)) {
-                        throw java.io.IOException("tar hardlink escapes rootfs: $fullName -> $linkName")
-                    }
-                    outFile.parentFile?.mkdirs()
-                    val linkTarget = TarSafety.safeTarget(targetDir, linkName)
-                    if (linkTarget != null && linkTarget.exists()) {
-                        linkTarget.copyTo(outFile, overwrite = true)
-                    }
-                }
-                else -> {
-                }
-            }
-
-            if (typeFlag != '0' && typeFlag != '\u0000' && size > 0) {
-                val blocks = (size + 511) / 512 * 512
-                skipFully(input, blocks)
-            }
-        }
-    }
-
-    internal fun extractString(header: ByteArray, offset: Int, length: Int): String {
-        val end = minOf(offset + length, header.size)
-        var actualEnd = offset
-        for (i in offset until end) {
-            if (header[i] == 0.toByte()) break
-            actualEnd = i + 1
-        }
-        return String(header, offset, actualEnd - offset, Charset.forName("UTF-8"))
-    }
-
-    internal fun readFully(input: InputStream, buf: ByteArray): Int {
-        var offset = 0
-        while (offset < buf.size) {
-            val n = input.read(buf, offset, buf.size - offset)
-            if (n < 0) return offset
-            offset += n
-        }
-        return offset
-    }
-
-    internal fun skipFully(input: InputStream, count: Long) {
-        var remaining = count
-        val buf = ByteArray(8192)
-        while (remaining > 0) {
-            val toRead = minOf(buf.size.toLong(), remaining).toInt()
-            val n = input.read(buf, 0, toRead)
-            if (n < 0) break
-            remaining -= n
-        }
-    }
+    internal fun skipFully(input: InputStream, count: Long) = TarExtractor.skipFully(input, count)
 
     private class ProgressInputStream(
         inner: InputStream,
@@ -698,6 +610,7 @@ class RootfsManager private constructor(private val context: Context) {
             return sb.toString().trim()
         }
         private const val ARCH = "aarch64"
+        private const val MIN_FREE_BYTES_FOR_ROOTFS = 512L * 1024 * 1024
         private const val ROOTFS_ASSET = "ubuntu-24.04-rootfs.tar.gz"
         private const val ROOTFS_ASSET_TAR = "ubuntu-24.04-rootfs.tar"
         private const val PROOT_ASSET = "proot-aarch64"
