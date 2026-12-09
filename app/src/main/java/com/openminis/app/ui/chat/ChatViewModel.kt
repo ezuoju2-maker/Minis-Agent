@@ -8116,9 +8116,7 @@ class ChatViewModel(
                     viewModelScope.launch(Dispatchers.IO) {
                         chatRepository.appendMessage(nudgeSid, "user", """[{"type":"text","value":${escapeJson(nudge)}}]""")
                     }
-                    withContext(Dispatchers.Main) {
-                        updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
-                    }
+                    postAssistantPreview(assistantId, accumulatedText, allToolBlocks)
                     AppLogger.info(
                         TAG_STREAM,
                         "⏰[ScheduledPreempt] model stopped after an inserted scheduled fire — sent the one-shot resume nudge (turn=$turn)",
@@ -8134,9 +8132,7 @@ class ChatViewModel(
                     )
                 ) {
                     AppLogger.info(TAG, "[subagent_task] steer arrived at loop end — continuing for another turn (turn=${turn + 1}/$turnCap)")
-                    withContext(Dispatchers.Main) {
-                        updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
-                    }
+                    postAssistantPreview(assistantId, accumulatedText, allToolBlocks)
                     _canResume.value = false
                     continue
                 }
@@ -11189,6 +11185,22 @@ class ChatViewModel(
     }
 
     internal fun clearDelegateOverride(toolId: String) { delegateBlockOverrides.remove(toolId) }
+
+    /**
+     * Flush the in-flight preview without suspending the loop.
+     *
+     * The two call sites that used `withContext(Dispatchers.Main)` sat on the hot path
+     * between a model turn and the next request, and each one forced the 2,000-line
+     * loop into another state-machine resume point. The preview is eventually
+     * consistent by design — a later append overwrites it — so a posted write is
+     * enough and the loop no longer suspends there.
+     */
+    private val previewHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun postAssistantPreview(id: String, text: String, blocks: List<AssistantBlock>) {
+        val snapshot = blocks.toList()
+        previewHandler.post { updateAssistantMessage(id, text, true, snapshot) }
+    }
 
     private fun updateAssistantMessage(
         id: String,

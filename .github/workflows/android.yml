@@ -75,31 +75,6 @@ jobs:
             gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release edit latest-build --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
-      # Chat delivery: the sandbox egress cannot reach GitHub's binary CDNs,
-      # but raw.githubusercontent.com is reachable. Publish the SAME APK bytes
-      # as small chunks on an orphan branch so the chat copy is byte-identical
-      # to the Release asset. Pushing a non-v branch does not retrigger CI.
-      - name: Publish chunked APK for chat delivery
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          APK=$(ls app/build/outputs/apk/github/debug/*.apk 2>/dev/null | head -1)
-          if [ -z "$APK" ]; then APK=$(ls app/build/outputs/apk/*/debug/*.apk | head -1); fi
-          WORK="$RUNNER_TEMP/apk-delivery"
-          rm -rf "$WORK"; mkdir -p "$WORK"
-          split -b 16m "$APK" "$WORK/app-github-debug.apk.part"
-          HASH=$(sha256sum "$APK" | cut -d' ' -f1)
-          echo "$HASH  app-github-debug.apk" > "$WORK/SHA256SUMS"
-          cd "$WORK"
-          git init -q -b deliverable
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git add -A
-          git commit -q -m "deliver: chunked debug APK for ${GITHUB_SHA:0:7}"
-          git push -q -f origin deliverable
   # Board 1 regression: the dex method limit is not visible to unit tests. A method
   # that ART refuses to verify still compiles, still passes `assemble`, and only
   # fails when the class is loaded on a device. This job loads the built APK on the
