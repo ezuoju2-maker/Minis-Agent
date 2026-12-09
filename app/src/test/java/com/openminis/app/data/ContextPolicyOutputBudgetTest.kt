@@ -51,9 +51,10 @@ class ContextPolicyOutputBudgetTest {
 
     @Test
     fun `a 32K ceiling on a small window still leaves an ordered ladder`() {
+        // 48K sits in the exhausted-only tier, which reserves 10K below the window.
         val p48 = ContextPolicy.forContextWindow(48_000, 32_768)
-        assertEquals(19_424, p48.offloadThreshold)
-        assertEquals(9_424, p48.offloadTarget)
+        assertEquals(13_424, p48.offloadThreshold)
+        assertEquals(8_424, p48.offloadTarget)
         assertEquals(0, p48.compactThreshold)
     }
 
