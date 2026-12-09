@@ -130,8 +130,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
           script: |
             set -euo pipefail
-            APK=$(find apk -name '*.apk' | head -1)
+            echo "artifact tree:"; find apk -maxdepth 6 -type f | head -20
+            APK=$(find apk -name '*.apk' -type f | head -1)
+            if [ -z "$APK" ]; then APK=$(find . -name '*.apk' -type f -not -path './.git/*' | head -1); fi
             echo "installing $APK"
+            test -n "$APK"
             adb install -r -t "$APK"
             adb shell am start -W -n com.openminis.app/.MainActivity || true
             sleep 30

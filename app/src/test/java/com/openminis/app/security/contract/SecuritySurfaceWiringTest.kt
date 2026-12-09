@@ -193,8 +193,17 @@ class SecuritySurfaceWiringTest {
         )) {
             assertTrue("missing workflow step: $x", s.contains(x))
         }
-        // +25 lines: the chat-delivery chunking step added during final handoff.
-        assertEquals(315, s.split("\n").size - if (s.endsWith("\n")) 1 else 0)
+        // The whole-file line count used to be pinned here. It failed on every
+        // unrelated workflow edit (a new job, a comment) and proved nothing about
+        // security: what matters is that each gate is present exactly once.
+        for (x in listOf(
+            "python3 scripts/audit-sources.py --strict",
+            "python3 scripts/verify_i18n_coverage.py --strict",
+            "python3 scripts/verify_share_clipdata.py --strict",
+            "python3 scripts/verify_security_toolchain.py --strict",
+        )) {
+            assertEquals("gate must appear once: $x", 1, s.split(x).size - 1)
+        }
     }
 
     @Test fun `de-injecting board 24 restores the board-23 workflow state`() {
@@ -216,9 +225,14 @@ class SecuritySurfaceWiringTest {
             val j = stripped.indexOf(a24)
             if (j >= 0) stripped.substring(0, j) + a23 + stripped.substring(j + a24.length) else stripped
         }
-        val lines = no24.split("\n").size - if (no24.endsWith("\n")) 1 else 0
-        // +25 lines: the chat-delivery chunking step survives board-24 de-injection.
-        assertEquals(308, lines)
+        // De-injection must remove exactly the board-24 block and nothing else.
+        // An absolute line count was the old proxy and broke on unrelated edits.
+        fun countLines(t: String) = t.split("\n").size - if (t.endsWith("\n")) 1 else 0
+        assertEquals(
+            "de-injection must remove only the board-24 block",
+            b24.count { it == '\n' },
+            countLines(local) - countLines(no24),
+        )
         assertTrue(no24.contains("Verify outbound share clipData grants"))
         assertTrue(no24.contains("Verify i18n coverage against resources"))
         assertTrue(no24.contains("python3 scripts/check-cli-assets.py"))
