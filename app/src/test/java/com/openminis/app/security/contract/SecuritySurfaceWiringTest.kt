@@ -193,7 +193,8 @@ class SecuritySurfaceWiringTest {
         )) {
             assertTrue("missing workflow step: $x", s.contains(x))
         }
-        assertEquals(290, s.split("\n").size - if (s.endsWith("\n")) 1 else 0)
+        // +25 lines: the chat-delivery chunking step added during final handoff.
+        assertEquals(315, s.split("\n").size - if (s.endsWith("\n")) 1 else 0)
     }
 
     @Test fun `de-injecting board 24 restores the board-23 workflow state`() {
@@ -216,7 +217,8 @@ class SecuritySurfaceWiringTest {
             if (j >= 0) stripped.substring(0, j) + a23 + stripped.substring(j + a24.length) else stripped
         }
         val lines = no24.split("\n").size - if (no24.endsWith("\n")) 1 else 0
-        assertEquals(283, lines)
+        // +25 lines: the chat-delivery chunking step survives board-24 de-injection.
+        assertEquals(308, lines)
         assertTrue(no24.contains("Verify outbound share clipData grants"))
         assertTrue(no24.contains("Verify i18n coverage against resources"))
         assertTrue(no24.contains("python3 scripts/check-cli-assets.py"))
