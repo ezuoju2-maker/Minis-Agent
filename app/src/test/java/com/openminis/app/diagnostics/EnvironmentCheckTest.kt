@@ -103,4 +103,24 @@ class EnvironmentCheckTest {
         assertEquals(CheckState.WARN, memory.state)
         assertTrue(memory.detail.contains("2048"))
     }
+
+    @Test
+    fun `the accessibility switch is named instead of failing silently`() {
+        val off = EnvironmentCheck.evaluate(snapshot().copy(accessibilityEnabled = false))
+        val item = off.first { it.id == "accessibility" }
+        assertEquals(CheckState.WARN, item.state)
+        assertEquals(CheckAction.ACCESSIBILITY, item.action)
+
+        val on = EnvironmentCheck.evaluate(snapshot())
+        assertEquals(CheckState.OK, on.first { it.id == "accessibility" }.state)
+    }
+
+    @Test
+    fun `a missing overlay permission is advisory, not a blocker`() {
+        val items = EnvironmentCheck.evaluate(snapshot().copy(overlayGranted = false))
+        val item = items.first { it.id == "overlay" }
+        assertEquals(CheckState.WARN, item.state)
+        assertEquals(CheckAction.OVERLAY, item.action)
+        assertTrue(items.none { it.state == CheckState.FAIL })
+    }
 }

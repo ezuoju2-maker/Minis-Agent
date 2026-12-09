@@ -9,7 +9,7 @@ import com.openminis.app.observability.TraceRedaction
  * are exactly the fields that would leak a token into a trace or an eval
  * dataset. Free-text fields are additionally scrubbed of URL fragments and
  * HTML tags. Only the host and bounded numeric/structural metadata are kept —
- * the same contract `SandboxAuditLine` established on board 8.
+ * the same contract `SandboxAuditLine` established.
  */
 object WebFetchAuditLine {
 

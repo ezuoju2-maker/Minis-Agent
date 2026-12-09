@@ -59,7 +59,7 @@ class ObservabilityContractTest {
         for (marker in listOf(
             "## The model", "## W3C context and GenAI attributes",
             "## Redaction and bounds", "## The migration bridge",
-            "## Wiring matrix (boards 1", "## Known gaps",
+            "## Wiring matrix", "## Known gaps",
             "retry", "traceparent", "SENSITIVE_KEYS", "toRunTrace",
         )) {
             assertTrue("docs/observability.md missing $marker", d.contains(marker))
@@ -77,8 +77,8 @@ class ObservabilityContractTest {
         val r = listOf(File("../docs/roadmap.md"), File("docs/roadmap.md"))
             .firstOrNull { it.isFile }?.readText().orEmpty()
         if (r.isNotEmpty()) {
-            assertTrue(r.contains("docs/observability.md"))
-            assertTrue(r.contains("partly done"))
+            assertTrue(r.contains("observability.md"))
+            assertTrue(r.contains("Still missing"))
         }
     }
 }

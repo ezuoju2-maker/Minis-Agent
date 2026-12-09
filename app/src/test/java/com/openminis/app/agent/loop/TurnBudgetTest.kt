@@ -18,12 +18,14 @@ class TurnBudgetTest {
         tools: Int = 10,
         wallMs: Long = 1_000L,
         failures: Int = 4,
+        tokens: Long = 5_000_000L,
         clock: Clock = Clock(),
     ) = TurnBudget(
         maxTurns = turns,
         maxToolCalls = tools,
         maxWallClockMs = wallMs,
         maxConsecutiveFailures = failures,
+        maxTokens = tokens,
         clock = clock::read,
         startAt = clock.now,
     )
@@ -163,6 +165,60 @@ class TurnBudgetTest {
     fun `sub-agent defaults are tighter than the main agent`() {
         assertTrue(TurnBudget.SUBAGENT_MAX_TOOL_CALLS < TurnBudget.DEFAULT_MAX_TOOL_CALLS)
         assertTrue(TurnBudget.SUBAGENT_MAX_WALL_CLOCK_MS < TurnBudget.DEFAULT_MAX_WALL_CLOCK_MS)
+        assertTrue(TurnBudget.SUBAGENT_MAX_TOKENS < TurnBudget.DEFAULT_MAX_TOKENS)
         assertNotNull(TurnBudget.noticeText(BudgetPressure.EXHAUSTED, budget().snapshot(10)))
+    }
+
+    @Test
+    fun `token pressure follows the same 70 90 ladder`() {
+        val b = budget(tokens = 100_000L)
+        b.noteTokens(69_999L)
+        assertEquals(BudgetPressure.NORMAL, b.snapshot(0).pressure)
+        b.noteTokens(1L)
+        assertEquals(BudgetPressure.WRAP_UP, b.snapshot(0).pressure)
+        b.noteTokens(20_000L)
+        assertEquals(BudgetPressure.CRITICAL, b.snapshot(0).pressure)
+        b.noteTokens(10_000L)
+        val snap = b.snapshot(0)
+        assertEquals(BudgetPressure.EXHAUSTED, snap.pressure)
+        assertEquals("token-cap", snap.reason)
+        assertEquals(0L, snap.tokensLeft)
+    }
+
+    @Test
+    fun `the binding resource decides, not the average`() {
+        val clock = Clock()
+        // Tokens at 99%, time at 1%, turns at 0%: the average is comfortable, the run is not.
+        val b = budget(turns = 100, tools = 100, wallMs = 100_000L, tokens = 100_000L, clock = clock)
+        b.noteTokens(99_000L)
+        clock.now = 1_000L
+        val snap = b.snapshot(0)
+        assertEquals(BudgetPressure.CRITICAL, snap.pressure)
+        assertEquals(1_000L, snap.tokensLeft)
+    }
+
+    @Test
+    fun `token counts are reported once per turn and ignored when non-positive`() {
+        val b = budget(tokens = 1_000L)
+        b.noteTokens(-5L)
+        b.noteTokens(0L)
+        assertEquals(0L, b.snapshot(0).tokensUsed)
+        b.noteTokens(400L)
+        b.noteTokens(400L)
+        assertEquals(800L, b.snapshot(0).tokensUsed)
+        assertEquals(200L, b.snapshot(0).tokensLeft)
+    }
+
+    @Test
+    fun `notice text compacts large token counts`() {
+        assertEquals("0", TurnBudget.compactTokens(-1L))
+        assertEquals("999", TurnBudget.compactTokens(999L))
+        assertEquals("12k", TurnBudget.compactTokens(12_300L))
+        assertEquals("1.3M", TurnBudget.compactTokens(1_250_000L))
+
+        val b = budget(tokens = 100_000L)
+        b.noteTokens(95_000L)
+        val notice = TurnBudget.noticeText(BudgetPressure.CRITICAL, b.snapshot(0))
+        assertTrue(notice.contains("5k tokens"))
     }
 }

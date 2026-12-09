@@ -6,7 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Cross-server isolation for MCP tools (board 12).
+ * Cross-server isolation for MCP tools.
  *
  * Capability negotiation answers "may this method run on this server". It does
  * not answer "did the argument on server B come from a tool result on server

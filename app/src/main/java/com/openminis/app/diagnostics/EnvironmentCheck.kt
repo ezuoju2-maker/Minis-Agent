@@ -8,7 +8,7 @@ package com.openminis.app.diagnostics
  */
 enum class CheckState { OK, WARN, FAIL }
 
-enum class CheckAction { NONE, NOTIFICATIONS, BATTERY_OPTIMIZATION, STORAGE, APP_INFO }
+enum class CheckAction { NONE, NOTIFICATIONS, BATTERY_OPTIMIZATION, STORAGE, APP_INFO, ACCESSIBILITY, OVERLAY }
 
 data class CheckItem(
     val id: String,
@@ -31,6 +31,10 @@ data class Snapshot(
     val rootfsHasShell: Boolean,
     val isLowRamDevice: Boolean,
     val deviceRamMb: Long,
+    /** The app's own accessibility service is in the system's enabled list. */
+    val accessibilityEnabled: Boolean = true,
+    /** SYSTEM_ALERT_WINDOW granted; the floating run status is the visible symptom. */
+    val overlayGranted: Boolean = true,
 )
 
 object EnvironmentCheck {
@@ -151,6 +155,35 @@ object EnvironmentCheck {
         } else {
             add(ok("memory", "内存", "设备约 ${s.deviceRamMb} MB RAM"))
         }
+
+        // Device control is the feature users most often report as "broken" and the actual
+        // cause is one of these two switches, both of which live three menus deep in system
+        // settings. Checking them here turns a silent no-op into a named blocker.
+        add(
+            if (s.accessibilityEnabled) {
+                ok("accessibility", "无障碍服务", "已开启，可以操作其他应用")
+            } else {
+                warn(
+                    "accessibility",
+                    "无障碍服务未开启",
+                    "跨应用点击、读取界面、自动操作都依赖它。未开启时这些工具会直接报错，其他功能不受影响。",
+                    CheckAction.ACCESSIBILITY,
+                )
+            },
+        )
+
+        add(
+            if (s.overlayGranted) {
+                ok("overlay", "悬浮窗", "已允许，可在其他应用上显示运行状态")
+            } else {
+                warn(
+                    "overlay",
+                    "悬浮窗未授权",
+                    "不授权也能正常使用，只是运行状态和停止按钮不会悬浮在其他应用之上。",
+                    CheckAction.OVERLAY,
+                )
+            },
+        )
     }
 
     fun summary(items: List<CheckItem>): String {
