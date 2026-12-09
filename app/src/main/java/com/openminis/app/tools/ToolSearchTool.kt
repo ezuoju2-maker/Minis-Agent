@@ -51,6 +51,8 @@ object ToolSearchTool {
                         "beautifulsoup4, pandoc, poppler, tesseract, ffmpeg, imagemagick, node, " +
                         "gcc, ripgrep, jq, sqlite3). Use shell_execute, or `minis-sandbox add` to install a package. ")
                     append(ToolCatalog.promptIndex())
+                    val hint = DomainToolIndex.hintFor(query)
+                    if (hint.isNotEmpty()) append('\n').append(hint)
                 },
                 true,
                 toolTitle = title,
@@ -68,6 +70,8 @@ object ToolSearchTool {
                         .append(" relevance=").append(hit.score).append("]\n")
                 }
                 append("Call the named tool directly. For sandbox commands, run them through shell_execute.")
+                val hint = DomainToolIndex.hintFor(query)
+                if (hint.isNotEmpty()) append('\n').append(hint)
             }.trimEnd(),
             true,
             toolTitle = title,
