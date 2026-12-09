@@ -19,6 +19,7 @@ class TurnDecisionEngineTest {
         scheduled: Boolean = false,
         steer: Boolean = false,
         verification: Boolean = false,
+        planUnfinished: Boolean = false,
         goalActive: Boolean = false,
         goalSatisfied: Boolean = false,
         sent: Boolean = false,
@@ -33,6 +34,7 @@ class TurnDecisionEngineTest {
         scheduledResumeNudgeOwed = scheduled,
         steerPending = steer,
         verificationNeeded = verification,
+        planUnfinished = planUnfinished,
         goalActive = goalActive,
         goalSatisfied = goalSatisfied,
         verificationSent = sent,
@@ -192,6 +194,18 @@ class TurnDecisionEngineTest {
         assertEquals(
             "no-tool-calls",
             TurnDecisionEngine.evaluate(signals(goalActive = true, goalSatisfied = true, sent = true)).reason,
+        )
+    }
+
+    @Test
+    fun `an unfinished plan earns one verification turn`() {
+        assertEquals(
+            "completion-verification",
+            TurnDecisionEngine.evaluate(signals(planUnfinished = true)).reason,
+        )
+        assertEquals(
+            "no-tool-calls",
+            TurnDecisionEngine.evaluate(signals(planUnfinished = true, sent = true)).reason,
         )
     }
 

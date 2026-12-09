@@ -31,6 +31,7 @@ data class TurnSignals(
     val scheduledResumeNudgeOwed: Boolean = false,
     val steerPending: Boolean = false,
     val verificationNeeded: Boolean = false,
+    val planUnfinished: Boolean = false,
     val goalActive: Boolean = false,
     val goalSatisfied: Boolean = false,
     val verificationSent: Boolean = false,
@@ -107,10 +108,10 @@ object TurnDecisionEngine {
         // 8. A steer arrived at the end of the turn.
         if (s.steerPending) return cont("steer")
         // 9. Completion gate. At most one verification turn per run: an active
-        //    goal, or a success claim over failed tools, is checked before the
-        //    answer is accepted. Deterministic, no extra model judgement call.
+        //    goal, a success claim over failed tools, or a plan the model itself
+        //    left unfinished, is checked before the answer is accepted.
         if (!s.verificationSent &&
-            (s.verificationNeeded || (s.goalActive && !s.goalSatisfied))
+            (s.verificationNeeded || s.planUnfinished || (s.goalActive && !s.goalSatisfied))
         ) return cont("completion-verification")
         // 10. The verification turn was spent and the goal is still open. Ending
         //     normally here would report unfinished work as a clean success.

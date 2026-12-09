@@ -85,7 +85,7 @@ pins the order today (as a source contract, because the body is still inline).
 | 6 | Sub-agent closing request due | one-shot closing nudge, tools withdrawn, continue |
 | 7 | Scheduled fire owed a resume | resume nudge, continue |
 | 8 | Steer arrived at loop end | continue for another turn |
-| 9 | Completion contract pending (active goal, or success claimed over failed tools) | one verification turn, tools still available |
+| 9 | Completion contract pending (active goal, success claimed over failed tools, or the model's todo plan still has unfinished items) | one verification turn, tools still available |
 | 10 | Verification turn already spent, goal still active and unsatisfied | resumable stop, reason `verification-unresolved` |
 | 11 | Otherwise | normal completion |
 
@@ -99,8 +99,10 @@ Notes:
   request.
 - Branch 9 is a completion contract, not a model judgement. It fires at most once
   per run (`completionVerificationSent`): the thread goal from `SessionGoals` must be
-  cleared, or a success claim over failed tool results must be checked, before the
-  answer is accepted.
+  cleared, a success claim over failed tool results must be checked, or a `todo_write`
+  plan with pending / in_progress items must be closed out, before the answer is
+  accepted. `PlanGuard` reads the plan counts; the nudge tells the model to finish the
+  steps or say plainly what is left.
 - Branch 10 caps that verification. If the goal is still open after the one
   verification turn, the run ends resumably with reason `verification-unresolved`
   instead of being recorded as a clean completion.
@@ -158,6 +160,7 @@ the question that used to require reading 13k lines of ViewModel logs.
 | Pre-existing detector contracts | `ToolLoopDetectorTest`, `…ConcurrencyTest`, `…ProgressDetectionTest` | behavioural |
 | Exit precedence | `agent/loop/TurnDecisionEngineTest` | behavioural |
 | Completion contract | `agent/loop/CompletionContractTest` | behavioural |
+| Unfinished todo plan → one nudge | `agent/loop/PlanGuardTest` | behavioural |
 | Source order guard | `ui/chat/LoopExitBranchOrderTest` | source contract |
 | Run-level stall watchdog, noise-normalised evidence, notice-once | `agent/loop/RunProgressWatchdogTest` | behavioural |
 

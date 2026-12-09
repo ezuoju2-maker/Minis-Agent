@@ -8153,6 +8153,13 @@ class ChatViewModel(
                     recentFailures = recent.takeLast(3).count { it.failed },
                 )
                 val contract = com.openminis.app.agent.loop.CompletionContract.evaluate(goalEvidence)
+                // The model's own todo list is the cheapest machine-readable "not done yet":
+                // a plan with pending / in_progress items earns the same single verification
+                // turn as a success claim over failed tool results.
+                val planCounts = com.openminis.app.tools.TodoTools.counts(context, activeSessionId)
+                val planCountsView = planCounts?.let {
+                    com.openminis.app.agent.loop.PlanGuard.Counts(it.pending, it.inProgress)
+                }
                 // Branches 1-8 are handled above and always break or continue before
                 // this point; only the completion gate and the normal stop remain.
                 val decision = com.openminis.app.agent.loop.TurnDecisionEngine.evaluate(
@@ -8160,6 +8167,7 @@ class ChatViewModel(
                         emptyTurn = isEmptyTurn,
                         verificationNeeded = com.openminis.app.agent.loop.CompletionCheck
                             .needsVerification(accumulatedText, recent),
+                        planUnfinished = planCountsView?.isEmpty == false,
                         goalActive = goalText.isNotBlank(),
                         goalSatisfied = contract == com.openminis.app.agent.loop.ContractState.SATISFIED,
                         verificationSent = completionVerificationSent,
@@ -8169,13 +8177,15 @@ class ChatViewModel(
                     TAG,
                     "[loop-decision] turn=$turn outcome=${decision.outcome} reason=${decision.reason} " +
                         "contract=$contract goalActive=${goalText.isNotBlank()} " +
+                        "planOpen=${planCountsView?.unfinished ?: 0} " +
                         "canResume=${decision.canResume} sent=$completionVerificationSent",
                 )
                 if (decision.outcome == com.openminis.app.agent.loop.TurnOutcome.CONTINUE &&
                     !completionVerificationSent
                 ) {
                     completionVerificationSent = true
-                    val note = if (contract == com.openminis.app.agent.loop.ContractState.SATISFIED) {
+                    val planNote = planCountsView?.let { com.openminis.app.agent.loop.PlanGuard.nudge(it) }
+                    val note = planNote ?: if (contract == com.openminis.app.agent.loop.ContractState.SATISFIED) {
                         com.openminis.app.agent.loop.CompletionCheck.nudge(recent)
                     } else {
                         com.openminis.app.agent.loop.CompletionContract.nudge(goalEvidence)
@@ -8189,9 +8199,10 @@ class ChatViewModel(
                     )
                     AppLogger.warning(
                         TAG_STREAM,
-                        "[completion-check] answer claimed success over failed tool results " +
-                            "(failures=${goalEvidence.recentFailures} goalActive=${goalText.isNotBlank()}) " +
-                            "— asking for one verification turn",
+                        "[completion-check] one verification turn: " +
+                            "failures=${goalEvidence.recentFailures} goalActive=${goalText.isNotBlank()} " +
+                            "planOpen=${planCountsView?.unfinished ?: 0} " +
+                            "— asking the model to confirm before the run ends",
                     )
                     withContext(Dispatchers.Main) {
                         updateAssistantMessage(assistantId, accumulatedText, true, allToolBlocks)
