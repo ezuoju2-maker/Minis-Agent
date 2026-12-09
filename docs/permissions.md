@@ -357,8 +357,7 @@ Zero `android.*`, zero `androidx.*`, zero `org.json` imports.
   `UNKNOWN` with a `postable` boolean, `promotedRequirements()` listing the 9
   platform conditions for a promoted ongoing notification, and
   `fsiPolicy()` naming the compliant-by-omission decision.
-- **`ForegroundServiceSurfaceContract.kt`** — **26 capabilities: 18 PROVIDED /
-  2 PARTIAL / 6 ABSENT**, continuing boards 8–16's 17→18→…→25;
+- **`ForegroundServiceSurfaceContract.kt`** — **26 capabilities: 18 PROVIDED / 2 PARTIAL / 6 ABSENT**, continuing boards 8–16's 17→18→…→25;
   `requiredGates()` grows from 47 to **48**; `line()` carries
   `services:3` / `fgs_permissions:3` / `existing_service_tests:342` /
   `notifiers:8`.

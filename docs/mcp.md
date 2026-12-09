@@ -78,7 +78,7 @@ subscriptions and notifications, invalidate fingerprints on `listChanged`, and
 stay bounded. `resources/subscribe` is legacy; the modern era uses
 `subscriptions/listen`. Both are refused without the subscription capability.
 
-## Cross-server isolation
+## Cross-server isolation (board 12)
 
 `McpIsolationPolicy` closes the gap the spec leaves implicit: one server
 must not be able to influence a tool call on another. Capability negotiation

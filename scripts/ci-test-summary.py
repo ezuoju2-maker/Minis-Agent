@@ -23,16 +23,14 @@ def main() -> int:
     print(line)
     for b in broken[:50]:
         print("  FAIL " + b)
-        # Surface as a GitHub annotation so the check-runs API exposes the
-        # exact failing class/method even where job logs are not fetchable.
-        print("::error::" + b.replace("|", " "))
-    if len(broken) > 50:
-        print("::error::... and %d more failing tests" % (len(broken) - 50))
-    # GitHub caps per-step annotations; emit the COMPLETE list in one
-    # line so no failing test is hidden behind that cap.
+    # GitHub caps per-step annotations at 10, so emit exactly ONE annotation
+    # carrying the COMPLETE list. Do not emit per-test ::error:: lines here:
+    # they would consume the cap and hide the tail.
     if broken:
-        print("::error::ALL_FAILING_TESTS=" + " || ".join(
-            b.replace("\n", " ").replace("|", "/")[:160] for b in broken))
+        print("::error::ALL_FAILING_TESTS=" + " | ".join(
+            b.replace("\n", " ").replace("|", "/")[:200] for b in broken))
+    if len(broken) > 50:
+        print("  ... and %d more failing tests" % (len(broken) - 50))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as out:

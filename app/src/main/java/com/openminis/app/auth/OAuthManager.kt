@@ -308,8 +308,8 @@ abstract class OAuthManager(
                 val fatal = isRefreshRejected(responseCode, responseBody, DEFAULT_FATAL_REFRESH_CODES)
                 if (fatal) markNeedsReauth(refreshToken)
                 // If the stored refresh token changed while we were in flight,
-                // another client already rotated: this is a conflict, NOT a
-                // dead account. The coordinator refuses to mark re-auth.
+                // another client already rotated: this is a ROTATION_CONFLICT,
+                // NOT a dead account. The coordinator refuses to mark re-auth.
                 val currentVersion = tokenVersionOf(
                     loadStoredTokens()?.optString("refresh_token", "").orEmpty(),
                 )

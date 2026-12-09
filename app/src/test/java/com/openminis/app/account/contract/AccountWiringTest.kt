@@ -248,7 +248,7 @@ class AccountWiringTest {
         val vm = ProductionSources.read("ui/chat/ChatViewModel.kt")
         assertTrue(vm.contains("AccountSurfaceContract.line("))
         assertTrue(vm.contains("accountGuard.admissionLine(primaryQuota)"))
-        assertTrue(vm.contains("QuotaScopeGuard.preflight("))
+        assertTrue(vm.contains("accountGuard.preflight("))
         assertTrue(vm.contains("if (!quotaAdmission.admitted) continue"))
         assertTrue(vm.contains("accountGuard.classify429("))
         assertTrue(vm.contains("accountGuard.line(it)"))

@@ -88,7 +88,7 @@ class ForegroundServiceSurfaceWiringTest {
         assertTrue(f.evidence.contains("TIME_SET"))
         assertTrue(f.evidence.contains("AndroidManifest.xml"))
         assertTrue(f.evidence.contains("AlarmReceiver.onReceive"))
-        assertTrue(f.evidence.contains("rescheduleAll"))
+        assertTrue(f.evidence.contains("re-arms every alarm"))
         assertTrue(f.evidence.contains("clock_change_rearm_gap"))
         assertTrue(f.residual.contains("ADVISORY"))
         assertTrue(f.residual.contains("342"))

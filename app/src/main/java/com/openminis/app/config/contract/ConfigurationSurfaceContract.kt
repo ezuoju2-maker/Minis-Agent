@@ -9,7 +9,7 @@ package com.openminis.app.config.contract
  * declares **30 (22/2/6)** and `requiredGates()` grows from 51 to **52**
  * (the new gate is `shared_config_audit_redaction`).
  *
- * SCOPE LINE: board 20 owns the evidence a running app leaves behind
+ * SCOPE LINE: Board 20 owns the evidence a running app leaves behind
  * (structured logs, correlation ids, span trees, crash / ANR / tombstone
  * reports, environment self-checks, performance probes) and, specifically,
  * whether every one of those writers redacts before a user can share a file.

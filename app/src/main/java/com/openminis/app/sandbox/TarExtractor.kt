@@ -84,17 +84,23 @@ internal object TarExtractor {
                     // header rather than a guest path; resolve it the same way and fail closed.
                     val linkTarget = TarSafety.linkDestination(targetDir, fullName, linkName)
                         ?: throw java.io.IOException("tar hardlink escapes rootfs: $fullName -> $linkName")
+                    // Tar hard links name another ARCHIVE member: the link name is
+                    // relative to the archive root, not to the link's own directory
+                    // (that rule belongs to symlinks). Fall back to a root-relative
+                    // resolution when the entry-relative one is not a real member.
+                    val resolved = if (linkTarget.exists()) linkTarget
+                        else TarSafety.safeTarget(targetDir, linkName.trim()) ?: linkTarget
                     outFile.parentFile?.mkdirs()
-                    if (linkTarget.exists()) {
+                    if (resolved.exists()) {
                         // A real hard link keeps the mode and the inode, which is what the image
                         // intends (gunzip/uncompress, perl/perl5.x). Copying would silently
                         // drop the executable bit and double the bytes.
                         val linked = runCatching {
-                            java.nio.file.Files.createLink(outFile.toPath(), linkTarget.toPath())
+                            java.nio.file.Files.createLink(outFile.toPath(), resolved.toPath())
                         }.isSuccess
                         if (!linked) {
-                            linkTarget.copyTo(outFile, overwrite = true)
-                            if (linkTarget.canExecute()) outFile.setExecutable(true, false)
+                            resolved.copyTo(outFile, overwrite = true)
+                            if (resolved.canExecute()) outFile.setExecutable(true, false)
                         }
                     }
                 }

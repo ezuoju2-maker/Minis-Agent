@@ -224,7 +224,10 @@ class TokenRefreshCoordinatorTest {
     @Test fun `a success clears the failure streak before the cap`() {
         lead("p", "v0")
         C.recordFailure("p", T0 + 1, 1L, FailureKind.SERVER)
-        C.recordSuccess("p", T0 + 2, 1L, "v1")
+        // A failure closes the in-flight attempt; begin a fresh refresh so the
+        // success is not rejected as a stale-generation write-back.
+        val next = C.begin("p", T0 + 2, "v0")
+        C.recordSuccess("p", T0 + 2, next.generation, "v1")
         assertEquals(0, C.snapshot("p").consecutiveFailures)
         assertEquals(State.IDLE, C.snapshot("p").state)
     }
@@ -327,7 +330,7 @@ class TokenRefreshCoordinatorTest {
     @Test fun `ChatViewModel carries the account surface line`() {
         val s = ProductionSources.read("ui/chat/ChatViewModel.kt")
         assertTrue(s.contains("AccountSurfaceContract.line("))
-        assertTrue(s.contains("QuotaScopeGuard.preflight("))
+        assertTrue(s.contains("accountGuard.preflight("))
         assertTrue(s.contains("accountGuard.classify429("))
         assertTrue(s.contains("if (!quotaAdmission.admitted) continue"))
     }

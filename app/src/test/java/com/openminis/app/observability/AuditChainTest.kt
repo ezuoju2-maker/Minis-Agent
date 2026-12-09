@@ -208,7 +208,7 @@ class AuditChainTest {
         assertTrue(vm.contains("AuditChain.append("))
         assertTrue(vm.contains("AuditChain.resume("))
         assertTrue(vm.contains("AuditChain.needsResume()"))
-        assertTrue(vm.contains("audit-chain.jsonl"))
+        assertTrue(vm.contains("AuditChain.FILE_NAME"))
         assertTrue(vm.contains("\"events.jsonl\""))
     }
 

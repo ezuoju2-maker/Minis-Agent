@@ -97,7 +97,7 @@ class McpSurfaceContractTest {
     fun `the name namespace fact cites the flat namespace CVE`() {
         val f = McpSurfaceContract.BY_GAP.getValue(McpSurfaceContract.Gap.TOOL_NAME_NAMESPACE)
         assertTrue(f.evidence.contains("CVE-2026-76097") || f.residual.contains("CVE-2026-76097"))
-        assertTrue(f.residual.contains("server-side precedence"))
+        assertTrue(f.residual.contains("cross-server precedence"))
     }
 
     @Test
