@@ -100,6 +100,56 @@ jobs:
           git add -A
           git commit -q -m "deliver: chunked debug APK for ${GITHUB_SHA:0:7}"
           git push -q -f origin deliverable
+  # Board 1 regression: the dex method limit is not visible to unit tests. A method
+  # that ART refuses to verify still compiles, still passes `assemble`, and only
+  # fails when the class is loaded on a device. This job loads the built APK on the
+  # API level the app targets as its floor of support and fails on VerifyError.
+  device-smoke:
+    needs: assemble
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: minis-debug-apk
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install and launch on API 33
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
+          script: |
+            set -euo pipefail
+            APK=$(find apk -name '*.apk' | head -1)
+            echo "installing $APK"
+            adb install -r -t "$APK"
+            adb shell am start -W -n com.openminis.app/.MainActivity || true
+            sleep 30
+            adb logcat -d > logcat.txt || true
+            if grep -qE "VerifyError|FATAL EXCEPTION" logcat.txt; then
+              echo "::error::the app crashed while loading the chat screen"
+              grep -nE "VerifyError|FATAL EXCEPTION" logcat.txt | head -5
+              grep -A 3 -E "VerifyError" logcat.txt | head -40
+              exit 1
+            fi
+            echo "no VerifyError in 30s of logcat"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: device-logcat
+          path: logcat.txt
+          if-no-files-found: warn
+
   unit-tests:
     runs-on: ubuntu-latest
     env:

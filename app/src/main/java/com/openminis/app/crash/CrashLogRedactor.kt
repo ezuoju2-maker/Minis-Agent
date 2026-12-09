@@ -32,7 +32,12 @@ object CrashLogRedactor {
         Regex("""(?i)\bexport\s+[A-Z0-9_]+\s*=\s*["']?(?!<)[^\s"']{6,}""") to "export <redacted>",
     )
 
-    private const val MAX_LINE = 400
+    // 400 was enough for a logcat line and too small for a verifier message:
+    // ART puts the reason AFTER the full method signature, so
+    // "Verifier rejected class ... failed to verify: <reason>" was cut exactly
+    // where the diagnosis starts. The cap now fits one such line and still
+    // bounds a pasted blob.
+    private const val MAX_LINE = 2_000
     private const val MAX_TOTAL = 24_000
 
     /**

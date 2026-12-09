@@ -42,7 +42,22 @@ object CrashFileWriter {
                 appendLine("Time: $stamp")
                 appendLine("Thread: ${thread.name}")
                 appendLine("Android: ${android.os.Build.VERSION.SDK_INT} (${android.os.Build.MODEL})")
+                // Without this line a report cannot be tied to a build, and "still
+                // crashes" is indistinguishable from "still running the old APK".
+                appendLine("App: " + runCatching {
+                    val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                    val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode
+                    else @Suppress("DEPRECATION") info.versionCode.toLong()
+                    "${info.versionName} ($code) commit=${com.openminis.app.AppBuildInfo.commit(context)}"
+                }.getOrDefault("unknown"))
+
                 appendLine()
+                // The stack is capped at 400 chars per line, and a verifier message puts
+                // its reason after a 300-char signature, so the reason always fell outside
+                // the cap. The message gets its own bounded, otherwise unfiltered line.
+                throwable.message?.takeIf { it.isNotBlank() }?.let {
+                    appendLine("Message: " + CrashLogRedactor.redactUnbounded(it).take(4_000))
+                }
                 appendLine("--- Stack Trace ---")
                 appendLine(CrashLogRedactor.redact(stack))
             },
