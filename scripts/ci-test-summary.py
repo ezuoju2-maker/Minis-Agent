@@ -23,14 +23,18 @@ def main() -> int:
     print(line)
     for b in broken[:50]:
         print("  FAIL " + b)
-    # GitHub caps per-step annotations at 10, so emit exactly ONE annotation
-    # carrying the COMPLETE list. Do not emit per-test ::error:: lines here:
-    # they would consume the cap and hide the tail.
+    # GitHub caps per-step annotations at 10 AND truncates very long messages.
+    # Emit up to 9 short annotations, each carrying a slice of the COMPLETE
+    # list, so neither the cap nor the length limit hides any failing test.
     if broken:
-        print("::error::ALL_FAILING_TESTS=" + " | ".join(
-            b.replace("\n", " ").replace("|", "/")[:200] for b in broken))
-    if len(broken) > 50:
-        print("  ... and %d more failing tests" % (len(broken) - 50))
+        chunks = [broken[i:i + 5] for i in range(0, len(broken), 5)]
+        shown = chunks[:9]
+        for idx, chunk in enumerate(shown, 1):
+            print("::error::FAILURES_%d/%d=" % (idx, len(shown)) + " | ".join(
+                b.replace("\n", " ").replace("|", "/")[:180] for b in chunk))
+        if len(chunks) > 9:
+            print("::error::FAILURES_TRUNCATED=%d more failing tests" %
+                  (len(broken) - 45))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as out:
