@@ -4241,8 +4241,8 @@ class ChatViewModel(
                 supportsReasoning = entry.model.supportsReasoning,
                 contextWindow = entry.model.contextWindow,
                 contextSource = if (entry.model.limitsReportedByEndpoint == true) {
-                    wireContract.DeclaredSource.ENDPOINT_REPORTED
-                } else wireContract.DeclaredSource.ABSENT,
+                    com.openminis.app.provider.contract.ProviderWireContract.DeclaredSource.ENDPOINT_REPORTED
+                } else com.openminis.app.provider.contract.ProviderWireContract.DeclaredSource.ABSENT,
                 providerDefaultModalities = entry.model.effectiveInputModalities,
             )
             val admission = wireContract.preflight(candidateMatrix, requestShape)
@@ -4801,12 +4801,12 @@ class ChatViewModel(
                     supportsReasoning = launchedProvider.model.supportsReasoning,
                     contextWindow = launchedProvider.model.contextWindow,
                     contextSource = if (launchedProvider.model.limitsReportedByEndpoint == true) {
-                        wireContract.DeclaredSource.ENDPOINT_REPORTED
-                    } else wireContract.DeclaredSource.ABSENT,
+                        com.openminis.app.provider.contract.ProviderWireContract.DeclaredSource.ENDPOINT_REPORTED
+                    } else com.openminis.app.provider.contract.ProviderWireContract.DeclaredSource.ABSENT,
                     providerDefaultModalities = launchedProvider.model.effectiveInputModalities,
                 )
                 val primaryAdmission = wireContract.preflight(
-                    primaryMatrix, wireContract.RequestShape(needsTools = true),
+                    primaryMatrix, com.openminis.app.provider.contract.ProviderWireContract.RequestShape(needsTools = true),
                 )
                 AppLogger.info(TAG, wireContract.admissionLine(primaryAdmission))
                 AppLogger.info(TAG, com.openminis.app.provider.contract.ModelAccessSurfaceContract.line(
@@ -4885,7 +4885,7 @@ class ChatViewModel(
                 // discovering it after the user travels across time zones.
                 val recurrence = com.openminis.app.scheduled.contract.RecurrenceGuard
                 AppLogger.info(TAG, recurrence.line(
-                    recurrence.inspect(recurrence.Kind.DAILY)
+                    recurrence.inspect(com.openminis.app.scheduled.contract.RecurrenceGuard.Kind.DAILY)
                 ))
                 val reliability = com.openminis.app.scheduled.contract.ScheduledRunReliabilityGuard
                 AppLogger.info(TAG, reliability.audit())
@@ -5074,7 +5074,7 @@ class ChatViewModel(
                     )
                     AppLogger.info(TAG_STREAM, "$label runAgentLoop RETURN normal")
                     com.openminis.app.provider.contract.ProviderResilience.observe(
-                        currentProvider.model.provider + "/" + currentProvider.model.id,
+                        currentProvider.let { p -> "${p.model?.provider}/${p.model?.id}" },
                         com.openminis.app.provider.contract.ProviderResilience.Outcome.SUCCESS,
                     )
                 } catch (e: CancellationException) {
@@ -7649,12 +7649,12 @@ class ChatViewModel(
                     val providerKey = currentProvider.model.provider + "/" + currentProvider.model.id
                     val failureOutcome = when {
                         rateVerdict?.family == com.openminis.app.account.contract.QuotaScopeGuard.Family.SPEND_CAP ||
-                            rateVerdict?.needsUserAction == true -> resilience.Outcome.QUOTA
-                        isRateLimit -> resilience.Outcome.RATE_LIMITED
-                        is5xx -> resilience.Outcome.CAPACITY
-                        (actual as? LLMError) is LLMError.InvalidApiKey -> resilience.Outcome.AUTH
-                        isFallbackableError -> resilience.Outcome.PERMANENT
-                        else -> resilience.Outcome.TRANSIENT
+                            rateVerdict?.needsUserAction == true -> com.openminis.app.provider.contract.ProviderResilience.Outcome.QUOTA
+                        isRateLimit -> com.openminis.app.provider.contract.ProviderResilience.Outcome.RATE_LIMITED
+                        is5xx -> com.openminis.app.provider.contract.ProviderResilience.Outcome.CAPACITY
+                        (actual as? LLMError) is LLMError.InvalidApiKey -> com.openminis.app.provider.contract.ProviderResilience.Outcome.AUTH
+                        isFallbackableError -> com.openminis.app.provider.contract.ProviderResilience.Outcome.PERMANENT
+                        else -> com.openminis.app.provider.contract.ProviderResilience.Outcome.TRANSIENT
                     }
                     val observed = resilience.observe(
                         providerKey, failureOutcome,
@@ -11074,11 +11074,11 @@ class ChatViewModel(
                         // instruction carrier as a daily log entry.
                         val guard = com.openminis.app.memory.guard.MemoryIngressGuard
                         val findings = guard.scan(
-                            "fact:$subject:$predicate", guard.Origin.MODEL_PROACTIVE, value,
+                            "fact:$subject:$predicate", com.openminis.app.memory.guard.MemoryIngressGuard.Origin.MODEL_PROACTIVE, value,
                         )
                         val highRisk = findings.any { it.severity == "high" }
                         Log.i(TAG, guard.originLine(
-                            "fact:$subject:$predicate", guard.Origin.MODEL_PROACTIVE,
+                            "fact:$subject:$predicate", com.openminis.app.memory.guard.MemoryIngressGuard.Origin.MODEL_PROACTIVE,
                             admitted = !highRisk, findings,
                         ))
                         if (highRisk) {

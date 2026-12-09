@@ -98,7 +98,7 @@ object AccountSurfaceContract {
         GapFact(Gap.MCP_OAUTH_DISCOVERY, Status.PROVIDED,
             "mcp/oauth/ holds MCPOAuthConfig, MCPOAuthDiscovery, MCPOAuthController, MCPOAuthSignInLogic, MCPOAuthStorage, MCPOAuthStore and McpPkce; McpOAuthDiscoveryTest, McpOAuthGuardsTest, McpOAuthTokenExchangeTest and McpOAuthSignInTest pin discovery, guards and exchange"),
         GapFact(Gap.ENCRYPTED_CREDENTIAL_STORAGE, Status.PROVIDED,
-            "util/EncryptedPrefsFactory.safeCreate(context, \"oauth_prefs\") backs every OAuthManager read/write (oauth_tokens_$instanceId, manual_bearer_token); no plaintext SharedPreferences for tokens; CloudflareTokenKeeper and Review0923TokenHostPinningTest cover the token-host surface"),
+            "util/EncryptedPrefsFactory.safeCreate(context, \"oauth_prefs\") backs every OAuthManager read/write (oauth_tokens_\$instanceId, manual_bearer_token); no plaintext SharedPreferences for tokens; CloudflareTokenKeeper and Review0923TokenHostPinningTest cover the token-host surface"),
         GapFact(Gap.OAUTH_LOG_REDACTION, Status.PROVIDED,
             "auth/OAuthLogRedaction.kt masks URL params and JSON secret fields (access_token / refresh_token / code / state / code_verifier / device_code / api_key / client_secret) into <len=…>; OAuthManager.sanitizeBody() masks token endpoint bodies; OAuthLogRedactionTest and OAuthSecretRedactionTest pin it"),
         GapFact(Gap.BACKUP_CREDENTIAL_RESTORE, Status.PROVIDED,

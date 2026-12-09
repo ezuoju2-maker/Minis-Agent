@@ -135,7 +135,7 @@ object ConfigurationSurfaceContract {
         GapFact(Gap.PERMISSION_STORE, Status.PROVIDED,
             "config/MinisConfigPermissionStore.kt: opt-out minis-config switch, default enabled, MutableStateFlow, init-once SharedPreferences backing; disabledErrorEnvelope() returns a typed permission_denied"),
         GapFact(Gap.ENV_VAR_ISOLATION, Status.PROVIDED,
-            "EnvVarRepository / EnvVarStateStore / EnvVarPrivacyStore / EnvVarRedactor / collections/EnvVarsCollection: secrets are referenced as $$NAME rather than stored in config documents, with privacy-mode masking and a system-reminder [citation:7]"),
+            "EnvVarRepository / EnvVarStateStore / EnvVarPrivacyStore / EnvVarRedactor / collections/EnvVarsCollection: secrets are referenced as \$\$NAME rather than stored in config documents, with privacy-mode masking and a system-reminder [citation:7]"),
         GapFact(Gap.PREFS_FIELDS, Status.PROVIDED,
             "config/fields/PrefsFields.kt: 17 PrefsBoolField + PrefsStringField + PrefsEnumField, path-to-key binding covered by ChatConfigPrefsBindingTest / BackgroundConfigPrefsBindingTest / ConfigCoverageBindingTest"),
         GapFact(Gap.NETWORK_CONFIG_FIELDS, Status.PROVIDED,
