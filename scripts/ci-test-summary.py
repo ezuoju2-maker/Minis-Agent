@@ -21,8 +21,13 @@ def main() -> int:
                                              (bad.get("message") or "").splitlines()[0][:200]))
     line = "unit tests: %d run, %d failed, %d skipped" % (total, failed, skipped)
     print(line)
-    for b in broken[:20]:
+    for b in broken[:50]:
         print("  FAIL " + b)
+        # Surface as a GitHub annotation so the check-runs API exposes the
+        # exact failing class/method even where job logs are not fetchable.
+        print("::error::" + b.replace("|", " "))
+    if len(broken) > 50:
+        print("::error::... and %d more failing tests" % (len(broken) - 50))
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as out:
