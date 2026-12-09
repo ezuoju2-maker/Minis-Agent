@@ -248,7 +248,10 @@ jobs:
           MINIS_KEY_PASSWORD: ${{ secrets.MINIS_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon -Porg.gradle.workers.max=2 assembleGithubRelease
+          ./gradlew --no-daemon --stacktrace \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
+            -Porg.gradle.workers.max=1 \
+            assembleGithubRelease
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
