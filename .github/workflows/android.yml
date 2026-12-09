@@ -41,7 +41,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace \
-            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -Xss16m -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
             assembleDebug
       # Gate on the actual APK, not on the CMake flags: every shipped 64-bit .so (including the
@@ -105,7 +105,7 @@ jobs:
           chmod +x gradlew
           set -o pipefail
           ./gradlew --no-daemon --stacktrace \
-            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -Xss16m -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
             testDebugUnitTest 2>&1 | tee /tmp/gradle-unit.log
       - name: Surface Kotlin compile errors
@@ -162,7 +162,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace \
-            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -Xss16m -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
             --no-build-cache \
             testDebugUnitTest --tests "com.openminis.app.evals.*" --tests "com.openminis.app.provider.RetryPolicyTest"
@@ -272,7 +272,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace \
-            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -Xss16m -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
             assembleGithubRelease
       - name: Publish release
