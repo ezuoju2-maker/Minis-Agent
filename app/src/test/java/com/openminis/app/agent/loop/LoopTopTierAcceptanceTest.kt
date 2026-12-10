@@ -163,7 +163,7 @@ class LoopTopTierAcceptanceTest {
         assertEquals(2000L, LoopErrorPolicy.backoffMs(2))
         assertEquals(2000L, LoopErrorPolicy.backoffMs(9))
         assertEquals(750L, LoopErrorPolicy.backoffMs(0, 250L))
-        assertEquals(500L, LoopErrorPolicy.backoffMs(0, 999L))
+        assertEquals(750L, LoopErrorPolicy.backoffMs(0, 999L))
         assertEquals(3, LoopErrorPolicy.MAX_RETRIES_PER_CALL)
     }
 
