@@ -17,7 +17,10 @@ class TargetWriteLeaseMapTest {
         val map = TargetWriteLease.predecessorMap(calls)
         assertEquals(emptyList<Int>(), map[0])
         assertEquals(listOf(0), map[1])
-        assertEquals(listOf(1), map[2])
+        // All earlier conflicting writers are predecessors, not just the latest
+        // one: waiting for the whole chain is stricter and byte-compatible with
+        // the original per-slot hook.
+        assertEquals(listOf(0, 1), map[2])
         assertEquals(0, TargetWriteLease.plan(calls).interleavings)
     }
 

@@ -38,9 +38,10 @@ class ToolSystemTopTierWiringTest {
     @Test
     fun `the lease exposes a runtime predecessor hook`() {
         for (marker in listOf(
-            "fun plan(", "fun predecessors(", "fun line(", "val clean: Boolean",
+            "fun plan(", "fun predecessors(", "fun predecessorMap(", "fun line(",
+            "val clean: Boolean",
         )) assertTrue("TargetWriteLease missing $marker", lease.contains(marker))
-        assertTrue(lease.contains("conflicts(calls[j], calls[index])"))
+        assertTrue(lease.contains("conflicts(calls[j], calls[i])"))
     }
 
     @Test
