@@ -88,15 +88,26 @@ object TargetWriteLease {
      * The dispatcher already waits for coarse writer-before-reader ordering;
      * this adds the per-target conflicts that a name-only rule cannot see.
      */
-    fun predecessors(calls: List<Call>, index: Int): List<Int> {
-        if (index !in calls.indices) return emptyList()
+    /**
+     * Compute every call's predecessors once. Calling [predecessors] inside the
+     * dispatcher for each slot re-runs the O(n²) plan every time; a batch of n
+     * slots would cost O(n³). A single map keeps the same answer at O(n²).
+     */
+    fun predecessorMap(calls: List<Call>): Map<Int, List<Int>> {
+        if (calls.isEmpty()) return emptyMap()
         val plan = plan(calls)
         val waveOf = IntArray(calls.size)
         plan.waves.forEachIndexed { w, members -> members.forEach { i -> waveOf[i] = w } }
-        val wave = waveOf[index]
-        return (0 until index).filter { j ->
-            conflicts(calls[j], calls[index]) && waveOf[j] < wave
+        return calls.indices.associateWith { i ->
+            (0 until i).filter { j ->
+                conflicts(calls[j], calls[i]) && waveOf[j] < waveOf[i]
+            }
         }
+    }
+
+    fun predecessors(calls: List<Call>, index: Int): List<Int> {
+        if (index !in calls.indices) return emptyList()
+        return predecessorMap(calls)[index].orEmpty()
     }
 
     /** Bounded NDJSON summary for the run report. */

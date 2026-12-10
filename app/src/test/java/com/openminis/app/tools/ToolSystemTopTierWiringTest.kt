@@ -71,7 +71,8 @@ class ToolSystemTopTierWiringTest {
     @Test
     fun `the per-target lease really gates the dispatcher`() {
         assertTrue("the dispatcher must add per-target predecessors",
-            vm.contains("com.openminis.app.tools.TargetWriteLease.predecessors(leaseCalls, slotIndex)"))
+            vm.contains("predecessorMap(leaseCalls)") &&
+                vm.contains("leasePredecessors[slotIndex].orEmpty()"))
         assertTrue("name-based ordering must be kept alongside the lease",
             vm.contains("BatchToolOrder.writersBefore(slotIndex, batchNames) +"))
         assertTrue("the merged predecessor list must be deduplicated",

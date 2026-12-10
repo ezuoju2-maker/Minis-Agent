@@ -136,3 +136,67 @@
 - MITRE ATT&CK：https://attack.mitre.org/
 
 B 级（Manus 自述、Claude Code 阈值二手报道、各家缓存计价媒体报道）只作设计依据，未进入评分基线。
+
+---
+
+## 8. 本轮复核与修正（2026-12-10，覆盖上文过时结论）
+
+本节由逐文件核对 `app/src/main/java/com/openminis/app/tools/` 与 `ui/chat/ChatViewModel.kt` 得出；第 3–7 节与之冲突的表述以本节为准。
+
+### 8.1 调研要点与四处纠正
+
+本轮重读 `docs/research/tool-system-top-tier-research.md`（12 章、17 维表、30 条判据、安全工具矩阵）并逐项对照源码。上游结论保留：工具定义前缀不可重排（Manus）、两级检索（Gorilla RAT / ToolLLM）、单写者租约（LLM Compiler）、ACI 窄工具面（SWE-agent）、MCP 悲观默认、Action/Observation 事件流（OpenHands）。**但下列四处与源码不符或口径不一致，不能作为现状依据：**
+
+1. 第 5 节 D8 称「缓存键含 tool_version」。核实：`ToolResultCache.keyFor(name, argsJson)` 只有 `name + canonical args`，既无版本也无 session id；`entries` 是进程级 object 字段，写操作 `invalidateAll()` 也只是全清。**跨会话可读到另一会话的 `file_read` 结果**，而同一路径在不同会话可能指向不同沙箱工作树。调研报告第 12 章其实已把「`ToolResultCache` 的作用域是否含 session id」列为待核实项，验收文档却写成了已完成。
+2. 第 3 节与 `ToolRoutePlanner` 源码注释称 golden set 是「17 域 × 18 模板」，`ArrayList` 初始容量也写 `17 * GOLDEN_PER_DOMAIN`。核实：`TERMS` 实际有 **18 个域**，真实条数是 `18×18+40=364`；注释与容量是旧值，与域表不一致（不影响旧 `recallAtK()` 结果，但形状声明不实）。
+3. 第 3 节称 `predecessors`「真实接入 dispatcher」属实，但每个 slot 都重新执行一次 `plan(calls)`，n 个 slot 的复杂度是 O(n³)；且 `ToolSystemTopTierWiringTest` 锁定的是旧调用串，改动必须同步更新该断言。
+4. 调研报告摘要称「完整 56 条矩阵见第六章」，而 `CliAssetManifest` 实际 69 行、验收文档第 3 节也写 69 行；报告与验收口径不一致，以源码的 69 行为准。
+
+**另有一处前序遗漏**：`ToolAuditReplay` 只在正常退出构造并回放审计流；板块 1 已补的 `emitAbortedArtifacts`（取消 / 异常收尾）没有接工具审计，中断运行仍缺工具调用的一致性报告。
+
+### 8.2 现状清单（本轮核实的新问题）
+
+| 层 | 实际行为 |
+|---|---|
+| 读缓存 | 进程级单例，key 无 session / 版本，跨会话串味；仅在写工具执行前全清 |
+| 租约 | `predecessorMap` 缺失，dispatcher 内逐 slot 重跑 `plan` |
+| 审计 | 仅正常退出输出 `tool-audit-replay`；取消 / 异常无输出 |
+| golden set | 18 域 364 条，但注释与容量仍写 17 域 |
+| 前序已实现 | `CliAssetManifest` 69 行、`minis-cap` 15 action、`ToolRoutePlanner` 18 域路由、`ToolSearchTool` 双路径建议、`TargetWriteLease` 接线、`ToolAuditReplay` 100 条回放——逐项核实均存在 |
+
+### 8.3 改动清单（已写入 `main`）
+
+1. `ToolResultCache.kt`：新增 `TOOL_SCHEMA_VERSION`（版本标签，如实标注不是 schema 哈希）、进程级 `scope`、`setScope(sessionId)`（切换即清空）、`currentScope()`；`keyFor` 加 `session|schema` 前缀。既有两参调用点与全部既有断言保持不变。
+2. `ui/chat/ChatViewModel.kt`：每次 `runAgentLoopBody` 入口调用 `ToolResultCache.setScope(activeSessionId)`。
+3. `TargetWriteLease.kt`：新增 `predecessorMap(calls)` 一次算完整批前驱（O(n²)），`predecessors` 委托它，行为完全等价。
+4. `ui/chat/ChatViewModel.kt`：dispatcher 改用预计算的 `leasePredecessors[slotIndex]`，不再逐 slot 重跑 `plan`；同步更新 `ToolSystemTopTierWiringTest` 的一条源码级断言。
+5. `ui/chat/ChatViewModel.kt`：新增 try 外的 `buildToolAuditLines()`，正常收尾与 `emitAbortedArtifacts` 都回放同一审计流。
+6. `ToolRoutePlanner.kt`：注释、容量与新增的 `goldenSetSize()` 统一按 `TERMS.size` 计算，删除 17 域旧值。
+7. 新增 4 组用例：`ToolResultCacheScopeTest`（9 例，含 1,000 次会话切换注入）、`TargetWriteLeaseMapTest`（6 例，含 1,000 组随机批次等价性）、`ToolRoutePlannerGoldenShapeTest`（4 例）、`ToolSystemBoard03WiringTest`（6 例），共 25 例。
+
+### 8.4 验证结果
+
+本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；9 个改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；21 条新增接线断言在本地逐条复现为 OK，既有 `SecurityTopTierWiringTest` 的「DENY 早于缓存」顺序断言仍成立。Kotlin 编译与全量 `testDebugUnitTest` 由 GitHub Actions 判定，**结果见本板块最终简报，未全绿不写「通过」**。
+
+### 8.5 修正后评分
+
+按第 5 节锚点（缺证据封顶 8.9）重新裁定：
+
+| 维度 | 变化 | 分 |
+|---|---|---:|
+| 8 幂等与缓存 | 原 9.0 撤回：「缓存键含 tool_version」不实，按锚点封顶 | 8.9 |
+| 18 缓存作用域隔离（新增） | `setScope` + 9 例含 1,000 次切换注入 | 9.1 |
+| 19 异常路径审计回放（新增） | 正常 / 取消 / 异常三路径共用同一回放函数 | 9.0 |
+| 20 批量前驱等价（新增） | 1,000 组随机批次与逐 slot 结果全等、复杂度降一阶 | 9.0 |
+
+其余 16 维沿用第 5 节。原 17 维合计 153.0 → 152.9 + 27.1 = **20 维合计 180.0，等权平均 9.00**。第 13、15、17 维仍因缺真机数据记 8.5 / 8.8 / 8.5；第 3 维的 9.0 仍只代表合成 golden set，不代表真实 provider 任务集。
+
+### 8.6 例外清单更新
+
+| 项 | 已做到 | 差距 | 需要什么验证 |
+|---|---|---|---|
+| 真机 arm64 工具逐条实测、2 GB / Doze、真实模型 golden、wire 断点、跨会话串味压测 | 沿用第 7 节；本轮新增会话级缓存隔离的单测证据 | 仍无真机多会话并发注入 | 沿用第 7 节 + 双会话交错回放 |
+| 缓存版本口径 | `TOOL_SCHEMA_VERSION` 显式版本标签 | 不是工具 schema 的实时哈希，schema 变更需手动递增 | 把 `DomainToolIndex.schema_sha256` 接入 key（P2） |
+| 中断运行的工具副作用 | 审计流三路径回放 | `loopEffects` 的 UNKNOWN 副作用仍只计数，不重试 | 取消后工具状态真机核对 |
+
+B 级证据口径不变：只作设计依据，不进入评分基线。

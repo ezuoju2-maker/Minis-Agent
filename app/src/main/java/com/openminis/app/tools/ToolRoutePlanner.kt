@@ -157,15 +157,18 @@ object ToolRoutePlanner {
     }
 
     /**
-     * Deterministic synthetic golden set: 17 domains x 18 templates + 40 near-
-     * neighbour confusion pairs. This measures routing determinism and recall,
-     * NOT model task success. Real provider A/B is a separate exception item.
+     * Deterministic synthetic golden set: every domain in [TERMS] x 18
+     * templates + 40 near-neighbour confusion pairs. This measures routing
+     * determinism and recall, NOT model task success. Real provider A/B is a
+     * separate exception item.
      */
+    fun goldenSetSize(): Int = TERMS.size * GOLDEN_PER_DOMAIN + CONFUSION_PAIRS
+
     fun goldenSet(): List<Pair<String, Domain>> {
         val verbs = listOf("extract", "inspect", "convert", "list", "check", "parse",
             "summarize", "compare", "search", "run", "open", "query", "verify",
             "generate", "read", "measure", "clean", "report")
-        val out = ArrayList<Pair<String, Domain>>(17 * GOLDEN_PER_DOMAIN + CONFUSION_PAIRS)
+        val out = ArrayList<Pair<String, Domain>>(goldenSetSize())
         for ((domain, terms) in TERMS) {
             for (i in 0 until GOLDEN_PER_DOMAIN) {
                 val term = terms[i % terms.size]

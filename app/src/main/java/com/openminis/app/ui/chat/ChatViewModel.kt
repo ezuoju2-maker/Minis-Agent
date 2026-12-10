@@ -6679,11 +6679,30 @@ class ChatViewModel(
         // looking like a normal finish.
         // The run state, effect log and state trace live outside the try block:
         // the catch handlers must be able to seal a terminal and drain effects.
+        // A read cached in another session must not be replayed here: the same
+        // path can resolve to a different sandbox working tree after a switch.
+        com.openminis.app.tools.ToolResultCache.setScope(activeSessionId)
         var loopState = com.openminis.app.agent.loop.LoopStateMachine.initial()
         val loopEffects = com.openminis.app.agent.loop.LoopEffectLog()
         val loopStateLines = mutableListOf<String>()
         val cacheCurve = mutableListOf<com.openminis.app.data.context.CacheWriteCurve.Point>()
         var lastFrozenBreakpointIds: Set<String> = emptySet()
+        // Both the normal and the aborted exit must replay the same tool audit
+        // stream; a cancelled run still has tool calls whose outcome matters.
+        fun buildToolAuditLines(): List<String> = loopEffects.snapshot().mapIndexed { i, e ->
+            com.openminis.app.tools.ToolAuditReplay.line(
+                com.openminis.app.tools.ToolAuditReplay.Event(
+                    seq = i.toLong() + 1,
+                    turn = i / 8,
+                    tool = e.tool,
+                    tier = "auto",
+                    domain = com.openminis.app.tools.CliAssetManifest.byName(e.tool)
+                        ?.domain?.name?.lowercase() ?: "general",
+                    outcome = e.state.wire,
+                    idempotencyKey = e.id,
+                ),
+            )
+        }
         fun recordLoopState() {
             val line = com.openminis.app.agent.loop.LoopStateMachine.line(loopState)
             loopStateLines.add(line)
@@ -6715,6 +6734,9 @@ class ChatViewModel(
                 AppLogger.info(TAG, com.openminis.app.agent.loop.LoopReplayVerifier.line(report))
                 val curve = com.openminis.app.data.context.CacheWriteCurve.verify(cacheCurve)
                 AppLogger.info(TAG, com.openminis.app.data.context.CacheWriteCurve.line(curve))
+                val abortedAudit = com.openminis.app.tools.ToolAuditReplay
+                    .replay(buildToolAuditLines())
+                AppLogger.info(TAG, com.openminis.app.tools.ToolAuditReplay.line(abortedAudit))
             } catch (cleanup: Throwable) {
                 runCatching {
                     AppLogger.warning(
@@ -8461,13 +8483,16 @@ class ChatViewModel(
             }
             val leasePlan = com.openminis.app.tools.TargetWriteLease.plan(leaseCalls)
             AppLogger.info(TAG, com.openminis.app.tools.TargetWriteLease.line(leasePlan))
+            // One plan for the whole batch: re-planning per slot was O(n^3).
+            val leasePredecessors = com.openminis.app.tools.TargetWriteLease
+                .predecessorMap(leaseCalls)
             val slotJobs = arrayOfNulls<kotlinx.coroutines.Job>(toolCalls.size)
             kotlinx.coroutines.coroutineScope {
                 toolCalls.mapIndexed { slotIndex, (id, name, args) ->
                     async {
                         val earlierWriters = (
                             BatchToolOrder.writersBefore(slotIndex, batchNames) +
-                                com.openminis.app.tools.TargetWriteLease.predecessors(leaseCalls, slotIndex)
+                                leasePredecessors[slotIndex].orEmpty()
                             ).distinct()
                         if (earlierWriters.isNotEmpty()) {
                             val waitStart = System.currentTimeMillis()
@@ -9065,20 +9090,7 @@ class ChatViewModel(
         loopEffects.cancel().let { cancelReport ->
             AppLogger.info(TAG, loopEffects.line(cancelReport))
         }
-        val auditLines = loopEffects.snapshot().mapIndexed { i, e ->
-            com.openminis.app.tools.ToolAuditReplay.line(
-                com.openminis.app.tools.ToolAuditReplay.Event(
-                    seq = i.toLong() + 1,
-                    turn = i / 8,
-                    tool = e.tool,
-                    tier = "auto",
-                    domain = com.openminis.app.tools.CliAssetManifest.byName(e.tool)
-                        ?.domain?.name?.lowercase() ?: "general",
-                    outcome = e.state.wire,
-                    idempotencyKey = e.id,
-                ),
-            )
-        }
+        val auditLines = buildToolAuditLines()
         val auditReport = com.openminis.app.tools.ToolAuditReplay.replay(auditLines)
         AppLogger.info(TAG, com.openminis.app.tools.ToolAuditReplay.line(auditReport))
         AppLogger.info(

@@ -4,6 +4,17 @@ import org.json.JSONObject
 
 object ToolResultCache {
 
+    /**
+     * Bump this when a read-only tool's schema or output format changes. It is
+     * a version tag, not a hash of the live schema: the key can never claim to
+     * be derived from bytes it did not read.
+     */
+    const val TOOL_SCHEMA_VERSION = "board03-2"
+
+    /** Set once per run from the active session id; isolates the global cache. */
+    @Volatile
+    private var scope: String = ""
+
     val READ_ONLY: Set<String> = setOf(
         FileReadTool.NAME,
         RepoMapTool.NAME,
@@ -50,6 +61,22 @@ object ToolResultCache {
 
     fun isWriter(name: String): Boolean = name in WRITERS
 
+    /**
+     * A read in another session must never be served from this one: the same
+     * path can point at a different sandbox working tree after a session
+     * switch. Changing the scope drops all entries of the previous scope.
+     */
+    @Synchronized
+    fun setScope(sessionId: String) {
+        val next = if (sessionId.isEmpty()) "" else "session=$sessionId|schema=$TOOL_SCHEMA_VERSION"
+        if (next != scope) {
+            scope = next
+            invalidateAll()
+        }
+    }
+
+    fun currentScope(): String = scope
+
     fun keyFor(name: String, argsJson: String): String? {
         if (name !in READ_ONLY) return null
         val canonical = try {
@@ -61,7 +88,8 @@ object ToolResultCache {
         } catch (_: Exception) {
             argsJson.trim()
         }
-        return name + "|" + canonical
+        val prefix = if (scope.isEmpty()) "" else "$scope|"
+        return prefix + name + "|" + canonical
     }
 
     @Synchronized
