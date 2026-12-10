@@ -74,7 +74,7 @@ class AccountWiringTest {
         assertTrue(f.evidence.contains("TokenRefreshCoordinator"))
         assertTrue(f.evidence.contains("one LEAD per generation"))
         assertTrue(f.evidence.contains("generation"))
-        assertTrue(f.residual.contains("4 managers"))
+        assertTrue(f.residual.contains("every manager"))
         assertTrue(f.residual.contains("no cross-process"))
         assertTrue(f.mitigation.contains("stale generation"))
     }

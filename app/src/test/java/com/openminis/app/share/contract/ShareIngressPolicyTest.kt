@@ -258,7 +258,7 @@ class ShareIngressPolicyTest {
             .firstOrNull { it.isFile } ?: return
         val s = f.readText()
         assertTrue(s.contains("--strict"))
-        assertTrue(s.contains("EXPECTED_MISSING = 11"))
+        assertTrue(s.contains("EXPECTED_MISSING = 0"))
         assertTrue(s.contains("EXPECTED_STREAM_SITES = 13"))
         assertTrue(s.contains("board23-1"))
     }

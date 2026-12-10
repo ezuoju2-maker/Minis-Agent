@@ -63,9 +63,9 @@ class ShareSurfaceWiringTest {
         }
     }
 
-    @Test fun `the two improved but unfinished capabilities are partial`() {
+    @Test fun `the path-scope gap stays partial while clipdata is closed`() {
         assertEquals(Status.PARTIAL, M.status(Gap.FILEPROVIDER_PATH_SCOPE))
-        assertEquals(Status.PARTIAL, M.status(Gap.SHARE_CLIPDATA_COVERAGE))
+        assertEquals(Status.PROVIDED, M.status(Gap.SHARE_CLIPDATA_COVERAGE))
     }
 
     @Test fun `the six structural gaps stay absent`() {

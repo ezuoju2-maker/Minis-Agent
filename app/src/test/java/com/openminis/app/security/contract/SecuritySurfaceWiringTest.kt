@@ -331,7 +331,7 @@ class SecuritySurfaceWiringTest {
             "there are 29 capabilities with 21 provided 2 partial and 6 absent",
             "there are 30 capabilities with 22 provided 2 partial and 6 absent",
             "there are 31 capabilities with 23 provided 2 partial and 6 absent",
-            "there are 32 capabilities with 24 provided 2 partial and 6 absent",
+            "there are 32 capabilities with 25 provided 1 partial and 6 absent",
         )) {
             assertTrue("missing earlier count: $x", all.contains(x))
         }
