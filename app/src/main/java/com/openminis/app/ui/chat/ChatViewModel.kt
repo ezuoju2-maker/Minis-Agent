@@ -6786,6 +6786,12 @@ class ChatViewModel(
                 com.openminis.app.agent.loop.TurnBudget.DEFAULT_MAX_TOKENS
             },
         )
+        // Explicit turn state: the stop ladder is arbitrated by priority, not by
+        // whichever branch happens to run last. A sealed terminal decision cannot
+        // be rewritten by a late tool result. Effects are logged so a killed run
+        // never replays a command whose result is unknown.
+        var loopState = com.openminis.app.agent.loop.LoopStateMachine.initial()
+        val loopEffects = com.openminis.app.agent.loop.LoopEffectLog()
         // ToolLoopDetector watches one call; this watches the whole turn. Both
         // are advisory here — the hard brakes stay in TurnBudget.
         val runProgressWatchdog = com.openminis.app.agent.loop.RunProgressWatchdog()
@@ -6810,9 +6816,21 @@ class ChatViewModel(
                     com.openminis.app.tools.DeferredToolBudget.line(turn, deferPlan),
                 )
             }
+            loopState = com.openminis.app.agent.loop.LoopStateMachine.advance(
+                loopState, com.openminis.app.agent.loop.Phase.MODEL_REQUEST, turn,
+            )
+            AppLogger.info(TAG, com.openminis.app.agent.loop.LoopStateMachine.line(loopState))
             AppLogger.info(TAG_STREAM, "[stop-diag] turn=$turn START sid=$activeSessionId — requesting the model")
             val budgetSnap = turnBudget.snapshot(turn)
             if (budgetSnap.exhausted) {
+                val stopVerdict = com.openminis.app.agent.loop.LoopStateMachine.arbitrate(
+                    com.openminis.app.agent.loop.StopPriority.BUDGET,
+                    com.openminis.app.agent.loop.StopPriority.CONTINUE,
+                )
+                loopState = com.openminis.app.agent.loop.LoopStateMachine.terminate(
+                    loopState, stopVerdict, "budget-${budgetSnap.reason}", resumable = true,
+                )
+                AppLogger.info(TAG, com.openminis.app.agent.loop.LoopStateMachine.line(loopState))
                 AppLogger.warning(
                     TAG,
                     "[loop-budget] exhausted reason=${budgetSnap.reason} turn=$turn " +
@@ -8223,6 +8241,13 @@ class ChatViewModel(
                 }
                 // Auto-title after first exchange
                 if (turn == 0) generateSessionTitleIfNeeded()
+                loopState = com.openminis.app.agent.loop.LoopStateMachine.terminate(
+                    loopState,
+                    com.openminis.app.agent.loop.StopPriority.MODEL_FINAL,
+                    "decision-${decision.reason}",
+                    resumable = decision.canResume,
+                )
+                AppLogger.info(TAG, com.openminis.app.agent.loop.LoopStateMachine.line(loopState))
                 val exitSnap = turnBudget.snapshot(turn)
                 AppLogger.info(
                     com.openminis.app.agent.loop.LoopTrace.TAG,
@@ -8479,6 +8504,8 @@ class ChatViewModel(
                             return@withPermit
                         }
 
+                        loopEffects.begin(id, name)
+                        loopEffects.markRunning(id)
                         android.util.Log.d("ToolChain[VM]", "[turn=$turn] executeTool START name=$name args=${argsStr.take(200)}")
                         val isDelegation = name == com.openminis.app.agent.jobs.HelperRunner.TOOL_NAME
                         val toolRun = foregroundTools.run(
@@ -8494,6 +8521,20 @@ class ChatViewModel(
                         }
                         if (toolInterrupted) AppLogger.info(TAG_STREAM, "[stop-tool] turn=$turn $name ${id.take(16)} stopped by the user (tool only)")
                         android.util.Log.d("ToolChain[VM]", "[turn=$turn] executeTool END name=$name success=${result.success} title=${result.toolTitle} outputLen=${result.output.length} output=${result.output.take(200)}")
+                        if (result.success && !toolInterrupted) {
+                            loopEffects.seal(id, result.output.hashCode().toString(16))
+                        } else {
+                            loopEffects.markUnknown(id)
+                        }
+                        AppLogger.info(
+                            TAG,
+                            com.openminis.app.agent.loop.LoopErrorPolicy.line(
+                                com.openminis.app.agent.loop.LoopErrorPolicy.ErrorSignal(
+                                    cancelled = toolInterrupted,
+                                    message = if (result.success) null else result.output.take(120),
+                                ),
+                            ),
+                        )
 
                         val toolPolicy = com.openminis.app.tools.ToolCallPolicy.resolve(name)
                         AppLogger.info(
@@ -8806,6 +8847,9 @@ class ChatViewModel(
                     continue
                 }
             }
+        }
+        loopEffects.cancel().let { cancelReport ->
+            AppLogger.info(TAG, loopEffects.line(cancelReport))
         }
         AppLogger.info(
             TAG_STREAM,
