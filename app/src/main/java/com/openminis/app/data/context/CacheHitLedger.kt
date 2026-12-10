@@ -27,6 +27,7 @@ class CacheHitLedger(private val window: Int = 8) {
         val rollingHitRate: Double,
         val lowStreak: Int,
         val diagnosis: String,
+        val usageMissing: Boolean = false,
     )
 
     private val rates = ArrayDeque<Double>()
@@ -43,24 +44,35 @@ class CacheHitLedger(private val window: Int = 8) {
         val read = cacheReadTokens.coerceAtLeast(0)
         val write = cacheWriteTokens.coerceAtLeast(0)
         val total = input + read + write
+        val usageMissing = total <= 0
         val hit = if (total > 0) read.toDouble() / total.toDouble() else 0.0
 
-        if (rates.size >= window) rates.removeFirst()
-        rates.addLast(hit)
-        val rolling = rates.average()
+        // A dropped stream may never deliver its final usage chunk. Treating
+        // that missing data as a 0% hit rate both poisons the rolling mean and
+        // advances the low-hit streak, so a transport fault looks like a broken
+        // prompt prefix. Absent data is not evidence either way.
+        if (!usageMissing) {
+            if (rates.size >= window) rates.removeFirst()
+            rates.addLast(hit)
+        }
+        val rolling = if (rates.isEmpty()) 0.0 else rates.average()
 
         val cacheReported = read > 0 || write > 0
-        streak = if (!cacheReported || (total > 0 && hit < LOW_HIT_THRESHOLD)) streak + 1 else 0
+        streak = when {
+            usageMissing -> streak
+            !cacheReported || (total > 0 && hit < LOW_HIT_THRESHOLD) -> streak + 1
+            else -> 0
+        }
 
         val diagnosis = when {
-            total <= 0 -> "no-usage"
+            usageMissing -> "no-usage"
             !cacheReported -> "cache-not-reported"
             streak >= 3 -> "sustained-low-hit-check-prefix"
             hit >= LOW_HIT_THRESHOLD -> "healthy"
             else -> "low-hit"
         }
         samples++
-        return Sample(turn, input, read, write, hit, rolling, streak, diagnosis)
+        return Sample(turn, input, read, write, hit, rolling, streak, diagnosis, usageMissing)
     }
 
     fun line(s: Sample): String = buildString(200) {
@@ -72,6 +84,7 @@ class CacheHitLedger(private val window: Int = 8) {
         append(",\"hit_rate\":").append(pct(s.hitRate))
         append(",\"rolling_hit_rate\":").append(pct(s.rollingHitRate))
         append(",\"low_streak\":").append(s.lowStreak)
+        append(",\"usage_missing\":").append(s.usageMissing)
         append(",\"diagnosis\":\"").append(esc(s.diagnosis)).append('"')
         append('}')
     }

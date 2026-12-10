@@ -137,3 +137,68 @@
 - Android 内存管理：https://developer.android.google.cn/topic/performance/memory-overview
 
 B 级（Manus 自述、Claude Code 阈值二手报道、OpenRouter 博客实测、Gemini / DeepSeek 计价媒体报道）只作设计依据，未进入评分基线。
+
+---
+
+## 8. 本轮复核与修正（2026-12-10，覆盖上文过时结论）
+
+本节由逐文件核对源码得出，第 3–7 节中与之冲突的表述以本节为准。
+
+### 8.1 调研要点与两处纠正
+
+本轮补做了 2024–2026 年上下文工程调研：Anthropic 显式 `cache_control`（≤4 断点、最小可缓存长度按模型 512–4,096、默认 5 分钟、短于最小值静默不缓存）、服务端 context editing（`clear_tool_uses_20250919`，客户端字节不变）、OpenAI 新一代显式断点与 TTL、`previous_response_id` / Conversations API 只省 prefill 不省上行、SWE-agent 官方承认 `last_n_observations` 破坏前缀缓存并用 `polling` 缓解、177-step 会话 83% 成本为 cache_write 的阶梯故障、BrowseComp-Plus「只留 12 轮」成本反升 1.85 倍。完整报告见 `docs/research/context-engineering-2026-12-research.md`。
+
+**但该报告有两处结论与源码不符，不能作为本仓现状：**
+
+1. 报告称「`CacheBreakpointPlanner` 只做诊断，provider 从未收到 `cache_control`，命中收益为 0」。核实：`AnthropicProvider.kt` 的 `resolveSystemPrompt`（system 尾块）、`buildRequestBody`（tools 最后一个定义）、`injectMessageCacheControl`（最近 2 个 user 消息尾块）共三处真实写入 `cache_control`，最多 4 个断点，符合 Anthropic 上限。准确表述是**规划器的冻结/volatile/对齐规则没有约束 provider 的硬编码断点**，不是 wire 没有断点。
+2. 报告称「stub 决策只做到幂等，没做成跨 step 单调，P0-3 缺失」。核实：`ObservationMaskPlan.kt` 已用 `frozen` 集合实现「只增不减 + 批量推进（`DEFAULT_BATCH_CHARS=12_000`）」的单调语义，并在 `ChatViewModel` 接线。缺口只是该集合未持久化到 Room，不是机制缺失。
+
+### 8.2 现状清单（本轮读源码核实）
+
+| 层 | 实际行为 |
+|---|---|
+| wire 断点 | `AnthropicProvider` 硬编码 3 类断点，未经过规划器；`OpenRouterCacheControlTest` / `OutboundFieldGatingTest` 锁定其行为 |
+| 断点规划 | `CacheBreakpointPlanner.planForPrefix` 在循环里只输出一行诊断，结果 `breakpointPlan` 之后不再被消费 |
+| 最小长度 | `MIN_FROZEN_TOKENS = 1024` 硬编码，且规划器未参与 wire，按模型查表无从生效 |
+| 单调 stub | `ObservationMaskPlan` 已实现，内存态、进程重启后重置 |
+| 缓存账本 | `CacheHitLedger.record` 在 `total <= 0`（流中断未回传 usage）时仍把 0 写入滚动均值并把 `lowStreak` +1，把传输故障误判成前缀失效 |
+| 长任务曲线 | 只有逐轮命中率，没有 per-step `cache_write` / `cache_read` 曲线，177-step 阶梯故障无法回归 |
+
+### 8.3 改动清单（已写入 `main`）
+
+1. 新增 `data/context/CacheBreakpointPolicy.kt`（纯 JVM）：按模型 id 查最小可缓存长度（512 / 1,024 / 4,096 三档，未知回退 1,024）；`verify()` 校验 wire 断点数 ≤4、无 volatile 落点、`tokensBefore` 单调、冻结前缀达标、跨轮冻结断点不消失；`fromPlan()` 把规划结果转成 wire 形状；输出 `ctx-cache-policy` NDJSON。
+2. 新增 `data/context/CacheWriteCurve.kt`（纯 JVM）：`verify()` 校验长回放的 per-step 曲线——预热窗口后 `cache_write` 持续超过首轮 write ×1.2 判为阶梯，`cache_read` 连续掉零判为 dropout，`invalidated_tokens` 单独记账；输出 `ctx-cache-curve` NDJSON。
+3. `CacheBreakpointPlanner.kt`：`plan` / `planForPrefix` 增加 `minFrozenTokens` 参数（默认 1,024 完全兼容既有调用），最小长度判断改用该参数；新增 `line(plan, minFrozenTokens)` 重载，诊断行带模型档位。
+4. `CacheHitLedger.kt`：无 usage 的轮次不再进入滚动均值、不推进低命中 streak；`Sample` 与诊断行新增 `usage_missing` 字段。
+5. `ui/chat/ChatViewModel.kt` 接线：
+   - 每轮用 `CacheBreakpointPolicy.minCacheableTokens(currentProvider.model.id)` 取档位，传给 `planForPrefix`，输出带档位的规划行；
+   - 用 `CacheBreakpointPolicy.verify(..., previousFrozenIds = lastFrozenBreakpointIds)` 校验断点合法性与跨轮稳定，无效即告警；
+   - 两条缓存记账分支各累积一个 `CacheWriteCurve.Point`，正常退出与取消/异常退出都输出曲线校验行（异常路径复用板块 1 的 `emitAbortedArtifacts`）。
+6. 新增 4 组用例：`CacheBreakpointPolicyTest`（10 例：模型矩阵、合法性、跨轮稳定、损坏注入、端到端）、`CacheWriteCurveTest`（9 例：177-step 健康曲线 + 30 个固定种子重放 + 4 类故障矩阵 + 边界）、`CacheHitLedgerNoUsageTest`（6 例）、`ContextBoard02WiringTest`（6 例源码级接线锁定），共 31 例。
+
+### 8.4 验证结果
+
+本地静态门禁 `python3 scripts/audit-sources.py --strict`（`strict rules failing: none`）；括号/词法扫描显示 `ChatViewModel.kt` 与 HEAD 基线完全一致，8 个新增或修改的 Kotlin 文件括号配平。Kotlin 编译与全量 `testDebugUnitTest` 由 GitHub Actions 判定，**结果见本板块最终简报，未全绿不写「通过」**。
+
+### 8.5 修正后评分
+
+按第 5 节锚点（缺证据封顶 8.9）重新裁定：
+
+| 维度 | 变化 | 分 |
+|---|---|---:|
+| 2 缓存头部与命中口径 | 补 usage 缺失不污染统计的 6 例回归 | 9.1 |
+| 17 缓存断点规划 | 原 9.0 撤回：规划器仍未改写 wire，按锚点封顶 | 8.9 |
+| 18 长任务 cache_write 曲线（新增） | 177-step + 30 种子重放 + 4 类故障矩阵 | 9.1 |
+| 19 wire 断点合法性与跨轮稳定（新增） | 10 例模型矩阵 + 6 类损坏注入 | 9.0 |
+
+其余 15 维沿用第 5 节。19 维合计 171.2，**等权平均 9.01**。第 14 维的 9.1 仍只代表合成负载的度量能力；第 13、15 维 8.5 不变。所有新增分数均由可重跑用例与源码接线锁定支撑，不依赖真机。
+
+### 8.6 例外清单更新
+
+| 项 | 已做到 | 差距 | 需要什么验证 |
+|---|---|---|---|
+| wire 断点注入 | 规划器按模型档位、合法性与跨轮稳定校验已接线 | `AnthropicProvider` 断点仍硬编码，规划结果未改写请求字节 | golden session 请求字节录制 + 真实模型 A/B 后灰度 |
+| 服务端 context editing | 未接入 | `clear_tool_uses_20250919` 为 beta，仅 Anthropic 通道 | 当期官方文档复核 + 177-step mock 回放 |
+| 单调 stub 持久化 | 内存态单调集合已实现 | 未落 Room，进程重启重置 | 恢复路径注入 |
+| 真实模型任务集 A/B | 30×3×2 合成负载 | 无真实调用、无成功率 / TTFT | 30 任务 ×3 ×2 臂在线运行 |
+| 多模态真机折算 / 跨会话串味 / 低 RAM / Doze | 沿用第 7 节 | 沿用第 7 节 | 沿用第 7 节 |

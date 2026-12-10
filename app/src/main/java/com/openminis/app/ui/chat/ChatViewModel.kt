@@ -6682,6 +6682,8 @@ class ChatViewModel(
         var loopState = com.openminis.app.agent.loop.LoopStateMachine.initial()
         val loopEffects = com.openminis.app.agent.loop.LoopEffectLog()
         val loopStateLines = mutableListOf<String>()
+        val cacheCurve = mutableListOf<com.openminis.app.data.context.CacheWriteCurve.Point>()
+        var lastFrozenBreakpointIds: Set<String> = emptySet()
         fun recordLoopState() {
             val line = com.openminis.app.agent.loop.LoopStateMachine.line(loopState)
             loopStateLines.add(line)
@@ -6711,6 +6713,8 @@ class ChatViewModel(
                     loopStateLines.joinToString("\n"),
                 )
                 AppLogger.info(TAG, com.openminis.app.agent.loop.LoopReplayVerifier.line(report))
+                val curve = com.openminis.app.data.context.CacheWriteCurve.verify(cacheCurve)
+                AppLogger.info(TAG, com.openminis.app.data.context.CacheWriteCurve.line(curve))
             } catch (cleanup: Throwable) {
                 runCatching {
                     AppLogger.warning(
@@ -7092,16 +7096,40 @@ class ChatViewModel(
                     ),
                 ),
             )
+            // The minimum cacheable prefix length is model-dependent. Planning
+            // with a single 1,024-token constant lets a 4,096-token model
+            // silently miss its cache on every turn.
+            val cacheMinTokens = com.openminis.app.data.context.CacheBreakpointPolicy
+                .minCacheableTokens(currentProvider.model.id)
             val breakpointPlan = com.openminis.app.data.context.CacheBreakpointPlanner.planForPrefix(
                 frozenChars = (loopSystemPrompt?.length ?: 0) +
                     com.openminis.app.data.context.PrefixStability.canonical(prefixTools).length,
                 volatileInPrefix = volatileFragments.size,
                 stable = prefixDelta.stable,
+                minFrozenTokens = cacheMinTokens,
             )
             AppLogger.info(
                 com.openminis.app.data.context.CacheBreakpointPlanner.TAG,
-                com.openminis.app.data.context.CacheBreakpointPlanner.line(breakpointPlan),
+                com.openminis.app.data.context.CacheBreakpointPlanner.line(breakpointPlan, cacheMinTokens),
             )
+            val wireBreakpoints = com.openminis.app.data.context.CacheBreakpointPolicy
+                .fromPlan(breakpointPlan)
+            val cachePolicy = com.openminis.app.data.context.CacheBreakpointPolicy.verify(
+                breakpoints = wireBreakpoints,
+                minTokens = cacheMinTokens,
+                previousFrozenIds = lastFrozenBreakpointIds,
+            )
+            AppLogger.info(TAG, com.openminis.app.data.context.CacheBreakpointPolicy.line(cachePolicy))
+            if (wireBreakpoints.isNotEmpty()) {
+                lastFrozenBreakpointIds = wireBreakpoints.map { it.id }.toSet()
+            }
+            if (!cachePolicy.valid) {
+                AppLogger.warning(
+                    TAG,
+                    "[ctx-cache] turn=$turn breakpoint policy invalid: " +
+                        cachePolicy.reasons.joinToString(","),
+                )
+            }
             if (!prefixDelta.stable) {
                 AppLogger.warning(
                     TAG,
@@ -8377,6 +8405,13 @@ class ChatViewModel(
                     cacheReadTokens = lastUsage?.cacheReadInputTokens ?: 0,
                     cacheWriteTokens = lastUsage?.cacheCreationInputTokens ?: 0,
                 )
+                cacheCurve.add(
+                    com.openminis.app.data.context.CacheWriteCurve.Point(
+                        step = turn,
+                        cacheWrite = cacheSample.cacheWriteTokens.toLong(),
+                        cacheRead = cacheSample.cacheReadTokens.toLong(),
+                    ),
+                )
                 AppLogger.info(
                     com.openminis.app.data.context.CacheHitLedger.TAG,
                     cacheHitLedger.line(cacheSample),
@@ -8884,6 +8919,13 @@ class ChatViewModel(
                 cacheReadTokens = lastUsage?.cacheReadInputTokens ?: 0,
                 cacheWriteTokens = lastUsage?.cacheCreationInputTokens ?: 0,
             )
+            cacheCurve.add(
+                com.openminis.app.data.context.CacheWriteCurve.Point(
+                    step = turn,
+                    cacheWrite = cacheSample.cacheWriteTokens.toLong(),
+                    cacheRead = cacheSample.cacheReadTokens.toLong(),
+                ),
+            )
             AppLogger.info(
                 com.openminis.app.data.context.CacheHitLedger.TAG,
                 cacheHitLedger.line(cacheSample),
@@ -9010,6 +9052,15 @@ class ChatViewModel(
             loopStateLines.joinToString("\n"),
         )
         AppLogger.info(TAG, com.openminis.app.agent.loop.LoopReplayVerifier.line(loopReplay))
+        val cacheCurveVerdict = com.openminis.app.data.context.CacheWriteCurve.verify(cacheCurve)
+        AppLogger.info(TAG, com.openminis.app.data.context.CacheWriteCurve.line(cacheCurveVerdict))
+        if (!cacheCurveVerdict.valid) {
+            AppLogger.warning(
+                TAG,
+                "[ctx-cache] cache-write curve unhealthy: " +
+                    cacheCurveVerdict.reasons.joinToString(","),
+            )
+        }
         AppLogger.info(TAG, prefixChain.summaryLine())
         loopEffects.cancel().let { cancelReport ->
             AppLogger.info(TAG, loopEffects.line(cancelReport))

@@ -150,4 +150,31 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 板块自评 **9.2**。残留：冻结计划是**单次运行内内存态**，进程被杀后不落盘（仓库的 `CompactionLedger` 已有可复用的持久化形态，但本板块未做跨进程冻结恢复）；`TokenSavingAB` 的 A/B 数据仍为纯 JVM 组件，未在生产 UI 展示。两项计入例外清单。
 
+### 本轮复核补强（2026-12-10）
+
+**调研要点**：补做 2024–2026 年上下文工程调研，归档为 `docs/research/context-engineering-2026-12-research.md`。覆盖 Anthropic 显式断点（≤4、按模型 512–4,096 token 最小长度）、服务端 context editing、OpenAI 新一代断点与 TTL、服务端会话只省 prefill 不省上行、SWE-agent 官方承认滑窗破坏缓存、177-step 会话 83% 成本为 cache_write、BrowseComp-Plus「只留 12 轮」反升 1.85 倍。
+
+**纠正两处不实结论**（逐文件读源码后得出，不能照搬调研报告）：
+1. 「provider 从未收到 `cache_control`」不成立——`AnthropicProvider.kt` 在 system 尾块、tools 末位定义、最近 2 个 user 尾块共三处真实写入断点，最多 4 个。准确说法是**规划器规则未约束 wire**。
+2. 「stub 决策未做到跨 step 单调」不成立——`ObservationMaskPlan.kt` 已实现只增不减的冻结集合 + 12,000 字符批量推进，并已接线。
+
+**现状清单（本轮核实的新问题）**：
+1. `CacheBreakpointPlanner` 每轮只输出一行诊断，`breakpointPlan` 之后零消费；`MIN_FROZEN_TOKENS=1024` 硬编码，对需 4,096 的模型会静默不缓存。
+2. `CacheHitLedger.record` 在流中断未回传 usage 时把 0 写入滚动均值并把 `lowStreak` +1，传输故障被误判成前缀失效。
+3. 只有逐轮命中率，没有 per-step `cache_write` 曲线，177-step 阶梯故障无法回归。
+
+**改动清单（已写入 `main`）**：
+1. 新增 `CacheBreakpointPolicy.kt`：按模型查最小可缓存长度（512 / 1,024 / 4,096），校验 wire 断点 ≤4、无 volatile 落点、位置单调、冻结前缀达标、跨轮不消失；输出 `ctx-cache-policy` NDJSON。
+2. 新增 `CacheWriteCurve.kt`：长回放曲线校验（阶梯抬升、read dropout、前缀失效），输出 `ctx-cache-curve` NDJSON。
+3. `CacheBreakpointPlanner.kt`：`plan` / `planForPrefix` 参数化 `minFrozenTokens`（默认兼容），诊断行带档位。
+4. `CacheHitLedger.kt`：无 usage 轮不进滚动均值、不推进低命中 streak，诊断行新增 `usage_missing`。
+5. `ChatViewModel.kt`：每轮按当前模型档位规划断点、校验合法性与跨轮稳定；两条记账分支累积曲线点；正常退出与取消/异常退出都输出曲线校验行。
+6. 新增 31 个用例（模型矩阵 10、曲线 9、账本 6、接线锁定 6）；`evals/context-engineering-acceptance.md` 增第 8 节撤回原 D17 的 9.0 并按锚点封顶 8.9。
+
+**验证结果**：本地 `audit-sources.py --strict` 为 `strict rules failing: none`；8 个改动/新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致。Kotlin 编译与全量单测以 GitHub Actions 上本次提交的运行为准，未全绿不写「通过」。
+
+**自评依据**：修正后 19 维合计 171.2，等权平均 **9.01**（D2 9.1、D17 8.9、新增 D18 9.1 / D19 9.0，其余沿用第 5 节）。新增分数均由可重跑用例与源码接线锁定支撑，不依赖真机；D17 因规划器仍未改写 wire 主动降到 8.9，D14 的 9.1 仍只代表合成负载度量能力。
+
+**例外**：wire 断点改写、服务端 context editing（beta）、单调 stub 持久化、真实模型 A/B、真机多模态折算、跨会话串味、低 RAM / Doze，逐条见验收文档第 8.6 节。
+
 ---

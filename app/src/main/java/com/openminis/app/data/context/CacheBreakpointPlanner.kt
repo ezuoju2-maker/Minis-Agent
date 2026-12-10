@@ -53,8 +53,13 @@ object CacheBreakpointPlanner {
      * Once a volatile segment appears, the prefix after it is no longer cached
      * and no further breakpoint is legal.
      */
-    fun plan(segments: List<Segment>, maxBreakpoints: Int = DEFAULT_MAX_BREAKPOINTS): Plan {
+    fun plan(
+        segments: List<Segment>,
+        maxBreakpoints: Int = DEFAULT_MAX_BREAKPOINTS,
+        minFrozenTokens: Int = MIN_FROZEN_TOKENS,
+    ): Plan {
         val limit = maxBreakpoints.coerceIn(0, HARD_MAX_BREAKPOINTS)
+        val minimum = minFrozenTokens.coerceAtLeast(1)
         var running = 0
         var frozenTokens = 0
         var volatileInFrozenPrefix = false
@@ -76,10 +81,10 @@ object CacheBreakpointPlanner {
             }
             if (!seg.frozen) continue
             frozenTokens = running
-            if (frozenTokens < MIN_FROZEN_TOKENS) continue
+            if (frozenTokens < minimum) continue
             if (out.size >= limit) continue
             val aligned = (frozenTokens / BLOCK_ALIGNMENT_TOKENS) * BLOCK_ALIGNMENT_TOKENS
-            if (aligned < MIN_FROZEN_TOKENS) continue
+            if (aligned < minimum) continue
             // Two segments inside the same aligned block describe the same
             // cached prefix: keep one breakpoint, strictly increasing.
             if (out.isNotEmpty() && aligned <= out.last().tokensBefore) continue
@@ -110,6 +115,7 @@ object CacheBreakpointPlanner {
         volatileInPrefix: Int,
         stable: Boolean,
         maxBreakpoints: Int = DEFAULT_MAX_BREAKPOINTS,
+        minFrozenTokens: Int = MIN_FROZEN_TOKENS,
     ): Plan {
         // ~4 chars per token is a conservative estimate used only for the
         // eligibility decision, not for billing.
@@ -123,16 +129,20 @@ object CacheBreakpointPlanner {
             ),
             Segment(id = "dynamic-tail", tokens = 0, frozen = false, volatile = true),
         )
-        return plan(segments, maxBreakpoints)
+        return plan(segments, maxBreakpoints, minFrozenTokens)
     }
 
-    fun line(plan: Plan): String = buildString(220) {
+    fun line(plan: Plan): String = line(plan, MIN_FROZEN_TOKENS)
+
+    /** Diagnosis row carrying the model's minimum cacheable length. */
+    fun line(plan: Plan, minFrozenTokens: Int): String = buildString(240) {
         append("{\"event\":\"").append(TAG).append('"')
         append(",\"policy_version\":\"").append(POLICY_VERSION).append('"')
         append(",\"cache_control_breakpoints\":").append(plan.count)
         append(",\"eligible\":").append(plan.eligible)
         append(",\"dynamic_tail_only\":").append(plan.dynamicTailOnly)
         append(",\"frozen_prefix_tokens\":").append(plan.frozenPrefixTokens)
+        append(",\"min_cacheable_tokens\":").append(minFrozenTokens.coerceAtLeast(1))
         append(",\"diagnosis\":\"").append(plan.diagnosis).append('"')
         append(",\"breakpoint_in_volatile\":false")
         append('}')
