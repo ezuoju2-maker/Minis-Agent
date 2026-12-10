@@ -273,7 +273,7 @@ class ContextTopTierAcceptanceTest {
     }
 
     @Test
-    fun `the A/B harness is deterministic`() {
+    fun `the AB harness is deterministic`() {
         val a = TokenSavingAB.run()
         val b = TokenSavingAB.run()
         assertEquals(a.controlEffective, b.controlEffective)

@@ -44,7 +44,7 @@ class ContextTopTierWiringTest {
     }
 
     @Test
-    fun `the A/B harness is explicitly marked synthetic`() {
+    fun `the AB harness is explicitly marked synthetic`() {
         assertTrue(ab.contains("syntheticLoad"))
         assertTrue(ab.contains("TARGET_SAVING = 0.40"))
         assertTrue(ab.contains("TASKS = 30"))
@@ -93,7 +93,7 @@ class ContextTopTierWiringTest {
     }
 
     @Test
-    fun `the A/B object is reachable from the acceptance suite`() {
+    fun `the AB object is reachable from the acceptance suite`() {
         assertTrue(TokenSavingAB.TARGET_SAVING >= 0.40)
         assertTrue(TokenSavingAB.TASKS * TokenSavingAB.REPEATS >= 90)
     }
