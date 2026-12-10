@@ -63,7 +63,8 @@ governance is substantial:
 - **Discovery.** `SkillRadar` / `SkillScout` / `SkillDiscovery` / `SkillCatalog`
   crawl GitHub sources; `find_skills` searches and installs.
 
-## Three gaps and the additive controls
+## Three gaps and the additive controls (board 09)
+
 The motivation is empirical, not speculative. OWASP's Agentic Skills Top 10
 ranks **AST01 Malicious Skills** and **AST02 Supply Chain Compromise** CRITICAL,
 with AST03 Over-Privileged, AST04 Insecure Metadata, AST05 Untrusted External

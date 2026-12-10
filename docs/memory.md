@@ -66,7 +66,8 @@ conflicting facts are only partly reconciled by `MemoryFactRepository.upsert`
 provenance-aware contradiction resolution or citation back to the originating
 session."*
 
-## Three gaps and the additive controls
+## Three gaps and the additive controls (board 10)
+
 The motivation is empirical. **MINJA** (Memory INJection Attack,
 arXiv 2601.05504) shows an attacker needs only innocuous-looking queries to
 plant a directive in a persistent store — the paper's EHR example is

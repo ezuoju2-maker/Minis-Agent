@@ -236,6 +236,7 @@ class ConfigurationSurfaceWiringTest {
     @Test fun `the docs keep the finding and the gaps`() {
         val d = repoDocText("config.md") ?: return
         for (x in listOf("# Configuration system and its audit boundary",
+            "## Numbering note (user-sequence board 21 / board21-1)",
             "## Scope line", "## What is already here (22 PROVIDED",
             "one SQLite table, four audit writers, one masked",
             "A cancelled write is still a durable secret",

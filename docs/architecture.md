@@ -93,7 +93,8 @@ and the wiring matrix.
 Shell execution adds one structured audit line per command; see
 `docs/sandbox-execution.md`.
 
-## Session persistence
+## Session persistence (user-sequence board 13 / board13-1)
+
 **Numbering note.** The repo's internal `board` labels are a different
 coordinate system. `docs/roadmap.md` already has `## Sandbox execution
 (boards 8 and 13)` and `## Sandbox runtime audit (board 13)`,
@@ -205,7 +206,7 @@ multi-device CRDT sync, and a session retention / archive policy.
 Every audit line is redacted NDJSON with `security_boundary: false`; no
 message text, no `parts_json`, no session id beyond a 16-char prefix.
 
-### Known gaps
+### Known gaps added by this board
 
 - The DAO is not rewired: `insertMessage` still uses `REPLACE`,
   `nextSortOrder()` is still a non-atomic read-then-write, no DB-generated
@@ -237,7 +238,8 @@ message text, no `parts_json`, no session id beyond a 16-char prefix.
   Kotlin compilation, JVM tests and on-device behaviour are deferred to the
   account-side Actions run after the final atomic commit.
 
-## UI and streaming rendering
+## UI and streaming rendering (user-sequence board 14 / board14-1)
+
 **Numbering note.** Unlike boards 12 and 13, `docs/` has no `board 14` label
 at all (0 hits), so this board adds no new collision. The historical
 ones remain and are not renamed: `docs/roadmap.md` and
@@ -368,7 +370,7 @@ screenshot regression.
 Every audit line is redacted NDJSON with `security_boundary: false`; no
 message text, no chunk content, no session id beyond a short prefix.
 
-### Known gaps
+### Known gaps added by this board
 
 - No `semantics { liveRegion = ... }` modifier is installed and no
   `SavedStateHandle` is created. Both guards are **advisory, log-only**
@@ -400,7 +402,8 @@ message text, no chunk content, no session id beyond a short prefix.
 
 ---
 
-## Backup and migration
+## Backup and migration (user-sequence board 18 / board18-1)
+
 **Numbering note.** Like boards 14, 15, 16 and 17, `docs/` has no `board 18` label (0 hits), so this round adds no new collision. The historical ones remain and are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13` for sandbox runtime audit, `docs/mcp.md` + `docs/security.md` use `board 12` for MCP isolation, `docs/security.md` has four `(board 04)` sections, `docs/i18n.md` uses board 15 for language behaviour, `docs/agent-loop.md` uses board 16 for scheduled tasks, `docs/permissions.md` uses `board17-1` for FGS/notification, and the remote `main` commit message itself says `(board 13)`. This section uses `board18-1`.
 
 **Document-baseline note (the seventh direction, a COMBINATION).** Boards 11/13/15 hit HEAD-only docs (export then edit); boards 12/14/16/17 hit locally accumulated docs (append only). Board 18 hits BOTH at once: `docs/architecture.md` is already a **404-line locally accumulated** file (boards 13 and 14, HEAD is 94 lines) and is appended in place, while `app/src/main/res/xml/backup_rules.xml` and `app/src/main/res/xml/data_extraction_rules.xml` are **MISSING from the sparse checkout** (HEAD has 20 and 42 lines) and must be exported from HEAD before editing. HEAD is never used to overwrite the accumulated doc; the verification script asserts the first 20 HEAD lines of `architecture.md` survive, both board-13 and board-14 sections survive, and the board-17 delivery package stays byte-identical.

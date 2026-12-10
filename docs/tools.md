@@ -186,7 +186,8 @@ All three objects are pure JVM with no Android import; their behaviour is
 asserted without a ViewModel, a device or a mocked logger.
 
 
-## Network-security toolchain
+## Network-security toolchain (board24-1)
+
 Board 24 adds a fifteenth category, `SECURITY`, and **18** first-class tool
 definitions (39 -> 57 registry rows). It is the first board to govern the
 security tool surface: the PRoot catalogue had declared two `offsec` groups

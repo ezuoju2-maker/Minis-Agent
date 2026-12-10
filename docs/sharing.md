@@ -4,6 +4,8 @@
 
 ## 编号与边界
 
+**编号说明。** 与板块 14–22 相同，`docs/` 里**没有 `board 23` 标签**（0 命中），本轮不制造新冲突。历史编号全部保留、不改名：`docs/roadmap.md` 与 `docs/sandbox-execution.md` 的 `board 13` 指沙箱运行时审计，`docs/mcp.md` 与 `docs/security.md` 的 `board 12` 指 MCP 隔离，`docs/security.md` 有 4 个 `(board 04)` 章节，`docs/observability.md` 有「Audit chain (board 04)」，`docs/i18n.md` 自带 `board15-1` 与 `board22-1`，`docs/agent-loop.md` 用 board 16，`docs/permissions.md` 用 `board17-1`，`docs/architecture.md` 带板块 13 / 14 / 18 章节，`docs/distribution.md` 用 `board19-1`，`docs/observability.md` 用 `board20-1`，`docs/config.md` 用 `board21-1`，远端 `main` 提交信息本身写 `(board 13)`。本节用 `board23-1`。
+
 **边界说明。** 板块 18 管备份包与迁移，板块 19 管更新残留清理，板块 20 管诊断日志脱敏，板块 21 管配置系统，板块 22 管国际化资源覆盖。板块 23 管**分享面**：从其它应用收进来的 `ACTION_SEND` / `ACTION_SEND_MULTIPLE` / `ACTION_VIEW`、暂存与交接、聊天 / 会话导出、剪贴板复制，以及把文件交给系统分享表的 `FileProvider` + `Intent.createChooser` 通路。板块 07 曾把 `EXTRA_IS_SENSITIVE` 登记为 8 个 ABSENT 设备能力之一，本轮真正补上；板块 20 / 21 修好了往 `filesDir/logs/` 写东西的前两个书写者，本轮修第三个（外部收进来的分享文本）。
 
 **文档基线（第十二种方向：一整个未治理模块 + 新建文档）。** 板块 01–22 从未编辑过分享模块：8 个 `share/*.kt` 与 11 个 `ui/chat/share/*.kt` 共 **19 个文件**在本轮之前全部逐字节等于 HEAD，`docs/sharing.md` 在 HEAD 与本地都不存在。`app/src/main/res/xml/file_provider_paths.xml` 在稀疏 checkout 里只在 HEAD，本轮逐字节导出（16 行、11 个路径元素），**内容一行未改**。`scripts/verify_share_clipdata.py` 是新建（HEAD 无）。`.github/workflows/android.yml` 带板块 22 的累积门禁，本轮只在 `audit` job 再加一步。`ChatViewModel.kt` 带板块 1–22 的全部累积改动，只接线。

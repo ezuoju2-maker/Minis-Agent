@@ -33,7 +33,8 @@ only grow deliberately.
 - Runtime permissions are requested at the moment of use, never on first launch.
 - Removing a permission is always welcome; adding one needs a line in this table.
 
-## Device action budget
+## Device action budget (board 07)
+
 The table above bounds what the app can **ask Android for**. It does not bound
 what an agent may **do** with those permissions. That is a second budget, and
 before board 07 it did not exist in machine-readable form.
@@ -189,7 +190,8 @@ The known gaps below are deliberately not claimed as done:
 
 ---
 
-## Background services and notifications
+## Background services and notifications (user-sequence board 17 / board17-1)
+
 **Numbering note.** Like boards 14, 15 and 16, `docs/` has no `board 17` label (0 hits), so this round adds no new collision. The historical ones
 remain and are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md`
 use `board 13` for sandbox runtime audit, `docs/mcp.md` + `docs/security.md`

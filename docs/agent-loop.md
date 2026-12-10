@@ -220,7 +220,8 @@ conversation.
 
 ---
 
-## 9. Scheduled tasks
+## 9. Scheduled tasks (user-sequence board 16 / board16-1)
+
 **Numbering note.** Like boards 14 and 15, `docs/` has **no `board 16` label**
 (0 hits), so this round adds no new collision. The historical ones remain and
 are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13`

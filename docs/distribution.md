@@ -43,7 +43,8 @@ the mismatch as `INSTALL_FAILED_UPDATE_INCOMPATIBLE` at install time.
 
 ---
 
-## Update and distribution cleanup
+## Update and distribution cleanup (user-sequence board 19 / board19-1)
+
 **Numbering note.** Like boards 14–18, `docs/` has no `board 19` label (0 hits), so this round adds no new collision. The historical ones remain and are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13` for sandbox runtime audit, `docs/mcp.md` + `docs/security.md` use `board 12` for MCP isolation, `docs/security.md` has four `(board 04)` sections, `docs/i18n.md` uses board 15, `docs/agent-loop.md` uses board 16, `docs/permissions.md` uses `board17-1`, `docs/architecture.md` carries the board 13 / 14 / 18 sections, and the remote `main` commit message itself says `(board 13)`. This section uses `board19-1`.
 
 **Document-baseline note (the eighth direction, MIXED WITH THREE FILE KINDS).** Board 18 hit a combination: a 404-line locally accumulated `architecture.md` plus two HEAD-only `res/xml` rule files. Board 19 hits three different baselines at once:
@@ -77,7 +78,7 @@ A *previous* cleanup removed the updater but left its traces:
 
 All six are "the feature is gone but the description of it is not" — the same shape as board 18's "the guard exists but nobody proved what it guards".
 
-### What changes
+### What board 19 really changes (cleanup, not features)
 
 - **`app/build.gradle.kts`**: the orphan channel BuildConfig field is deleted (1 line). No other build configuration, signing logic, flavour, version or task graph is touched.
 - **`CHANGELOG.md`**: the stale 2.2.19 "update" entry is rewritten to state that the in-app updater and channel constant were removed and that distribution is a manual GitHub APK install. History is not erased; the contradiction is.

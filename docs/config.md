@@ -5,6 +5,19 @@ written, audited and reverted. The `minis-config` bridge is the only path an
 agent can use to change the app; the user-facing confirmation card and the
 config-audit screen are the two places that decision becomes visible.
 
+## Numbering note (user-sequence board 21 / board21-1)
+
+Like boards 14–20, `docs/` has no `board 21` label (0 hits), so this round adds
+no collision. The historical ones remain and are NOT renamed:
+`docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13` for sandbox
+runtime audit, `docs/mcp.md` + `docs/security.md` use `board 12` for MCP
+isolation, `docs/security.md` has four `(board 04)` sections,
+`docs/observability.md` has "Audit chain (board 04)", `docs/i18n.md` uses
+board 15, `docs/agent-loop.md` board 16, `docs/permissions.md` `board17-1`,
+`docs/architecture.md` carries board 13 / 14 / 18 sections, the remote `main`
+commit message says `(board 13)`, `docs/distribution.md` uses `board19-1` and
+`docs/observability.md` uses `board20-1`.
+
 **Document baseline (the tenth direction).** This file did not exist in HEAD
 and does not exist locally → created from scratch (the same move as board 09's
 `docs/skills.md` and board 10's `docs/memory.md`). Three other file kinds are
@@ -77,7 +90,7 @@ EVERY string silently — validation, a hard boundary, was fail-open.
 `PrefsStringField` exposes the `regex` parameter but no shipped field passes
 one, so this is a latent rather than active leak.
 
-### What changes
+## What board 21 really changes
 
 - **`config/ConfigBridge.kt`**: three pure helpers become the single boundary
   — `auditSafe(v) = v.redactingSecrets()`, `auditNewOf(r)` prefers the

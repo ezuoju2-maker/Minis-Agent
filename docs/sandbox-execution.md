@@ -161,7 +161,8 @@ The exact `StreamStats` for both streams are exposed through `stdoutStats()` /
 unchanged. `SandboxBoundedCaptureTest` replays the read-loop contract without
 an Android process.
 
-## Host-bind governance
+## Host-bind governance (board 05)
+
 `buildProotCommand()` deliberately binds the host's `/proc`, `/sys` and `/dev`
 into the guest, plus any folder the user selected under
 `/var/minis/mounts/<name>`. These are the holes the sandbox opens on purpose.
@@ -200,7 +201,8 @@ directories are not re-checked — they are created by the app itself under its
 own `filesDir`. `SandboxAuditLine` and the existing bind-order contract are
 unchanged.
 
-## Capability negotiation
+## Capability negotiation (board 05)
+
 The prose list in "What PRoot does not guarantee" could not be consumed by a
 gate, could not be asserted in CI, and rotted quietly when the runtime changed.
 `SandboxCapabilityContract` turns it into a policy of 14 capabilities with a
@@ -231,7 +233,8 @@ A run report can now answer "under what isolation level did this command
 actually run?" without reading prose. The board-13 wiring contract
 `SandboxBudgetClock.forTimeout(` is deliberately kept.
 
-## Monotonic budget clock
+## Monotonic budget clock (board 05)
+
 `SandboxBudgetClock.forTimeout()` — the **production** factory used by
 `ExecutionCoordinator` — now derives `nowMs()` from `System.nanoTime()`, a JVM
 monotonic source, mapped into the epoch-ms domain that `ExecutionBudget`,

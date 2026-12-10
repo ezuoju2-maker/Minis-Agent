@@ -242,7 +242,7 @@ class SecuritySurfaceWiringTest {
     @Test fun `the new security doc keeps the required markers`() {
         val d = docFile("docs/security-toolchain.md")?.readText() ?: return
         for (x in listOf(
-            "# 网络安全工具链",
+            "# 网络安全工具链", "board24-1", "没有 `board 24` 标签", "0 命中",
             "第十三种方向", "16 个域", "48 个工具", "三种后端",
             "ON_DEVICE（25 个", "SANDBOX（15 个", "EXTERNAL（8 个",
             "18 个具名工具", "13 个攻击性引擎默认拒绝", "空 allowlist",

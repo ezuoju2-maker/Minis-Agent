@@ -164,7 +164,8 @@ See `docs/sandbox-execution.md` for the full audit contract.
 `TraceLog.record()` sites through the observer chain without touching a
 single call site.
 
-## Audit chain
+## Audit chain (board 04)
+
 The live span tree is an *operational* view: it is a bounded in-memory ring,
 its `events.jsonl` sink rotates at 2 MB, and `TraceLog.clear()` empties it.
 None of that can answer "was this record changed afterwards?". A credible
@@ -229,7 +230,8 @@ W3C context, live collector and OTLP export are untouched.
 
 ---
 
-## Diagnostics and observability boundary
+## Diagnostics and observability boundary (user-sequence board 20 / board20-1)
+
 **Numbering note.** Like boards 14–19, `docs/` has no `board 20` label (0 hits), so this round adds no new collision. The historical ones remain and are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13` for sandbox runtime audit, `docs/mcp.md` + `docs/security.md` use `board 12` for MCP isolation, `docs/security.md` has four `(board 04)` sections, this very file has an "Audit chain (board 04)" section, `docs/i18n.md` uses board 15, `docs/agent-loop.md` uses board 16, `docs/permissions.md` uses `board17-1`, `docs/architecture.md` carries the board 13 / 14 / 18 sections, the remote `main` commit message says `(board 13)`, and board 19 used `board19-1` in `docs/distribution.md`. This section uses `board20-1`.
 
 **Document-baseline note (the ninth direction, MIXED WITH THREE FILE KINDS).** Board 18 hit a combination of a locally accumulated `architecture.md` plus two HEAD-only `res/xml` rule files. Board 19 hit three baselines at once (HEAD-only docs/test/resources, local == HEAD, locally accumulated). Board 20 repeats that shape with a twist:
@@ -264,7 +266,7 @@ The verification script asserts the local 229-line prefix survives, the board-04
 
 None of it passed any redactor. A tombstone routinely carries argv, paths and memory-map names, and a pasted credential in an abort message would leave the device through the log screen's share action. This is not a theoretical gap: it is the exact class Android calls "log information disclosure" — sensitive data crossing a trust boundary because an error message or an external component produced it.
 
-### What changes
+### What board 20 really changes
 
 - **`crash/CrashLogRedactor.kt`**: new `redactUnbounded(text)` exposes the **same 11 rules** without the 24 kB truncation; `redact()` now delegates to it and then applies its 400-char line / 24 000-char total caps, so behaviour is byte-for-byte unchanged for existing callers and the two entry points cannot drift.
 - **`crash/ExitInfoCollector.kt`**: writes `CrashLogRedactor.redactUnbounded(body)` instead of `body`. The **unbounded** variant is deliberate: this report already caps its tombstone at `MAX_TRACE_BYTES = 256 kB`, and applying the 24 kB crash-file cap would silently destroy the evidence the report exists to keep. "Bounded" therefore means the composite path is bounded, not that every function truncates.
