@@ -2353,6 +2353,11 @@ class ChatViewModel(
                 val summaryTokens = com.openminis.app.data.ContextSizeMeter.estimateTokens(summary)
                 val guardReason = com.openminis.app.data.context.CompactionGuard
                     .rejectionReason(summaryTokens, replacedTokens)
+                AppLogger.info(
+                    TAG,
+                    com.openminis.app.data.context.CompactionBoundaryPlanner
+                        .diagnose(replacedTokens, summaryTokens),
+                )
                 if (guardReason != null) {
                     AppLogger.warning(
                         TAG,
@@ -6801,6 +6806,10 @@ class ChatViewModel(
         var pendingScriptedTurn: com.openminis.app.scheduled.ScriptedToolTurn? = scriptedTurnFor(prefill)
         var lastPrefixFingerprint: String? = null
         val cacheHitLedger = com.openminis.app.data.context.CacheHitLedger()
+        // Separate per-run books: billed vs prefill tokens, and a byte-identical
+        // prefix chain across every turn of this run.
+        val tokenAccount = com.openminis.app.data.context.ContextTokenAccount()
+        val prefixChain = com.openminis.app.data.context.PrefixChainVerifier()
         for (turn in 0 until turnCap) {
             // One snapshot per turn, name-sorted: the member getter rebuilds tools on every
             // access, and registration order silently defeats provider prompt caching.
@@ -7005,6 +7014,17 @@ class ChatViewModel(
                     volatileCount = volatileFragments.size,
                     stable = prefixDelta.stable,
                     firstDiffAt = prefixDelta.firstDiffAt,
+                ),
+            )
+            AppLogger.info(
+                TAG,
+                prefixChain.line(
+                    prefixChain.observe(
+                        turn = turn,
+                        fingerprint = prefixFingerprint,
+                        volatileInPrefix = volatileFragments.size,
+                        dynamicTailOnly = prefixDelta.stable,
+                    ),
                 ),
             )
             if (!prefixDelta.stable) {
@@ -8263,7 +8283,20 @@ class ChatViewModel(
                         contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
                     ),
                 )
-                val cacheSample = cacheHitLedger.record(
+                AppLogger.info(
+                com.openminis.app.data.context.ContextTokenAccount.TAG,
+                tokenAccount.line(
+                    tokenAccount.record(
+                        turn = turn,
+                        input = (lastUsage?.inputTokens ?: 0).toLong(),
+                        output = (lastUsage?.outputTokens ?: 0).toLong(),
+                        cacheRead = (lastUsage?.cacheReadInputTokens ?: 0).toLong(),
+                        cacheWrite = (lastUsage?.cacheCreationInputTokens ?: 0).toLong(),
+                        contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
+                    ),
+                ),
+            )
+            val cacheSample = cacheHitLedger.record(
                     turn = turn,
                     inputTokens = lastUsage?.inputTokens ?: 0,
                     cacheReadTokens = lastUsage?.cacheReadInputTokens ?: 0,
@@ -8606,6 +8639,17 @@ class ChatViewModel(
                             outputForLlmWithRecovery,
                             maxLines = pressureLimits.maxLines, maxChars = pressureLimits.maxChars,
                         )
+                        if (result.output.length > 4_096) {
+                            val frozenDiag = com.openminis.app.data.context.FrozenPreview.freeze(
+                                result.output,
+                                com.openminis.app.data.ContextOffload.LINUX_OFFLOADS_DIR +
+                                    "/tools/" + id.take(12) + ".txt",
+                            )
+                            AppLogger.info(
+                                TAG,
+                                com.openminis.app.data.context.FrozenPreview.line(frozenDiag),
+                            )
+                        }
                         val spillPath = if (trimmedForModel.wasTrimmed && outputForLlmWithRecovery.length <= 8_000_000) {
                             ContextOffload.offloadContent(
                                 context, activeSessionId, outputForLlmWithRecovery, id, name,
@@ -8733,6 +8777,19 @@ class ChatViewModel(
                 ),
             )
 
+            AppLogger.info(
+                com.openminis.app.data.context.ContextTokenAccount.TAG,
+                tokenAccount.line(
+                    tokenAccount.record(
+                        turn = turn,
+                        input = (lastUsage?.inputTokens ?: 0).toLong(),
+                        output = (lastUsage?.outputTokens ?: 0).toLong(),
+                        cacheRead = (lastUsage?.cacheReadInputTokens ?: 0).toLong(),
+                        cacheWrite = (lastUsage?.cacheCreationInputTokens ?: 0).toLong(),
+                        contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
+                    ),
+                ),
+            )
             val cacheSample = cacheHitLedger.record(
                 turn = turn,
                 inputTokens = lastUsage?.inputTokens ?: 0,
@@ -8848,6 +8905,7 @@ class ChatViewModel(
                 }
             }
         }
+        AppLogger.info(TAG, prefixChain.summaryLine())
         loopEffects.cancel().let { cancelReport ->
             AppLogger.info(TAG, loopEffects.line(cancelReport))
         }
