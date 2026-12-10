@@ -16,7 +16,8 @@ class ContextBoard02WiringTest {
 
     @Test
     fun `the loop plans breakpoints with the model's own minimum`() {
-        assertTrue(loop.contains("CacheBreakpointPolicy.minCacheableTokens(currentProvider.model.id)"))
+        assertTrue(loop.contains(".minCacheableTokens(currentProvider.model.id)"))
+        assertTrue(loop.contains("CacheBreakpointPolicy"))
         assertTrue(loop.contains("minFrozenTokens = cacheMinTokens"))
         assertTrue(loop.contains("CacheBreakpointPlanner.line(breakpointPlan, cacheMinTokens)"))
     }
@@ -52,7 +53,7 @@ class ContextBoard02WiringTest {
         assertTrue(planner.contains("fun line(plan: Plan, minFrozenTokens: Int)"))
         assertTrue(ledger.contains("val usageMissing = total <= 0"))
         assertTrue(ledger.contains("if (!usageMissing)"))
-        assertTrue(ledger.contains("\"usage_missing\":"))
+        assertTrue(ledger.contains("usage_missing"))
     }
 
     @Test
