@@ -6,7 +6,7 @@ package com.openminis.app.backup.contract
  * The single most dangerous latent bug in this area is copying a live
  * WAL-mode SQLite database: the `-wal` / `-shm` sidecars may hold committed
  * rows that are not in the main file, so a three-file copy produces a torn,
- * unrestorable archive [citation:6][citation:16][citation:25]. This app
+ * unrestorable archive. This app
  * **structurally cannot hit that bug**: `BackupExporter` serializes Room
  * content into versioned JSONL plus a file tree, and `BackupImporter`
  * rebuilds rows through `ChatDao` inside `db.withTransaction { }`. It never
@@ -16,7 +16,7 @@ package com.openminis.app.backup.contract
  *
  *  1. `BackupPackageReader.verifyIntegrity(manifest)` runs BEFORE any write,
  *     and its failures land in `CategoryReport.integrityFailed`
- *     [citation:6].
+ *.
  *  2. Four category-scoped `db.withTransaction { }` blocks (chats,
  *     providers, env vars, MCP) make each category atomic.
  *  3. On `CancellationException` it deletes newly inserted sessions left
@@ -31,7 +31,7 @@ package com.openminis.app.backup.contract
  * Two things are MISSING, and board 18 closes one of them for real:
  *
  *  - **No export-side verify-by-reopen.** The strongest form of the rule is
- *    "a backup that was not re-opened did not succeed" [citation:6]. Here
+ *    "a backup that was not re-opened did not succeed". Here
  *    `verifyIntegrity()` is performed by the CONSUMER at import time, which
  *    is a genuine compensating control but is not the same as the producer
  *    proving its own archive before reporting success. `VACUUM INTO`,
@@ -39,7 +39,7 @@ package com.openminis.app.backup.contract
  *  - **No post-restore rebuilding of device-bound state.** Alarms are not
  *    part of the backup package: `AlarmManager` registrations are wiped on
  *    reboot / update and must be re-armed from the restored store
- *    [citation:9][citation:19][citation:28]. Boards 16/17 already re-arm on
+ *. Boards 16/17 already re-arm on
  *    cold start, BOOT_COMPLETED, MY_PACKAGE_REPLACED and the four clock /
  *    locale broadcasts — but NOT after an in-app restore, even though the
  *    restore rewrites the scheduled-task store. Board 18 REALLY wires

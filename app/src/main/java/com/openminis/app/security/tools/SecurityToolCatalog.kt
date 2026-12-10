@@ -19,7 +19,7 @@ package com.openminis.app.security.tools
  *    Metasploit / Wireshark have no apt package in that catalogue and need a
  *    desktop host, an Actions runner or a separately provisioned engine.
  *    They are registered as ADAPTERS that fail closed with a structured
- *    `NEEDS_BACKEND` result, never as silently working tools. [citation:1][citation:2][citation:4]
+ *    `NEEDS_BACKEND` result, never as silently working tools.
  *
  * 13 tools are `authorizedOnly`: offensive / active-scanning engines. They
  * require an explicit authorisation token AND a target allowlist AND a scope

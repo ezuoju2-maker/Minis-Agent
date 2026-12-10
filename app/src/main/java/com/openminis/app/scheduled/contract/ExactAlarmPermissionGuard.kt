@@ -21,8 +21,8 @@ package com.openminis.app.scheduled.contract
  *
  * What was MISSING is the recovery path between those two: official guidance
  * says to listen for `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED`
- * and reschedule every necessary alarm when it arrives [citation:1][citation:11]
- * [citation:29][citation:32]. Before board 16 the action string was **0 hits**
+ * and reschedule every necessary alarm when it arrives
+ *. Before board 16 the action string was **0 hits**
  * in kt + xml + gradle. So a task that had already degraded to
  * `setAndAllowWhileIdle` stayed inexact forever after the user granted the
  * permission — until that user happened to edit the task or reboot the
@@ -30,10 +30,10 @@ package com.openminis.app.scheduled.contract
  * `rescheduleAll()` branch in `AlarmReceiver`.
  *
  * Two subtleties are modelled here, both straight from the platform docs
- * [citation:34]:
+ *:
  *  1. the broadcast is delivered to BOTH runtime and manifest receivers, as a
  *     foreground broadcast, and it is the one case where an app may start a
- *     foreground service from the background [citation:6][citation:16];
+ *     foreground service from the background;
  *  2. the app must STILL call `canScheduleExactAlarms()` after receiving it,
  *     because the permission may have been revoked again by delivery time;
  *  3. when the user REVOKES the permission, NO broadcast is sent — the system

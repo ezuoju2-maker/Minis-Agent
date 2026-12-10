@@ -28,7 +28,7 @@ package com.openminis.app.ui.chat.contract
  * `rememberSaveable`) for SMALL, simple UI element state only, store complex
  * or large objects in local persistence, and keep just their unique IDs in
  * saved state so the screen can be regenerated from the data layer after
- * recreation [citation:6][citation:16][citation:26]. That is exactly the
+ * recreation. That is exactly the
  * shape board 13's Room store enables, and exactly the shape this policy
  * enforces.
  *

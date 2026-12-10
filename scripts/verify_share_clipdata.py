@@ -4,7 +4,7 @@
 Why this exists: on Android 12+ the system share sheet needs a ClipData
 grant to render a preview of an EXTRA_STREAM URI. Without it the chooser
 can fail with `SecurityException: requires the provider be exported, or
-grantUriPermission()` [citation:11]. Before board 23, 13 chooser sites
+grantUriPermission()`. Before board 23, 13 chooser sites
 carried EXTRA_STREAM and only ONE (LogManagementScreen.kt:502) set
 `clipData = ClipData.newRawUri(...)`.
 

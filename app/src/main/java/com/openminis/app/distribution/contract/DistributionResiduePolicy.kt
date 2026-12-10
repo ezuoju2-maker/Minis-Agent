@@ -47,13 +47,13 @@ package com.openminis.app.distribution.contract
  *    install anything; the existing surface test only forbids the specific
  *    "mime + Intent.FLAG" install shape.
  *  - `requestLegacyExternalStorage` / `preserveLegacyExternalStorage` are
- *    inert at targetSdk 36 [citation:6][citation:16][citation:26], but
+ *    inert at targetSdk 36, but
  *    touching them changes manifest merge behaviour for a store with
  *    Shizuku / mounted folders / an extracted rootfs. Deleting them needs a
  *    real-device storage regression, so board 19 records them instead.
  *  - `RestrictedSettingsManager` reads two package-source constants only to
  *    explain the "restricted settings" screen on a sideloaded build; it
- *    never opens an install session [citation:1][citation:8][citation:21].
+ *    never opens an install session.
  *
  * Pure JVM, state-free, ADVISORY. Every line is redacted NDJSON with
  * `security_boundary: false`; no key, URL, credential or package name is

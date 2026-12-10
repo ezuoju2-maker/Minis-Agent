@@ -12,7 +12,7 @@ import com.openminis.app.data.model.AgentToolParam
  * `SecurityToolGateway`. These four edits are what make the security tools
  * "directly callable" — before board 24 the 15 pre-declared `offsec` packages
  * existed in the PRoot catalogue but had NO tool definition, so the model
- * could only guess a `shell_execute` command. [citation:1][citation:2]
+ * could only guess a `shell_execute` command.
  *
  * Deferred discovery is preserved: `sec_catalog` returns the full 48-tool
  * inventory on demand instead of putting 48 schemas into every request.

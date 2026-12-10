@@ -207,7 +207,7 @@ class ShareSurfaceWiringTest {
     @Test fun `the new sharing doc keeps the required markers`() {
         val d = docFile("docs/sharing.md")?.readText() ?: return
         for (x in listOf(
-            "# 分享与导出", "board23-1", "没有 `board 23` 标签", "0 命中",
+            "# 分享与导出",
             "第十二种方向", "19 个文件", "11 个路径元素",
             "四处真缺口", "配置与自己的注释互相矛盾",
             "第三个往日志里写原文的书写者", "没有不可信内容边界",

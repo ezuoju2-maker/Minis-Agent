@@ -33,8 +33,7 @@ only grow deliberately.
 - Runtime permissions are requested at the moment of use, never on first launch.
 - Removing a permission is always welcome; adding one needs a line in this table.
 
-## Device action budget (board 07)
-
+## Device action budget
 The table above bounds what the app can **ask Android for**. It does not bound
 what an agent may **do** with those permissions. That is a second budget, and
 before board 07 it did not exist in machine-readable form.
@@ -190,8 +189,7 @@ The known gaps below are deliberately not claimed as done:
 
 ---
 
-## Background services and notifications (user-sequence board 17 / board17-1)
-
+## Background services and notifications
 **Numbering note.** Like boards 14, 15 and 16, `docs/` has no `board 17` label (0 hits), so this round adds no new collision. The historical ones
 remain and are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md`
 use `board 13` for sandbox runtime audit, `docs/mcp.md` + `docs/security.md`
@@ -231,35 +229,33 @@ methods**. Before listing gaps, here is what is already there.
 `POST_PROMOTED_NOTIFICATIONS`, and gives EACH of the three services an
 `android:foregroundServiceType` (`specialUse`, `dataSync`, `dataSync`) —
 exactly what Android 14 requires, otherwise `startForeground()` raises
-`MissingForegroundServiceTypeException` [citation:2][citation:12][citation:22].
+`MissingForegroundServiceTypeException`.
 `AgentForegroundService.enterForeground()` calls the typed 3-arg
 `startForeground(id, n, FOREGROUND_SERVICE_TYPE_SPECIAL_USE)` on API 34+, the
 `0`-typed form on Q, the plain form below, and retries plain on a typed
 failure; `OAuthWaitService` uses `ServiceCompat.startForeground(...,
-FOREGROUND_SERVICE_TYPE_DATA_SYNC)` [citation:2][citation:22].
+FOREGROUND_SERVICE_TYPE_DATA_SYNC)`.
 
 Both `AgentForegroundService.startService()` and `OAuthWaitService.start()`
 catch `ForegroundServiceStartNotAllowedException` (API 31+) and degrade to
 "the run continues without the foreground service; retried when the app comes
 to the foreground"; `SessionActivityTracker.startServiceIfNeeded()` really
-does retry, and `FgsStartGuardTest` pins the guarded shape
-[citation:1][citation:10][citation:21]. `BackupForegroundService.onTimeout(Int,
+does retry, and `FgsStartGuardTest` pins the guarded shape. `BackupForegroundService.onTimeout(Int,
 Int)` and `OAuthWaitService.onTimeout(Int, Int)` release locks,
 `stopForeground` and `stopSelf()` for the Android 15 dataSync 6-hour limit;
 `MinisApp` installs an uncaught-exception handler matching
 `RemoteServiceException$ForegroundServiceDidNotStopInTimeException` and stops
-the service before deferring to ACRA [citation:3][citation:13][citation:23].
+the service before deferring to ACRA.
 
 On the notification side, 8 notifiers gate on
 `NotificationManagerCompat.areNotificationsEnabled()` and
 `ContextCompat.checkSelfPermission(POST_NOTIFICATIONS)` on API 33+ — Android
-13 makes it a runtime permission and new installs default to denied
-[citation:4][citation:14][citation:15]. Channels are created once per id with
+13 makes it a runtime permission and new installs default to denied. Channels are created once per id with
 `IMPORTANCE_DEFAULT` / `IMPORTANCE_HIGH`; `ScheduledTaskManager` deletes an
 obsolete channel once per process. All `setContentIntent()` calls use
 `PendingIntent.getActivity(...)` with `FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE`,
 i.e. a DIRECT activity launch — the Android 12 notification-trampoline
-restriction is already satisfied [citation:4][citation:24].
+restriction is already satisfied.
 `setOnlyAlertOnce`, `setOngoing`, `setSilent`, `setGroup`, `setAutoCancel`,
 `setPriority`, `setCategory`, `setProgress` and
 `setForegroundServiceBehavior(FOREGROUND_SERVICE_IMMEDIATE)` are all in use.
@@ -269,14 +265,14 @@ uses `Notification.ProgressStyle`, `setShortCriticalText`, a raw
 `EXTRA_REQUEST_PROMOTED_ONGOING` extra and the platform
 `hasPromotableCharacteristics()` self-check with a full diagnostic line;
 `DynamicIslandSupport` TTL-caches `canPostPromotedNotifications()` with a 5 s
-window [citation:6][citation:16]. Wake locks are always acquired with a
+window. Wake locks are always acquired with a
 deadline (10 min in the agent FGS, 6h cap in the backup FGS) and released in
 `releaseLocks()` / `onDestroy()`; `ToolOverlayController` and
 `BackgroundSettingsScreen` check `Settings.canDrawOverlays()` and launch
 `ACTION_MANAGE_OVERLAY_PERMISSION` — `SYSTEM_ALERT_WINDOW` is one of the few
 Android 12 background-FGS-start exemptions, and Android 15 additionally
-requires a VISIBLE overlay [citation:20]. `MinisApp.onTrimMemory()` handles
-five trim levels and releases bitmap caches [citation:9]. Finally
+requires a VISIBLE overlay. `MinisApp.onTrimMemory()` handles
+five trim levels and releases bitmap caches. Finally
 `leaveForeground()` uses `STOP_FOREGROUND_REMOVE` + `stopSelfResult(startId)`,
 `onStartCommand` returns `START_NOT_STICKY`, and `FgsStartAfterStopTest` /
 `FgsIdleRevivalTest` pin the stop / revival races. Board 16's 25-capability
@@ -291,8 +287,7 @@ five trim levels and releases bitmap caches [citation:9]. Finally
    `REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND` were **0
    hits** in kt + xml; `TIMEZONE_CHANGED` had exactly 2 hits, both in
    `MinisApp.kt`'s dynamic `sandboxSystemReceiver`, which forwards to
-   `ExecutionCoordinator.broadcastTimezoneChange()` for the SANDBOX only
-   [citation:1][citation:11][citation:20]. The official Android 12 exemption
+   `ExecutionCoordinator.broadcastTimezoneChange()` for the SANDBOX only. The official Android 12 exemption
    list names `ACTION_TIMEZONE_CHANGED`, `ACTION_TIME_CHANGED` and
    `ACTION_LOCALE_CHANGED` explicitly. Worse, `AlarmReceiver.onReceive()` had
    no branch for them: any one of these broadcasts would have fallen through
@@ -307,27 +302,25 @@ five trim levels and releases bitmap caches [citation:9]. Finally
    `canUseFullScreenIntent()` / `ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT` are
    **0 hits**. Android 14 grants FSI by default only to calling and alarm
    apps, Play revokes it for everything else, and the app must call
-   `canUseFullScreenIntent()` before use [citation:7][citation:17]. The repo
+   `canUseFullScreenIntent()` before use. The repo
    HAS alarm features but uses heads-up notifications instead — compliant by
    omission, not by an asserted policy.
    `ACTION_APP_BLOCK_STATE_CHANGED` /
    `ACTION_NOTIFICATION_CHANNEL_BLOCK_STATE_CHANGED` are also **0 hits**, so a
-   user disabling the app or one channel is only discovered at post time
-   [citation:4][citation:14]. `POST_PROMOTED_NOTIFICATIONS` is declared but
+   user disabling the app or one channel is only discovered at post time. `POST_PROMOTED_NOTIFICATIONS` is declared but
    never checked at build time; the promoted path writes the raw extra string
    `"android.requestPromotedOngoing"` rather than the typed
-   `setRequestPromotedOngoing()` builder API [citation:6][citation:16].
+   `setRequestPromotedOngoing()` builder API.
 3. **No FGS task-manager stop state, no unified durable scheduler.**
    `stop-app` / `FGS_TASK_MANAGER` / an explicit "user stopped from task
    manager" state are **0 hits** in the service layer. Since Android 13 a
    user can stop the app from the notification drawer: the whole process is
    removed, the back stack is cleared, media stops, the FGS notification
-   disappears — yet scheduled jobs still run and alarms still fire
-   [citation:5][citation:15]. `androidx.work` / `WorkManager` / `Expedited` /
+   disappears — yet scheduled jobs still run and alarms still fire. `androidx.work` / `WorkManager` / `Expedited` /
    `setForeground` are also **0 hits** (the same cross-board gap board 16
    recorded); WorkManager is the recommended API for persistent background
    work with expedited jobs and long-running workers backed by a foreground
-   notification [citation:8][citation:18][citation:21]. Board 17 records the
+   notification. Board 17 records the
    boundary rather than introducing a second scheduler with no migration
    plan, and does NOT duplicate board 16's row.
 

@@ -116,8 +116,7 @@ an HTTP `403` there means "queued, wait with the server's delay", not "invalid
 key" — `auth/QoderApi.kt` parses the queue delay from it. Forcing that into a
 status table would break `QoderQueueTest`.
 
-## Model access contract (board 11)
-
+## Model access contract
 Three pure-JVM objects live in `provider/contract/`. Policy version:
 `board11-1`. None of them replaces the adapters, `RetryPolicy`,
 `HttpErrorClassifier` or `ProviderUsageParser`; they close gaps those layers do

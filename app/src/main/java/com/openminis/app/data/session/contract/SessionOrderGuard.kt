@@ -25,7 +25,7 @@ package com.openminis.app.data.session.contract
  *    `INSERT OR IGNORE` are 0 hits. AgentScope #4389 fixed exactly this with
  *    a DB-generated `sequence_id`, one shared `(created_at, sequence_id)`
  *    ordering for list and cursor pages, and an upsert that *retains* the
- *    original timestamp and sequence. [citation:5][citation:14]
+ *    original timestamp and sequence.
  *  - `observeMessages()` / `loadMessages()` order by `sort_order ASC` alone,
  *    while `loadMessagesPage()` orders by `sort_order ASC, created_at ASC`.
  *    Two different ordering contracts for the same history; ties are
@@ -33,7 +33,7 @@ package com.openminis.app.data.session.contract
  *    two-column form, so the inconsistency is visible in the same package.
  *  - Paging is `LIMIT :limit OFFSET :offset`. No `after_seq`, no `has_more`,
  *    no `last_read_message_id`, no keyset cursor (all 0 hits on the session
- *    path). [citation:1][citation:14]
+ *    path).
  *
  * This object closes the *decision* gap without touching the Room schema or
  * the DAO signatures: one canonical total order, a collision-aware allocator,

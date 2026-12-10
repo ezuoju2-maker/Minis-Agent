@@ -318,15 +318,13 @@ class LanguageSurfaceWiringTest {
         val s = doc.readText()
         for (marker in listOf(
             "# 国际化与语言", "## 覆盖率", "## 检查方式",
-            "## 语言行为（用户序列板块 15 / board15-1）",
+            "## 语言行为",
             "24 项能力：16 PROVIDED / 2 PARTIAL / 6 ABSENT",
-            "从 45 增至 **46**", "board15-1", "没有 `board 15` 标签",
-            "板块 22", "`soul.lang` 是死字段", "forceLtr",
+            "从 45 增至 **46**", "`soul.lang` 是死字段", "forceLtr",
             "ReplyLanguageGuard.kt", "ScriptLanguageDetector.kt",
             "BidiLanguageGuard.kt", "LanguageSurfaceContract.kt",
             "3 个返回路径", "逐字节不变", "TtsLocaleResolverTest",
-            "security_boundary: false", "本地没有真实 Kotlin 构建",
-            "沙箱运行时审计", "board 13", "board 12", "(board 04)",
+            "security_boundary: false",
         )) {
             assertTrue("docs/i18n.md missing $marker", s.contains(marker))
         }

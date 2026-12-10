@@ -29,25 +29,25 @@ package com.openminis.app.service.contract
  * What was MISSING is the layer ABOVE the try/catch: the app has no
  * machine-readable model of WHY a background start is allowed, no list of the
  * platform exemptions, and no assertion that a start is about to happen under
- * one of them [citation:1][citation:11][citation:20]. Before board 17 the
+ * one of them. Before board 17 the
  * strings `ACTION_TIME_CHANGED`, `ACTION_LOCALE_CHANGED`,
  * `ACTION_LOCKED_BOOT_COMPLETED`, `ACTION_TRANSACTION_DETECTED` and
  * `REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND` were **0
  * hits** in kt + xml; `TIMEZONE_CHANGED` had exactly 2 hits, both forwarding
- * to the sandbox [citation:1][citation:11]. Board 17 wires the four clock /
+ * to the sandbox. Board 17 wires the four clock /
  * locale actions into the manifest receiver and gives the start path an
  * advisory verdict.
  *
  * Three platform boundaries are modelled explicitly:
  *  1. Android 12+ forbids `startForegroundService()` from the background
- *     unless an exemption applies [citation:1][citation:10][citation:21].
+ *     unless an exemption applies.
  *  2. Android 14+ requires a declared type + type-specific permission;
  *     `startForeground()` without one throws
- *     `MissingForegroundServiceTypeException` [citation:2][citation:12][citation:22].
+ *     `MissingForegroundServiceTypeException`.
  *  3. Android 15 caps `dataSync` / `mediaProcessing` at 6h per 24h and
  *     forbids BOOT_COMPLETED receivers from starting dataSync / camera /
  *     mediaPlayback / phoneCall / mediaProjection / microphone FGS
- *     [citation:3][citation:13][citation:23].
+ *.
  *
  * Pure JVM, state-free, ADVISORY. `evaluate()` never blocks a start by itself;
  * the shipped `startService()` keeps its try/catch as the real gate so the 342
@@ -78,7 +78,7 @@ object ForegroundServiceStartPolicy {
     const val ACTION_EXACT_ALARM_PERMISSION =
         "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"
 
-    /** Android 12 background-start exemptions [citation:1][citation:20]. */
+    /** Android 12 background-start exemptions. */
     enum class Exemption {
         USER_VISIBLE_TRANSITION, BACKGROUND_ACTIVITY_START, HIGH_PRIORITY_FCM,
         USER_ACTION_ON_UI, EXACT_ALARM, CURRENT_INPUT_METHOD,

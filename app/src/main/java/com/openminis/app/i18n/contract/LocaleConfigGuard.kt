@@ -6,14 +6,14 @@ package com.openminis.app.i18n.contract
  *
  * Android 13 (API 33) puts per-app language preferences in system settings;
  * an app opts in with `android:localeConfig="@xml/locales_config"` in the
- * manifest [citation:1]. AGP 8.1+ can generate that file automatically from
+ * manifest. AGP 8.1+ can generate that file automatically from
  * `resources.properties` (`unqualifiedResLocale`) plus the `values-*`
- * directories when `androidResources.generateLocaleConfig = true` [citation:2].
+ * directories when `androidResources.generateLocaleConfig = true`.
  * The official API <= 32 backport is `AppCompatDelegate.setApplicationLocales`
  * with `LocaleListCompat`, plus an `AppLocalesMetadataHolderService` manifest
- * entry carrying `autoStoreLocales` [citation:7]. Pseudo-locales `en-XA`
+ * entry carrying `autoStoreLocales`. Pseudo-locales `en-XA`
  * (expansion) and `ar-XB` (RTL mirroring) are the standard way to expose
- * layout breakage before translation [citation:3].
+ * layout breakage before translation.
  *
  * What this repo HAS: a hand-written `res/xml/locales_config.xml` with **23**
  * BCP-47 tags, the manifest declaration, `AppLocale.applyToFramework()` using
@@ -21,7 +21,7 @@ package com.openminis.app.i18n.contract
  * **22** `values-*` directories map to those tags; the 23rd is the default
  * `en` in `values/`. Three spellings differ on purpose: `id` -> `in` (the
  * historical ISO 639-1 Indonesian code), `zh-Hant` -> `zh-rTW` (script vs
- * region qualifier), `pt-BR` -> `pt-rBR` [citation:6].
+ * region qualifier), `pt-BR` -> `pt-rBR`.
  *
  * What is STILL MISSING from production configuration (0 hits outside the
  * board-15/22 contract objects and this document): `unqualifiedResLocale`,

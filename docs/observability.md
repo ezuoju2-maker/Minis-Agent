@@ -164,8 +164,7 @@ See `docs/sandbox-execution.md` for the full audit contract.
 `TraceLog.record()` sites through the observer chain without touching a
 single call site.
 
-## Audit chain (board 04)
-
+## Audit chain
 The live span tree is an *operational* view: it is a bounded in-memory ring,
 its `events.jsonl` sink rotates at 2 MB, and `TraceLog.clear()` empties it.
 None of that can answer "was this record changed afterwards?". A credible
@@ -230,8 +229,7 @@ W3C context, live collector and OTLP export are untouched.
 
 ---
 
-## Diagnostics and observability boundary (user-sequence board 20 / board20-1)
-
+## Diagnostics and observability boundary
 **Numbering note.** Like boards 14–19, `docs/` has no `board 20` label (0 hits), so this round adds no new collision. The historical ones remain and are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13` for sandbox runtime audit, `docs/mcp.md` + `docs/security.md` use `board 12` for MCP isolation, `docs/security.md` has four `(board 04)` sections, this very file has an "Audit chain (board 04)" section, `docs/i18n.md` uses board 15, `docs/agent-loop.md` uses board 16, `docs/permissions.md` uses `board17-1`, `docs/architecture.md` carries the board 13 / 14 / 18 sections, the remote `main` commit message says `(board 13)`, and board 19 used `board19-1` in `docs/distribution.md`. This section uses `board20-1`.
 
 **Document-baseline note (the ninth direction, MIXED WITH THREE FILE KINDS).** Board 18 hit a combination of a locally accumulated `architecture.md` plus two HEAD-only `res/xml` rule files. Board 19 hit three baselines at once (HEAD-only docs/test/resources, local == HEAD, locally accumulated). Board 20 repeats that shape with a twist:
@@ -247,13 +245,13 @@ The verification script asserts the local 229-line prefix survives, the board-04
 
 ### What is already here (21 PROVIDED, do not rebuild it)
 
-`logging/AppLogger.kt` is opt-in and default-off, caps each day's file at 64 MB (keeping the newest half on truncation), checks size every 1 MB, prunes after 15 days, gates DEBUG on `verbose`, and exposes `drainStats()` with main-thread write-cost counters. `logging/LogcatTailer.kt` captures stdout / stderr plus a priority-filtered logcat tail with an echo filter. `util/TextFiles.kt` stops reading at 2 MB instead of allocating a 200 MB file first. Three tests pin levels, retention and the hot path [citation:1][citation:3][citation:4][citation:13][citation:15][citation:16][citation:17].
+`logging/AppLogger.kt` is opt-in and default-off, caps each day's file at 64 MB (keeping the newest half on truncation), checks size every 1 MB, prunes after 15 days, gates DEBUG on `verbose`, and exposes `drainStats()` with main-thread write-cost counters. `logging/LogcatTailer.kt` captures stdout / stderr plus a priority-filtered logcat tail with an echo filter. `util/TextFiles.kt` stops reading at 2 MB instead of allocating a 200 MB file first. Three tests pin levels, retention and the hot path.
 
-`diagnostics/` holds 14 objects: `EnvironmentCheck.evaluate()` is 8 pure `Snapshot → CheckItem` rules (SDK, arm64 ABI, 2/3 GB storage thresholds, notifications, battery optimisation, WebView, rootfs, low RAM) with 10 JVM tests and a `CompatibilityScreen` consumer [citation:10]; `HangDetector` (3 tests), `JankDiag` + `JankDiagStats` (2 tests), `StreamPerfMonitor`, `ResourceWatermark`, `LaunchCycleBeacon`, `MemorySnapshot`, `ContentDiag`, `LargeAllocProbe`, `PerfLongCtx`, `StreamJitterProbe`, `EnvironmentProbe/Banner` cover frame, stream, memory and launch signals [citation:6][citation:18].
+`diagnostics/` holds 14 objects: `EnvironmentCheck.evaluate()` is 8 pure `Snapshot → CheckItem` rules (SDK, arm64 ABI, 2/3 GB storage thresholds, notifications, battery optimisation, WebView, rootfs, low RAM) with 10 JVM tests and a `CompatibilityScreen` consumer; `HangDetector` (3 tests), `JankDiag` + `JankDiagStats` (2 tests), `StreamPerfMonitor`, `ResourceWatermark`, `LaunchCycleBeacon`, `MemorySnapshot`, `ContentDiag`, `LargeAllocProbe`, `PerfLongCtx`, `StreamJitterProbe`, `EnvironmentProbe/Banner` cover frame, stream, memory and launch signals.
 
-`observability/` holds 11 objects (9 at HEAD + board-04 `AuditChain` / `SecurityNoiseRollup`, plus `otlp/OtlpTrace`): W3C-width `TraceIds` / `TraceContext`, `RunTrace` span trees where a retry is a **child**, `SamplingPolicy` decided once per `traceId`, `CostAttribution` with no stale price table, `TraceLog`'s 2 000-event ring and migration bridge, and `TraceRedaction`'s 21 sensitive keys / 27 safe keys / 32-64-512 attribute caps [citation:7][citation:11]. `docs/observability.md` already documents the model, the wiring matrix and an honest Known-gaps list.
+`observability/` holds 11 objects (9 at HEAD + board-04 `AuditChain` / `SecurityNoiseRollup`, plus `otlp/OtlpTrace`): W3C-width `TraceIds` / `TraceContext`, `RunTrace` span trees where a retry is a **child**, `SamplingPolicy` decided once per `traceId`, `CostAttribution` with no stale price table, `TraceLog`'s 2 000-event ring and migration bridge, and `TraceRedaction`'s 21 sensitive keys / 27 safe keys / 32-64-512 attribute caps. `docs/observability.md` already documents the model, the wiring matrix and an honest Known-gaps list.
 
-`crash/` holds 6 objects: `CrashFileWriter` writes a **redacted** stack trace to `crash-*.log` via `CrashLogRedactor` (11 rules + 400-char line / 24 000-char total caps), `ExitInfoCollector` reads `ApplicationExitInfo` on API 31+ with a persisted high-water mark, 16 records and a 256 kB tombstone head [citation:8], `TombstoneSummary` parses proto and text tombstones under a 64 MB global cap, and `CrashFrequencyDetector` / `NativeCrashHandler` complete the chain. `ui/settings/LogManagementScreen` lists, opens, shares and clears those files and exports OTLP / NDJSON.
+`crash/` holds 6 objects: `CrashFileWriter` writes a **redacted** stack trace to `crash-*.log` via `CrashLogRedactor` (11 rules + 400-char line / 24 000-char total caps), `ExitInfoCollector` reads `ApplicationExitInfo` on API 31+ with a persisted high-water mark, 16 records and a 256 kB tombstone head, `TombstoneSummary` parses proto and text tombstones under a 64 MB global cap, and `CrashFrequencyDetector` / `NativeCrashHandler` complete the chain. `ui/settings/LogManagementScreen` lists, opens, shares and clears those files and exports OTLP / NDJSON.
 
 ### The finding: one directory, two crash writers, one redacted
 
@@ -264,9 +262,9 @@ The verification script asserts the local 229-line prefix survives, the board-04
 - up to 256 kB of **raw** tombstone head, and
 - the `ResourceWatermark` sample.
 
-None of it passed any redactor. A tombstone routinely carries argv, paths and memory-map names, and a pasted credential in an abort message would leave the device through the log screen's share action. This is not a theoretical gap: it is the exact class Android calls "log information disclosure" — sensitive data crossing a trust boundary because an error message or an external component produced it [citation:4][citation:16].
+None of it passed any redactor. A tombstone routinely carries argv, paths and memory-map names, and a pasted credential in an abort message would leave the device through the log screen's share action. This is not a theoretical gap: it is the exact class Android calls "log information disclosure" — sensitive data crossing a trust boundary because an error message or an external component produced it.
 
-### What board 20 really changes
+### What changes
 
 - **`crash/CrashLogRedactor.kt`**: new `redactUnbounded(text)` exposes the **same 11 rules** without the 24 kB truncation; `redact()` now delegates to it and then applies its 400-char line / 24 000-char total caps, so behaviour is byte-for-byte unchanged for existing callers and the two entry points cannot drift.
 - **`crash/ExitInfoCollector.kt`**: writes `CrashLogRedactor.redactUnbounded(body)` instead of `body`. The **unbounded** variant is deliberate: this report already caps its tombstone at `MAX_TRACE_BYTES = 256 kB`, and applying the 24 kB crash-file cap would silently destroy the evidence the report exists to keep. "Bounded" therefore means the composite path is bounded, not that every function truncates.
@@ -280,15 +278,15 @@ None of it passed any redactor. A tombstone routinely carries argv, paths and me
 Zero `android.*`, zero `androidx.*`, zero `org.json` imports.
 
 - **`RedactionBoundaryGuard.kt`** — 4 redactors / 5 evidence exits / 11 crash rules / 21+27 trace keys / 13 OAuth params / 6 free-text patterns; `shipped()` returns `BOUNDARY_PARTIAL` (DEGRADED, shippable: the leak path is closed but the four rule tables remain independent), `beforeFix()` returns `LEAK_PATH_DETECTED` (BLOCKED, not shippable).
-- **`DiagnosticSignalGuard.kt`** — three pillars, 5 evidence kinds, 14 probes, 8 environment rules / 10 tests, 6 crash objects, 11 observability objects, 2 logging objects; `shipped()` returns `METRICS_DEGRADED`, `withMetrics()` `SIGNALS_READY`, `signalLost()` `SIGNAL_LOST` [citation:7][citation:19].
-- **`LogRetentionGuard.kt`** — pins all 17 explicit bounds (64 MB log, 15 days, 2 MB head, 400 / 24 000 crash chars, 16 exit records, 256 kB tombstone head, 64 MB parser cap, 2 000 events, 4 096 spans, 32/64/512 attributes, 2 MB audit-chain rotation) and computes the composite exit-info worst case; `redactUnbounded` correctly has **no** own cap [citation:9].
+- **`DiagnosticSignalGuard.kt`** — three pillars, 5 evidence kinds, 14 probes, 8 environment rules / 10 tests, 6 crash objects, 11 observability objects, 2 logging objects; `shipped()` returns `METRICS_DEGRADED`, `withMetrics()` `SIGNALS_READY`, `signalLost()` `SIGNAL_LOST`.
+- **`LogRetentionGuard.kt`** — pins all 17 explicit bounds (64 MB log, 15 days, 2 MB head, 400 / 24 000 crash chars, 16 exit records, 256 kB tombstone head, 64 MB parser cap, 2 000 events, 4 096 spans, 32/64/512 attributes, 2 MB audit-chain rotation) and computes the composite exit-info worst case; `redactUnbounded` correctly has **no** own cap.
 - **`DiagnosticsSurfaceContract.kt`** — **29 capabilities: 21 PROVIDED / 2 PARTIAL / 6 ABSENT**, continuing boards 8–19's 17→…→28; `requiredGates()` grows from 50 to **51** (the new gate is `shared_crash_redaction_rules`); `line()` carries `observability_doc_lines:229` / `observability_doc_lines_at_head:181` / `redactors:4` / `evidence_exits:5` / `crash_rules:11` / `diagnostic_probes:14`.
 
 Every audit line is redacted NDJSON with `security_boundary: false`; no secret, token, path, id, message or user value is logged, only counts, classes, versions and verdict names.
 
 ### Known gaps after this round
 
-- The 2 PARTIAL rows stay partial. The four redactors still keep **independent rule tables**: `TraceRedaction` has no rule for the OAuth `code_verifier` / `device_code` / `user_code` family, `CrashLogRedactor` has no email / phone pattern, and `OAuthLogRedaction` deliberately keeps a 4-char prefix where `TraceRedaction` drops sensitive keys entirely. There is still no aggregate RED/USE metrics layer, no percentile dashboard, no SLO / error budget, no symptom-based alerting, and `AppLogger.drainStats()` still has exactly one consumer (`JankDiag.summarize()`) with no log-screen display [citation:7][citation:19].
+- The 2 PARTIAL rows stay partial. The four redactors still keep **independent rule tables**: `TraceRedaction` has no rule for the OAuth `code_verifier` / `device_code` / `user_code` family, `CrashLogRedactor` has no email / phone pattern, and `OAuthLogRedaction` deliberately keeps a 4-char prefix where `TraceRedaction` drops sensitive keys entirely. There is still no aggregate RED/USE metrics layer, no percentile dashboard, no SLO / error budget, no symptom-based alerting, and `AppLogger.drainStats()` still has exactly one consumer (`JankDiag.summarize()`) with no log-screen display.
 - The 6 ABSENT rows are repo-wide zero hits: OTLP/HTTP receiver, remote crash upload with consent, a unified redaction CI gate, cross-process W3C propagation into the sandbox guest / MCP servers, a real-device log regression, and **native-crash redaction** — `NativeCrashHandler` only loads `libminis_crash_handler` and calls `nativeInstall(logsDir)`; the C++ writer bypasses the Kotlin redactor entirely. The first four are already in the existing Known-gaps list; the last two are new to this section.
-- Docs/observability.md's pre-existing gaps remain: no currency cost, `record()` sites all emit `turn=0`, the legacy OTLP exporter still has synthetic parents, and no eval dataset back-fill [citation:7][citation:11].
+- Docs/observability.md's pre-existing gaps remain: no currency cost, `record()` sites all emit `turn=0`, the legacy OTLP exporter still has synthetic parents, and no eval dataset back-fill.
 - **No real Kotlin build locally.** Only JRE 11 is available — no kotlinc, gradle or Android SDK. The seven new Kotlin files get lexical delimiter balance, a pure-JVM dependency scan and manual semantic review; the redaction-boundary matrix, signal-pillar decisions, retention arithmetic and 29/51 contract arithmetic are **really compiled and run on a JVM** and checked line-by-line against an independent Python replica. `CrashLogRedactor` is additionally exercised as a real JVM object (rule substitution, no truncation, delegation). Kotlin compilation, the JVM unit-test suite, manifest merge, a Gradle build and real-device log / share behaviour are left to the account-side Actions run after the final atomic commit. These claims must not be conflated.

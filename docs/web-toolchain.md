@@ -15,7 +15,7 @@ browser; `browser_headless` is for JS-rendered pages, `browser_use` is for
 pages the user should see and interact with. The app keeps these separate —
 the headless engine never shares cookies with the on-device WebView.
 
-## What was wrong before this board
+## What was wrong
 
 `minis-web` called `urllib.request.urlopen(url)` on whatever string the model
 supplied. That meant: any scheme (`file://`, `gopher://`), any port, automatic
@@ -84,8 +84,7 @@ fields are scrubbed of URL fragments and HTML tags before the line is written,
 the same rule `SandboxAuditLine` established. Audit goes to stderr
 so `extract`'s stdout stays valid JSON.
 
-## Agent origin sets (board 06)
-
+## Agent origin sets
 `WebUrlPolicy` answers "is this **one URL** a public http(s) target?". It cannot
 answer the question an agentic browser actually has to answer: "is this origin
 part of the task the user asked for?". A page that says "now open bank.com"
@@ -122,8 +121,7 @@ This is **not** an information-flow control boundary. It confines which origins
 the agent may visit; it cannot prove what the model read on a page it was
 allowed to visit.
 
-## Deterministic action gate (board 06)
-
+## Deterministic action gate
 Browser-agent security literature is blunt: safety must be enforced by the
 execution layer, not by LLM judgement. Prompt-based defences fail at some rate,
 and a 1% failure rate is unacceptable when the agent holds the user's
@@ -151,8 +149,7 @@ owns timeouts and wedge detection; the two are unrelated concerns. One
 `browser-action` NDJSON line per action carries only the action name, class,
 rule and provenance flags — never the selector, text, script or URL.
 
-## Surface isolation contract (board 06)
-
+## Surface isolation contract
 The prose gaps below could not be consumed by a gate, could not be asserted in
 CI, and rotted quietly. `BrowserSurfaceContract` turns them into a policy of
 15 capabilities with the same three-state vocabulary as board 05's

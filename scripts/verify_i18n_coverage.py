@@ -118,7 +118,7 @@ def collect() -> dict:
 
     # Orphan keys: defined in a translated directory but NOT in the default
     # resource set. Android requires the default set to contain every string
-    # the app references [citation:4]; a missing default means a runtime
+    # the app references; a missing default means a runtime
     # Resources$NotFoundException under the default locale.
     orphan: set[str] = set()
     for l in langs:

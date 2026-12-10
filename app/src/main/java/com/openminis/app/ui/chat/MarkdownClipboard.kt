@@ -25,8 +25,8 @@ object MarkdownClipboard {
 
     /**
      * Board 23: mark ONLY credential-shaped content as sensitive so the
-     * Android 13+ keyboard GUI masks its clipboard preview [citation:3]
-     * [citation:5][citation:15]. Ordinary "copy this paragraph" keeps the
+     * Android 13+ keyboard GUI masks its clipboard preview
+     *. Ordinary "copy this paragraph" keeps the
      * old behaviour bit-for-bit rather than masking everything.
      */
     private fun setClip(context: Context, clip: ClipData, content: String) {

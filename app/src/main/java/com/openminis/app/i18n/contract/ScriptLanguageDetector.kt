@@ -25,7 +25,7 @@ package com.openminis.app.i18n.contract
  * performs automatic language detection with a language-probability
  * distribution; explicitly setting the language when it is known improves
  * accuracy by roughly 3-8%, and code-switched audio is a known hard case
- * [citation:9][citation:19]. `LanguageIdentifier` / `detectLanguage` /
+ *. `LanguageIdentifier` / `detectLanguage` /
  * `language_probability` / `languageConfidence` / `code.?switch` are all
  * **0 hits** in `main`.
  *

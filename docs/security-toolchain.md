@@ -4,8 +4,6 @@
 
 ## 编号与范围
 
-**编号说明。** 与板块 14–23 相同，`docs/` 里**没有 `board 24` 标签**（0 命中），本轮不制造新冲突。历史编号全部保留、不改名：`docs/roadmap.md` 与 `docs/sandbox-execution.md` 的 `board 13` 指沙箱运行时审计，`docs/mcp.md` 与 `docs/security.md` 的 `board 12` 指 MCP 隔离，`docs/security.md` 有 4 个 `(board 04)` 章节，`docs/observability.md` 有「Audit chain (board 04)」，`docs/i18n.md` 自带 `board15-1` 与 `board22-1`，`docs/agent-loop.md` 用 board 16，`docs/permissions.md` 用 `board17-1`，`docs/architecture.md` 带板块 13 / 14 / 18 章节，`docs/distribution.md` 用 `board19-1`，`docs/observability.md` 用 `board20-1`，`docs/config.md` 用 `board21-1`，`docs/sharing.md` 用 `board23-1`，远端 `main` 提交信息本身写 `(board 13)`。本轮用 `board24-1`，是**第 24 个也是最后一个板块**。
-
 **范围说明。** 板块 03「工具系统」、板块 05「沙盒与 Linux 运行时」、板块 07「设备控制」治理的是**通用工具链**；它们从未治理安全工具面。本轮之前：`ToolCatalog.BUILT_IN` 有 39 行、14 个 Category、**0 行安全条目**；`AgentTools.buildTools()` 不发布任何安全工具；PRoot 目录里其实早已声明两组 `offsec`（12 个 apt 包 + 3 个 pip 库），但标准 bootstrap **刻意排除**它们，模型想用只能自己拼 `shell_execute` 命令。`docs/security-toolchain.md` 在 HEAD 与本地都不存在。
 
 **文档基线（第十三种方向：最终板块 = 真实工具注册层 + 24 板块全历史回顾）。** 本轮把这一整面补齐，并产出 `板块24_全历史回顾.md` 扫描 01–23 的全部简报、验证结果与回归汇总。

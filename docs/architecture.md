@@ -93,8 +93,7 @@ and the wiring matrix.
 Shell execution adds one structured audit line per command; see
 `docs/sandbox-execution.md`.
 
-## Session persistence (user-sequence board 13 / board13-1)
-
+## Session persistence
 **Numbering note.** The repo's internal `board` labels are a different
 coordinate system. `docs/roadmap.md` already has `## Sandbox execution
 (boards 8 and 13)` and `## Sandbox runtime audit (board 13)`,
@@ -206,7 +205,7 @@ multi-device CRDT sync, and a session retention / archive policy.
 Every audit line is redacted NDJSON with `security_boundary: false`; no
 message text, no `parts_json`, no session id beyond a 16-char prefix.
 
-### Known gaps added by this board
+### Known gaps
 
 - The DAO is not rewired: `insertMessage` still uses `REPLACE`,
   `nextSortOrder()` is still a non-atomic read-then-write, no DB-generated
@@ -238,8 +237,7 @@ message text, no `parts_json`, no session id beyond a 16-char prefix.
   Kotlin compilation, JVM tests and on-device behaviour are deferred to the
   account-side Actions run after the final atomic commit.
 
-## UI and streaming rendering (user-sequence board 14 / board14-1)
-
+## UI and streaming rendering
 **Numbering note.** Unlike boards 12 and 13, `docs/` has no `board 14` label
 at all (0 hits), so this board adds no new collision. The historical
 ones remain and are not renamed: `docs/roadmap.md` and
@@ -285,8 +283,7 @@ Three real gaps are provable with `git grep` against HEAD:
    LiveRegionMode.Polite }` region, fired only after the first committed
    frame (`LaunchedEffect(Unit)`), with `Assertive` reserved for urgent
    interruptions and **no** simultaneous manual
-   `announceForAccessibility()` or the title is read twice
-   [citation:8][citation:13][citation:18]. There is also no throttle, so a
+   `announceForAccessibility()` or the title is read twice. There is also no throttle, so a
    74 tok/s stream would otherwise hammer TalkBack once per token.
 2. **No `SavedStateHandle`, so process death loses the UI shell.**
    `SavedStateHandle` / `getStateFlow(` are **0 hits** in `main`.
@@ -299,25 +296,23 @@ Three real gaps are provable with `git grep` against HEAD:
    `activeSessionId`, scroll index/offset and the interrupted-stream state
    have no saved-state contract. The official shape is: keep only small
    simple state or unique IDs in saved state, persist complex objects
-   locally, and regenerate screen state from the data layer after recreation
-   [citation:6][citation:16][citation:26]. Board 13's Room store is exactly
+   locally, and regenerate screen state from the data layer after recreation. Board 13's Room store is exactly
    the durable side that contract would re-derive from.
 3. **No Compose recomposition observability, and pacing is two magic
    numbers.** `recompositionCount` / `skippedCount` / `compositionCount` /
    `Macrobenchmark` / `composables.txt` / `classes.txt` are **0 hits** in
    `main`. Layout Inspector exposes per-node composition and skip counters,
    and the Compose compiler report emits `-composables.txt` /
-   `-classes.txt` for skippability and stability inference
-   [citation:9][citation:19]. `StreamPerfMonitor` measures OUR flatten
+   `-classes.txt` for skippability and stability inference. `StreamPerfMonitor` measures OUR flatten
    nanos / frozen hits / GC — it cannot detect a Composable restarting
    because a parameter is unstable. Meanwhile `120L` and `80L` are bare
    literals with no relation to the 16.6 ms frame budget, no adaptive
    backoff on a slow frame, no upper bound, and no count of what
    `conflate()` dropped. `conflate()` is `buffer(capacity = 0,
    DROP_OLDEST)`: the emitter never suspends but intermediate values are
-   silently lost [citation:4][citation:14]. Streaming guidance buffers very
+   silently lost. Streaming guidance buffers very
    small tokens and commits at frame cadence, then force-flushes at stream
-   end so no final text is lost [citation:12][citation:24]. `withFrameNanos`
+   end so no final text is lost. `withFrameNanos`
    is already used, but for scroll-by and a no-op await — not token commit.
 
 ### Four new pure-JVM objects (`ui/chat/contract/`)
@@ -373,7 +368,7 @@ screenshot regression.
 Every audit line is redacted NDJSON with `security_boundary: false`; no
 message text, no chunk content, no session id beyond a short prefix.
 
-### Known gaps added by this board
+### Known gaps
 
 - No `semantics { liveRegion = ... }` modifier is installed and no
   `SavedStateHandle` is created. Both guards are **advisory, log-only**
@@ -405,8 +400,7 @@ message text, no chunk content, no session id beyond a short prefix.
 
 ---
 
-## Backup and migration (user-sequence board 18 / board18-1)
-
+## Backup and migration
 **Numbering note.** Like boards 14, 15, 16 and 17, `docs/` has no `board 18` label (0 hits), so this round adds no new collision. The historical ones remain and are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13` for sandbox runtime audit, `docs/mcp.md` + `docs/security.md` use `board 12` for MCP isolation, `docs/security.md` has four `(board 04)` sections, `docs/i18n.md` uses board 15 for language behaviour, `docs/agent-loop.md` uses board 16 for scheduled tasks, `docs/permissions.md` uses `board17-1` for FGS/notification, and the remote `main` commit message itself says `(board 13)`. This section uses `board18-1`.
 
 **Document-baseline note (the seventh direction, a COMBINATION).** Boards 11/13/15 hit HEAD-only docs (export then edit); boards 12/14/16/17 hit locally accumulated docs (append only). Board 18 hits BOTH at once: `docs/architecture.md` is already a **404-line locally accumulated** file (boards 13 and 14, HEAD is 94 lines) and is appended in place, while `app/src/main/res/xml/backup_rules.xml` and `app/src/main/res/xml/data_extraction_rules.xml` are **MISSING from the sparse checkout** (HEAD has 20 and 42 lines) and must be exported from HEAD before editing. HEAD is never used to overwrite the accumulated doc; the verification script asserts the first 20 HEAD lines of `architecture.md` survive, both board-13 and board-14 sections survive, and the board-17 delivery package stays byte-identical.
@@ -419,21 +413,21 @@ This is the thickest surface audited so far — thicker even than board 17's 342
 
 `backup/BackupFormat.kt` declares `CURRENT = "minisbak/1"`, extension `minisbak`, MIME `application/x-minisbak` and `MAX_SHARD_BYTES = 64 MiB`, with a `BackupManifest` carrying an optional `manifest_mac`. `backup/BackupCrypto.kt` ships `minisbak-enc/1`: PBKDF2-HMAC-SHA256 with **600 000** iterations and a 16-byte salt, HKDF deriving four keys (data / secrets / mac / verifier), 4 MiB segmented AES-256-GCM with AAD bound to `path#segment`, `verifierMatches()`, `verifyManifestMac()`, and distinct typed exceptions for a wrong passphrase, a tampered manifest, a corrupt member and an unsupported KDF.
 
-The single most dangerous latent bug in this area — copying a live WAL-mode SQLite database whose `-wal` / `-shm` sidecars hold committed rows — is **structurally impossible here**: `BackupExporter` + `BackupJsonlWriter` serialize Room rows into versioned JSONL shards plus a file tree, and `BackupImporter` rebuilds rows through `ChatDao` inside four `db.withTransaction { }` blocks. It never `File.copy`s `minis.db` [citation:6][citation:16]. `BackupPackageReader.verifyIntegrity(manifest)` runs BEFORE any write and its failures land in `CategoryReport.integrityFailed`; on cancellation the importer deletes newly inserted sessions left without messages under `NonCancellable`; after chats it runs `PRAGMA wal_checkpoint(TRUNCATE)` [citation:6]. `BackupFileTreeExporter` + `BackupRestoreFiles` use a `containmentRoot` and a path mapper so a crafted archive path cannot escape the app's files dir.
+The single most dangerous latent bug in this area — copying a live WAL-mode SQLite database whose `-wal` / `-shm` sidecars hold committed rows — is **structurally impossible here**: `BackupExporter` + `BackupJsonlWriter` serialize Room rows into versioned JSONL shards plus a file tree, and `BackupImporter` rebuilds rows through `ChatDao` inside four `db.withTransaction { }` blocks. It never `File.copy`s `minis.db`. `BackupPackageReader.verifyIntegrity(manifest)` runs BEFORE any write and its failures land in `CategoryReport.integrityFailed`; on cancellation the importer deletes newly inserted sessions left without messages under `NonCancellable`; after chats it runs `PRAGMA wal_checkpoint(TRUNCATE)`. `BackupFileTreeExporter` + `BackupRestoreFiles` use a `containmentRoot` and a path mapper so a crafted archive path cannot escape the app's files dir.
 
-`backup/BackupCredentialRestore.kt` defines five slots, a `Store` contract with `oauthNeedsReauth()`, and a `shouldWrite()` policy that never overwrites an existing OAuth login unless re-auth is required. `util/EncryptedPrefsFactory.kt` **already handles** the classic device-transfer crash: a `MasterKey` round-trip probe, retry create, discarding ONLY the broken store, an in-memory fallback, and an explicit refusal to silently downgrade credentials to a plaintext XML. Restoring an `EncryptedSharedPreferences` keyset wrapped by a device-local Android Keystore key onto a new device otherwise raises `AEADBadTagException` / `KeyStoreException` [citation:8][citation:18][citation:27].
+`backup/BackupCredentialRestore.kt` defines five slots, a `Store` contract with `oauthNeedsReauth()`, and a `shouldWrite()` policy that never overwrites an existing OAuth login unless re-auth is required. `util/EncryptedPrefsFactory.kt` **already handles** the classic device-transfer crash: a `MasterKey` round-trip probe, retry create, discarding ONLY the broken store, an in-memory fallback, and an explicit refusal to silently downgrade credentials to a plaintext XML. Restoring an `EncryptedSharedPreferences` keyset wrapped by a device-local Android Keystore key onto a new device otherwise raises `AEADBadTagException` / `KeyStoreException`.
 
-`AndroidManifest.xml` explicitly sets `android:allowBackup="false"` (the default is true) while still mounting BOTH `android:fullBackupContent="@xml/backup_rules"` and `android:dataExtractionRules="@xml/data_extraction_rules"` [citation:1][citation:2][citation:11][citation:20]. That is the RIGHT call for this app: it disables platform Auto Backup and D2D entirely, so device-bound credentials can never be copied to a new device, and the app's own encrypted `.minisbak` package is the single supported migration path. Both rule files already exclude the same **18 sharedpref** files — provider secrets, env var values, oauth prefs, MCP oauth secrets, device identity, rclone secrets, network secrets and GitHub accounts, each with its `_plain_fallback` twin [citation:5][citation:10][citation:15][citation:24].
+`AndroidManifest.xml` explicitly sets `android:allowBackup="false"` (the default is true) while still mounting BOTH `android:fullBackupContent="@xml/backup_rules"` and `android:dataExtractionRules="@xml/data_extraction_rules"`. That is the RIGHT call for this app: it disables platform Auto Backup and D2D entirely, so device-bound credentials can never be copied to a new device, and the app's own encrypted `.minisbak` package is the single supported migration path. Both rule files already exclude the same **18 sharedpref** files — provider secrets, env var values, oauth prefs, MCP oauth secrets, device identity, rclone secrets, network secrets and GitHub accounts, each with its `_plain_fallback` twin.
 
-`data/db/AppDatabase.kt` is `@Database(version = 14, exportSchema = true)` with an explicit `MIGRATION_1_2 .. MIGRATION_13_14` chain pinned by `MigrationChainTest` and no destructive fallback; `DatabaseVersionGuard` detects a DB from a NEWER build and shows `NewerDatabaseGuidanceScreen` instead of opening it [citation:21]. Delivery is covered by `ACTION_CREATE_DOCUMENT` + `contentResolver.openOutputStream(...)` (SAF needs no storage permission and the file survives uninstall [citation:7][citation:17]), `BackupRunController.saveAs()`, ten rclone JVM tests, `LocalFolderDelivery`, `BackupHistory`, `SaveState` (Saving / Saved / Failed) and `BackupForegroundService.outcomeOf()`. Board 17's 26-capability (18/2/6) contract with 48 gates is untouched.
+`data/db/AppDatabase.kt` is `@Database(version = 14, exportSchema = true)` with an explicit `MIGRATION_1_2 .. MIGRATION_13_14` chain pinned by `MigrationChainTest` and no destructive fallback; `DatabaseVersionGuard` detects a DB from a NEWER build and shows `NewerDatabaseGuidanceScreen` instead of opening it. Delivery is covered by `ACTION_CREATE_DOCUMENT` + `contentResolver.openOutputStream(...)` (SAF needs no storage permission and the file survives uninstall), `BackupRunController.saveAs()`, ten rclone JVM tests, `LocalFolderDelivery`, `BackupHistory`, `SaveState` (Saving / Saved / Failed) and `BackupForegroundService.outcomeOf()`. Board 17's 26-capability (18/2/6) contract with 48 gates is untouched.
 
 ### Three real gaps (all reproducible zero hits or a config contradiction, none denies the above)
 
-1. **The platform's extraction rules were only half-written, and are dead config.** With `allowBackup="false"` the system never evaluates either rule file [citation:1][citation:20][citation:29] — a deliberate decision, but nowhere asserted. Worse, the rules excluded 18 `sharedpref` files and **nothing in the `database`, `file`, `external` or `root` domains**, even though the official exclusion list names device-specific identifiers, FCM registration tokens, debug files and large files that would exceed the **25 MB** Auto Backup quota [citation:5][citation:10][citation:15][citation:24]. `<cloud-backup>` had no `disableIfNoEncryptionCapabilities`, so a future flip would not require end-to-end encryption [citation:10][citation:11][citation:20]. `res/xml/data_extraction_rules.xml` also had four `<exclude>` lines pasted at column 0 — a visible copy/paste accident. None of this is a live crash today; it is the classic "the guard exists but nobody proved what it guards" problem.
-2. **No post-restore rebuilding of device-bound state.** Alarms are not part of the `.minisbak` package: `AlarmManager` registrations are wiped on reboot / update and must be re-armed from the restored store [citation:9][citation:19][citation:28]. Boards 16/17 already re-arm on cold start, `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED` and the four clock / locale broadcasts — but NOT after an in-app restore, even though the restore rewrites the scheduled-task store. `bmgr` / `adb backup` / `BackupManager`, `BackupAgent` / `BackupAgentHelper`, `ACTION_OPEN_DOCUMENT`, `VACUUM INTO` / `PRAGMA integrity_check` and any producer-side verify-by-reopen are all **0 hits** [citation:3][citation:4][citation:6][citation:7][citation:14][citation:31].
-3. **No machine-readable boundary between format, schema, credentials and origin.** `BackupFormatToleranceTest`, `BackupProviderDecodeToleranceTest`, `CrossPlatformSessionShapeTest`, `BackupIosWireShapeTest` and `CrossPlatformBackupRestoreUnitTest` pin individual cases, but there was no single decision table saying which `minisbak` versions are accepted, what a newer on-disk Room schema does, whether the package is encrypted, and what happens to an existing OAuth login on a cross-device import. `data_extraction_rules` supports cross-platform transfer from Android 16 QPR2+ [citation:11], but the app has no record of that boundary.
+1. **The platform's extraction rules were only half-written, and are dead config.** With `allowBackup="false"` the system never evaluates either rule file — a deliberate decision, but nowhere asserted. Worse, the rules excluded 18 `sharedpref` files and **nothing in the `database`, `file`, `external` or `root` domains**, even though the official exclusion list names device-specific identifiers, FCM registration tokens, debug files and large files that would exceed the **25 MB** Auto Backup quota. `<cloud-backup>` had no `disableIfNoEncryptionCapabilities`, so a future flip would not require end-to-end encryption. `res/xml/data_extraction_rules.xml` also had four `<exclude>` lines pasted at column 0 — a visible copy/paste accident. None of this is a live crash today; it is the classic "the guard exists but nobody proved what it guards" problem.
+2. **No post-restore rebuilding of device-bound state.** Alarms are not part of the `.minisbak` package: `AlarmManager` registrations are wiped on reboot / update and must be re-armed from the restored store. Boards 16/17 already re-arm on cold start, `BOOT_COMPLETED`, `MY_PACKAGE_REPLACED` and the four clock / locale broadcasts — but NOT after an in-app restore, even though the restore rewrites the scheduled-task store. `bmgr` / `adb backup` / `BackupManager`, `BackupAgent` / `BackupAgentHelper`, `ACTION_OPEN_DOCUMENT`, `VACUUM INTO` / `PRAGMA integrity_check` and any producer-side verify-by-reopen are all **0 hits**.
+3. **No machine-readable boundary between format, schema, credentials and origin.** `BackupFormatToleranceTest`, `BackupProviderDecodeToleranceTest`, `CrossPlatformSessionShapeTest`, `BackupIosWireShapeTest` and `CrossPlatformBackupRestoreUnitTest` pin individual cases, but there was no single decision table saying which `minisbak` versions are accepted, what a newer on-disk Room schema does, whether the package is encrypted, and what happens to an existing OAuth login on a cross-device import. `data_extraction_rules` supports cross-platform transfer from Android 16 QPR2+, but the app has no record of that boundary.
 
-A fourth, preventive gap: the platform size limits (25 MB Auto Backup quota, 2 MB cloud / 2 GB D2D in the test tooling) are **0 hits** in backup code [citation:4][citation:10][citation:14]; `MAX_SHARD_BYTES` and `maxFileBytes` are silent local caps with no run-level SLO.
+A fourth, preventive gap: the platform size limits (25 MB Auto Backup quota, 2 MB cloud / 2 GB D2D in the test tooling) are **0 hits** in backup code; `MAX_SHARD_BYTES` and `maxFileBytes` are silent local caps with no run-level SLO.
 
 ### Four new pure-JVM objects (`backup/contract/`)
 
@@ -446,7 +440,7 @@ Zero `android.*`, zero `androidx.*`, zero `org.json` imports.
 
 ### Wiring (2 real behaviour changes + 6 verdict lines)
 
-- **`app/src/main/res/xml/backup_rules.xml` + `data_extraction_rules.xml` (real change #1).** Both files gain three `database`-domain excludes (`minis.db`, `minis.db-wal`, `minis.db-shm`) so a live WAL-mode DB is never part of an Auto Backup set [citation:6][citation:16] and `minis.db` cannot blow the 25 MB quota. `<cloud-backup>` gains `disableIfNoEncryptionCapabilities="true"`; `device-transfer` keeps the identical exclusion set with a comment explaining that D2D never uploads to a server so the flag does not apply [citation:10][citation:12]. The four column-0 `<exclude>` lines are re-indented, both files gain a header comment stating that `allowBackup="false"` makes them defence-in-depth, and **all 18 original sharedpref exclusions plus the `allowBackup=false` decision are preserved verbatim**. Both files parse as valid XML: 21 excludes in `backup_rules.xml`, 42 (2 × 21) in `data_extraction_rules.xml`.
+- **`app/src/main/res/xml/backup_rules.xml` + `data_extraction_rules.xml` (real change #1).** Both files gain three `database`-domain excludes (`minis.db`, `minis.db-wal`, `minis.db-shm`) so a live WAL-mode DB is never part of an Auto Backup set and `minis.db` cannot blow the 25 MB quota. `<cloud-backup>` gains `disableIfNoEncryptionCapabilities="true"`; `device-transfer` keeps the identical exclusion set with a comment explaining that D2D never uploads to a server so the flag does not apply. The four column-0 `<exclude>` lines are re-indented, both files gain a header comment stating that `allowBackup="false"` makes them defence-in-depth, and **all 18 original sharedpref exclusions plus the `allowBackup=false` decision are preserved verbatim**. Both files parse as valid XML: 21 excludes in `backup_rules.xml`, 42 (2 × 21) in `data_extraction_rules.xml`.
 - **`ui/settings/backup/BackupViewModel.kt` (real change #2, a cross-board closure).** After a successful `BackupImporter.import()` the restore path emits a `BackupRestoreConsistencyGuard` verdict and calls `ScheduledTaskManager.rescheduleAll()` inside `runCatching`, so alarms are re-armed from the restored store exactly as boards 16/17 do after a reboot or clock change. A failure is logged and never fails the restore. The 544 existing backup JVM tests keep their exact `withContext(Dispatchers.IO)` shape.
 - **`ui/chat/ChatViewModel.kt`** — the send path appends `BackupSurfaceContract.line()`, a `BackupExtractionPolicy` verdict + audit, a `BackupMigrationBoundaryGuard` verdict + audit, and the `BackupRestoreConsistencyGuard` audit. All ten earlier accumulated contract lines remain.
 - **`BackupExporter.kt`, `BackupImporter.kt`, `BackupCrypto.kt`, `BackupFormat.kt`, `BackupCredentialRestore.kt`, `EncryptedPrefsFactory.kt`, `AppDatabase.kt`, `DatabaseVersionGuard.kt`, `MainActivity.kt` and `AndroidManifest.xml` stay byte-identical to HEAD.** They are the direct targets of 544 JVM tests; verdict lines live in the Android layer instead — the same boundary boards 15, 16 and 17 established.
@@ -456,6 +450,6 @@ Every audit line is redacted NDJSON with `security_boundary: false`; no passphra
 ### Known gaps after this round
 
 - With `allowBackup="false"` the hardened rules are still **defence-in-depth, not live configuration**. There is no `<include>` whitelist, no `requireFlags="clientSideEncryption"` / `deviceToDeviceTransfer`, no coverage of the `file` / `external` / `root` domains, and no `BackupAgent` / key-value backup. Board 18 deliberately does NOT add an unverified include whitelist: dead config that could silently drop user data on a future flip is worse than a documented gap.
-- No `bmgr` / `adb backup` / `adb restore` test and no on-device D2D transfer test proving both channels stay inactive across manifest merges [citation:4][citation:14]. No device/push token regeneration, no `ACTION_OPEN_DOCUMENT` import picker, no producer-side verify-by-reopen / `VACUUM INTO` / `PRAGMA integrity_check`, no backup or restore SLO.
+- No `bmgr` / `adb backup` / `adb restore` test and no on-device D2D transfer test proving both channels stay inactive across manifest merges. No device/push token regeneration, no `ACTION_OPEN_DOCUMENT` import picker, no producer-side verify-by-reopen / `VACUUM INTO` / `PRAGMA integrity_check`, no backup or restore SLO.
 - The post-restore `rescheduleAll()` is advisory: a failure is logged, not retried, and there is no run-level monitoring of restore-then-alarm consistency.
 - **No real Kotlin build locally.** Only JRE 11 is available — no kotlinc, gradle or Android SDK. The four new objects get lexical delimiter balance, a pure-JVM dependency scan and manual semantic review; the extraction matrix, restore ladder, migration boundary and 27/49 arithmetic are **really compiled and run on a JVM** and checked line-by-line against an independent Python replica. The two rule files are additionally parsed as real XML. Kotlin compilation, the JVM unit-test suite, manifest merge and on-device backup/restore behaviour are left to the account-side Actions run after the final atomic commit. These claims must not be conflated.

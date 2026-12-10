@@ -13,7 +13,7 @@ package com.openminis.app.share.contract
  *
  * Android 13+ and OWASP MASWE-0030 require marking sensitive clipboard data
  * so the keyboard GUI masks its preview and clipboard history does not show
- * it in cleartext [citation:3][citation:5][citation:15]. Chat content in an
+ * it in cleartext. Chat content in an
  * agent app often carries API keys, OAuth tokens, OTPs, private keys and
  * private conversation text.
  *

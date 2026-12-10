@@ -7,9 +7,9 @@ package com.openminis.app.distribution.contract
  * a per-app permission. An app targeting API 26+ needs that permission to
  * use the package-install intent or the PackageInstaller API, and Google Play
  * restricts it to apps whose CORE purpose is sending/receiving packages and
- * letting the user start an install [citation:1][citation:8][citation:18][citation:21].
+ * letting the user start an install.
  * the runtime capability probe plus the unknown-source settings action
- * are the usual companion checks [citation:8][citation:18].
+ * are the usual companion checks.
  *
  * This app's answer is simpler and deliberate: it declares NONE of them.
  * `docs/distribution.md` says "no app-store listing and no in-app updater:
@@ -28,11 +28,11 @@ package com.openminis.app.distribution.contract
  *    test forbids only the install-shaped combination, not the MIME itself.
  *  - `RestrictedSettingsManager` reads two package-source constants purely
  *    to explain Android's "restricted settings" screen to a sideloaded
- *    build. It never creates a session [citation:1][citation:21].
+ *    build. It never creates a session.
  *
  * Distribution is a single `github` flavour, `assembleGithubDebug` in CI,
  * a rolling `latest-build` prerelease with a plain https link, and 16 KB
- * ELF alignment gated on the actual APK [citation:4][citation:24]. There is
+ * ELF alignment gated on the actual APK. There is
  * no store flavour, no Play Core in-app-update flow, no DownloadManager
  * APK download, and no release-repo constant — all 0 hits in main sources.
  *

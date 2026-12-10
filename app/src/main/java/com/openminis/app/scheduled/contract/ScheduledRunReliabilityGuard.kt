@@ -31,10 +31,10 @@ package com.openminis.app.scheduled.contract
  * scheduling guidance calls for exactly these: idempotency, transient-error
  * retry with exponential backoff, a maximum retry count, a dead-letter queue,
  * per-run start/end/duration/status logging, and alerting on consecutive
- * failures [citation:8][citation:18]. A comparable agent scheduler retries
+ * failures. A comparable agent scheduler retries
  * transient launch failures three times, pauses a recurring schedule after
  * five consecutive failures, and COALESCES missed recurring occurrences
- * rather than launching a backlog all at once [citation:17].
+ * rather than launching a backlog all at once.
  *
  * `ScheduledTask.nextTriggerMs()` already implements the coalesce implicitly
  * (`floor = maxOf(now, …)`), but the run history cannot tell "this fire was
@@ -120,7 +120,7 @@ object ScheduledRunReliabilityGuard {
 
     /**
      * Missed recurring occurrences coalesce into ONE fire, not a backlog
-     * [citation:17]. The record still carries how many were swallowed and how
+     *. The record still carries how many were swallowed and how
      * late the single fire was, which the current `ScheduledRun` cannot express.
      */
     fun coalesce(expectedAtMs: Long, actualAtMs: Long, missedCount: Int): Misfire {
@@ -137,7 +137,7 @@ object ScheduledRunReliabilityGuard {
         "retryCount", "missedCount", "backoffMs", "deadLettered",
     )
 
-    /** SRE-style SLO signals that are not collected today [citation:8][citation:18]. */
+    /** SRE-style SLO signals that are not collected today. */
     fun sloSignals(): List<String> = listOf(
         "run_status", "run_duration_ms", "error_rate",
         "consecutive_failures", "queue_depth", "missed_occurrences",

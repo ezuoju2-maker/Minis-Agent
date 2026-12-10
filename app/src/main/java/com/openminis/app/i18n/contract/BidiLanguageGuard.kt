@@ -28,8 +28,8 @@ package com.openminis.app.i18n.contract
  * translations, `BidiFormatter.unicodeWrap()` when an LTR name is embedded
  * in an RTL sentence, and an explicit mirror/keep decision for every
  * directional icon (arrows mirror; play, clock and check marks do not)
- * [citation:3][citation:13][citation:8][citation:12]. Mirroring a Canvas
- * must scale shapes, never `drawText` [citation:13].
+ *. Mirroring a Canvas
+ * must scale shapes, never `drawText`.
  *
  * This object is pure JVM and state-free. It does NOT remove `forceLtr` —
  * that compatibility fix is load-bearing. It makes the conflict explicit

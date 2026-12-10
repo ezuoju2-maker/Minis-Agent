@@ -17,7 +17,7 @@ package com.openminis.app.i18n.contract
  *  - only **13** contain a natural-language phrase with a space.
  *
  * Numbers, punctuation, templates and brand names SHOULD stay as literals —
- * `stringResource` is for static strings defined in XML [citation:5]. So the
+ * `stringResource` is for static strings defined in XML. So the
  * real migration backlog is 13, not 84, and the other **89** are deliberately
  * preserved rather than "not done yet". Board 22 does not migrate them: doing
  * so requires 23 language entries per string and a real Kotlin build, neither

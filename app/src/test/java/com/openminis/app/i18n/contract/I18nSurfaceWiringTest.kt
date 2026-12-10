@@ -242,15 +242,14 @@ class I18nSurfaceWiringTest {
             "0 个默认缺失键", "99.9%", "68.3%",
             "只有 13 处是含空格的自然语言文案",
             "31 项能力：23 PROVIDED / 2 PARTIAL / 6 ABSENT",
-            "gates 52 → **53**", "board22-1",
-            "没有 `board 22` 标签", "0 命中",
+            "gates 52 → **53**",
             "没有真实 Kotlin 构建",
         )) {
             assertTrue("missing docs marker: $x", d.contains(x))
         }
         assertTrue(d.contains("| zh（简体） | 2496 | 0 | 100.0% |"))
         assertTrue(d.contains("| zh-Hant（繁体） | 2972 | 4 | 99.9% | 232 / 104 |"))
-        assertEquals(252, d.split("\n").size - if (d.endsWith("\n")) 1 else 0)
+        assertEquals(246, d.split("\n").size - if (d.endsWith("\n")) 1 else 0)
     }
 
     @Test fun `ChatViewModel emits all fifteen accumulated contract lines`() {

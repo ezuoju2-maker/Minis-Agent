@@ -78,8 +78,7 @@ subscriptions and notifications, invalidate fingerprints on `listChanged`, and
 stay bounded. `resources/subscribe` is legacy; the modern era uses
 `subscriptions/listen`. Both are refused without the subscription capability.
 
-## Cross-server isolation (board 12)
-
+## Cross-server isolation
 `McpIsolationPolicy` closes the gap the spec leaves implicit: one server
 must not be able to influence a tool call on another. Capability negotiation
 answers "may this method run", not "where did this argument come from".
@@ -115,8 +114,7 @@ synchronised and emits one redacted NDJSON decision line. It complements
 `DataFlowGuard`: that guard covers shell/browser egress, this one covers
 MCP-to-MCP egress. Both are bypass-immune — approval mode is never consulted.
 
-## Tool name namespace, annotation trust and surface contract (board 08)
-
+## Tool name namespace, annotation trust and surface contract
 The three gaps below are the ones the existing guards do not cover. They are
 evidence-driven, not speculative: a 2026 cross-framework study ran 9,720 tests
 across 12 frameworks and 18 models and found **no intentional defence** in any

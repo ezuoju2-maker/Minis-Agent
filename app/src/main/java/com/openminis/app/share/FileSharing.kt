@@ -27,7 +27,7 @@ import java.io.File
  * break mounted-folder / SD-card sharing (`MountedFileProviderRootTest`), so the
  * XML stays byte-for-byte unchanged and `uriFor()` now consults SharePathPolicy:
  * any file under a sensitive internal directory is copied into `cacheDir/share`
- * BEFORE a URI is granted. The promised behaviour is now real. [citation:2][citation:12]
+ * BEFORE a URI is granted. The promised behaviour is now real.
  */
 object FileSharing {
     private const val TAG = "FileSharing"
@@ -63,7 +63,7 @@ object FileSharing {
      * On Android 12+ the system share sheet needs the ClipData grant to render
      * a preview; without it the chooser can fail with
      * `SecurityException: requires the provider be exported, or
-     * grantUriPermission()`. Only READ is granted, never write. [citation:11]
+     * grantUriPermission()`. Only READ is granted, never write.
      */
     fun attachStream(intent: Intent, uri: Uri, label: String = "shared") {
         intent.clipData = ClipData.newRawUri(label, uri)

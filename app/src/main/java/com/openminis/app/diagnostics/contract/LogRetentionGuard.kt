@@ -29,12 +29,12 @@ package com.openminis.app.diagnostics.contract
  * Android's own log buffer is a separate, device-dependent ring: `logcat -g`
  * reports per-buffer sizes and `logcat -G` changes them at runtime; increasing
  * capacity only lengthens the retention window, it does not remove the write
- * cost or the socket-drop risk [citation:9][citation:3][citation:15]. So the
+ * cost or the socket-drop risk. So the
  * app's own file caps are the ones it actually controls. Writing sensitive
  * values into logcat at all is a disclosure risk: since API 16 only
  * privileged system apps can read `READ_LOGS`, but app-generated logs can
  * still carry credentials into any exported file, and the general guidance is
- * not to log secrets or unpredictable error text [citation:4][citation:16].
+ * not to log secrets or unpredictable error text.
  *
  * Board 20 adds one new bound: `CrashLogRedactor.redactUnbounded()` has NO
  * internal cap by design, because its caller (`ExitInfoCollector`) already

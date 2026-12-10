@@ -16,13 +16,13 @@ package com.openminis.app.ui.chat.contract
  * LiveRegionMode.Polite`, use `Assertive` only for genuinely urgent
  * interruptions, and never combine an explicit
  * `announceForAccessibility()` with a live region or the same title is read
- * twice [citation:8][citation:18]. The web equivalent is `role="log"` with
+ * twice. The web equivalent is `role="log"` with
  * `aria-relevant="additions"` so screen readers announce new messages as
  * they stream in, plus a real labelled scroll-to-latest button that leaves
- * the tab order when already at the bottom [citation:13]. Firing an
+ * the tab order when already at the bottom. Firing an
  * announcement before Compose's first frame fails because accessibility
  * services have not bound yet; `LaunchedEffect(Unit)` runs after that first
- * committed frame [citation:18].
+ * committed frame.
  *
  * This object is a pure-JVM, state-free policy: it decides WHAT MODE a
  * region should use and WHETHER a given chunk may be announced. It does not
@@ -73,7 +73,7 @@ object StreamA11yGuard {
      * (interrupt the current utterance). Assertive is reserved for an urgent,
      * user-initiated interruption. A visible heading already announced by
      * TalkBack must NOT also get a manual announceForAccessibility call.
-     * [citation:8][citation:18]
+     *
      */
     fun regionFor(
         isStreaming: Boolean,
@@ -105,7 +105,7 @@ object StreamA11yGuard {
     /**
      * Throttle streamed chunks so TalkBack is not hammered once per token.
      * The first frame guard mirrors `LaunchedEffect(Unit)`: an announcement
-     * before the first committed frame is dropped [citation:18].
+     * before the first committed frame is dropped.
      */
     fun onChunk(
         chunkText: String,

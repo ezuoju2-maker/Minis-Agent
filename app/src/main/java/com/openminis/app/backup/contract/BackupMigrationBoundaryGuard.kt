@@ -19,7 +19,7 @@ package com.openminis.app.backup.contract
  *    and an explicit `MIGRATION_1_2 .. MIGRATION_13_14` chain covered by
  *    `MigrationChainTest`; `DatabaseVersionGuard` refuses to open a DB from
  *    a NEWER build and shows `NewerDatabaseGuidanceScreen` instead of
- *    destructively migrating [citation:21].
+ *    destructively migrating.
  *  - `BackupCredentialRestore.kt`: a per-slot `Store` contract with
  *    `supports / read / write / oauthNeedsReauth()` and a `shouldWrite()`
  *    policy that never overwrites an existing OAuth login unless re-auth is
@@ -28,7 +28,7 @@ package com.openminis.app.backup.contract
  *    `CrossPlatformBackupRestoreUnitTest` pin the cross-platform wire shape;
  *    `BackupFormatToleranceTest` / `BackupProviderDecodeToleranceTest` pin
  *    forward tolerance. `data_extraction_rules` also supports cross-platform
- *    transfer on Android 16 QPR2+ [citation:11].
+ *    transfer on Android 16 QPR2+.
  *
  * What is NOT modelled anywhere is the BOUNDARY between these layers: there
  * is no single machine-readable statement of which format versions are

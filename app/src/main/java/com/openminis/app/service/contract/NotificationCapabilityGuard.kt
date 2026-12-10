@@ -16,7 +16,7 @@ package com.openminis.app.service.contract
  *  - All `setContentIntent()` calls use `PendingIntent.getActivity(...)` with
  *    `FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE`, i.e. a DIRECT activity launch —
  *    the Android 12 notification-trampoline restriction is already satisfied
- *    (no Service / BroadcastReceiver hop) [citation:4][citation:14][citation:24].
+ *    (no Service / BroadcastReceiver hop).
  *  - `setOnlyAlertOnce(true)`, `setSilent(...)`, `setGroup(...)`,
  *    `setAutoCancel(true)`, `setPriority(...)`, `setCategory(...)` and
  *    `setForegroundServiceBehavior(FOREGROUND_SERVICE_IMMEDIATE)` are all in
@@ -26,7 +26,7 @@ package com.openminis.app.service.contract
  *    `EXTRA_REQUEST_PROMOTED_ONGOING` extra and the platform
  *    `hasPromotableCharacteristics()` self-check; `DynamicIslandSupport`
  *    caches `canPostPromotedNotifications()` with a 5 s TTL
- *    [citation:6][citation:16].
+ *.
  *  - `MinisNotificationListenerService` (exported, protected by
  *    `BIND_NOTIFICATION_LISTENER_SERVICE`) and `UserAskNotificationReceiver`
  *    cover the listener / reply side.
@@ -38,7 +38,7 @@ package com.openminis.app.service.contract
  *    `canUseFullScreenIntent()` / `ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT`
  *    — Android 14 only grants full-screen intents by default to calling and
  *    alarm apps; Play revokes it for everything else, and an app must CHECK
- *    `canUseFullScreenIntent()` before using it [citation:7][citation:17].
+ *    `canUseFullScreenIntent()` before using it.
  *    The repo does have alarm features (`SET_ALARM`, `SCHEDULE_EXACT_ALARM`,
  *    `CATEGORY_ALARM`, `PRIORITY_HIGH`) but deliberately uses heads-up
  *    notifications instead of an FSI — compliant, yet unasserted.
@@ -47,17 +47,17 @@ package com.openminis.app.service.contract
  *    the whole app's notifications or one channel at any time; the app only
  *    reads `areNotificationsEnabled()` at post time and offers
  *    `ACTION_APP_NOTIFICATION_SETTINGS` in `CompatibilityScreen`, with no
- *    state-change listener [citation:4][citation:14].
+ *    state-change listener.
  *  - `NotificationCompat.Builder.setRequestPromotedOngoing()` — the promoted
  *    path writes the raw extra string `"android.requestPromotedOngoing"`
  *    instead of the typed builder API, and `POST_PROMOTED_NOTIFICATIONS`
  *    appears in the manifest but is never checked at build time
- *    [citation:6][citation:16].
+ *.
  *
  * Also relevant: Android 13's FGS task manager lets a user stop the whole app
  * from the notification drawer — the process is removed, the back stack is
  * cleared and the FGS notification disappears, yet scheduled jobs and alarms
- * STILL fire [citation:5][citation:15]. The repo has `FgsStartAfterStopTest`
+ * STILL fire. The repo has `FgsStartAfterStopTest`
  * and `FgsIdleRevivalTest` for stop/revival races, but `stop-app` is 0 hits.
  *
  * Pure JVM, state-free, advisory. Every line is redacted NDJSON with
@@ -161,7 +161,7 @@ object NotificationCapabilityGuard {
      * Full-screen intents are NOT used by this app. Keep the verdict honest:
      * the permission is not declared, the runtime check is absent, and the
      * settings route is absent. Android 14 Play policy would revoke it anyway
-     * for a non-calling / non-alarm app [citation:7][citation:17].
+     * for a non-calling / non-alarm app.
      */
     fun fsiPolicy(): String = "not-used-compliant-by-omission"
 

@@ -19,7 +19,7 @@ package com.openminis.app.security.tools
  *     non-blank `scope`. No allowlist means no target is allowed — fail
  *     closed, matching the sandbox catalogue's decision to keep `offsec` out
  *     of `standard`. An EXTERNAL engine additionally returns NEEDS_BACKEND
- *     with the provisioning hint instead of pretending it ran. [citation:1][citation:4]
+ *     with the provisioning hint instead of pretending it ran.
  *
  * Every result is bounded NDJSON with `security_boundary: false`. No target,
  * token, key or payload value is ever logged — only engine names, domains,

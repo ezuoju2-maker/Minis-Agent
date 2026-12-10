@@ -5,10 +5,10 @@ package com.openminis.app.config.contract
  * (user-sequence board 21 / board21-1).
  *
  * Twelve-factor says config must be strictly separated from code and stored
- * in the environment [citation:7]. Mature CLIs publish an explicit precedence
+ * in the environment. Mature CLIs publish an explicit precedence
  * chain (CLI flag > named file > env var > local file > global default) so an
- * override can never be ambiguous [citation:2]; strict loaders reject unknown
- * dotted keys instead of silently dropping a typo [citation:8].
+ * override can never be ambiguous; strict loaders reject unknown
+ * dotted keys instead of silently dropping a typo.
  *
  * What this repo ALREADY has:
  *
@@ -25,7 +25,7 @@ package com.openminis.app.config.contract
  *  - `ConfigBuiltins` registers 58 fields/collections; 17 `PrefsBoolField`s,
  *    7 collections, and `EnvVarRepository` with `$$name` references keep
  *    secret VALUES out of config documents (the value is a reference, not the
- *    credential) [citation:7].
+ *    credential).
  *
  * The two real gaps this board addresses:
  *
@@ -40,9 +40,9 @@ package com.openminis.app.config.contract
  *  - **Precedence is implicit (NOT fixed).** Five sources exist
  *    (builtin default, SharedPreferences, Room, env-var reference, CLI write)
  *    but there is no machine-readable precedence table, no schema version or
- *    drift fingerprint [citation:5], and every write uses
+ *    drift fingerprint, and every write uses
  *    `SharedPreferences.edit().apply()` — an async in-memory-then-disk path
- *    with no temp+rename/fsync [citation:9]. A process killed between the
+ *    with no temp+rename/fsync. A process killed between the
  *    StateFlow update and the disk flush can lose a permission change.
  *
  * Pure JVM, state-free, ADVISORY. Every line is redacted NDJSON with

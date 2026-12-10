@@ -337,7 +337,7 @@ private fun ChatSharePdfPreview(result: ChatExportRenderer.Result) {
 /**
  * Board 23: route through FileSharing so the provider-path policy applies,
  * and attach a ClipData URI grant before the chooser. On Android 12+ the
- * system share sheet needs that grant to render its preview. [citation:11]
+ * system share sheet needs that grant to render its preview.
  */
 internal fun shareExport(context: Context, file: File, format: ChatExportOptions.Format) {
     runCatching {

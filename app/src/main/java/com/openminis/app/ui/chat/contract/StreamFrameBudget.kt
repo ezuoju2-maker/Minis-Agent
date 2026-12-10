@@ -21,20 +21,20 @@ package com.openminis.app.ui.chat.contract
  *    frame budget, no adaptive response to a slow frame, no upper bound and
  *    no record of how many chunks `conflate()` dropped. Kotlin's `conflate()`
  *    is `buffer(capacity = 0, DROP_OLDEST)` — the emitter never suspends but
- *    intermediate values are silently lost [citation:4][citation:14]. A
+ *    intermediate values are silently lost. A
  *    streaming UI should *count* that loss, not just benefit from it.
  *  - `recompositionCount` / `skippedCount` / `compositionCount` /
  *    `Macrobenchmark` / `composables.txt` are **0 hits** repo-wide. Android's
  *    Layout Inspector shows per-composable composition and skip counters,
  *    and the Compose compiler report emits `-composables.txt` /
  *    `-classes.txt` for skippability and stability inference
- *    [citation:9][citation:19]. `StreamPerfMonitor` measures OUR flattening
+ *. `StreamPerfMonitor` measures OUR flattening
  *    code, not Compose's own recomposition.
  *  - `derivedStateOf` is the official way to filter a high-frequency state
  *    into a low-frequency verdict so a value change that does not change the
  *    result does not trigger recomposition; `snapshotFlow` +
  *    `distinctUntilChanged()` is the Flow equivalent
- *    [citation:1][citation:11][citation:21].
+ *.
  *
  * This object is a pure-JVM, state-free pacing policy. It does NOT replace
  * the existing `conflate().sample(...)` calls — it turns their hardcoded
@@ -90,7 +90,7 @@ object StreamFrameBudget {
     /**
      * `conflate()` never suspends the emitter; when the collector is busy the
      * oldest buffered value is overwritten. Count that loss explicitly.
-     * [citation:4][citation:14]
+     *
      */
     fun droppedByConflation(pendingChunks: Int): Int =
         (pendingChunks - 1).coerceAtLeast(0)

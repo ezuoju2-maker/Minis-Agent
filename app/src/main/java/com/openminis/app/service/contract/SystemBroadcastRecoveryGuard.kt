@@ -11,7 +11,7 @@ package com.openminis.app.service.contract
  * `AlarmManager.RTC_WAKEUP` with an ABSOLUTE wall-clock `triggerAt`; if the
  * user or carrier changes the system clock, an already-armed trigger does not
  * move with it and the task fires early, late, or not at all until something
- * else calls `rescheduleAll()` [citation:1][citation:11].
+ * else calls `rescheduleAll()`.
  *
  * Before board 17 these action values were **0 hits** in kt + xml:
  * `android.intent.action.TIME_SET` (`Intent.ACTION_TIME_CHANGED`),
@@ -24,7 +24,7 @@ package com.openminis.app.service.contract
  *
  * These four broadcasts are ALSO Android 12 background-FGS-start exemptions:
  * the official list names `ACTION_TIMEZONE_CHANGED`, `ACTION_TIME_CHANGED` and
- * `ACTION_LOCALE_CHANGED` explicitly [citation:1][citation:11][citation:20].
+ * `ACTION_LOCALE_CHANGED` explicitly.
  * So wiring them into a manifest receiver is a two-for-one: re-arm the app's
  * own alarms AND mark the window in which a background FGS start is legal.
  *

@@ -43,8 +43,7 @@ the mismatch as `INSTALL_FAILED_UPDATE_INCOMPATIBLE` at install time.
 
 ---
 
-## Update and distribution cleanup (user-sequence board 19 / board19-1)
-
+## Update and distribution cleanup
 **Numbering note.** Like boards 14–18, `docs/` has no `board 19` label (0 hits), so this round adds no new collision. The historical ones remain and are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13` for sandbox runtime audit, `docs/mcp.md` + `docs/security.md` use `board 12` for MCP isolation, `docs/security.md` has four `(board 04)` sections, `docs/i18n.md` uses board 15, `docs/agent-loop.md` uses board 16, `docs/permissions.md` uses `board17-1`, `docs/architecture.md` carries the board 13 / 14 / 18 sections, and the remote `main` commit message itself says `(board 13)`. This section uses `board19-1`.
 
 **Document-baseline note (the eighth direction, MIXED WITH THREE FILE KINDS).** Board 18 hit a combination: a 404-line locally accumulated `architecture.md` plus two HEAD-only `res/xml` rule files. Board 19 hits three different baselines at once:
@@ -59,11 +58,11 @@ The verification script asserts the HEAD prefix of `distribution.md` and the exi
 
 ### The decision that is already correct
 
-This app deliberately has no in-app updater and no store listing: a new version is an APK the user installs. `docs/roadmap.md` lists both under "Explicitly not planned". `app/build.gradle.kts` declares exactly one product flavour (`github`, `isDefault = true`), `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`, `versionCode = 250` and `versionName = "2.2.19-security-2026-12-07"`. Targeting API 36 matches the 2026-08-31 Google Play requirement for new apps and updates (existing apps must reach API 35 to stay available on newer devices) [citation:5][citation:15][citation:25].
+This app deliberately has no in-app updater and no store listing: a new version is an APK the user installs. `docs/roadmap.md` lists both under "Explicitly not planned". `app/build.gradle.kts` declares exactly one product flavour (`github`, `isDefault = true`), `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`, `versionCode = 250` and `versionName = "2.2.19-security-2026-12-07"`. Targeting API 36 matches the 2026-08-31 Google Play requirement for new apps and updates (existing apps must reach API 35 to stay available on newer devices).
 
-Release signing is **fail-closed**: `MINIS_STORE_FILE` / `MINIS_STORE_PASSWORD` / `MINIS_KEY_ALIAS` / `MINIS_KEY_PASSWORD` must be injected or any `assemble*Release` throws. The checked-in `app/signing/minis-signing.b64` is a PUBLIC development key used only by `debug` / `perf`, so a dev build can never upgrade an official install — Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE` [citation:2][citation:12]. `versionCode` is the platform's downgrade guard (`INSTALL_FAILED_VERSION_DOWNGRADE`), capped at 2 100 000 000 by Play [citation:3][citation:13][citation:23]. CI gates 16 KB ELF alignment on the **actual APK** via `scripts/verify_16kb_elf.py`, not on CMake flags [citation:24], and publishes a rolling `latest-build` prerelease because CI artifacts need a signed-in session to download [citation:4].
+Release signing is **fail-closed**: `MINIS_STORE_FILE` / `MINIS_STORE_PASSWORD` / `MINIS_KEY_ALIAS` / `MINIS_KEY_PASSWORD` must be injected or any `assemble*Release` throws. The checked-in `app/signing/minis-signing.b64` is a PUBLIC development key used only by `debug` / `perf`, so a dev build can never upgrade an official install — Android reports `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. `versionCode` is the platform's downgrade guard (`INSTALL_FAILED_VERSION_DOWNGRADE`), capped at 2 100 000 000 by Play. CI gates 16 KB ELF alignment on the **actual APK** via `scripts/verify_16kb_elf.py`, not on CMake flags, and publishes a rolling `latest-build` prerelease because CI artifacts need a signed-in session to download.
 
-The existing `DistributionSurfaceTest.kt` is the real gem here: it walks every main `.kt` file as raw text and asserts the deleted checker / policy / state-store / auto-checker / pending-store classes, the release-repo constant, the two update preference keys, the install permission, the session API, the install action, the unknown-source settings action, the runtime capability probe and the install-shaped MIME combination never come back. That is a proper "the guard exists AND has a test" pattern [citation:1][citation:8][citation:18][citation:21].
+The existing `DistributionSurfaceTest.kt` is the real gem here: it walks every main `.kt` file as raw text and asserts the deleted checker / policy / state-store / auto-checker / pending-store classes, the release-repo constant, the two update preference keys, the install permission, the session API, the install action, the unknown-source settings action, the runtime capability probe and the install-shaped MIME combination never come back. That is a proper "the guard exists AND has a test" pattern.
 
 ### Six classes of residue (all reproducible, none denies the above)
 
@@ -78,7 +77,7 @@ A *previous* cleanup removed the updater but left its traces:
 
 All six are "the feature is gone but the description of it is not" — the same shape as board 18's "the guard exists but nobody proved what it guards".
 
-### What board 19 really changes (cleanup, not features)
+### What changes
 
 - **`app/build.gradle.kts`**: the orphan channel BuildConfig field is deleted (1 line). No other build configuration, signing logic, flavour, version or task graph is touched.
 - **`CHANGELOG.md`**: the stale 2.2.19 "update" entry is rewritten to state that the in-app updater and channel constant were removed and that distribution is a manual GitHub APK install. History is not erased; the contradiction is.
@@ -92,8 +91,8 @@ All six are "the feature is gone but the description of it is not" — the same 
 
 - `about_version_format` (23 locales, zero current references) is a version-**display** resource, not an updater artefact. The CHANGELOG says Settings → About shows the `versionCode`, so removing it needs a separate UI check.
 - `filepreview_apk_install` (23 locales, ONE real reference) opens an APK with an external viewer from the file preview screen using the APK MIME. It does not install anything; the existing surface test forbids only the install-shaped MIME + `Intent.FLAG` combination.
-- `requestLegacyExternalStorage="true"` / `preserveLegacyExternalStorage="true"` are inert at `targetSdk 36` [citation:6][citation:16][citation:26], but deleting them changes manifest merge behaviour for a store with Shizuku, mounted folders and an extracted rootfs. That needs a real-device storage regression, so board 19 records them instead of flipping them — the same restraint board 18 applied to `allowBackup`.
-- `RestrictedSettingsManager` reads two package-source constants only to explain Android's "restricted settings" screen on a sideloaded build; it never opens an install session [citation:1][citation:21].
+- `requestLegacyExternalStorage="true"` / `preserveLegacyExternalStorage="true"` are inert at `targetSdk 36`, but deleting them changes manifest merge behaviour for a store with Shizuku, mounted folders and an extracted rootfs. That needs a real-device storage regression, so board 19 records them instead of flipping them — the same restraint board 18 applied to `allowBackup`.
+- `RestrictedSettingsManager` reads two package-source constants only to explain Android's "restricted settings" screen on a sideloaded build; it never opens an install session.
 
 ### Four new pure-JVM objects (`distribution/contract/`)
 
@@ -108,7 +107,7 @@ Every audit line is redacted NDJSON with `security_boundary: false`; no keystore
 
 ### Known gaps after this round
 
-- The 2 PARTIAL rows stay partial: there is still **no CI step that mechanically scans zero-reference resources**, no locale regression test that re-adds one translation without the others, no `SHA256SUMS` / checksum asset manifest, no anonymous re-download verification of published assets, no published signer certificate digest, no v3 key-rotation lineage and no real-device over-install / downgrade / signature-mismatch test [citation:4][citation:10][citation:14][citation:20][citation:22].
+- The 2 PARTIAL rows stay partial: there is still **no CI step that mechanically scans zero-reference resources**, no locale regression test that re-adds one translation without the others, no `SHA256SUMS` / checksum asset manifest, no anonymous re-download verification of published assets, no published signer certificate digest, no v3 key-rotation lineage and no real-device over-install / downgrade / signature-mismatch test.
 - The 6 ABSENT rows are repo-wide zero hits: asset manifest, signer digest publication, key-rotation lineage, real-device over-install test, dead-resource CI gate and release-checklist automation. `docs/roadmap.md` also carries the R8 full mode / Baseline Profile / APK-size debt; none of it is touched here.
 - The extended `DistributionSurfaceTest` is a **targeted** regression net for the five specific dead keys, not a general unused-resource scanner.
 - **No real Kotlin build locally.** Only JRE 11 is available — no kotlinc, gradle or Android SDK. The four new objects get lexical delimiter balance, a pure-JVM dependency scan and manual semantic review; the residue matrix, release-identity decisions, install-surface matrix and 28/50 arithmetic are **really compiled and run on a JVM** and checked line-by-line against an independent Python replica. All 31 touched locale XML files are additionally parsed as real XML. Kotlin compilation, the JVM unit-test suite, manifest merge, a Gradle build and real-device install behaviour are left to the account-side Actions run after the final atomic commit. These claims must not be conflated.

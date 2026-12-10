@@ -170,8 +170,7 @@ BLOCK 级命令不受污点影响，永远是拒绝。
     工具事件流，没有覆盖配置表。
 
 
-## 九、网页抓取出口（板块 10）
-
+## 九、网页抓取出口
 前八道边界管的是「命令能不能跑、数据能不能出去」。还有一条更早的口子：**Agent
 自己挑的 URL 能不能连**。`minis-web` 以前直接 `urlopen(url)`，LightPanda 的
 `open` 只检查字符串以 `http` 开头，于是 `file:///`、`http://127.0.0.1:<CDP端口>`
@@ -222,8 +221,7 @@ no fragment, and the guard says so. Like `DataFlowGuard`, it does not consult
 the approval mode; "allow everything for this session" is a decision about
 prompts, not about data leaving the device. See [`mcp.md`](mcp.md).
 
-## 七、审计完整性（board 04）
-
+## 七、审计完整性
 `events.jsonl` 记得很全，但证明不了什么：2,000 条的 `TraceLog` 环形缓冲有 `clear()`，
 2 MB 轮转会丢历史，`ConfigAuditLog` 有 `clearAll()` 和 `markReverted()`。可编辑的日志
 不是审计日志。可信日志需要三样东西：**哈希链**（每条承诺前一条）、**序列号连续性**
@@ -258,8 +256,7 @@ prompts, not about data leaving the device. See [`mcp.md`](mcp.md).
 专门记录了这个边界）。真正的防篡改需要外部锚定——固定到独立存储的 Merkle root 或
 Ed25519 签名，且验证不依赖生产设施。这是下一步，不是本节声称已完成的能力。
 
-## 八、执行前策略门与覆盖声明（board 04）
-
+## 八、执行前策略门与覆盖声明
 日志不是授权。板块 3 的 `tool-policy` 行写在**工具结果返回之后**（`ChatViewModel`
 ~8065），所以档位是可观测的、不是一道闸。同时，一个审计者问「这个控制是执行了，
 还是只是查了没发现问题？」——现状没有记录能区分 `did not run` 与 `ran and found nothing`。
@@ -287,8 +284,7 @@ Ed25519 签名，且验证不依赖生产设施。这是下一步，不是本节
 `audit()` 的 `refuse` 计数为 0。`evaluate()` 提供 `tierOverride` 以便契约测试覆盖该分支，
 生产接线不传。
 
-## 十、规则噪声报表（board 04）
-
+## 十、规则噪声报表
 第六节原第 3/5 条自认：「没有按规则 id 自动生成的噪声报表」「哪个规则最吵靠 grep」。
 这不只是报表不便：本文档第 2.5 节已经论证，十次误判的代价是用户直接点「本会话全部
 放行」——那才是真正的安全损失。
@@ -308,8 +304,7 @@ Ed25519 签名，且验证不依赖生产设施。这是下一步，不是本节
 接线三处：事件 sink 里的 guard 分支、shell-risk 的 BLOCK 与 WARN 分支。规则文本本身
 不进报表，只进 id。
 
-## 十一、测试与验证（board 04）
-
+## 十一、测试与验证
 | 关注 | 测试 | 用例 |
 | --- | --- | --- |
 | 哈希链、篡改/删除/插入/重排/seq、外部锚点、跨重启恢复、心跳、接线 | `observability/AuditChainTest` | 21 |
@@ -321,9 +316,7 @@ Ed25519 签名，且验证不依赖生产设施。这是下一步，不是本节
 真实工作区重跑（`strict rules failing: none`）。构建产物、真机行为与账号侧 Actions
 仍未执行，统一在最终原子提交后出具。
 
-## 十二、账号授权与配额（用户序列板块 12 / board12-1）
-
-**编号说明**：仓库内部 `board` 标签与用户的 24 板块序列不是同一坐标系。本文档第 201
+## 十二、账号授权与配额
 行已有 `## MCP cross-server isolation (board 12)`，远端 `main` 的提交信息写 `(board 13)`。
 本节按**用户序列第 12 板块**编号，策略版本统一为 `board12-1`，不重命名任何历史标签。
 
@@ -424,8 +417,7 @@ REAUTH_REQUIRED` 单飞机：
   统一在最终原子提交后由账号侧 Actions 出具。
 
 
-## 十三、网络安全工具链（board24-1，最终板块）
-
+## 十三、网络安全工具链
 板块 24 把「安全工具」从一堆只能靠 `shell_execute` 猜命令的 PRoot 包，变成 agent 可直接调用的一等工具。四处接线：`ToolCatalog` 新增 `Category.SECURITY` 与 18 行注册、`AgentTools.buildTools()` 发布 18 个 definition、`ToolCallPolicy` 分级并标注运行时授权门、`ChatViewModel.executeTool` 路由到 `SecurityToolGateway`。
 
 **授权模型**。13 个攻击性引擎（nmap / sqlmap / nikto / gobuster / ffuf / hydra / john / hashcat / mitmproxy / impacket / nuclei / zaproxy / metasploit）默认 DENY；`sec_offensive_run` 需要同时给出 `AUTH-` 前缀的 token、**显式**目标 allowlist（空则不允许任何目标）与非空 scope。6 个 DENY 理由都只返回有界 NDJSON，不记 target / token / payload。标准 bootstrap 继续用 `grep -v '^offsec'` 排除两组 offsec，本轮**没有削弱**这个既有决定。

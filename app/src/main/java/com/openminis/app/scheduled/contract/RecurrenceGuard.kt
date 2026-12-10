@@ -24,17 +24,17 @@ package com.openminis.app.scheduled.contract
  * the SYSTEM calendar, not this app's own tasks). `nextTriggerMs()` calls
  * `Calendar.getInstance()` with NO zone argument and `ScheduledTask` stores
  * no timezone at all — so a 09:00 task created in Tokyo silently becomes a
- * 09:00 task in New York after the user travels [citation:4][citation:14].
+ * 09:00 task in New York after the user travels.
  *
  * Industry guidance is unambiguous here: cron has no timezone concept and
  * shifts silently at DST or when the host zone changes; an RRULE is paired
  * with an explicit TZID so "9am means 9am local, always" is answered without
  * ambiguity, with UTC offsets shifting automatically at DST boundaries
- * [citation:4]. Calendar rules follow the LOCAL clock (an autumn overlap
+ *. Calendar rules follow the LOCAL clock (an autumn overlap
  * selects the first passage of 02:30), while elapsed cadences keep their
- * phase and continue through both passages [citation:14]. A recurrence
+ * phase and continue through both passages. A recurrence
  * should be a pure function that can be simulated/audited without a clock
- * [citation:4].
+ *.
  *
  * Pure JVM, state-free, advisory. Every line is redacted NDJSON with
  * `security_boundary: false`; no task label or prompt is logged.
@@ -122,7 +122,7 @@ object RecurrenceGuard {
      * Daily wall-clock occurrence, explicit fixed offset (no ICU / ZoneId).
      * If `hour:minute` has already passed today, roll to tomorrow. This is the
      * calendar-rule behaviour: local 09:00 stays 09:00 across DST, while the
-     * UTC instant shifts with the zone's offset [citation:4][citation:14].
+     * UTC instant shifts with the zone's offset.
      */
     fun nextDailySlot(nowMs: Long, hour: Int, minute: Int, zoneOffsetMs: Long = 0L): Long {
         val localNow = nowMs + zoneOffsetMs

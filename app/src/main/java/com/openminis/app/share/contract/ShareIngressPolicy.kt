@@ -22,7 +22,7 @@ package com.openminis.app.share.contract
  *     `wrap()` and `looksLikeInjection()` for tool results, web pages, MCP
  *     responses and emails — but the share-ingress path had ZERO hits for
  *     `<external_content`. That is the on-device form of a "man in the
- *     prompt" / zero-click injection chain [citation:9][citation:19].
+ *     prompt" / zero-click injection chain.
  *
  * Does NOT silently wrap the composer text. A user who shares a
  * paragraph usually wants the model to work on it, and rewriting the input

@@ -5,19 +5,6 @@ written, audited and reverted. The `minis-config` bridge is the only path an
 agent can use to change the app; the user-facing confirmation card and the
 config-audit screen are the two places that decision becomes visible.
 
-## Numbering note (user-sequence board 21 / board21-1)
-
-Like boards 14–20, `docs/` has no `board 21` label (0 hits), so this round adds
-no collision. The historical ones remain and are NOT renamed:
-`docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13` for sandbox
-runtime audit, `docs/mcp.md` + `docs/security.md` use `board 12` for MCP
-isolation, `docs/security.md` has four `(board 04)` sections,
-`docs/observability.md` has "Audit chain (board 04)", `docs/i18n.md` uses
-board 15, `docs/agent-loop.md` board 16, `docs/permissions.md` `board17-1`,
-`docs/architecture.md` carries board 13 / 14 / 18 sections, the remote `main`
-commit message says `(board 13)`, `docs/distribution.md` uses `board19-1` and
-`docs/observability.md` uses `board20-1`.
-
 **Document baseline (the tenth direction).** This file did not exist in HEAD
 and does not exist locally → created from scratch (the same move as board 09's
 `docs/skills.md` and board 10's `docs/memory.md`). Three other file kinds are
@@ -46,7 +33,7 @@ finds the same shape in `config_audit` — four audit writers, one masked.
 regex, enum cases, Optional, Array and Json. `ConfigField` is one declarative
 interface; `ConfigBuiltins` registers 58 items into `ConfigRegistry`, which
 resolves dotted paths, splits collection paths and gives an actionable
-`explainUnknownPath()` rather than silently dropping a typo [citation:8].
+`explainUnknownPath()` rather than silently dropping a typo.
 `ConfigBridge.performWriteBatch()` runs `normalize → schema.validate →
 field.validate` before any write; `ConfigAccess` is HIDDEN / READONLY /
 READWRITE and `ConfigRisk` is NORMAL / SENSITIVE / DESTRUCTIVE.
@@ -58,7 +45,7 @@ indexes, a `revision` StateFlow and an `onOpen()` column migration, and
 `ConfigValue.SECRET_KEYS` (five leaf names), `redactingSecrets()`,
 `maskScalarSecret()` and `RedactedConfigValue` mask object payloads and scalar
 secret fields; `$$NAME` references are deliberately left intact because they
-are references, not credentials [citation:7]. `ConfigReadableLeakTest` proves
+are references, not credentials. `ConfigReadableLeakTest` proves
 the readable text never leaves in a bridge response. `MinisConfigPermissionStore`
 is an opt-out switch, `ConfigWriteWarnings` is a nesting-safe ThreadLocal
 collector, and seven collections plus Room-backed provider/model config
@@ -90,7 +77,7 @@ EVERY string silently — validation, a hard boundary, was fail-open.
 `PrefsStringField` exposes the `regex` parameter but no shipped field passes
 one, so this is a latent rather than active leak.
 
-## What board 21 really changes
+### What changes
 
 - **`config/ConfigBridge.kt`**: three pure helpers become the single boundary
   — `auditSafe(v) = v.redactingSecrets()`, `auditNewOf(r)` prefers the
@@ -122,11 +109,11 @@ Zero `android.*`, `androidx.*`, `org.json` imports, zero `buildList`.
   / 3 risk / 58 registered items / 14 config tests / 3 validation steps;
   `shipped()` = `PRECEDENCE_IMPLICIT`, `beforeFix()` = `SOURCE_LOST`,
   `withExplicitPrecedence()` = `PRECEDENCE_EXPLICIT`, `audit()` records
-  `atomic_writes = 0` [citation:2][citation:5][citation:9].
+  `atomic_writes = 0`.
 - **`ConfigIntegrityGuard.kt`** — 6 mutable surfaces (`clearAll`,
   `markReverted`, `CONFLICT_REPLACE`, rolling prune, empty `onUpgrade`, no
   hash chain), 13 columns, 3 indexes, 4 statuses, 1 board-04 chained sink
-  (`events.jsonl` only), 5 verifier checks [citation:4].
+  (`events.jsonl` only), 5 verifier checks.
 - **`ConfigurationSurfaceContract.kt`** — **30 capabilities: 22 PROVIDED /
   2 PARTIAL / 6 ABSENT**, continuing boards 8–20's 17→…→29;
   `requiredGates()` grows from 51 to **52** (new gate
@@ -146,14 +133,14 @@ versions and verdict names.
   still pass unmasked, and `ConfigSchema.Json.validate()` is a no-op. The
   five sources (builtin default, SharedPreferences, Room, `$$` env reference,
   CLI write) still have no published precedence chain, no schema version or
-  sha256 drift fingerprint [citation:5], and every write uses
-  `SharedPreferences.edit().apply()` with no temp+rename or fsync [citation:9].
+  sha256 drift fingerprint, and every write uses
+  `SharedPreferences.edit().apply()` with no temp+rename or fsync.
 - The 6 ABSENT rows are repo-wide zero hits: a config-audit integrity chain
   (board 04's `AuditChain` is wired to `events.jsonl` only, and
   `docs/observability.md` has recorded this since board 04), a schema
   version / drift CI gate, atomic config writes with fsync, a CI gate that
   binds SENSITIVE fields to `SECRET_KEYS`, a config-value prompt-injection
-  eval [citation:10], and a real-device config regression.
+  eval, and a real-device config regression.
 - **No real Kotlin build locally.** Only JRE 11 is available — no kotlinc,
   gradle or Android SDK. The seven new Kotlin files get lexical delimiter
   balance, a pure-JVM dependency scan and manual semantic review; the

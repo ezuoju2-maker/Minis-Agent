@@ -26,8 +26,8 @@ propagation, currency pricing, and turn-less `record()` sites.
 
 See [`sandbox-execution.md`](sandbox-execution.md). One budget, one termination
 vocabulary, bounded capture and a redacted `SandboxAuditLine` are in place, and the
-budget is a real runtime clock. Still missing: a monotonic clock, CPU/RSS/file-byte
-attribution, and an `rlimit` pass.
+budget is a real runtime clock (`SandboxBudgetClock`, monotonic, survives wall-clock
+changes). Still missing: CPU/RSS/file-byte attribution and an `rlimit` pass.
 
 ## MCP
 
@@ -41,9 +41,9 @@ HTTP path.
 
 Three web surfaces share one four-layer outbound policy: SSRF and DNS-rebinding checks,
 redirect re-validation, bounded reads, RFC 9309 robots, pacing and a redacted audit line.
-Still missing: JS rendering for the static fetcher, a numbered accessibility-tree snapshot
-for the headless tool, main-content extraction, cross-surface isolation, and real-device
-validation of pinned TLS. Shell `curl` / `wget` deliberately stay outside the policy,
+The headless tool already drops chrome nodes and extracts `main` / `article` text; the
+visible browser exposes a numbered accessibility snapshot. Still missing: JS rendering for
+the static fetcher, cross-surface isolation, and real-device validation of pinned TLS. Shell `curl` / `wget` deliberately stay outside the policy,
 because loopback is a legitimate in-sandbox target.
 
 ## Distribution and reach

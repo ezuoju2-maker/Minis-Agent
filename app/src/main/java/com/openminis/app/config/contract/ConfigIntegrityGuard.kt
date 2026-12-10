@@ -8,7 +8,7 @@ package com.openminis.app.config.contract
  * only "who changed a setting". A mature audit is an immutable, versioned
  * history: every change is a new version, rollback itself is a new version,
  * snapshots are stored with credentials redacted, and a stale approval is
- * rejected rather than applied against a changed baseline [citation:4].
+ * rejected rather than applied against a changed baseline.
  *
  * What this repo ALREADY has: `config/audit/ConfigAuditLog` is a SQLite table
  * with 13 columns (id, at, actor, session_id, scope, key, old_value,

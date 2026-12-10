@@ -21,7 +21,7 @@ import kotlin.math.log2
  * as SANDBOX / EXTERNAL adapters in `SecurityToolCatalog` behind an explicit
  * authorisation gate. The 24 tools here are the ones that work the instant the
  * app turns on, which is what "directly callable, directly usable" can
- * honestly mean on Android. [citation:3][citation:4]
+ * honestly mean on Android.
  *
  * All returned strings are bounded NDJSON with `security_boundary: false`.
  * No secret, token, URL or IOC value is ever written into an audit line —

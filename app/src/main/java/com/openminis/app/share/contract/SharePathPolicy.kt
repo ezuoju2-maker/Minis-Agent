@@ -12,7 +12,7 @@ package com.openminis.app.share.contract
  * `Backups/`, `updates/` and `ubuntu-rootfs/`. Android's own guidance says
  * never to use `<root-path>` (it maps to the device root), to share only a
  * narrow path range, and that PII must not sit under a broadly shared root
- * [citation:2][citation:12].
+ *.
  *
  * Yet `share/FileSharing.kt` says verbatim in its KDoc: "Anything else ...
  * must not be exposed by widening the provider to all of /storage — that
@@ -31,7 +31,7 @@ package com.openminis.app.share.contract
  * sets it. The other **12** can hit
  * `SecurityException: requires the provider be exported, or grantUriPermission()`
  * because the system process needs a ClipData grant to render the preview
- * [citation:11]. Board 23 adds `FileSharing.attachStream()` (clipData +
+ *. Board 23 adds `FileSharing.attachStream()` (clipData +
  * EXTRA_STREAM + read grant), wires it into the chat-share preview, and adds
  * a CI verifier that fails on any NEW unprotected site. The remaining 11
  * legacy sites are recorded as PARTIAL rather than claimed as fixed.

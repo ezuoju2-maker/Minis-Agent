@@ -13,7 +13,7 @@ package com.openminis.app.data.session.contract
  * bounded before/after file snapshot. All of that stays.
  *
  * What is missing is the **log-as-single-source-of-truth** layer described by
- * event-sourced session designs [citation:7][citation:16][citation:12]:
+ * event-sourced session designs:
  *
  *  - `deriveMessages` / `SessionEvent` / `event_log` / `projection` /
  *    `last_event_sequence` / `log-reconstruction desync` are 0 hits repo-wide.
@@ -36,7 +36,7 @@ package com.openminis.app.data.session.contract
  * validates a boundary that must end outside an open turn before emitting
  * lineage metadata. `Title` / `Checkpoint` / `Turn` events are log-only: they
  * never enter `deriveMessages()`, so a late title cannot change the model
- * history or the cache prefix [citation:9].
+ * history or the cache prefix.
  *
  * Every audit line is redacted NDJSON with `security_boundary: false` — only
  * event counts, sequence numbers and content-free fingerprints are written.
@@ -154,7 +154,7 @@ object SessionLineageLedger {
     /**
      * Rebuild the message projection from the log alone. A bad projection can
      * be regenerated this way; a CRUD table can only be restored from a backup.
-     * [citation:16]
+     *
      */
     @Synchronized
     fun replay(sessionId: String, events: List<SessionEvent>? = null): Projection {
@@ -189,7 +189,7 @@ object SessionLineageLedger {
     /**
      * Request-rebuild invariant: compare the derived message list with the one
      * the runtime actually sent. Any divergence is a desync — the request was
-     * assembled from an array that had drifted away from the log. [citation:7]
+     * assembled from an array that had drifted away from the log.
      */
     fun reconstructionCheck(
         sessionId: String,
@@ -213,7 +213,7 @@ object SessionLineageLedger {
     /**
      * A fork is a PREFIX of the source log plus lineage metadata, and the
      * boundary must end outside an open turn. A full-row copy with remapped
-     * ids is a different operation and loses the ancestry. [citation:7][citation:12]
+     * ids is a different operation and loses the ancestry.
      */
     fun fork(
         sourceSessionId: String,

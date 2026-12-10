@@ -9,7 +9,7 @@ package com.openminis.app.distribution.contract
  *  - `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`,
  *    `versionCode = 250`, `versionName = "2.2.19-security-2026-12-07"`.
  *    Targeting API 36 matches the 2026-08-31 Google Play requirement
- *    [citation:5][citation:15][citation:25]; minSdk 26 keeps Android 8
+ *; minSdk 26 keeps Android 8
  *    installable.
  *  - A single `github` product flavour, `isDefault = true`. No store
  *    flavour, no store listing, no in-app updater.
@@ -19,19 +19,19 @@ package com.openminis.app.distribution.contract
  *    checked-in `app/signing/minis-signing.b64` is a PUBLIC development key
  *    used only by `debug` / `perf`, so a dev build can never upgrade an
  *    official install and vice versa — Android reports the mismatch as
- *    `INSTALL_FAILED_UPDATE_INCOMPATIBLE` [citation:2][citation:12].
+ *    `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
  *  - `versionCode` is the platform's downgrade guard: Android refuses an
  *    APK with a lower code than the installed one
  *    (`INSTALL_FAILED_VERSION_DOWNGRADE`), and Google Play caps it at
- *    2 100 000 000 [citation:3][citation:13][citation:23].
+ *    2 100 000 000.
  *  - CI gates the real APK, not CMake flags: `verify_16kb_elf.py` unpacks
  *    every 64-bit `.so` and checks 16 KB-aligned PT_LOAD segments
- *    [citation:24]. The rolling `latest-build` prerelease gives every push a
- *    plain https link [citation:4].
+ *. The rolling `latest-build` prerelease gives every push a
+ *    plain https link.
  *  - APK signature schemes v1 (JAR), v2 (full APK, API 24), v3 (key
  *    rotation, API 28), v4 (incremental, API 30). Android 11+ requires v2
  *    or better for a targetSdk-30 app; v2 verification must NOT fall back
- *    to v1 when its block is present [citation:2][citation:12][citation:19][citation:22].
+ *    to v1 when its block is present.
  *
  * What is NOT modelled anywhere is the BOUNDARY itself: there is no single
  * machine-readable statement of what makes an APK installable over the

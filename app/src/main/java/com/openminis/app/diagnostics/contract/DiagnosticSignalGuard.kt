@@ -4,12 +4,12 @@ package com.openminis.app.diagnostics.contract
  * Signal-completeness boundary for DIAGNOSTICS AND OBSERVABILITY
  * (user-sequence board 20 / board20-1).
  *
- * The three pillars [citation:7][citation:19]: logs answer "what happened",
+ * The three pillars: logs answer "what happened",
  * metrics answer "how much / how often / how fast", traces answer "where did
  * the time go". A request that cannot be traced by a correlation id is a bug
  * that cannot be fixed; structured NDJSON beats prose, redaction belongs at
  * the logger rather than at the call site, and metric labels must stay
- * low-cardinality [citation:7][citation:11][citation:4][citation:16].
+ * low-cardinality.
  *
  * What this repo ALREADY has:
  *
@@ -33,12 +33,12 @@ package com.openminis.app.diagnostics.contract
  *    256 kB tombstone head), `NativeCrashHandler`, `TombstoneSummary`
  *    (proto + text parsers, 64 MB global cap). `ApplicationExitInfo` exposes
  *    REASON_ANR / REASON_CRASH / REASON_CRASH_NATIVE and the ANR trace
- *    stream on API 30+ [citation:8].
+ *    stream on API 30+.
  *  - **Diagnostics**: `diagnostics/` — 14 objects including
  *    `EnvironmentCheck` (8 pure snapshot rules, 10 JVM tests, surfaced by
  *    `CompatibilityScreen`), `HangDetector`, `JankDiag` + `JankDiagStats`
  *    (frame/stream windows; JankStats-style frame duration reporting
- *    [citation:6][citation:18]), `StreamPerfMonitor`, `ResourceWatermark`,
+ *), `StreamPerfMonitor`, `ResourceWatermark`,
  *    `LaunchCycleBeacon`, `MemorySnapshot`, `ContentDiag`, `LargeAllocProbe`,
  *    `PerfLongCtx`, `StreamJitterProbe`, `EnvironmentProbe/Banner`.
  *  - **UI**: `ui/settings/LogManagementScreen` lists, opens, shares and
@@ -52,7 +52,7 @@ package com.openminis.app.diagnostics.contract
  * `traceId` but the legacy OTLP exporter still has synthetic parents, and
  * `TraceLog.record()` sites all emit `turn=0` — both are documented in
  * `docs/observability.md` "Known gaps". Cross-process W3C propagation into
- * the sandbox guest and MCP servers is absent [citation:7][citation:11].
+ * the sandbox guest and MCP servers is absent.
  *
  * This object makes the pillar-by-pillar state assertable. It does NOT add a
  * metrics pipeline, a receiver, an SLO or a new probe.

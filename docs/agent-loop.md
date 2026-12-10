@@ -220,8 +220,7 @@ conversation.
 
 ---
 
-## 9. Scheduled tasks (user-sequence board 16 / board16-1)
-
+## 9. Scheduled tasks
 **Numbering note.** Like boards 14 and 15, `docs/` has **no `board 16` label**
 (0 hits), so this round adds no new collision. The historical ones remain and
 are NOT renamed: `docs/roadmap.md` + `docs/sandbox-execution.md` use `board 13`
@@ -256,23 +255,22 @@ gaps, here is what is already there.
 `POST_NOTIFICATIONS`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, `WAKE_LOCK` and
 `FOREGROUND_SERVICE_SPECIAL_USE` / `DATA_SYNC`. `USE_EXACT_ALARM` is
 deliberately absent — Google Play restricts it to alarm / timer / calendar
-apps and requires a Play Console declaration [citation:1][citation:9][citation:19].
+apps and requires a Play Console declaration.
 `scheduled/ScheduledTaskManager.registerAlarm()` calls
 `canScheduleExactAlarms()` on API 31+, arms with
 `setExactAndAllowWhileIdle(RTC_WAKEUP, …)`, degrades to
 `setAndAllowWhileIdle` when the permission is missing, and catches a
 `SecurityException` to retry the inexact path — exactly the official pre-flight
-check plus graceful degradation, rather than a try/catch guess
-[citation:1][citation:11][citation:21][citation:33].
+check plus graceful degradation, rather than a try/catch guess.
 `buildPendingIntent()` uses a stable `taskId.hashCode()` request code with
 `FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE` and carries `EXTRA_TRIGGER_AT`;
-`cancelAlarm()` cancels both the alarm and the PendingIntent [citation:31].
+`cancelAlarm()` cancels both the alarm and the PendingIntent.
 
 Reboot recovery is already the canonical shape: the manifest registers
 `offload/AlarmReceiver` for `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`,
 `MinisApp.kt:199` also calls `rescheduleAll()` on cold start, and
 `ScheduledTaskManager.rescheduleAll()` re-arms every enabled task plus
-`ON_COMPLETION` listening [citation:5][citation:15].
+`ON_COMPLETION` listening.
 `scheduled/ScheduledTask.kt` declares 4 `ScheduledTriggerKind`
 (CALENDAR / AFTER / INTERVAL / ON_COMPLETION) and 4 `ScheduledRepeatMode`
 (ONCE / DAILY / WEEKDAYS / CUSTOM), with `customDays`, `anchorMs`,
@@ -290,17 +288,16 @@ Idempotency is genuinely strong: `claimOneShotFire()` atomically flips
 `pendingRunKey` (`run:<count>` / `slot:<ms>`) and refuses while `isRunning`;
 `ScheduledTaskAlarmReceiver` uses `goAsync()` + an 8 s `withTimeout` +
 `ScheduledSessionHold.beginRun/endRun` against re-entrant fires. Idempotency
-is the first principle of reliable scheduling [citation:8][citation:18].
+is the first principle of reliable scheduling.
 `ScheduledCompletionTriggers`, `ScheduledWait`, `ScheduledTargetDelivery` and
 `ScheduledTask.RESULT_PLACEHOLDER` own chaining; `ScheduledRunNotification`,
 `ScheduledNotificationReceiver` and `ScheduledNotificationStore` own the run
 notification with a `POST_NOTIFICATIONS` guard; `PowerOptimizationManager`,
 `EnvironmentProbe` and `BackgroundSettingsScreen` expose the battery-opt-out
-route (Doze defers standard alarms [citation:3][citation:13][citation:23]);
+route (Doze defers standard alarms);
 `ScheduledTasksScreen.kt:129` launches
 `Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM` and re-checks in
-`LaunchedEffect`, matching the special-permission `onResume` flow
-[citation:32]. Finally `LanguageSurfaceContract` still declares 24
+`LaunchedEffect`, matching the special-permission `onResume` flow. Finally `LanguageSurfaceContract` still declares 24
 capabilities (16/2/6) with 46 gates, and `ChatViewModel` still emits all
 eight accumulated contract lines.
 
@@ -311,17 +308,15 @@ eight accumulated contract lines.
    fallback, and the settings UI was wired — but
    `ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED` was **0 hits** in
    kt + xml + gradle. Official guidance says to listen for that broadcast and
-   reschedule every necessary alarm when it arrives
-   [citation:1][citation:11][citation:29][citation:32]. So a task degraded to
+   reschedule every necessary alarm when it arrives. So a task degraded to
    inexact stayed inexact **forever** after the user granted the permission,
    until they happened to edit the task or reboot. Two platform subtleties
    matter: the broadcast goes to BOTH runtime and manifest receivers as a
-   foreground broadcast (one of the few background FGS-start exemptions
-   [citation:6][citation:16][citation:34][citation:35]), and the app must
+   foreground broadcast (one of the few background FGS-start exemptions), and the app must
    STILL call `canScheduleExactAlarms()` on delivery because the permission
-   may have been revoked again [citation:34]. Conversely **revocation sends
+   may have been revoked again. Conversely **revocation sends
    no broadcast at all** — the system simply deletes every `setExact*` /
-   `setAlarmClock` alarm [citation:34].
+   `setAlarmClock` alarm.
 2. **No explicit timezone and no standard recurrence grammar.** `TZID`,
    `zoneId`, `cron`, `BYMONTHDAY`, `BYSETPOS`, `COUNT`, `UNTIL`, `EXDATE`,
    `MONTHLY`, `YEARLY` are **0 hits** in the app's own scheduler; the only two
@@ -332,9 +327,9 @@ eight accumulated contract lines.
    New York after travel. Cron has no timezone concept and shifts silently at
    DST; an RRULE paired with an explicit TZID keeps local 09:00 while UTC
    offsets shift at the boundary, and is a pure function that can be
-   simulated and audited without a clock [citation:4][citation:14]. Calendar
+   simulated and audited without a clock. Calendar
    rules follow the local clock (an autumn overlap selects the first passage
-   of 02:30); elapsed cadences keep their phase [citation:14]. Also
+   of 02:30); elapsed cadences keep their phase. Also
    `ACTION_TIME_SET` / `TIME_CHANGED` / `DATE_CHANGED` are 0 hits, and the
    single `TIMEZONE_CHANGED` listener (`MinisApp.kt:537`) forwards to
    `ExecutionCoordinator.broadcastTimezoneChange()` for the SANDBOX, never
@@ -347,10 +342,10 @@ eight accumulated contract lines.
    and `HelperRunner`). Production guidance calls for transient-error retry
    with exponential backoff, a maximum retry count, a dead-letter queue,
    per-run start/end/duration/status logging and alerting on consecutive
-   failures [citation:8][citation:18]; a comparable agent scheduler retries
+   failures; a comparable agent scheduler retries
    transient launch failures three times, pauses a recurring schedule after
    five consecutive failures, and **coalesces** missed recurring occurrences
-   rather than launching a backlog all at once [citation:17].
+   rather than launching a backlog all at once.
    `nextTriggerMs()` already coalesces implicitly via `floor = maxOf(now, …)`
    — the RIGHT behaviour — but `runHistory` cannot tell a 3-hour-late single
    fire that swallowed 4 missed occurrences from an on-time one.
@@ -360,10 +355,8 @@ A fourth, deliberately NOT-fixed gap: `androidx.work` / `WorkManager` /
 hits**. WorkManager is the recommended API for work that survives app and
 device restarts, with constraints, chains and configurable backoff, while
 AlarmManager is officially reserved for exact alarms / calendar-style
-notifications, NOT periodic background work [citation:10][citation:20]
-[citation:22]. But `PeriodicWorkRequest` has a 15-minute minimum and cannot
-promise a specific daily time — results drift a little each day
-[citation:2][citation:12] — so it would NOT replace these user-timed
+notifications, NOT periodic background work. But `PeriodicWorkRequest` has a 15-minute minimum and cannot
+promise a specific daily time — results drift a little each day — so it would NOT replace these user-timed
 reminders. Board 16 records the boundary for board 17 rather than
 introducing a second scheduler with no migration plan.
 
@@ -425,8 +418,7 @@ verdict names.
 - Revocation still has **no broadcast**, so silent revocation is only
   recovered on the next cold start, package update, user re-grant or manual
   re-arm; the UI re-checks in `LaunchedEffect(Unit)`, not on a live callback.
-  `setAlarmClock()` (never deferred even in Doze [citation:3][citation:13]
-  [citation:21]) is still unused.
+  `setAlarmClock()` (never deferred even in Doze) is still unused.
 - No TZID, no RRULE/cron, no `BYSETPOS` / `COUNT` / `UNTIL` / `EXDATE`, no
   `ACTION_TIME_SET` re-arm; `ACTION_TIMEZONE_CHANGED` still only reaches the
   sandbox. A 09:00 task still follows the device zone.

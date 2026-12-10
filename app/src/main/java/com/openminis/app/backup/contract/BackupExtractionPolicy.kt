@@ -22,12 +22,12 @@ package com.openminis.app.backup.contract
  * ```
  *
  * `allowBackup` defaults to true but is explicitly false here
- * [citation:1][citation:20][citation:29]. That is the RIGHT call for this
+ *. That is the RIGHT call for this
  * app: `util/EncryptedPrefsFactory` stores credentials in
  * `EncryptedSharedPreferences` whose Tink keyset is wrapped by a
  * device-local Android Keystore key; restoring that XML onto a new device
  * produces `AEADBadTagException` / `KeyStoreException` because the key does
- * not travel [citation:8][citation:18][citation:27]. The factory ALREADY
+ * not travel. The factory ALREADY
  * handles the failure (master-key probe, discard only the broken store,
  * in-memory fallback, NEVER a plaintext downgrade). So the app's own
  * encrypted `.minisbak` package is the single supported migration path.
@@ -35,23 +35,23 @@ package com.openminis.app.backup.contract
  * The consequence — and the gap this object makes assertable — is that the
  * two rule files are **defence-in-depth, not live configuration**: with
  * `allowBackup="false"` neither Auto Backup nor D2D transfer runs, so the
- * rules are never evaluated [citation:1][citation:11][citation:20]. Before
+ * rules are never evaluated. Before
  * They also had three concrete weaknesses:
  *
  *  - they excluded 18 `sharedpref` files and NOTHING in the `database`,
  *    `file`, `external` or `root` domains, even though the official exclusion
  *    list names device-specific identifiers, FCM registration tokens, debug
  *    files and large files that would exceed the **25 MB** Auto Backup quota
- *    [citation:5][citation:10][citation:15][citation:24];
+ *;
  *  - `<cloud-backup>` had no `disableIfNoEncryptionCapabilities`, so if the
  *    flag were ever flipped the cloud channel would not require end-to-end
- *    encryption [citation:10][citation:11][citation:20];
+ *    encryption;
  *  - `res/xml/data_extraction_rules.xml` had four `<exclude>` lines pasted
  *    at column 0, a visible copy/paste accident.
  *
  * REALLY hardens both rule files: adds three `database`-domain
  * excludes for the live WAL database (`minis.db` / `-wal` / `-shm`, which
- * must never be copied as a live SQLite file [citation:6][citation:16]),
+ * must never be copied as a live SQLite file),
  * sets `disableIfNoEncryptionCapabilities="true"` on `cloud-backup`, fixes
  * the indentation, and documents the defence-in-depth role. It does NOT
  * flip `allowBackup` to true — that would change user-visible behaviour and

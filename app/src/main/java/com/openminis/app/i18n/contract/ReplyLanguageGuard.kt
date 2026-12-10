@@ -20,10 +20,10 @@ package com.openminis.app.i18n.contract
  * explicit: name the user's language in the system prompt of every AI
  * feature, take it from the saved locale rather than guessing from input
  * text, and check each answer's language with a language-ID pass, retrying
- * once on a mismatch [citation:5][citation:15]. A model otherwise defaults
+ * once on a mismatch. A model otherwise defaults
  * to the dominant language of the input, so a German user who pastes an
  * English email gets English back, and a long foreign quotation can drag the
- * whole reply into the quoted language [citation:15].
+ * whole reply into the quoted language.
  *
  * This object is pure JVM and state-free. `directive()` produces the exact
  * system-prompt text that `SystemPromptBuilder` now injects into the main
@@ -82,7 +82,7 @@ object ReplyLanguageGuard {
      * language mid-conversation is not forced back into the UI language;
      * `zh` / `en` pin it outright. Bilingual wording keeps the instruction
      * itself from becoming the longest foreign-language block in the prompt
-     * (the exact failure mode described in [citation:15]).
+     * (the exact failure mode described in).
      */
     fun directive(soulLang: String, appLocaleTag: String = ""): Directive {
         val raw = soulLang.trim().lowercase()
