@@ -156,5 +156,16 @@ B 级（Manus 上下文实践、Codex CLI 审批细节、Claude Code 内部压�
 
 ### 8.4 验证结果
 
-- 静态门禁：`python3 scripts/audit-sources.py --strict` 等脚本在改动后执行，结果见板块简报；本地无 JDK 17 / Android SDK，Kotlin 编译与单元测试以 GitHub Actions 上 `main` 的运行为准，未跑完前不写「通过」。
-- 新增用例数：14 例（8 + 5 + 1），另有既有 25 例主循环用例。CI 结果以对应提交的运行记录为准。
+代码提交 `d851b1d2052a7f53384e799e2cfd8aaf68cffcc6`，`build` 运行 `48542180605`（`completed / success`）：
+
+| 作业 | 结果 |
+|---|---|
+| `assemble`（编译 + 16 KB ELF） | 通过 |
+| `unit-tests`（全量，含 14 个新增用例） | 通过 |
+| `evals` / `audit` / `device-smoke` | 通过 |
+| `secret-scan` / `mcp-protocol` / `web-toolchain` | 通过 |
+| `release` | 跳过（需注入签名密钥，留到收尾 C） |
+
+首次提交 `df35a32`（运行 `48539182062`）的 `unit-tests` 失败，唯一失败用例 `LoopAbortReplayWiringTest.the replay verifier stays pure JVM`：`contains("org.json")` 误匹配源码注释中的同名字样；`d851b1d` 收窄为 `import org.json` 后全量通过，其余作业当时已全部通过。本地静态门禁同样通过：`audit-sources.py --strict`（none）、`check-cli-assets.py`（ok）、`verify_i18n_coverage.py --strict`（PASS，0 error）。
+
+新增用例数：14 例（`LoopReplayVerifierTest` 8 + `LoopAbortReplayWiringTest` 5 + `LoopEffectLogConcurrencyStressTest` 1），另有既有主循环用例。未覆盖项仍按第 8.3 节登记，不宣称通过。

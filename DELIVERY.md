@@ -79,7 +79,19 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 4. 新增 14 个用例：`LoopReplayVerifierTest`（30 个固定种子轨迹 + 6 类损坏注入 + 报告行）、`LoopAbortReplayWiringTest`（5 例接线锁定）、`LoopEffectLogConcurrencyStressTest`（8 线程 100,000 次并发线性一致性）。
 5. `evals/agent-loop-acceptance.md` 增第 8 节：撤回两处不实证据、更正平均分、登记本轮证据与残留缺口。
 
-**验证结果**：静态门禁与源码级核对在本地执行；Kotlin 编译与全量单元测试以 GitHub Actions 上本提交的 `build` / `unit-tests` 作业为准，未出结果前不写「通过」。真机 LMK / Doze / 热节流、读写冲突矩阵、token 节省 A/B 仍未覆盖，登记到全局例外清单。
+**验证结果**（代码提交 `d851b1d2052a7f53384e799e2cfd8aaf68cffcc6`，Actions 运行 `48542180605`）：
+
+| 作业 / 工作流 | 结果 | 说明 |
+|---|---|---|
+| `assemble` | 通过 | `assembleDebug` + 16 KB ELF 校验；Kotlin 主源码编译通过 |
+| `unit-tests` | 通过 | `testDebugUnitTest` 全量，含本板块 14 个新增用例 |
+| `evals` | 通过 | 行为评测 + 评分卡 |
+| `audit` | 通过 | 源码门禁、CLI 资产、i18n、安全工具链、分享 ClipData |
+| `device-smoke` | 通过 | API 33 模拟器 APK 安装与类校验 |
+| `secret-scan` / `mcp-protocol` / `web-toolchain` | 通过 | 三个独立工作流均为成功 |
+| `release` | 跳过 | 需注入发布签名密钥，留到收尾 C 阶段，不计为本板块缺陷 |
+
+同一提交的 `build` 运行总结论为 `completed / success`。此前提交 `df35a32`（运行 `48539182062`）的 `unit-tests` 曾失败，唯一失败用例是 `LoopAbortReplayWiringTest.the replay verifier stays pure JVM`——断言用 `contains("org.json")` 误匹配了源码注释文字；已在 `d851b1d` 收窄为 `contains("import org.json")` 后重跑通过，其余作业当时也已全部通过。本地执行的静态门禁：`python3 scripts/audit-sources.py --strict`（strict rules failing: none）、`check-cli-assets.py`（ok）、`verify_i18n_coverage.py --strict`（PASS，0 error）。真机 LMK / Doze / 热节流、读写冲突矩阵、token 节省 A/B 仍未覆盖，登记到全局例外清单。
 
 **自评依据**：修正后 14 维合计 126.1，等权平均 **9.01**（D01 9.3 / D05 9.3 / D11 9.3 / D07 8.5 / D12 8.8 / D13 8.5，其余沿用）。举证为可重跑用例与源码接线锁定，不依赖真机；未验证项不宣称通过。
 
