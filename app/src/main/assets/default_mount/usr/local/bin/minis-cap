@@ -1,0 +1,10 @@
+#!/bin/sh
+# minis-cap — offline, one-call capabilities (no network, no root).
+set -u
+if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
+  exec python3 /usr/local/lib/minis/cap.py --help
+fi
+if [ "$#" -eq 0 ]; then
+  exec python3 /usr/local/lib/minis/cap.py catalog
+fi
+exec python3 /usr/local/lib/minis/cap.py "$@"

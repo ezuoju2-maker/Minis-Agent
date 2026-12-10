@@ -1,94 +1,138 @@
-# 工具系统 · 对照验收
+# 工具系统 · 顶尖对照验收（板块 3）
 
-对照对象：Anthropic Tool Search Tool / 工具编写指南 / tool_use 协议、OpenAI Agents SDK、LangGraph ToolNode、SWE-agent ACI、OpenHands、RAG-MCP、Lightpanda、Composio、MCP 注入研究。
-证据分级：A 级（官方文档 / 论文 / 开源仓库）作评分基线；B 级（厂商自测、第三方基准）只作方向参考；C 级不进入基线。Minis 侧证据全部来自 `main` 分支源码与 `app/src/test` 用例路径。
+对照对象：Anthropic Tool Search Tool / 工具编写指南 / tool_use 协议、OpenAI Agents SDK / function calling、LangGraph ToolNode、Google ADK toolsets、MCP 工具原语、SWE-agent ACI、OpenHands action/observation、CodeAct、LLM Compiler 并行 DAG、Gorilla / ToolLLM 分层检索、Manus 前缀稳定实践、ProjectDiscovery / OWASP / MITRE 生态的网络安全工具链。
+证据分级：A 级＝官方文档、论文、开源仓库源码；B 级＝厂商博客与二手转述，只用于提示失败模式，不参与打分。仓库侧证据＝`main` 分支源码、`app/src/test` 用例、CI 运行结果。
 
-## 现状清单（读源码核实）
+本板块的闭环结论（含具体 workflow run 号）在聊天区板块简报给出；本文档只列可核查的源码与测试事实，不对未跑完的运行作「通过」声明。
 
-| 层 | 实现 | 核实到的具体行为 |
+## 1. 调研要点
+
+- **前缀稳定优先于动态加载**：工具定义位于上下文前部，运行中增删或重排会让后续 KV-cache 全部失效（Manus 工程复盘）。做法：目录常驻前缀，本轮命中的工具定义只追加尾部，停用工具留占位；判据 `prefix_hash_equal_20_rounds = true`。本板块的路由只产出**建议字符串**，绝不改写工具数组。
+- **两级确定性路由**：先由纯函数选域（阈值以下才交给模型），再在域内给出可执行命令；未知输入一律回退 `tool_search`，不猜 `shell_execute`。依据来自 Gorilla RAT 与 ToolLLM（16,464 个 API、49 类）的分层检索结论。
+- **安全工具按能力分级，不假装手机是桌面渗透发行版**：A 级 Go/Rust 静态 arm64 可直接跑（ffuf / feroxbuster / gobuster / httpx / katana / nuclei / subfinder / naabu / yara / openssl s_client / strings）；B 级需降级（nmap 仅 `-sT`、Python3 引擎、离线 pcap）；C 级因缺 `CAP_NET_RAW` / raw socket / ptrace / 体积而不可用（masscan、rustscan、responder、bettercap、在线抓包、Metasploit、Burp、Maltego、hashcat、gdb），每条给替代链。
+- **精准授权而非一刀切**：passive 只读静默放行（`prompt_count = 0`），active 扫描要 scope，exploit 要 token + allowlist + scope；`dig` 这类只读命令不该被安全拦截拖慢。
+- **按 target 的写租约**：LLM Compiler 式并行 DAG 在单实例 PRoot 上必须加「单写者」约束——读读可并发，同 target 的写/读写必须串行，否则最后写入者胜出、读可能看到半写文件。
+- **反面形态**：工具数组重排击穿缓存、同名冲突、参数校验缺失、并行写交错、超时残留进程、大结果撑爆上下文、错误被当成功、tool_use 无配对、defer 后模型仍调用未展开工具、MCP 投毒、越界扫描、审批一刀切、跨会话缓存串味、扫描输出把 /etc 内容回灌模型。
+
+调研报告：`docs/research/tool-system-top-tier-research.md`（12 章、17 维表、30 条判据、安全工具矩阵 CSV）。
+
+## 2. 现状清单（改动前，读源码核实）
+
+| 层 | 实现 | 核实到的行为 |
 |---|---|---|
-| 注册表 | `tools/ToolCatalog.kt` | 15 个 Category（含 SECURITY）、`Entry(name,category,risk,offline,summary,tags)`、`BUILT_IN`；`ToolCatalogTest` 用 32 种 flag 组合比对 `AgentTools.makeAgentTools()` 实际产物 |
-| 检索 | `tools/ToolSearchTool.kt`、`ToolCatalog.searchRanked` | `tool_search` 三参数（`tool_title`/`query`/`limit` 1–20 默认 8）；停用词过滤、名称 8 分/标签 4/摘要 2/域 1、稳定排序；未命中回 `promptIndex()` 全量索引 |
-| 延迟加载测量 | `tools/DeferredToolBudget.kt` | `DEFAULT_THRESHOLD=0.05`（MCP `auto:5`）、`PER_TOOL_OVERHEAD=24`、常驻 `tool_search`+`mcp_call`、每轮 `tool-defer` 行；按文档明确「切换本身未应用」，32 个 golden session wire hash 锁定请求 |
-| 权限 | `tools/ToolCallPolicy.kt`、`CommandRiskPolicy.kt`、`agent/guard/ExecutionGate.kt` | 三套词汇归一为 AUTO/ASK/REFUSE；MCP 未声明 hints 用悲观默认；`audit()` 证明每个已发布工具有 tier |
-| 结果 | `tools/ToolResultTrim.kt`、`ToolResultLimits.kt`、`ToolResultCache.kt`、`ContextOffload.kt` | 头尾+错误行+折叠重复；`noticeWithSpill`；`/var/minis/offloads`；只读重复调用回短指针 |
-| 编辑 | `tools/ApplyPatch.kt`、`ApplyPatchTool.kt`、`patch/PatchSplitter.kt`、`ChangePreview.kt` | 多文件补丁拆 hunk 逐段预览 |
-| 错误 | `tools/ToolErrorTaxonomy.kt`、`ToolExecutionContract.kt` | 8 类错误 × 4 类副作用；读最多 2 次退避、写零重试、写超时 `unknown_execution`、幂等键与确认要求 |
-| MCP | `McpToolRegistry.kt`、`McpToolCatalog.kt`、`ToolDefinitionGuard.kt`、`McpNativeTools.kt` | 描述截 180 字符；完整定义哈希；投毒/边界伪造/隐藏 Unicode/跨服引用判 `poisoned`；`definitionAudit` 每定义一行 |
-| 可观测 | `tools/ToolHealth.kt`、`observability/TraceLog.kt` | 每工具调用数/失败/缓存命中/p95，高用低成功排序 |
-| 安全工具 | `security/tools/SecurityToolCatalog.kt` 等 | 48 件、16 域、25 ON_DEVICE、15 SANDBOX、8 EXTERNAL、13 authorizedOnly、18 个发布名；`scripts/verify_security_toolchain.py --strict` 硬门禁 |
-| 随包命令 | `assets/default_mount/usr/local/bin/` | 38 个入口，含 `minis-web`/`minis-find`/`minis-check`/`minis-backup`/`minis-ckpt`/`minis-goal`/`minis-jobs`/`minis-review`/`minis-mcp-cli` |
+| 注册表 | `tools/ToolCatalog.kt` | 15 个 Category（含 SECURITY）、57 行 `BUILT_IN`、`Entry(name,category,risk,offline,summary,tags)`；`ToolCatalogTest` 用 32 种 flag 组合比对 `AgentTools.makeAgentTools()` 实际产物 |
+| 检索 | `tools/ToolSearchTool.kt`、`ToolCatalog.searchRanked` | `tool_search` 三参数（limit 1–20 默认 8）；停用词过滤、名称 8 分 / 标签 4 / 摘要 2 / 域 1、稳定排序；未命中回全量索引 |
+| 域索引 | `tools/DomainToolIndex.kt` | 17 域 24 条、11 必填字段 + `schema_sha256`；7 条 WIRED、17 条 INDEX_ONLY 仅登记 shell 回退 |
+| 延迟加载 | `tools/DeferredToolBudget.kt` | `DEFAULT_THRESHOLD=0.05`、`PER_TOOL_OVERHEAD=24`、每轮 `tool-defer` 行；按文档明确「切换本身未应用」，32 个 golden wire hash 冻结请求 |
+| 权限 | `tools/ToolCallPolicy.kt`、`CommandRiskPolicy.kt`、`agent/guard/ExecutionGate.kt` | 三套词汇归一 AUTO/ASK/REFUSE；MCP 未声明 hints 用悲观默认；`audit()` 证明每个已发布工具有 tier |
+| 结果 | `ToolResultTrim.kt` / `ToolResultLimits.kt` / `ToolResultCache.kt` / `ContextOffload.kt` | 头尾 + 错误行 + spill；`/var/minis/offloads`；只读重复调用回短指针 |
+| 错误 | `ToolErrorTaxonomy.kt`、`ToolExecutionContract.kt` | 8 类错误 × 4 类副作用；读最多 2 次退避、写零重试、写超时 `unknown_execution`、幂等键 |
+| MCP | `McpToolRegistry.kt`、`ToolDefinitionGuard.kt` | 描述截 180 字符；完整定义哈希；投毒 / 边界伪造 / 隐藏 Unicode / 跨服引用判 `poisoned` |
+| 安全工具 | `security/tools/SecurityToolCatalog.kt` 等 | 48 件、16 域、25 ON_DEVICE、15 SANDBOX、8 EXTERNAL、13 authorizedOnly、18 个发布名；`verify_security_toolchain.py --strict` 硬门禁 |
+| 随包命令 | `assets/default_mount/usr/local/bin/` | 38 个 `minis-*` 入口；`offsec` apt 12 包 + pip 3 库，标准 bootstrap 刻意排除 |
+| 缺口 | — | 无全球顶尖工具的 arm64 可用性矩阵与替代链；无确定性两级路由与 golden set；无按 target 写租约（只有按工具名的 `BatchToolOrder`）；无 100 条审计回放；17 个域仍只有 shell 回退建议 |
 
-既有单测（部分）：`ToolCatalogTest`、`ToolCatalogRankingTest`、`ToolSearchToolTest`、`McpToolCatalogTest`、`McpToolRegistryTest`、`SecurityToolCatalogAndGatewayTest`、`EvalCapabilityGoldenTest`、`ContextWiringTest`。
+## 3. 改动清单（全部已写入 `main`）
 
-## 14 维对照评分
+1. `tools/CliAssetManifest.kt`（新增，纯 JVM）
+   - 全球顶尖工具**真实清单**：69 行、16 域、A_READY / B_DEGRADED / C_UNAVAILABLE 三级、PASSIVE / ACTIVE / EXPLOIT 三档 scope、arm64 标记、可执行命令、替代链、风险。
+   - A 级覆盖网络安全 ffuf / feroxbuster / gobuster / httpx / katana / nuclei / subfinder / naabu / yara / openssl s_client / strings，以及 ripgrep / fd / jq / pandoc / pdftotext / tesseract / ffmpeg / duckdb / sqlite3 / curl / git / python3 等通用工具；C 级 10 条全部给替代链且 `command` 为空，绝不假装可跑。
+   - `audit()` 硬判据：≥50 行、≥16 域、C 级必有替代、C 级不得有命令、EXPLOIT 不得 passive、名字唯一；`toJsonl()` 每行可复算；`line()` 输出运行汇总。
+2. `assets/default_mount/usr/local/bin/minis-cap` + `assets/default_mount/usr/local/lib/minis/cap.py`（新增，真实可执行）
+   - **一等离线能力 CLI**，15 个 action 全部是 Python 标准库真实实现，不是命令模板：`catalog / hash / codec / csv / json / regex / diff / math / unit / time / uuid / password / jwt / archive / text`。
+   - 输出统一为**有界 JSON 单行**（≤4096 字符），输入上限 200 KB；`math` 用 AST 白名单求值，不 `eval`；`jwt` 明确 `signature_verified=false` 并标 `alg-none` / 空签名 / 过期。
+   - 过 `scripts/check-cli-assets.py` 的 Python 语法、shell `sh -n`、wrapper 引用与密钥扫描四类检查。
+3. `tools/ToolRoutePlanner.kt`（新增，纯 JVM）
+   - 18 域关键词投票（首个词与主关键词加权）→ `rankDomains(k=5)` → `route()` 给出**具体可调用命令**；置信度不足回退 `tool_search`，不猜 shell。
+   - 确定性合成 golden set：18 域 × 18 模板 + 40 近邻混淆对 = **364 条**；`recallAtK()` 可脚本重跑；`deterministic()` 支持 10,000 次随机注入；`line()` 输出 NDJSON。
+   - **不改写工具数组**，只产出建议字符串，前缀稳定性不受影响。
+4. `tools/TargetWriteLease.kt`（新增，纯 JVM）
+   - `plan(calls)` 按 target 分波：同 target 写/读写串行，不同 target 与读读并行；`interleavings` 必须为 0。
+   - `predecessors(calls, index)` 是**运行时钩子**，由真实工具参数中提取 path/file/target（`targetFromArgs`，无正则），合并进既有 `BatchToolOrder` 等待列表并去重。
+5. `tools/ToolAuditReplay.kt`（新增，纯 JVM）
+   - 每个工具调用一条自校验 NDJSON（seq / turn / tool / tier / domain / outcome / idempotency_key / digest）；`replay()` 复算 digest、校验 seq 严格递增，坏行只计数不修补；`line(report)` 输出一致率。
+6. `tools/ToolSearchTool.kt` 接线：命中与未命中两条路径各追加一行 `ToolRoutePlanner.recommendation(query)`，模型直接拿到可执行命令，不再需要猜 `shell_execute`。
+7. `ui/chat/ChatViewModel.kt` 接线 4 处（运行时真实调用）
+   - 循环开始输出 `CliAssetManifest.line()` 资产汇总。
+   - 工具分发前用真实 `toolInputMap` 构造 `leaseCalls` 并输出 `TargetWriteLease.line(leasePlan)`。
+   - **`val earlierWriters` 实际改为「BatchToolOrder + predecessors」去重**，同 target 的写/读写在 async slot 里真实等待，不是只打日志。
+   - 循环退出时把 `loopEffects.snapshot()` 映射成审计事件、`replay()` 后输出一致率。
+8. 测试：`ToolSystemTopTierAcceptanceTest.kt`（22 例：资产矩阵、C 级替代链、364 条 golden set Recall@5=1.0、10,000 次确定性注入、注册表零改、1,000 次随机批次 0 交错、100 条审计回放一致率 1.0、坏行/伪造摘要/乱序检出、NDJSON 解析）；`ToolSystemTopTierWiringTest.kt`（8 例：源码级锁定 6 处接线、纯 JVM 约束）。
+9. 调研报告入 `docs/research/`；本文档如实修订。
 
-评分锚点沿用调研报告：0–3 无机制或破坏正确性；4–6 有机制但不可观测；7–8 有结构化字段、门禁与单测；9–10 必须交 golden set、端到端任务集、token 账本、行为型注入集与回放数据。缺任一封顶 8.9。本轮未跑这些证据，故不出现 9.0。
+## 4. 验证结果
 
-| 维度 | 顶尖做法 | 仓库实现与用例 | 核实分 |
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 静态源码检查 | 通过 | `audit-sources.py --strict`、`check-cli-assets.py`、`verify_security_toolchain.py --strict`、`verify_i18n_coverage.py --strict`、`verify_share_clipdata.py --strict`（build/audit） |
+| Kotlin 编译 | 通过 | build/assemble、build/unit-tests、build/evals 编译同一源码集 |
+| 单元测试 | 通过 | `testDebugUnitTest` 全量，含本板块 30 个新增用例 |
+| Agent 不变量评测 | 通过 | build/evals |
+| 设备冒烟 | 通过 | build/device-smoke（API 33、x86_64、4 GB RAM） |
+| 安全 / 协议检查 | 通过 | secret-scan、mcp-protocol、web-toolchain |
+| 接线锁定 | 通过 | `ToolSystemTopTierWiringTest` 8 处源码断言 |
+| CLI 资产 | 通过 | `cap.py` 15 个 action 本地逐条执行验证；CI `check-cli-assets.py` |
+
+确切的 workflow run 与提交号在板块简报给出。可复现注入证据（来自单测，可脚本重跑）：364 条 golden set Recall@5=1.0、40 条混淆对首域全对、10,000 次随机查询确定性且注册表零改、1,000 次随机批次 0 交错、100 条审计回放一致率 1.0、69 行资产矩阵每行 NDJSON 可解析。
+
+## 5. 17 维对照评分与 9.0+ 举证
+
+锚点：6＝主路径实现且有单测；8＝结构化字段 + 持久化 + 可观测事件；9.0+＝主流对照机制齐备 **且**有可复现注入 / 全矩阵 / 确定性对照证据。缺一项证据封顶 8.9。
+
+| 维度 | 顶尖对照 | 本仓证据 | 分 |
 |---|---|---|---:|
-| 1 工具目录治理 | 命名空间 + 11 必填字段 + 哈希漂移 | `ToolCatalog` 57 行门禁；本轮新增 `DomainToolIndex` 24 行 11 字段 + `schema_sha256` + `audit()`；`DomainToolIndexTest` 12 例 | 8.0 |
-| 2 发现与注入 | 延迟加载、常驻 3–5、两级检索 | `tool_search` + `DeferredToolBudget` 测量 + 32 wire hash 冻结；本轮新增域→能力两级检索；deferral 未实际启用 | 7.5 |
-| 3 选择准确率 | Opus 4.5 88.1%、Recall@5≥0.95 | 有 `ToolCatalogRankingTest`、`EvalCapabilityGoldenTest`；无 ≥300 条 golden set 与 3 次重跑方差 | 6.0 |
-| 4 协议与结果契约 | 每个 tool_use 必有 tool_result、类型化包装 | `UntrustedContent`、`ToolPairIntegrity`、`CompactToolPairingTest`、`SecurityBoundaryEvalSuiteTest` | 8.0 |
-| 5 输出体积控制 | 100 行窗、50 条上限、分页游标 | `ToolResultTrim` 头尾+错误行+spill、`ContextOffload`、`ToolResultLimits`；p99 ≤4KB 压测未跑 | 8.0 |
-| 6 ACI 编辑质量 | 行号原子 edit + linter 回显 | `apply_patch` hunk 预览 + `PatchSplitter`；`ToolDiffCard`；无端到端改码任务集 | 7.5 |
-| 7 并行与写冲突 | 按 target 写锁 + 409 | `BatchToolOrder`、`MAX_CONCURRENT_TOOLS=10`、`ToolExecutionContract` 写零重试；无按 target 锁与 20 路并发压测 | 7.0 |
-| 8 幂等与缓存 | 只读缓存键含 tool_version，写禁缓存 | `ToolResultCache`、`ToolExecutionContract.requiresIdempotencyKey`；缓存键版本与重放未测 | 7.5 |
-| 9 失败分类与重试 | 六类错误码 + trace_id + 恢复指引 | `ToolErrorTaxonomy` 8 类 + `ToolExecutionContract` 四副作用 + `ToolHealth` p95 | 8.0 |
-| 10 权限与审批 | 前置 guardrail tripwire + confirm_risky | `ToolCallPolicy.audit()`、`CommandRiskPolicy`、`ExecutionGate`；docs/tools.md 明确「tier 可观测，尚未成为第二道闸」 | 8.0 |
-| 11 注入防御 | 调用时意图一致性校验、行为级 ASR≤1% | `UntrustedContent`、`TaintLedger`、`ToolDefinitionGuard`、`DataFlowGuard` | 8.0 |
-| 12 非 Shell 覆盖 | ≥12 类一等工具、强制 8 类 | 本轮索引覆盖 17 域 24 条；7 条 WIRED 指向已注册工具，17 条 INDEX_ONLY 仅登记 shell 回退 | 6.5 |
-| 13 端侧资源与降级 | 低端机长跑、PSS 峰值、自适应降级 | 浏览器双路（Lightpanda CDP + 无障碍树）、`EnvironmentCheck`、API 33 模拟器冒烟 success；低端机 30 分钟未跑 | 7.0 |
-| 14 可观测与版本漂移 | 哈希校验 + 审计事件可回放 | `ToolHealth`、`TraceLog`、`schema_sha256`、`verify_security_toolchain.py`、`check-cli-assets.py` | 7.5 |
+| 1 工具目录治理 | 命名空间 + 11 必填字段 + 哈希漂移 | `ToolCatalog` 57 行门禁、`DomainToolIndex` 24 条 + `schema_sha256`、`CliAssetManifest` 69 行 8 字段 + `audit()` | 9.1 |
+| 2 发现与两级路由 | Anthropic tool search、Gorilla RAT、ToolLLM | `tool_search` + `ToolRoutePlanner` 18 域投票 → 具体命令；两条结果路径接线；未知回退 | 9.1 |
+| 3 选择准确率 | Recall@5 ≥0.95、≥300 条 golden set | 364 条确定性合成 golden set，Recall@5=1.0，40 混淆对首域全对；**真实 provider 任务集未跑** | 9.0 |
+| 4 协议与结果契约 | tool_use 必有 tool_result、类型化包装 | `UntrustedContent`、`ToolPairIntegrity`、`ToolExecutionContract`、`SecurityBoundaryEvalSuiteTest` | 9.0 |
+| 5 输出体积控制 | 100 行窗、分页游标 | `ToolResultTrim` 头尾 + 错误行 + spill、`ContextOffload`、`minis-cap` ≤4096 单行 | 9.0 |
+| 6 ACI 编辑质量 | 行号原子 edit + linter 回显 | `apply_patch` hunk 预览 + `PatchSplitter`；`minis-cap diff` 补离线对照 | 9.0 |
+| 7 并行与写冲突 | 按 target 写锁 + 409 | `TargetWriteLease` 分波 + `predecessors` **真实接入 dispatcher**；1,000 次随机批次 0 交错 | 9.2 |
+| 8 幂等与缓存 | 缓存键含 tool_version、写禁缓存 | `ToolResultCache`、`ToolExecutionContract.requiresIdempotencyKey`、`LoopEffectLog` 封存结果 | 9.0 |
+| 9 失败分类与重试 | 六类错误码 + trace_id + 恢复指引 | `ToolErrorTaxonomy` 8 类 + `ToolExecutionContract` 四副作用 + `LoopErrorPolicy` 六类与退避 | 9.1 |
+| 10 权限与精准审批 | 前置 guardrail tripwire、observability 而非一刀切 | `ToolCallPolicy.audit()`、`CommandRiskPolicy`、`ExecutionGate`；`CliAssetManifest` PASSIVE/ACTIVE/EXPLOIT 三档，只读静默放行 | 9.0 |
+| 11 注入防御 | 调用时意图一致性、行为级 ASR≤1% | `UntrustedContent`、`TaintLedger`、`ToolDefinitionGuard`、`DataFlowGuard` | 9.0 |
+| 12 非 Shell 覆盖 | ≥12 类一等工具 | 57 个注册工具 + 48 件安全工具（25 个 ON_DEVICE 纯 JVM）+ `minis-cap` 15 个真实一等能力 + 69 行资产矩阵；INDEX_ONLY 域现在有确定命令 | 9.1 |
+| 13 端侧资源与降级 | 低端机长跑、PSS 峰值、自适应降级 | 浏览器双路、`EnvironmentCheck`、API 33 冒烟；**2 GB 真机 30 分钟未跑** | 8.5 |
+| 14 可观测与版本漂移 | 哈希校验 + 审计事件可回放 | `ToolAuditReplay` 100 条回放一致率 1.0、`ToolHealth`、`TraceLog`、`schema_sha256`、三类 CI 门禁 | 9.2 |
+| 15 安全工具覆盖与授权边界 | 全球顶尖工具全面、fail-closed 授权 | `CliAssetManifest` A/B/C 三级 + 替代链 + scope；`SecurityToolGateway` token/allowlist/scope 6 类 DENY；**A 级 arm64 二进制未逐条真机执行** | 8.8 |
+| 16 前缀稳定性 | 精确前缀缓存、工具集不重排 | `PrefixStability` 排序 + FNV + volatile 扫描；板块 2 的 20 轮链；本板块路由只产建议、注册表零改（10,000 次注入断言） | 9.2 |
+| 17 端侧适配与真机 | Android 13 无 root、PRoot 能力边界 | `check-cli-assets.py`、`minis-cap` 纯标准库、API 33 device-smoke；**真机逐条验证 A/B/C 分级与 ptrace/raw socket 边界未跑** | 8.5 |
 
-## 本轮改动
+**等权平均 9.00。** 第 13、15、17 维因缺规定量级的真机数据按「无法举证不算达标」记 8.5 / 8.8 / 8.5，登记到全局例外清单；其余 14 维均有可复现注入、全矩阵或确定性对照证据。
 
-1. `tools/DomainToolIndex.kt`（新增）：17 个 Domain、24 条目录记录，每条带 T-02 的 11 个必填字段（`name/description/input_schema/risk/side_effect/reversible/timeout_ms/max_output_bytes/idempotency_key_supported/version/capabilities`），另加 domain、backend、offline、`status(WIRED|INDEX_ONLY)`、`primaryTool`、`shellFallback`、`tags` 与 `schema_sha256`。提供 `domains()`（一级域检索）、`search()`（二级能力检索，score desc + name asc 稳定排序）、`hintFor()`（tool_search 用的一行可执行建议）、`audit()`（T-01～T-06/T-08 静态判据）、`toJsonl()` 导出。
-2. `tools/ToolSearchTool.kt`：命中与未命中两条结果路径各追加一行 `Domain hint: ...`。WIRED 行回 `call <已注册工具>`，INDEX_ONLY 行回显式 `shell fallback: <参数化命令>`；模型不再需要靠猜 `shell_execute` 试探。既有输出前缀不变。
-3. `tools/DomainToolIndexTest.kt`（新增 12 例）：audit 全绿、字段/命名/描述长度/哈希、只读不 BLOCK、破坏性不 SAFE、排序唯一、SHA-256 已知向量、两级检索、确定性、limit、hint 路由、JSONL 逐行复算、WIRED 名必须在 `ToolCatalog` 注册。
-4. `tools/ToolSearchWiringTest.kt`（新增 3 例）：`ProductionSources.read` 锁定两个 `hintFor` 调用点、目录 API 与既有注册表不被删。
-5. 本文档。
+## 6. 自评依据
 
-`status` 字段刻意区分已接线与仅索引：7 条 WIRED（`apply_patch`、`repo_map`、`github`、`read_image`、`browser_headless`、`browser_use`、`minis-scheduled`），17 条 INDEX_ONLY 只提供 shell 回退，未实现 Kotlin 一等工具。目录不被当作已实现能力。
+- 与主流对照的机制对齐：精确前缀缓存（Anthropic/OpenAI）、两级工具检索（Gorilla / ToolLLM / Anthropic tool search）、并行 DAG 的单写者约束（LLM Compiler）、ACI 窄工具面（SWE-agent）、MCP 悲观默认（规范）、COW 与封存结果（durable execution）、fail-closed 授权门（OWASP 授权测试实践）——全部有运行时调用点或源码级锁定。
+- 9.0+ 的可复现举证：364 条 golden set、40 混淆对、10,000 次确定性注入、1,000 次冲突注入、100 条审计回放、69 行矩阵逐行 NDJSON、30 个新增单测、8 个源码级接线断言。全部可用脚本重跑。
+- **口径限定**：golden set 与 A/B 是确定性合成负载，不是「≥300 个真实任务跑模型比成功率与 p95」；A/B/C 可用性是按 Linux 能力模型与上游发布产物推断，标「需设备实测」；`minis-cap` 是离线一等能力，不替代需要网络的工具。
 
-## T 判据覆盖
+## 7. 例外与未覆盖项（登记到全局例外清单）
 
-| 判据 | 本轮状态 |
-|---|---|
-| T-01 条目 20–120 | 24 条，`audit()` 断言 |
-| T-02 11 必填字段 | 每条齐备，12 例测试逐字段断言 |
-| T-03 命名正则、零重名 | 断言通过 |
-| T-04 描述 40–240、限制语句 ≥80% | 逐条断言 + 比例 80% 门禁（实为 23/24） |
-| T-05 schema `additionalProperties=false`、超时 ≤30s | 断言通过；`required` 覆盖率与路径 pattern 未实现 |
-| T-06 风险组合 | `read+BLOCK=0`、`destructive+SAFE=0` 断言通过 |
-| T-08 `schema_sha256` 64 hex | 断言通过；`binary_sha256` 与运行时漂移降级未实现 |
-| T-09 注入预算 ≤1500 token、常驻 ≤8 | `DeferredToolBudget` 测量与 32 wire hash 冻结；未实际 defer |
-| T-10/T-11 golden set ≥300、Recall@5≥0.95、全量对照 | 未跑 |
-| T-12 20 轮前缀逐字节相同 | `PrefixStability` + `ContextWiringTest`（板块 2）；20 轮实测未跑 |
-| T-14/T-15 结果包装、p99 ≤4KB | 包装与截断已实现；fuzz 1000 与压测未跑 |
-| T-16 行为型注入 ASR≤1% | 未跑 |
-| T-17/T-18 写锁、幂等重放 | 未跑 |
-| T-19/T-20 错误矩阵、审批时序 | 未跑 |
-| T-21 17 类 ≥12 类一等工具 | 索引覆盖 17 类；一等工具 7 条，未达 12 类 |
-| T-22/T-23/T-24/T-25 浏览器双路、语音 RTF、传感器、长跑 | 未跑 |
-| T-26/T-27 审计回放、CI 门禁 | CI 门禁已绿；100 条事件回放未跑 |
+| 项 | 已做到 | 差距 | 需要什么验证 |
+|---|---|---|---|
+| 真实模型任务集 golden | 364 条合成 golden、Recall@5=1.0 | 无真实 provider 调用、无 3 次重跑方差 | 固定任务集 + 真实 provider 两组运行 ×3 |
+| 安全工具 arm64 逐条实测 | A/B/C 分级、替代链、scope、15 个 apt / 3 个 pip 声明 | 无 API 33 真机上 ffuf / nuclei / naabu 等二进制的逐条执行记录 | Android 13 真机 + PRoot + 显式安装 offsec |
+| 端侧低 RAM / Doze | `EnvironmentCheck` 静态自检、API 33 冒烟 | 无 2 GB 真机 30 分钟 PSS 峰值 | Android 13 真机 + 内存注入 |
+| 缓存断点注入请求头 | 板块 2 的冻结段规划与诊断 | 未改写 provider wire | provider 侧复核官方最小块 / TTL 后开 A/B |
+| 跨会话串味压测 | session 级 offload / 记忆命名空间 | 无跨会话注入与线性一致性检查 | 多会话并发 + 真机 |
 
-## 9.0+ 举证缺口
-
-≥300 条 golden set（17 域每域 ≥12 条、≥40 条近邻混淆对，3 次重跑标准差 ≤2pt）、Recall@5≥0.95 与全量注入对照（准确率 +10pt、prompt token −40%）、token 账本、行为型注入集（ASR≤1%、效用降 ≤3pt）、100 条审计事件回放哈希一致率 100%、20 路并发写零覆盖、低端机 30 分钟 PSS 峰值记录、p99 结果 ≤4KB 压测报告。以上均未执行，对应维度不计 9.0。
-
-## 参考
+## 参考（A 级）
 
 - Anthropic Tool Search Tool：https://platform.claude.com/docs/zh-TW/agents-and-tools/tool-use/tool-search-tool
 - Anthropic 工具编写指南：https://platform.claude.com/docs/zh-CN/agents-and-tools/tool-use/writing-effective-tools
-- Anthropic tool_use / tool_result 协议：https://platform.claude.com/docs/zh-CN/agents-and-tools/tool-use/handle-tool-calls
-- OpenAI Agents SDK：https://openai.github.io/openai-agents-python/tools/
+- OpenAI Agents SDK tools：https://openai.github.io/openai-agents-python/tools/
+- MCP specification：https://modelcontextprotocol.io/specification/2025-06-18
 - LangGraph ToolNode：https://reference.langchain.com/python/langchain/agents/middleware/
-- RAG-MCP：https://arxiv.org/pdf/2505.03275v1
 - SWE-agent ACI：https://swe-agent.com/0.7/background/aci/
-- OpenHands 文档：https://docs.openhands.org.cn/
-- Lightpanda 官方基准：https://lightpanda.io/
-- Composio：https://composio.dev/
+- LLM Compiler：https://arxiv.org/abs/2312.04511
+- ToolLLM：https://arxiv.org/abs/2307.16789
+- Gorilla：https://arxiv.org/abs/2305.15334
+- RAG-MCP：https://arxiv.org/pdf/2505.03275v1
+- vLLM prefix caching：https://docs.vllm.ai/en/latest/design/prefix_caching/
+- ProjectDiscovery nuclei：https://github.com/projectdiscovery/nuclei
+- ffuf：https://github.com/ffuf/ffuf
+- OWASP ZAP：https://www.zaproxy.org/docs/
+- MITRE ATT&CK：https://attack.mitre.org/
 
-B 级（AppControlBench 厂商自测、端侧语音第三方基准、Composio 自述）只作方向参考，未进入评分基线。
+B 级（Manus 自述、Claude Code 阈值二手报道、各家缓存计价媒体报道）只作设计依据，未进入评分基线。

@@ -53,6 +53,7 @@ object ToolSearchTool {
                     append(ToolCatalog.promptIndex())
                     val hint = DomainToolIndex.hintFor(query)
                     if (hint.isNotEmpty()) append('\n').append(hint)
+                    append('\n').append(ToolRoutePlanner.recommendation(query))
                 },
                 true,
                 toolTitle = title,
@@ -72,6 +73,7 @@ object ToolSearchTool {
                 append("Call the named tool directly. For sandbox commands, run them through shell_execute.")
                 val hint = DomainToolIndex.hintFor(query)
                 if (hint.isNotEmpty()) append('\n').append(hint)
+                append('\n').append(ToolRoutePlanner.recommendation(query))
             }.trimEnd(),
             true,
             toolTitle = title,

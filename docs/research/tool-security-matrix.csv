@@ -1,0 +1,55 @@
+tool,domain,tier,aarch64_noroot,output_trim,risk,minimal_wrapper
+nmap,portscan,B,connect-only -sT -Pn,summary,high,shell argv allowlist force -sT
+masscan,portscan,C,no,na,high,substitute naabu -scan-mode c or kotlin connect probe
+sqlmap,sqli,B,python3 needed,head+tail,destructive,--batch --level --risk capped dry-run default
+nikto,web,B,perl needed,head+tail,high,-Format json -T tuning
+wpscan,cms,B,ruby gems heavy,head+tail,high,optional asset pack
+ffuf,web-content,A,static go,head+tail,high,-json -rate cap -maxtime
+gobuster,web-content,A,static go,head+tail,high,-q -t 8
+dirb,web-content,B,bash script,head+tail,medium,deprecated prefer ffuf
+nuclei,vuln,A,static go -templates pinned,jsonl summarize,high,-severity medium,high -rate-limit
+subfinder,recon,A,static go,jsonl,medium,passive only -silent
+amass,recon,B,go arm64 build heavy,jsonl,medium,passive -active off
+theHarvester,recon,B,python3,jsonl,medium,offline api-key free sources only
+dnsutils,dns,A,static arm64,small,low,dig +short with timeout
+whois,dns,B,needs whois server tcp43,small,low,fallback RDAP over HTTPS
+testssl.sh,tls,B,bash+openssl,json head,low,-q --jsonfile
+openssl s_client,tls,A,system lib,parse lines,low,timeout + -verify_return_error
+hydra,brute,B,no raw needed but slow,small,destructive,auth gate + attempts<=5
+john,crack,B,arm64 openmp limited,small,medium,cpu budget 60s
+hashcat,crack,C,no opencl cpu weak,na,medium,substitute john --format
+tshark,packet,C,no CAP_NET_RAW,na,high,substitute pcap offline parse or Android VPN capture
+tcpdump,packet,C,no CAP_NET_RAW,na,high,same as tshark
+netcat socat,netcat,A,static arm64,small,high,allowlist host port timeout
+searchsploit,localdb,B,bash+local db,head,low,offline read-only no code exec
+metasploit,exploit,C,ruby+postgres+>1GB,na,destructive,not shipped; msfvenom-lite替代仅生成payload文本
+zap,webproxy,B,java17 headless heavy,json summary,destructive,baseline passive only -cmd
+burp,webproxy,C,gui+license,na,na,substitute zap/httpx
+recon-ng,recon,B,python modules many dead,jsonl,medium,prefer subfinder+theHarvester
+maltego,recon,C,gui+license,na,na,substitute graph export from subfinder
+yara,malware,A,static arm64,matches only,low,-w rules from asset pack
+clamav,malware,B,arm64 build heavy,summary,low,on-demand single file -q
+binwalk,firmware,B,python3+deps,head,medium,--signature only no extraction by default
+exiftool,forensics,B,perl,key fields,low,-j -G1 key subset
+strings binutils,forensics,A,static arm64,-n 6 head,low,cap bytes
+radare2,reversing,B,arm64 builds exist,head,medium,-qc batch commands allowlist
+gdb,debug,C,ptrace restrictions in PRoot,na,high,substitute lldb-server or static analysis
+strace ltrace,trace,B,ptrace partial under PRoot,head,high,known limitation document
+volatility3,memory,C,no /dev/mem,na,high,offline image analysis only if image provided
+lynis,audit,B,shell reads /proc /etc,head,low,redact /etc values
+chkrootkit rkhunter,audit,B,shell,head,low,redact paths
+httpx,web,A,static go,jsonl,low,-silent -status-code -title
+naabu,portscan,A,static go connect mode,jsonl,high,-scan-mode c only
+katana,crawl,A,static go -chromium off,jsonl,medium,-headless off -depth cap
+ghauri,sqli,B,python3,head,destructive,same gate as sqlmap
+commix,sqli,B,python3,head,destructive,same gate
+xsstrike,xss,B,python3,head,destructive,auth gate + single param
+wfuzz,web-content,B,python3 slow,head,high,prefer ffuf
+feroxbuster,web-content,A,static rust,jsonl,high,-q --depth 3
+rustscan,portscan,C,raw socket required,na,high,substitute nmap -sT / naabu connect
+enum4linux,smb,B,perl+smbclient,head,high,scope gate
+smbclient,smb,B,arm64 pkg,head,high,-L only default
+nxc crackmapexec,smb,B,python3,head,destructive,auth gate + no --exec
+impacket,smb,B,python3 pure,head,destructive,selected scripts only e.g. smbclient.py
+responder,sniff,C,needs raw sniff+port 5355 bind,na,destructive,not available
+bettercap,mitm,C,needs raw+iptables,na,destructive,not available

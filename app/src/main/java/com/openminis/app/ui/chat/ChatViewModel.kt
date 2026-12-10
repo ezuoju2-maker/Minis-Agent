@@ -6774,6 +6774,7 @@ class ChatViewModel(
         }
         // One budget per run: turns, tool-call volume, wall clock and consecutive
         // failures. Advisory first (a note the model can act on), hard stop last.
+        AppLogger.info(TAG, com.openminis.app.tools.CliAssetManifest.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {
@@ -8352,11 +8353,25 @@ class ChatViewModel(
             val titledTools = agentTools.filter { ToolTitleReminder.declaresTitle(it.parameters.keys) }
                 .map { it.name }.toSet()
             val batchNames = toolCalls.map { it.second }
+            val leaseCalls = toolCalls.map { (id, name, _) ->
+                com.openminis.app.tools.TargetWriteLease.Call(
+                    id = id,
+                    tool = name,
+                    target = com.openminis.app.tools.TargetWriteLease
+                        .targetFromArgs(toolInputMap[id].orEmpty()),
+                    write = com.openminis.app.tools.BatchToolOrder.WRITERS.contains(name),
+                )
+            }
+            val leasePlan = com.openminis.app.tools.TargetWriteLease.plan(leaseCalls)
+            AppLogger.info(TAG, com.openminis.app.tools.TargetWriteLease.line(leasePlan))
             val slotJobs = arrayOfNulls<kotlinx.coroutines.Job>(toolCalls.size)
             kotlinx.coroutines.coroutineScope {
                 toolCalls.mapIndexed { slotIndex, (id, name, args) ->
                     async {
-                        val earlierWriters = BatchToolOrder.writersBefore(slotIndex, batchNames)
+                        val earlierWriters = (
+                            BatchToolOrder.writersBefore(slotIndex, batchNames) +
+                                com.openminis.app.tools.TargetWriteLease.predecessors(leaseCalls, slotIndex)
+                            ).distinct()
                         if (earlierWriters.isNotEmpty()) {
                             val waitStart = System.currentTimeMillis()
                             earlierWriters.forEach { slotJobs[it]?.join() }
@@ -8920,6 +8935,22 @@ class ChatViewModel(
         loopEffects.cancel().let { cancelReport ->
             AppLogger.info(TAG, loopEffects.line(cancelReport))
         }
+        val auditLines = loopEffects.snapshot().mapIndexed { i, e ->
+            com.openminis.app.tools.ToolAuditReplay.line(
+                com.openminis.app.tools.ToolAuditReplay.Event(
+                    seq = i.toLong() + 1,
+                    turn = i / 8,
+                    tool = e.tool,
+                    tier = "auto",
+                    domain = com.openminis.app.tools.CliAssetManifest.byName(e.tool)
+                        ?.domain?.name?.lowercase() ?: "general",
+                    outcome = e.state.wire,
+                    idempotencyKey = e.id,
+                ),
+            )
+        }
+        val auditReport = com.openminis.app.tools.ToolAuditReplay.replay(auditLines)
+        AppLogger.info(TAG, com.openminis.app.tools.ToolAuditReplay.line(auditReport))
         AppLogger.info(
             TAG_STREAM,
             "[stop-diag] runAgentLoop EXIT reason=$stopDiagExit " +
