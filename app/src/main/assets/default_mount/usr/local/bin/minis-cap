@@ -1,6 +1,10 @@
 #!/bin/sh
 # minis-cap — offline, one-call capabilities (no network, no root).
 set -u
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "缺少 python3：minis-cap 需要沙箱里的 python3。请先运行 minis-sandbox install python，再用 minis-sandbox status 检查安装状态。" >&2
+  exit 2
+fi
 if [ "${1:-}" = "--help" ] || [ "${1:-}" = "-h" ]; then
   exec python3 /usr/local/lib/minis/cap.py --help
 fi

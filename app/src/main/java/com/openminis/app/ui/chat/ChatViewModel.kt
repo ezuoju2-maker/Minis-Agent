@@ -8357,8 +8357,7 @@ class ChatViewModel(
                 com.openminis.app.tools.TargetWriteLease.Call(
                     id = id,
                     tool = name,
-                    target = com.openminis.app.tools.TargetWriteLease
-                        .targetFromArgs(toolInputMap[id].orEmpty()),
+                    target = com.openminis.app.tools.TargetWriteLease.targetFromArgs(toolInputMap[id].orEmpty()),
                     write = com.openminis.app.tools.BatchToolOrder.WRITERS.contains(name),
                 )
             }
