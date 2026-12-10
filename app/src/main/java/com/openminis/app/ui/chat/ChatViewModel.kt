@@ -6678,41 +6678,40 @@ class ChatViewModel(
         // runCatching here would swallow CancellationException and leave the run
         // looking like a normal finish.
         try {
-            var chars = 0L
-            var maxOne = 0
-            var toolResults = 0
-            var images = 0
-            var imageBytes = 0L
-            var audioChars = 0L
-            var biggestRole = ""
-            for (m in agentHistory) {
-                var perMsg = m.content.length
-                for (p in m.contentParts) {
-                    when (p) {
-                        is AgentContentPart.ToolResult -> {
-                            perMsg += p.content.length
-                            toolResults++
-                            p.imageData?.let { images++; imageBytes += it.size }
-                        }
-                        is AgentContentPart.Text -> perMsg += p.text.length
-                        is AgentContentPart.ImageData -> { images++; imageBytes += p.data.size }
-                        else -> {}
+        var chars = 0L
+        var maxOne = 0
+        var toolResults = 0
+        var images = 0
+        var imageBytes = 0L
+        var audioChars = 0L
+        var biggestRole = ""
+        for (m in agentHistory) {
+            var perMsg = m.content.length
+            for (p in m.contentParts) {
+                when (p) {
+                    is AgentContentPart.ToolResult -> {
+                        perMsg += p.content.length
+                        toolResults++
+                        p.imageData?.let { images++; imageBytes += it.size }
                     }
+                    is AgentContentPart.Text -> perMsg += p.text.length
+                    is AgentContentPart.ImageData -> { images++; imageBytes += p.data.size }
+                    else -> {}
                 }
-                for (a in m.audioParts) audioChars += a.base64Data.length
-                images += m.imageParts.size
-                chars += perMsg
-                if (perMsg > maxOne) { maxOne = perMsg; biggestRole = m.role.name }
             }
-            AppLogger.info(
-                TAG_STREAM,
-                "[CtxShape] historySize=${agentHistory.size} totalChars=$chars " +
-                    "maxMsgChars=$maxOne maxMsgRole=$biggestRole toolResultParts=$toolResults " +
-                    "imageParts=$images imageBytes=$imageBytes audioB64Chars=$audioChars " +
-                    "approxTokens=${chars / 4} " +
-                    "${com.openminis.app.diagnostics.MemorySnapshot.capture().toLogString()}",
-            )
+            for (a in m.audioParts) audioChars += a.base64Data.length
+            images += m.imageParts.size
+            chars += perMsg
+            if (perMsg > maxOne) { maxOne = perMsg; biggestRole = m.role.name }
         }
+        AppLogger.info(
+            TAG_STREAM,
+            "[CtxShape] historySize=${agentHistory.size} totalChars=$chars " +
+                "maxMsgChars=$maxOne maxMsgRole=$biggestRole toolResultParts=$toolResults " +
+                "imageParts=$images imageBytes=$imageBytes audioB64Chars=$audioChars " +
+                "approxTokens=${chars / 4} " +
+                "${com.openminis.app.diagnostics.MemorySnapshot.capture().toLogString()}",
+        )
         var assistantId = "assistant_${System.currentTimeMillis()}"
         liveTurn.markAssistant(turnGen, assistantId)
         val allToolBlocks = java.util.Collections.synchronizedList(mutableListOf<AssistantBlock>())
