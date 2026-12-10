@@ -146,7 +146,11 @@ object SecurityReplayLedger {
         var firstBad: Long? = null
         var lastSeq = Long.MIN_VALUE
         for (raw in lines) {
-            val f = fields(raw) ?: run { corrupt++; continue }
+            val f = fields(raw)
+            if (f == null) {
+                corrupt++
+                continue
+            }
             events++
             val seq = f["seq"]?.toLongOrNull() ?: -1L
             val e = Event(
@@ -489,9 +493,9 @@ object SecurityReplayLedger {
     fun line(r: Report = report()): String = buildString(520) {
         append("{\"event\":\"").append(TAG).append('"')
         append(",\"policy_version\":\"").append(POLICY_VERSION).append('"')
-        append(",\"replay_events\":").append(r.replay.replay.events)
+        append(",\"replay_events\":").append(r.replay.events)
         append(",\"replay_consistency\":").append(
-            java.lang.String.format(Locale.US, "%.3f", r.replay.replay.consistencyRate),
+            java.lang.String.format(Locale.US, "%.3f", r.replay.consistencyRate),
         )
         append(",\"variance_detected\":").append(r.variance.values.sum())
         append(",\"variance_classes\":").append(r.variance.size)
