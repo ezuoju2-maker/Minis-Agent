@@ -90,7 +90,7 @@ class ConfigAuditRedactionGuardTest {
             assertEquals(4, d.writers)
             assertEquals(5, d.secretKeys)
             assertEquals(3, d.leakSurfaces)
-            assertEquals
+            assertEquals(G.POLICY_VERSION, "board21-1")
         }
     }
 
@@ -251,7 +251,7 @@ class ConfigAuditRedactionGuardTest {
             assertFalse("$f org.json", s.contains("import org.json"))
             assertFalse("$f buildList", s.contains("buildList"))
             assertTrue("$f audit", s.contains("security_boundary"))
-            assertTrue("$f version", s.contains)
+            assertTrue("$f version", s.contains("board21-1"))
         }
     }
 

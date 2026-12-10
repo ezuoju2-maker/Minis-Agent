@@ -279,7 +279,7 @@ class SecurityToolCatalogAndGatewayTest {
             val s = ProductionSources.read(f)
             assertFalse("$f android", s.contains("import android."))
             assertFalse("$f org.json", s.contains("import org.json"))
-            assertTrue("$f version", s.contains)
+            assertTrue("$f version", s.contains("board24-1"))
         }
     }
 }

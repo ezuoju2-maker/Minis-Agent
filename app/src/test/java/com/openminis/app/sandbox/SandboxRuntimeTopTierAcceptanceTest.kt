@@ -211,7 +211,7 @@ class SandboxRuntimeTopTierAcceptanceTest {
         assertTrue(e.decisionInputs.contains("stdout_total=900"))
         assertTrue(e.decisionInputs.contains("cpu_ms="))
         assertEquals(64, e.resultHash.length)
-        assertEquals
+        assertEquals("sandbox_runtime/board05-3", e.guardrailPolicy)
         SandboxChainBridge.publish(line)
         assertEquals(true, SandboxChainBridge.take() != null)
         assertTrue(SandboxChainBridge.take() == null)

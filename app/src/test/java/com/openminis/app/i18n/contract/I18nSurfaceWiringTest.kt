@@ -151,7 +151,7 @@ class I18nSurfaceWiringTest {
         assertEquals("gpt-5.5", j.getString("model"))
         assertEquals(200, j.getInt("i18n_doc_lines"))
         assertEquals(51, j.getInt("i18n_doc_lines_at_head"))
-        assertEquals(96, j.getInt)
+        assertEquals(96, j.getInt("i18n_doc_lines_before_board22"))
         assertEquals(2499, j.getInt("single_baseline"))
         assertEquals(2979, j.getInt("all_baseline"))
         assertEquals(23, j.getInt("base_string_files"))
@@ -193,21 +193,21 @@ class I18nSurfaceWiringTest {
             assertFalse("$f org.json", s.contains("import org.json"))
             assertFalse("$f buildList", s.contains("buildList"))
             assertTrue("$f audit", s.contains("security_boundary"))
-            assertTrue("$f version", s.contains)
+            assertTrue("$f version", s.contains("board22-1"))
         }
     }
 
     @Test fun `the contract documents the numbering landscape`() {
         val s = ProductionSources.read("i18n/contract/I18nSurfaceContract.kt")
-        assertTrue(s.contains)
-        assertTrue(s.contains)
-        assertTrue(s.contains)
-        assertTrue(s.contains(""))
-        assertTrue(s.contains)
-        assertTrue(s.contains)
-        assertTrue(s.contains)
-        assertTrue(s.contains)
-        assertTrue(s.contains)
+        assertTrue(s.contains("no `board 22` label"))
+        assertTrue(s.contains("board 13"))
+        assertTrue(s.contains("board 12"))
+        assertTrue(s.contains("(board 04)"))
+        assertTrue(s.contains("board15-1"))
+        assertTrue(s.contains("board17-1"))
+        assertTrue(s.contains("board19-1"))
+        assertTrue(s.contains("board20-1"))
+        assertTrue(s.contains("board21-1"))
         assertTrue(s.contains("grows from 52"))
         assertTrue(s.contains("fun requiredGates("))
     }
@@ -215,7 +215,7 @@ class I18nSurfaceWiringTest {
     @Test fun `the contract separates board 15 and board 22`() {
         val s = ProductionSources.read("i18n/contract/I18nSurfaceContract.kt")
         assertTrue(s.contains("SCOPE LINE"))
-        assertTrue(s.contains)
+        assertTrue(s.contains("board 15 owns LANGUAGE BEHAVIOUR"))
         assertTrue(s.contains("Board 22 owns RESOURCE"))
         assertTrue(s.contains("DOCUMENT BASELINE"))
         assertTrue(s.contains("eleventh direction"))
@@ -234,9 +234,9 @@ class I18nSurfaceWiringTest {
     @Test fun `the corrected doc keeps the stale table as a labelled snapshot`() {
         val d = docFile("docs/i18n.md")?.readText() ?: return
         for (x in listOf(
-            "## 资源覆盖与国际化边界",
+            "## 资源覆盖与国际化边界（用户序列板块 22 / board22-1）",
             "## 覆盖率", "## 检查方式",
-            "## 语言行为",
+            "## 语言行为（用户序列板块 15 / board15-1）",
             "历史快照", "已过期",
             "单文件口径（2 499", "全域口径（2 979",
             "0 个默认缺失键", "99.9%", "68.3%",
@@ -315,7 +315,7 @@ class I18nSurfaceWiringTest {
             assertTrue("$f $v",
                 ProductionSources.read(f).contains("POLICY_VERSION = \"$v\""))
         }
-        assertEquals
+        assertEquals("board22-1", M.POLICY_VERSION)
     }
 
     @Test fun `earlier capability counts stay intact`() {

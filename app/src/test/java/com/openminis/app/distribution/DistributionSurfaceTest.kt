@@ -135,7 +135,7 @@ class DistributionSurfaceTest {
                 manifest.contains("android:preserveLegacyExternalStorage=\"true\""))
         val doc = File(root, "../../../../../../../docs/distribution.md").canonicalFile.readText()
         assertTrue("board 19 section is appended",
-            doc.contains("## Update and distribution cleanup"))
+            doc.contains("## Update and distribution cleanup (user-sequence board 19 / board19-1)"))
         assertTrue("the four preserved classes are documented",
             doc.contains("Four things INTENTIONALLY preserved"))
     }

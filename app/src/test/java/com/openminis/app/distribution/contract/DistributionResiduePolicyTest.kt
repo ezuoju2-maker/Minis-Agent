@@ -178,9 +178,9 @@ class DistributionResiduePolicyTest {
     }
 
     @Test fun `the object uses board19-1`() {
-        assertEquals
+        assertEquals("board19-1", P.POLICY_VERSION)
         assertTrue(ProductionSources.read(
             "distribution/contract/DistributionResiduePolicy.kt")
-            .contains)
+            .contains("board19-1"))
     }
 }

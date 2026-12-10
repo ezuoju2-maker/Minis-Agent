@@ -344,6 +344,6 @@ class SecurityToolEngineTest {
         assertFalse(s.contains("import android."))
         assertFalse(s.contains("import org.json"))
         assertTrue(s.contains("fun cvss31("))
-        assertTrue(s.contains)
+        assertTrue(s.contains("board24-1"))
     }
 }

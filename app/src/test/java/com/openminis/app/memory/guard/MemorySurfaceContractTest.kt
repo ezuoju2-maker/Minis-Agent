@@ -181,9 +181,9 @@ class MemorySurfaceContractTest {
 
     @Test fun `board 09 contract is still 18 and untouched by board 10`() {
         val s = ProductionSources.read("skills/guard/SkillSurfaceContract.kt")
-        assertTrue(s.contains)
+        assertTrue(s.contains("POLICY_VERSION = \"board09-1\""))
         assertTrue(s.contains("val GAPS: List<GapFact>"))
-        assertFalse(s.contains)
+        assertFalse(s.contains("board10"))
     }
 
     @Test fun `the contract object stays pure JVM`() {
@@ -210,7 +210,7 @@ class MemorySurfaceContractTest {
         val s = doc.readText()
         for (marker in listOf(
             "# Memory", "## What already existed",
-            "## Three gaps and the additive controls",
+            "## Three gaps and the additive controls (board 10)",
             "## Capability contract", "## Verification", "## Known gaps",
             "11 provided, 2 partial,\n6 absent", "security_boundary: false",
             "U+E0000", "MINJA", "LongMemEval", "16 pattern families",

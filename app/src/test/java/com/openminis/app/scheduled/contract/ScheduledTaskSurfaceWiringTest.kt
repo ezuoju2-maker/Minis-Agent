@@ -119,7 +119,7 @@ class ScheduledTaskSurfaceWiringTest {
         val f = M.BY_GAP.getValue(Gap.UNIFIED_PERSISTENT_SCHEDULER)
         assertTrue(f.residual.contains("15-minute minimum"))
         assertTrue(f.mitigation.contains("does NOT introduce WorkManager"))
-        assertTrue(f.mitigation.contains)
+        assertTrue(f.mitigation.contains("board 17"))
     }
 
     @Test fun `required gates are derived from the missing capabilities`() {
@@ -203,10 +203,10 @@ class ScheduledTaskSurfaceWiringTest {
     @Test fun `the contract documents the numbering landscape`() {
         val s = ProductionSources.read(
             "scheduled/contract/ScheduledTaskSurfaceContract.kt")
-        assertTrue(s.contains)
-        assertTrue(s.contains)
-        assertTrue(s.contains)
-        assertTrue(s.contains(""))
+        assertTrue(s.contains("no `board 16` label"))
+        assertTrue(s.contains("board 13"))
+        assertTrue(s.contains("board 12"))
+        assertTrue(s.contains("(board 04)"))
         assertTrue(s.contains("grows from 46 to"))
         assertTrue(s.contains("fun requiredGates("))
     }
@@ -214,7 +214,7 @@ class ScheduledTaskSurfaceWiringTest {
     @Test fun `the contract separates board 16 from board 17`() {
         val s = ProductionSources.read(
             "scheduled/contract/ScheduledTaskSurfaceContract.kt")
-        assertTrue(s.contains)
+        assertTrue(s.contains("board 17"))
         assertTrue(s.contains("SCOPE LINE"))
         assertTrue(s.contains("AgentForegroundService"))
     }
@@ -290,7 +290,7 @@ class ScheduledTaskSurfaceWiringTest {
         )) {
             assertTrue("$f $v", ProductionSources.read(f).contains("POLICY_VERSION = \"$v\""))
         }
-        assertEquals
+        assertEquals("board16-1", M.POLICY_VERSION)
     }
 
     @Test fun `the board 15 language wiring is still on source`() {
@@ -326,7 +326,7 @@ class ScheduledTaskSurfaceWiringTest {
         for (marker in listOf(
             "# Agent loop", "## 1. One turn, in order", "## 5. Trace",
             "## 8. Run-level progress watchdog",
-            "## 9. Scheduled tasks",
+            "## 9. Scheduled tasks (user-sequence board 16 / board16-1)",
             "25 capabilities: 17 PROVIDED / 2 PARTIAL / 6 ABSENT",
             "grows from 46 to **47**", "board16-1",
             "no `board 16` label", "Document-baseline note (the fifth direction)",
@@ -336,7 +336,7 @@ class ScheduledTaskSurfaceWiringTest {
             "ScheduledRunReliabilityGuard.kt",
             "ScheduledTaskSurfaceContract.kt", "1 real behaviour change",
             "byte-identical to HEAD", "No real Kotlin build locally",
-            "security_boundary: false", "board 13", "board 12", "",
+            "security_boundary: false", "board 13", "board 12", "(board 04)",
             "SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
         )) {
             assertTrue("docs/agent-loop.md missing $marker", s.contains(marker))
@@ -349,21 +349,21 @@ class ScheduledTaskSurfaceWiringTest {
         if (arch != null) {
             val s = arch.readText()
             assertTrue(s.contains(
-                "## Session persistence"))
+                "## Session persistence (user-sequence board 13 / board13-1)"))
             assertTrue(s.contains(
-                "## UI and streaming rendering"))
+                "## UI and streaming rendering (user-sequence board 14 / board14-1)"))
         }
         val i18n = listOf(File("../docs/i18n.md"),
             File("docs/i18n.md")).firstOrNull { it.isFile }
         if (i18n != null) {
             assertTrue(i18n.readText().contains(
-                "## 语言行为"))
+                "## 语言行为（用户序列板块 15 / board15-1）"))
         }
         val sec = listOf(File("../docs/security.md"),
             File("docs/security.md")).firstOrNull { it.isFile }
         if (sec != null) {
             assertTrue(sec.readText().contains(
-                "## 十二、账号授权与配额"))
+                "## 十二、账号授权与配额（用户序列板块 12 / board12-1）"))
         }
     }
 

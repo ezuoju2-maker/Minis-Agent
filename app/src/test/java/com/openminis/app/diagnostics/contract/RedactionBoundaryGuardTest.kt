@@ -242,7 +242,7 @@ class RedactionBoundaryGuardTest {
             assertFalse("$f org.json", s.contains("import org.json"))
             assertFalse("$f buildList", s.contains("buildList"))
             assertTrue("$f audit", s.contains("security_boundary"))
-            assertTrue("$f version", s.contains)
+            assertTrue("$f version", s.contains("board20-1"))
         }
     }
 
