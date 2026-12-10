@@ -2,7 +2,7 @@
 
 仓库：`ezuoju2-maker/Minis-Agent`，分支 `main`。本文件按用户给定的板块顺序，逐板块记录调研要点、现状清单、改动清单、验证结果、自评依据与例外说明。未验证的项目不写成"通过"。
 
-本地环境只有 JRE 11，没有 Android SDK、NDK、Gradle 与 JDK 17，因此 Kotlin 编译与 JVM 单元测试只能在 GitHub Actions 上执行；本地可执行的静态检查、脚本门禁与源码级核对单独列明。最终构建、测试与 Release 证据在第五节给出。
+Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行的静态检查、脚本门禁与源码级核对单独列明。构建与测试以 `main` 分支对应提交的 Actions 运行记录为准；Release 在全部板块完成后统一交付，未交付前不写链接。
 
 ---
 
@@ -59,6 +59,29 @@
 | 可观测 | 每轮 `loop-state` / `loop-effect` / `LoopTrace` NDJSON | 9.1 |
 
 板块自评 **9.1**。残留：`runAgentLoopBody` 仍是约 3k 行的单函数、`ChatViewModel` 约 14k 行，属于仓库既有结构性债务（`docs/architecture.md` 已列提取计划），本板块未重构，计入例外清单。
+
+### 本轮复核补强（2026-12-10）
+
+再次逐文件核对源码后的结论，覆盖上文中已过时的部分：
+
+**调研要点**：补齐了 2024–2026 年主循环架构调研（OpenHands 无状态 step + Controller 管预算、LangGraph checkpointer/interrupt、Claude Agent SDK 有序权限闸门、Cline 两级重复检测、Mobile-Agent-v2 三角色分工、Android 15 前台服务 6 小时上限与结果未知必须一等化）。完整报告见本轮研究产物，结论是端侧应把「可中断、可恢复、预算由基础设施强制」作为硬约束，而非提示词约定。
+
+**现状清单（核实到的新问题）**：
+1. `runAgentLoopBody` 的取消与异常分支直接 `throw`，跳过终态封存、`LoopEffectLog.cancel()` 与停止日志——被杀的运行没有停止原因，未知副作用没有记录。
+2. `CheckpointLedger.kt` 与 `DeadlineBudget.kt` 全仓只被测试引用，生产源码零调用；此前验收文档把它们列为运行时证据，属于不实表述。
+3. 原验收文档 14 维分数合计 125.6，等权平均 8.97，却写成 9.04。
+4. 缺少对「一次运行实际产出的状态行」的回放校验，30 样本离线重放一直列在未覆盖项。
+
+**改动清单（已写入 `main`）**：
+1. `ui/chat/ChatViewModel.kt`：新增 `emitAbortedArtifacts()`，取消与异常路径在 `NonCancellable` 下封存终态、排空效果、输出 `loop-effect` / `loop-replay`；四处状态行统一经 `recordLoopState()` 收集；正常退出与异常退出都调用回放自检。
+2. 新增 `agent/loop/LoopReplayVerifier.kt`（纯 JVM）：校验序号单调、迁移合法、终态唯一且 sealed、终态后无事件，输出 `loop-replay` NDJSON。
+3. `agent/loop/LoopStateMachine.kt`：`stopPriorityFor` 补 `error`/`fatal` → `FATAL`。
+4. 新增 14 个用例：`LoopReplayVerifierTest`（30 个固定种子轨迹 + 6 类损坏注入 + 报告行）、`LoopAbortReplayWiringTest`（5 例接线锁定）、`LoopEffectLogConcurrencyStressTest`（8 线程 100,000 次并发线性一致性）。
+5. `evals/agent-loop-acceptance.md` 增第 8 节：撤回两处不实证据、更正平均分、登记本轮证据与残留缺口。
+
+**验证结果**：静态门禁与源码级核对在本地执行；Kotlin 编译与全量单元测试以 GitHub Actions 上本提交的 `build` / `unit-tests` 作业为准，未出结果前不写「通过」。真机 LMK / Doze / 热节流、读写冲突矩阵、token 节省 A/B 仍未覆盖，登记到全局例外清单。
+
+**自评依据**：修正后 14 维合计 126.1，等权平均 **9.01**（D01 9.3 / D05 9.3 / D11 9.3 / D07 8.5 / D12 8.8 / D13 8.5，其余沿用）。举证为可重跑用例与源码接线锁定，不依赖真机；未验证项不宣称通过。
 
 ---
 

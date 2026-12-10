@@ -6677,6 +6677,49 @@ class ChatViewModel(
         // Cancellation and failures must reach runAgentLoop's handlers. A plain
         // runCatching here would swallow CancellationException and leave the run
         // looking like a normal finish.
+        // The run state, effect log and state trace live outside the try block:
+        // the catch handlers must be able to seal a terminal and drain effects.
+        var loopState = com.openminis.app.agent.loop.LoopStateMachine.initial()
+        val loopEffects = com.openminis.app.agent.loop.LoopEffectLog()
+        val loopStateLines = mutableListOf<String>()
+        fun recordLoopState() {
+            val line = com.openminis.app.agent.loop.LoopStateMachine.line(loopState)
+            loopStateLines.add(line)
+            AppLogger.info(TAG, line)
+        }
+        var abortedArtifactsEmitted = false
+        // A cancelled or failed run leaves through the catch blocks. It still
+        // needs a sealed terminal and an effect drain, otherwise the run has no
+        // stop reason and its unknown side effects are never recorded.
+        fun emitAbortedArtifacts(reason: String, normally: Boolean) {
+            if (abortedArtifactsEmitted) return
+            abortedArtifactsEmitted = true
+            try {
+                if (!loopState.sealed) {
+                    loopState = com.openminis.app.agent.loop.LoopStateMachine.terminate(
+                        loopState,
+                        com.openminis.app.agent.loop.LoopStateMachine
+                            .stopPriorityFor(reason, normally),
+                        reason,
+                        !normally,
+                    )
+                    recordLoopState()
+                }
+                val drain = loopEffects.cancel()
+                AppLogger.info(TAG, loopEffects.line(drain))
+                val report = com.openminis.app.agent.loop.LoopReplayVerifier.verify(
+                    loopStateLines.joinToString("\n"),
+                )
+                AppLogger.info(TAG, com.openminis.app.agent.loop.LoopReplayVerifier.line(report))
+            } catch (cleanup: Throwable) {
+                runCatching {
+                    AppLogger.warning(
+                        TAG,
+                        "[loop-cleanup] aborted-run artifacts failed: ${cleanup.javaClass.simpleName}",
+                    )
+                }
+            }
+        }
         try {
         var chars = 0L
         var maxOne = 0
@@ -6819,8 +6862,6 @@ class ChatViewModel(
         // whichever branch happens to run last. A sealed terminal decision cannot
         // be rewritten by a late tool result. Effects are logged so a killed run
         // never replays a command whose result is unknown.
-        var loopState = com.openminis.app.agent.loop.LoopStateMachine.initial()
-        val loopEffects = com.openminis.app.agent.loop.LoopEffectLog()
         // ToolLoopDetector watches one call; this watches the whole turn. Both
         // are advisory here — the hard brakes stay in TurnBudget.
         val runProgressWatchdog = com.openminis.app.agent.loop.RunProgressWatchdog()
@@ -6852,7 +6893,7 @@ class ChatViewModel(
             loopState = com.openminis.app.agent.loop.LoopStateMachine.advance(
                 loopState, com.openminis.app.agent.loop.LoopStateMachine.Phase.MODEL_REQUEST, turn,
             )
-            AppLogger.info(TAG, com.openminis.app.agent.loop.LoopStateMachine.line(loopState))
+            recordLoopState()
             AppLogger.info(TAG_STREAM, "[stop-diag] turn=$turn START sid=$activeSessionId — requesting the model")
             val budgetSnap = turnBudget.snapshot(turn)
             if (budgetSnap.exhausted) {
@@ -6863,7 +6904,7 @@ class ChatViewModel(
                 loopState = com.openminis.app.agent.loop.LoopStateMachine.terminate(
                     loopState, stopVerdict, "budget-${budgetSnap.reason}", resumable = true,
                 )
-                AppLogger.info(TAG, com.openminis.app.agent.loop.LoopStateMachine.line(loopState))
+                recordLoopState()
                 AppLogger.warning(
                     TAG,
                     "[loop-budget] exhausted reason=${budgetSnap.reason} turn=$turn " +
@@ -8301,7 +8342,7 @@ class ChatViewModel(
                     "decision-${decision.reason}",
                     resumable = decision.canResume,
                 )
-                AppLogger.info(TAG, com.openminis.app.agent.loop.LoopStateMachine.line(loopState))
+                recordLoopState()
                 val exitSnap = turnBudget.snapshot(turn)
                 AppLogger.info(
                     com.openminis.app.agent.loop.LoopTrace.TAG,
@@ -8963,8 +9004,12 @@ class ChatViewModel(
                 stopDiagExit,
                 !loopExitedNormally,
             )
-            AppLogger.info(TAG, com.openminis.app.agent.loop.LoopStateMachine.line(loopState))
+            recordLoopState()
         }
+        val loopReplay = com.openminis.app.agent.loop.LoopReplayVerifier.verify(
+            loopStateLines.joinToString("\n"),
+        )
+        AppLogger.info(TAG, com.openminis.app.agent.loop.LoopReplayVerifier.line(loopReplay))
         AppLogger.info(TAG, prefixChain.summaryLine())
         loopEffects.cancel().let { cancelReport ->
             AppLogger.info(TAG, loopEffects.line(cancelReport))
@@ -9003,6 +9048,9 @@ class ChatViewModel(
         }
         } catch (ce: kotlinx.coroutines.CancellationException) {
             AppLogger.info(TAG_STREAM, "[stop-diag] runAgentLoopBody cancelled sid=$activeSessionId")
+            withContext(kotlinx.coroutines.NonCancellable) {
+                emitAbortedArtifacts("cancelled", false)
+            }
             throw ce
         } catch (t: Throwable) {
             AppLogger.warning(
@@ -9010,6 +9058,9 @@ class ChatViewModel(
                 "[stop-diag] runAgentLoopBody error sid=$activeSessionId " +
                     "error=${t.javaClass.simpleName}: ${t.message?.take(200)}",
             )
+            withContext(kotlinx.coroutines.NonCancellable) {
+                emitAbortedArtifacts("error", false)
+            }
             throw t
         }
     }

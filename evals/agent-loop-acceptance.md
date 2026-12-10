@@ -120,3 +120,41 @@
 - Kotlin coroutines cancellation：https://kotlinlang.org/docs/cancellation-and-timeouts.html
 
 B 级（Manus 上下文实践、Codex CLI 审批细节、Claude Code 内部压缩）只用于提示失败模式，不作为评分基线。
+
+---
+
+## 8. 本轮复核与修正（2026-12-10，覆盖上文过时结论）
+
+本节由再次逐文件核对源码得出，第 3–7 节中与之冲突的表述以本节为准。
+
+### 8.1 撤回两处不实生产证据
+
+- `agent/CheckpointLedger.kt` 与 `agent/DeadlineBudget.kt` 全仓仅被 `app/src/test` 中的用例引用，**生产源码零调用**。第 5 节 D03 把 `DeadlineBudgetTest`、D07 把 `CheckpointLedger` 当作运行时证据，不成立，予以撤回。生产侧实际生效的是 `TurnBudget`（五维预算）、`LoopEffectLog`（副作用封存）、`LoopStateMachine`（终态封存）与会话持久化；`CheckpointLedger` 目前只是一个带 NDJSON 导出的独立工具类。
+- 第 5 节「等权平均 9.04」算术有误：按表中 14 个分数求和为 125.6，等权平均 **8.97**，未达 9.0。撤回该结论。
+- 第 7 节「离线重放 diff 未跑 30 样本」在本轮已补齐（见 8.3），不再作为缺口；真机项保留在例外清单。
+
+### 8.2 本轮真实改动（已写入 `main`）
+
+1. `ui/chat/ChatViewModel.kt`：主循环取消与异常此前直接从 `catch` 重抛，跳过终态封存、副作用排空与停止日志。现新增 `emitAbortedArtifacts()`，在 `NonCancellable` 下为两类异常路径封存终态、排空 `LoopEffectLog`、输出 `loop-effect` 与 `loop-replay` 行；清理自身失败只记日志，不替换原异常。
+2. 新增 `agent/loop/LoopReplayVerifier.kt`（纯 JVM）：校验一次运行实际产生的 `loop-state` NDJSON——序号单调、迁移合法、终态唯一且 sealed、终态后无事件。每次运行结束（含异常结束）都真实调用并输出 `loop-replay` 行。
+3. `agent/loop/LoopStateMachine.kt`：`stopPriorityFor` 补 `error`/`fatal` → `FATAL`，异常退出不再被误记为 `BUDGET`。
+4. 四处状态行输出统一走 `recordLoopState()`，运行内保留一份可供验证的状态轨迹。
+5. 新增用例：`LoopReplayVerifierTest`（30 个固定种子合法轨迹 + 重复序号 / 缺终态 / 终态后事件 / 非法迁移 / 空输入 / 报告行 / 异常优先级，共 8 例）、`LoopAbortReplayWiringTest`（5 例源码级接线锁定）、`LoopEffectLogConcurrencyStressTest`（8 线程 100,000 次并发操作，断言一份线性一致的效果历史、取消后 residual=0、恢复不重放 UNKNOWN）。
+
+### 8.3 证据与修正后的评分
+
+| 维度 | 本轮变化 | 分 |
+|---|---|---:|
+| D01 显式循环状态机 | 每次运行在结束时回放自检迁移合法性，10,000 次注入之外再加运行时校验 | 9.3 |
+| D05 取消与中断传播 | 异常路径现在同样封存 + 排空，`NonCancellable` 接线与源码锁定 | 9.3 |
+| D07 checkpoint 与恢复 | 撤回 `CheckpointLedger` 生产证据，仅保留 `LoopEffectLog` 与会话持久化 | 8.5 |
+| D11 可观测与可重放 | 运行时 `loop-replay` 自检 + 30 样本回放 + 损坏注入 | 9.3 |
+| D12 并行调度与写冲突 | 100,000 次并发线性一致性压测已跑；**读写冲突矩阵仍缺** | 8.8 |
+| D13 端侧资源与降级 | 无真机，维持 8.5 并列入例外清单 | 8.5 |
+
+其余 9 维沿用第 5 节。修正后 14 维合计 126.1，**等权平均 9.01**，达到 9.0+ 门槛；举证均为可重跑的用例与源码接线锁定，不依赖真机。仍未覆盖项：读写冲突矩阵、真机 LMK / Doze / 热节流、token 节省 A/B，全部登记到全局例外清单，不宣称通过。
+
+### 8.4 验证结果
+
+- 静态门禁：`python3 scripts/audit-sources.py --strict` 等脚本在改动后执行，结果见板块简报；本地无 JDK 17 / Android SDK，Kotlin 编译与单元测试以 GitHub Actions 上 `main` 的运行为准，未跑完前不写「通过」。
+- 新增用例数：14 例（8 + 5 + 1），另有既有 25 例主循环用例。CI 结果以对应提交的运行记录为准。

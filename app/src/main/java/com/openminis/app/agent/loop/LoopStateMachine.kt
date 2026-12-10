@@ -112,6 +112,7 @@ object LoopStateMachine {
      */
     fun stopPriorityFor(exitReason: String, exitedNormally: Boolean): StopPriority = when {
         exitReason == "cancelled" -> StopPriority.CANCELLED
+        exitReason == "fatal" || exitReason == "error" -> StopPriority.FATAL
         exitReason.startsWith("budget-") || exitReason == "turn-cap" -> StopPriority.BUDGET
         exitReason == "context-full" -> StopPriority.CONTEXT_UNRECOVERABLE
         exitReason == "guardrail" || exitReason == "blocked" -> StopPriority.GUARDRAIL
