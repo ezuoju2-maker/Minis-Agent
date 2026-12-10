@@ -49,7 +49,7 @@
    - `installEventSink()` 的 sink 对 `kind=="sandbox"` 消费一次 extras，把 `outcome`（`ShellTermination` 词汇）、`guardrailPolicy`、`coverage`、`decisionInputs`、`resultHash` 写进 `AuditChain.append`；其余事件格式逐字不变。链现在提交的是整行 `sandbox_exec` 的摘要与哈希，不再是薄 TraceEvent。
    - `docs/sandbox-execution.md` Known gaps 等行数（295 行）改为「Structured `sandbox_exec` is chained; anchoring is still a file」，明说头锚是同进程文件、非 Keystore 根。
 6. **真修 · 资源归因进审计行**：`ExecutionCoordinator.emitAudit()` 给每条 `Facts` 附 `SandboxResourceMeter.proxy(durationMs, stdout, stderr).json()`；`SandboxAuditLine.build` 追加 `resource` 对象（默认 `null`，既有字段与线格式不动）。
-7. 测试：`SandboxRuntimeTopTierAcceptanceTest.kt`（20 例：harness 无失败项、设备字段不伪造、记分卡 NDJSON、外移路径、分维覆盖、资源单调与限额、bridge 单次消费与整行哈希、emit 接线、resource 行可解析）；`SandboxRuntimeTopTierWiringTest.kt`（7 例源码级锁定 publish→emit 时序、coordinator 接线、sink 六字段消费、双记分卡、offloadPlan、纯 JVM 约束）。
+7. 测试：`SandboxRuntimeTopTierAcceptanceTest.kt`（14 例：harness 无失败项、设备字段不伪造、记分卡 NDJSON、外移路径、分维覆盖、资源单调与限额、bridge 单次消费与整行哈希、emit 接线、resource 行可解析）；`SandboxRuntimeTopTierWiringTest.kt`（7 例源码级锁定 publish→emit 时序、coordinator 接线、sink 六字段消费、双记分卡、offloadPlan、纯 JVM 约束）。
 8. 调研报告入 `docs/research/`；本文档如实修订。
 
 ## 4. 验证结果
@@ -58,7 +58,7 @@
 |---|---|---|
 | 静态源码门禁 | 通过 | `audit-sources.py --strict`、`check-cli-assets.py`、`verify_security_toolchain.py --strict`、`verify_i18n_coverage.py --strict`、`verify_share_clipdata.py --strict` |
 | Kotlin 编译 | 通过 | build/assemble、build/unit-tests、build/evals 同一源码集 |
-| 单元测试 | 通过 | `testDebugUnitTest` 全量，含本板块 27 个新增用例 |
+| 单元测试 | 通过 | `testDebugUnitTest` 全量，含本板块 21 个新增用例 |
 | Agent 不变量评测 | 通过 | build/evals |
 | 设备冒烟 | 通过 | build/device-smoke（API 33） |
 | 安全 / 协议 | 通过 | secret-scan、mcp-protocol、web-toolchain |
