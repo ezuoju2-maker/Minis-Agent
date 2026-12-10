@@ -99,7 +99,7 @@ class ShareSurfaceWiringTest {
         assertTrue(p.residual.contains("root-path"))
         val c = M.BY_GAP.getValue(Gap.SHARE_CLIPDATA_COVERAGE)
         assertEquals(Status.PROVIDED, c.status)
-        assertTrue(c.fact.contains("all 13 EXTRA_STREAM chooser sites"))
+        assertTrue(c.evidence.contains("all 13 EXTRA_STREAM chooser sites"))
         assertTrue(c.mitigation.contains("verify_share_clipdata.py --strict"))
     }
 
