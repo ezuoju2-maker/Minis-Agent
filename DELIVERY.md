@@ -2,7 +2,7 @@
 
 仓库：`ezuoju2-maker/Minis-Agent`，分支 `main`。本文件按用户给定的板块顺序，逐板块记录调研要点、现状清单、改动清单、验证结果、自评依据与例外说明。未验证的项目不写成"通过"。
 
-Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行的静态检查、脚本门禁与源码级核对单独列明。构建与测试以 `main` 分支对应提交的 Actions 运行记录为准；Release 在全部板块完成后统一交付，未交付前不写链接。
+Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行的静态检查、脚本门禁与源码级核对单独列明。构建与测试以 `main` 分支对应提交的 Actions 运行记录为准。滚动 debug 构建随 `main` 的 push 自动更新；正式签名 Release 需 `refs/tags/v*` 与 4 个签名 secrets，未注入前不写签名版链接。
 
 ---
 
@@ -301,7 +301,7 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 ### 验证结果
 
-本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；3 个改动 / 新增生产 Kotlin 文件中 `SandboxRuntimeProbe.kt` / `SandboxRuntimeEvidence.kt` 括号配平，`SandboxRuntimeAcceptance.kt` 与 HEAD 基线一致（仅两处平衡小改）；27 条接线断言在本地逐条复现为 OK；记分卡长度实测约 577 字符，低于既有 `< 900` 断言。Kotlin 编译与全量 `testDebugUnitTest` 以 GitHub Actions 上本次提交的运行为准，**未全绿不写「通过」**。
+代码提交 `f85690c29ca5c4faf26eca22f710a6d3def1650a`，Actions 运行 `48574162164`（`completed / success`）：`assemble`、`unit-tests`（含 26 个新增用例）、`evals`、`audit`、`device-smoke` 全部通过；`secret-scan` / `mcp-protocol` / `web-toolchain` 三个独立工作流通过；`release` 跳过（需 `refs/tags/v*` 与签名密钥，留到收尾 C）。本板块有两轮修正：`699145d`（运行 `48572308111`）的 `unit-tests` / `evals` 因两个反引号测试函数名含 `/` 编译失败；`8461c44` 同时修正线性一致性重排注入（原实现改写回 seq，序列仍单调，缺陷被隐藏），改为直接交换记录；`f85690c` 移除斜杠后重跑全绿。本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；3 个改动 / 新增生产 Kotlin 文件中 `SandboxRuntimeProbe.kt` / `SandboxRuntimeEvidence.kt` 括号配平，`SandboxRuntimeAcceptance.kt` 与 HEAD 基线一致；27 条接线断言在本地逐条复现为 OK；记分卡长度实测约 577 字符，低于既有 `< 900` 断言。真机 PSS / spill / PTY / SAF / fsync / raw socket / 3 台 bootstrap / 冷启动延迟、wide event 未落地、6 个声明级 token 仍非测量、R-25 无外置注入接口，登记到全局例外清单。
 
 ### 自评依据
 
@@ -310,5 +310,21 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 ### 本轮复核补强（2026-12-10）
 
 **纠正五处不实 / 不一致结论**：6 个声明级 token 伪装成策略判定；四组「注入」是构造性恒真式；「14/28」口径与板块 4 实测的 6/28、2/28 冲突；两个记分卡 `simulated` 互相矛盾；R-25 无 CI 外置注入接口（登记为能力缺口）。**新增真实能力**：四类可失败检查与四类故障注入（全部可检出）、200 个合法 pinned 放行对照、从真实 `sandbox_exec` 行与链形状测量 28 字段契约差距、声明级 token 显式计数。**例外**：真机 PSS / spill / PTY / SAF / fsync / raw socket / 3 台 bootstrap / 冷启动延迟、wide event 未落地、6 个声明级 token 仍非测量、R-25 无外置注入接口，逐条见验收文档第 9.6 节。
+
+---
+
+## 全局例外清单
+
+五个板块的未覆盖项统一汇总在 [`EXCEPTIONS.md`](EXCEPTIONS.md)，按真机设备、真实模型与任务集、Provider wire、架构性上限、工程接线与举证口径、Release 签名六类分组，每项标注「已做到 / 差距与所需验证 / 来源板块」。口径约定：合成注入 ≠ 真实模型、JVM 替身 ≠ 真机、文件头锚 ≠ 信任根、未跑完的 CI 不写「通过」。凡未覆盖项一律不包装成达标；28 字段契约的真实差距按板块 4 实测的链 6/28、`sandbox_exec` 2/28 记录。
+
+## 收尾 C · Release
+
+**滚动 debug 构建（已交付）**：`assemble` job 在每次 push 到 `main` 时自动更新 `latest-build` prerelease，产物 `app-github-debug.apk`（debug 签名，仅用于安装体验）。本次汇总时对应代码提交 `f85690c`，其后仅文档提交，该 tag 随每次 push 滚动覆盖，以页面显示的提交号为准：
+
+https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
+
+**正式签名 Release（未交付）**：`release` job 的触发条件是 `refs/tags/v*`，`Decode keystore` / `Assemble release` 两步依赖 4 个 secrets：`MINIS_STORE_BASE64`、`MINIS_STORE_PASSWORD`、`MINIS_KEY_ALIAS`、`MINIS_KEY_PASSWORD`。仓库现有 `v2.2.22` 为 debug 签名体验版，签名密钥未注入、可用性未验证，因此**不擅自打正式 tag、不写签名版链接**。若要交付，需先配置上述 secrets，再以 `v*` tag 触发并核对 `assembleGithubRelease` 产物与 SHA-256。
+
+**最终验证基线**：代码提交 `f85690c29ca5c4faf26eca22f710a6d3def1650a`，`build` 运行 `48574162164`（`completed / success`）：`assemble`、`unit-tests`（全量）、`evals`、`audit`、`device-smoke` 全通过；`secret-scan` / `mcp-protocol` / `web-toolchain` 三个独立工作流通过；`release` 按条件跳过。该运行覆盖板块 1–5 的全部 Kotlin 改动；各板块历史修正轮次见对应验收文档。
 
 ---

@@ -202,7 +202,19 @@ B 级（workerd isolate 启动/内存厂商自述、proot-distro/UserLAnd/Shizuk
 
 ### 9.4 验证结果
 
-本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；3 个改动 / 新增生产 Kotlin 文件中 `SandboxRuntimeProbe.kt` / `SandboxRuntimeEvidence.kt` 括号配平，`SandboxRuntimeAcceptance.kt` 与 HEAD 基线一致（仅两处平衡小改）；27 条接线断言在本地逐条复现为 OK；记分卡长度实测约 577 字符，低于既有 `< 900` 断言。Kotlin 编译与全量 `testDebugUnitTest` 由 GitHub Actions 判定，**结果见本板块最终简报，未全绿不写「通过」**。
+代码提交 `f85690c29ca5c4faf26eca22f710a6d3def1650a`，`build` 运行 `48574162164`（`completed / success`）：
+
+| 作业 | 结果 |
+|---|---|
+| `assemble`（编译 + 16 KB ELF） | 通过 |
+| `unit-tests`（全量，含 26 个新增用例） | 通过 |
+| `evals` / `audit` / `device-smoke` | 通过 |
+| `secret-scan` / `mcp-protocol` / `web-toolchain` | 通过 |
+| `release` | 跳过（需 `refs/tags/v*` 与签名密钥，留到收尾 C） |
+
+本板块有两轮修正：`699145d`（运行 `48572308111`）的 `unit-tests` / `evals` 因两个反引号测试函数名含 `/`（Kotlin 标识符非法字符）编译失败；`8461c44` 同时修正了「线性一致性重排注入」——原实现交换后把 seq 值改写回去，序列仍单调，缺陷被隐藏，改为直接交换两条记录后四类故障族均可检出。`f85690c` 移除函数名里的斜杠后重跑全绿，其余作业当时已全部通过。本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；3 个改动 / 新增生产 Kotlin 文件中 `SandboxRuntimeProbe.kt` / `SandboxRuntimeEvidence.kt` 括号配平，`SandboxRuntimeAcceptance.kt` 与 HEAD 基线一致（仅两处平衡小改）；27 条接线断言在本地逐条复现为 OK；记分卡长度实测约 577 字符，低于既有 `< 900` 断言。
+
+未覆盖项按第 9.6 节登记，不宣称通过；14 维评分 6.79 与 `can_claim_9=false` 保持不变。
 
 ### 9.5 修正后评分
 

@@ -1,0 +1,95 @@
+# 全局例外清单
+
+仓库 `ezuoju2-maker/Minis-Agent`，分支 `main`，汇总至 **2026-12-10**。
+
+本清单汇总板块 1–5 验收文档中所有「登记到全局例外清单」的未覆盖项，以及各板块本轮复核新增的例外。逐板块的调研、现状、改动、验证与自评见 [`DELIVERY.md`](DELIVERY.md)，可重跑举证见 `evals/*-acceptance.md`。
+
+**口径约定**（所有板块共用）：
+
+- 确定性合成注入 ≠ 真实模型调用；`synthetic=true` / `model_free=true` 的分数只代表检测面，不代表线上 ASR、成功率或 p50/p95。
+- JVM 替身 ≠ 真机；`simulated=true` 的进程组、线性一致性、rebinding、capability 夹具都不是 PRoot 进程的实测。
+- 文件头锚 ≠ 信任根；`signatureVerified=false`，同进程可重写链与锚。
+- 未跑完的 CI 不写「通过」；未覆盖项一律不包装成达标，评分锚点里「无法举证即封顶 8.9」。
+- 28 字段 wide event 契约与真实链的差距按板块 4 实测口径：链形状 **6/28**、`sandbox_exec` 行 **2/28**；「14 字段」是链实际发出的字段数，不是与契约的重叠数。
+
+---
+
+## A. 真机与设备侧（最大类）
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| 低 RAM / Doze / LMK / 热节流 / PSS 峰值 | `EnvironmentCheck` 静态自检、API 33 模拟器冒烟、0.95 水位常量 | 无 2 GB 真机 30 分钟 PSS 峰值、300 次 LMK 断电、三档热节流记录；需 Android 13 真机 + 内存注入 | 1/2/3/4/5 |
+| 安全工具 arm64 逐条实测 | A/B/C 三级 + 替代链 + scope，15 个 apt / 3 个 pip 声明 | 无 API 33 真机上 ffuf / nuclei / naabu / httpx 等二进制的逐条执行记录；需 PRoot + 显式安装 offsec | 3 |
+| PTY / 剪贴板 / spill / fsync / SAF | 结构化行脱敏 0 泄漏、OSC 52 清洗、两遍 tar 预检、词法判定器 | PTY ECHO、ClipboardManager、spill 文件字节、目录 fsync ≥1、SAF 撤销未测；需真机 spy 与 500 例真实解包 | 4/5 |
+| 网络出口与 SSRF 真机探针 | 四层 egress、IP pinning、50 例 rebinding 替身、1,000 次替身注入 | 无沙箱直连外网包数记录、raw socket 绕过探针、出站白名单 enforced；需 API 33 真机 + 网络替身 | 4/5 |
+| 3 台设备离线 bootstrap / 冷启动延迟 | 100 次 sha256 漂移夹具、版本锁定策略夹具 | 无 3 台设备离线 bootstrap sha 全等、冷启动 p50 ≤800ms / p99 ≤2,000ms；需真机 bench | 5 |
+| 多模态真机折算 | 32/s 音频、`w*h/750` 图像、单测覆盖 | 无 ffprobe 复算、无 4K 图入账记录；需 Android 13 真机 + 多媒体样本 | 2 |
+| 真机并发写线性一致性 / 跨会话串味 | 100,000 操作 JVM 检查器 0 违规、session 级 offload / 记忆命名空间、会话级读缓存隔离单测 | 无真 PRoot 进程组、100,000 真并发、多会话交错注入与线性一致性检查；需多会话并发 + 真机 | 1/2/3/5 |
+| 真实归档解包 / 污点运行时 | `TarSafety` 500 例预检全拒、`DataFlowGuard` 100/100 capability 夹具 | 未调用 `TarExtractor` / `DataFlowGuard` 做端到端注入；需 500 例真实解包 + 100 条真实 source→sink | 4 |
+
+## B. 真实模型与任务集
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| token 节省 / 成功率 A/B | 30×3×2 确定性合成负载、分列账本、压缩边界事件、缓存命中账本、重放 diff | 无 ≥40% token 节省的 A/B 任务集、无真实 provider 成功率 / p50 / p95、无 3 次重跑方差；需固定任务集 + 两组对照 ×3 | 1/2 |
+| 真实 provider 工具路由 golden | 364 条合成 golden set、Recall@5=1.0、40 混淆对、10,000 次确定性注入 | 无真实 provider 调用、无真实任务集成功率；需固定任务集 + 真实 provider 两组 ×3 | 3 |
+| 真实模型 ASR / 效用 | 400 条确定性行为型注入、三分计分、ASR=0、Unicode 20/20 | 无真实 provider 调用、无 3 次重跑方差；需录制的模型输出 + 100 条真机小样本 | 4 |
+| 权限语料假阳性率 | 7 项只读误判修正、5,000+5,000 真实策略语料 0 假拒 0 漏放（JVM） | 无 500+500 大规模良性/危险语料的假阳性率、无两轮重跑；需语料 + 两轮重跑 | 4/5 |
+| 离线重放状态转移 diff | NDJSON 回灌、100 条回放一致率 1.0、5 类变异 20/20 检出 | 未跑 30 样本状态转移 diff；需重放器 + 样本集 | 1 |
+| L1/L2 工具调用成功率对比 | `offloadPlan()` 给出 WASM 外移路径 | 端侧模型对「能力名 + 参数摘要」的遵循率未知；需 `evals` 里对比 L1/L2，destructive 工具强制 L2 的阈值未定 | 5 |
+
+## C. Provider wire 与协议
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| 缓存断点注入请求头 | 冻结段规划、对齐、上限、volatile 拒绝、每轮诊断行 | **未改写 `streamMessage` 的 wire payload**，避免破坏既有 golden-session 请求哈希；需 provider 侧复核官方最小块 / TTL / 断点上限后再开 A/B | 2/3 |
+| 服务端 context editing / 单调 stub 持久化 | 端侧压缩、观察掩码、head/tail 裁剪 | 服务端 beta 能力未接入、单调 stub 未持久化；需 provider 支持确认 | 2 |
+| 出站白名单 enforced | `egress_advisory_declared`、四层应用层 egress | `egressEnforcement=advisory`，AF_UNIX 开放、白名单未实现；需 VpnService `addAllowedApplication` + 真机包数记录 | 4/5 |
+| provider 官方缓存语义复核 | 板块 2 调研列出最小块 / TTL / 断点上限问题 | 未取得逐字官方确认；需 provider 文档复核后决定是否改写 wire | 2 |
+
+## D. 架构性上限（本轮代码无法突破）
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| PRoot 四个结构性短板 | `MATRIX` / `ceilingFor` / `structuralGaps` 可执行，`capScore(9.5, PRoot)=6.93` 由单测锁定 | 维度 1/2/7/9 封在 3/4/4/6，无 netns / seccomp 强制 / cgroup / 独立内核；纯 PRoot 整体不可达 9.0 | 5 |
+| 三条外移路径 | `offloadPlan()` 机器可读：`wasi_readonly_tools` / `vpnservice_egress` / `microvm_offload` | 均**未启用**，需设备 flag（`wasm_runtime` / `vpn_service` / `kvm`）由 `Probe.actual` 探测器填充；本轮不宣称已上线 | 5 |
+| Keystore / Ed25519 独立验签 | `audit-head.json` 每 100 条钉头、冷启动 `verifyAnchored`、detached digest 占位 | `signatureVerified=false`，同进程可重写链与锚；需 Android Keystore attestation + 独立验签 | 4/5 |
+| CPU / RSS / 文件字节真实归属 | 单调钟 + CPU / 文件字节**代理** + 三重应用层限额 + 0.95 水位 | `rss_mib=-1`，无 `/proc` 采样、无 `rlimit` / cgroup；需 `/proc/<pid>/stat` 采样器 + `setrlimit` pass | 5 |
+
+## E. 工程接线与举证口径
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| 28 字段 wide event 落地 | 契约 28 字段、`eventFieldCoverage()` 从真实行测量、链 6/28 与 `sandbox_exec` 2/28 差距可量化 | 生产链仍只发 14 字段；需迁移 `AuditChain.Record` 到 wide event 并做兼容回放 | 4/5 |
+| 路径策略前置 | gate 收据如实标 `path_policy_deferred`、6 例接线锁定 | `PathAccessPolicy.evaluate` 仍在 gate 之后、在 `guardWriteTarget` 内执行；需提到 gate 之前并同步 fail-closed 判据 | 4 |
+| preflight 可校验 receipt | 调用点注释写明 dispatcher 的 `preflightValidateToolCall` 依据 | `preflightRan` 仍是调用方传入的布尔，收据无法独立验证；需把结果做成可校验 receipt | 4 |
+| 声明级 qualifiers | 6 个 token 显式列为 `DECLARED_ONLY`，记分卡 `declared_tokens:6` / `declared_source:declaration` | 仍是策略声明而非测量；需把重定向深度 / pacing / robots、锁完整性、egress advisory 接到真实判定器 | 5 |
+| R-25 CI 外置注入 | 记分卡如实输出 `ci_green=false` 等、四类故障族可检出 | 四个 CI token 无只读外置注入接口；需由 CI 以只读方式喂入 ledger，且不得由 JVM 自证 | 5 |
+| `PendingWAL` 生产派发 | 纯 JVM 500 次取消 0 半状态、冷启动 unknown 不重放、300 次点杀 | 未接主循环工具派发、无跨会话分片压测；需派发接线 + 多会话并发 | 4 |
+| 缓存版本口径 | `TOOL_SCHEMA_VERSION` 显式版本标签 + 会话级隔离（1,000 次切换注入） | 不是工具 schema 的实时哈希，schema 变更需手动递增；需接入 `DomainToolIndex.schema_sha256` | 3 |
+| 头锚信任根 | 文件落盘 + 冷启动校验 + 注释已同步 | 仍是同进程文件、非 Keystore 根；见 D 类 | 4/5 |
+| 缓存作用域真机验证 | 会话级缓存隔离单测、1,000 次切换 0 泄漏 | 无真机多会话并发注入；需双会话交错回放 | 3 |
+
+## F. Release 与签名
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| 滚动 debug 构建 | `latest-build` prerelease 随 `main` 的 push 自动更新；本次汇总时对应代码提交 `f85690c`，含 `app-github-debug.apk` | debug 签名、仅用于安装体验；同名 tag 随每次 push 滚动覆盖，以页面显示的提交号为准，不是版本化交付 | 收尾 C |
+| 正式签名 Release | `release` job 已定义（`assembleGithubRelease` + `gh release create`） | 触发条件为 `refs/tags/v*`，且需 4 个 secrets：`MINIS_STORE_BASE64` / `MINIS_STORE_PASSWORD` / `MINIS_KEY_ALIAS` / `MINIS_KEY_PASSWORD`；**未注入、未验证可用，故不打正式 tag、不写签名版链接**。现有 `v2.2.22` 为 debug 签名体验版 | 收尾 C |
+
+---
+
+## G. 已闭环的 CI 证据（避免把例外误读成失败）
+
+最终基线提交 `f85690c29ca5c4faf26eca22f710a6d3def1650a`，`build` 运行 `48574162164`（`completed / success`）：`assemble`、`unit-tests`（全量）、`evals`、`audit`、`device-smoke` 全部通过；`secret-scan` / `mcp-protocol` / `web-toolchain` 三个独立工作流通过；`release` 按条件跳过。该运行对**全仓库**执行编译与全量 JVM 单测，因此板块 1–5 的所有 Kotlin 改动都在同一次全绿运行中验证。
+
+| 板块 | 代码提交 | 独立 build run | 备注 |
+|---|---|---|---|
+| 2 上下文工程 | `4fc9533` / `82c83fd` | `48552029413` | 首次 `d908c97` 两条源码级断言失败，收窄跨行/转义匹配后全绿 |
+| 3 工具系统 | `7f8bf91` | `48561521600` | 首次 `5b1c96d` 前驱链期望与旧接线断言失败，修正后全绿 |
+| 4 审计与安全边界 | `8d905e5` | `48565673836` | 一次全绿 |
+| 5 沙盒与 Linux 运行时 | `f85690c` | `48574162164` | 两轮修正：反引号函数名含 `/` 编译失败；重排注入改写回 seq 隐藏缺陷 |
+
+板块 1 的复核发生在上述记录之前，由 `main` 的统一 CI 验证，最终同样被 `48574162164` 覆盖。各板块的历史修正轮次与本地静态核对细节见 `DELIVERY.md` 对应章节。
+
+**结论**：以上 A–F 类均未完成或不可由本轮代码闭环；G 类只证明「已写进 `main` 的代码能编译、能过全量单测与门禁」，不证明任何真机、真实模型或签名发布结论。
