@@ -400,8 +400,9 @@ REAUTH_REQUIRED` 单飞机：
 
 ### 本轮新增薄弱点
 
-- **刷新协调器只覆盖继承基类的 manager**：XAI / WorkBuddy 各自 override 绕过基类接线，
-  OpenAI / OpenRouter 虽被覆盖但无跨进程锁、无 DPoP 绑定；状态仅在内存，重启清空。
+- **刷新协调器覆盖所有 manager**：基类接线覆盖 Claude / Gemini / Copilot / Kimi / OpenAI / OpenRouter；
+  xAI 的 override 已按同一 `begin / recordSuccess / recordFailure` 接线；WorkBuddy 的 `refresh()` 用 per-instance
+  `Mutex` 串行化。剩余限制是状态仅在内存（重启清空），且没有跨进程锁与 DPoP 绑定。
 - **429 分类器未改 parser**：`HttpErrorClassifier` 与 SSE 流解析器仍各自构造 `LLMError`，
   运行时 `httpStatus` / `RateLimited` 差异仍在；本轮只做分类与决策，不做重接线。
 - **配额预检读的是展示态快照**：`QuotaStore.modelView()` 可能 stale；平台预算「只是告警」

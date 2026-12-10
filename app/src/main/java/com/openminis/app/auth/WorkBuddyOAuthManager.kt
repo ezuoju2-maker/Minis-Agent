@@ -92,12 +92,18 @@ class WorkBuddyOAuthManager(
         throw Exception("WorkBuddy 登录超时，请重试")
     }
 
+    private val refreshMutex = kotlinx.coroutines.sync.Mutex()
+
     suspend fun refresh(): WorkBuddyApi.Account? = withContext(Dispatchers.IO) {
-        val account = loadAccount(context, instanceId) ?: return@withContext null
-        val refreshed = WorkBuddyApi.refreshAccessToken(account) ?: return@withContext null
-        val withSession = refreshed.copy(conversationId = account.conversationId)
-        saveAccount(context, instanceId, withSession, ProviderRepository(context.applicationContext))
-        withSession
+        // Serialise refreshes: two callers rotating the same refresh token would
+        // make the second one look like a dead login.
+        refreshMutex.withLock {
+            val account = loadAccount(context, instanceId) ?: return@withLock null
+            val refreshed = WorkBuddyApi.refreshAccessToken(account) ?: return@withLock null
+            val withSession = refreshed.copy(conversationId = account.conversationId)
+            saveAccount(context, instanceId, withSession, ProviderRepository(context.applicationContext))
+            withSession
+        }
     }
 
     override suspend fun validAccessToken(): String? {

@@ -78,7 +78,7 @@ abstract class OAuthManager(
                 .joinToString("") { "%02x".format(it) }
 
         /** Content-free refresh-token version for the board-12 coordinator; never the token itself. */
-        private fun tokenVersionOf(raw: String): String =
+        internal fun tokenVersionOf(raw: String): String =
             if (raw.isEmpty()) "" else MessageDigest.getInstance("SHA-256")
                 .digest(raw.toByteArray())
                 .joinToString("") { "%02x".format(it) }

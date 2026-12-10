@@ -217,6 +217,27 @@ class XAIOAuthManager(context: Context, instanceId: String) : OAuthManager(conte
                 ?: return@withContext false,
         )
         val refresh = stored.optString("refresh_token", "").ifEmpty { return@withContext false }
+        // Same single-flight gate as the base class: a concurrent caller must not
+        // POST a refresh token another caller is already rotating.
+        val coordinator = com.openminis.app.account.contract.TokenRefreshCoordinator
+        val providerKey = "XAIOAuthManager/$instanceId"
+        val begin = coordinator.begin(
+            providerKey = providerKey,
+            tokenVersion = tokenVersionOf(refresh),
+            expiresAtMs = stored.optLong("expire_at", 0L),
+        )
+        Log.i(TAG, coordinator.line(begin))
+        if (!begin.mayProceed) return@withContext false
+        fun fail(kind: com.openminis.app.account.contract.TokenRefreshCoordinator.FailureKind) {
+            Log.i(TAG, coordinator.resultLine(coordinator.recordFailure(
+                providerKey = providerKey,
+                generation = begin.generation,
+                kind = kind,
+                observedTokenVersion = tokenVersionOf(
+                    loadOAuthString("tokens")?.let { runCatching { JSONObject(it).optString("refresh_token", "") }.getOrNull() }.orEmpty(),
+                ),
+            )))
+        }
         try {
             val tokenEndpoint = resolveTokenEndpoint()
             val params = mapOf(
@@ -235,11 +256,17 @@ class XAIOAuthManager(context: Context, instanceId: String) : OAuthManager(conte
             resp.close()
             if (code == 403) {
                 Log.w(TAG, "xAI refresh returned 403 — preserving token (subscription tier issue)")
+                fail(com.openminis.app.account.contract.TokenRefreshCoordinator.FailureKind.SERVER)
                 return@withContext false
             }
             if (code !in 200..299) {
                 Log.e(TAG, "xAI refresh failed: $code")
-                if (isRefreshRejected(code, body, DEFAULT_FATAL_REFRESH_CODES)) markNeedsReauth(refresh)
+                val fatal = isRefreshRejected(code, body, DEFAULT_FATAL_REFRESH_CODES)
+                if (fatal) markNeedsReauth(refresh)
+                fail(
+                    if (fatal) com.openminis.app.account.contract.TokenRefreshCoordinator.FailureKind.INVALID_GRANT
+                    else com.openminis.app.account.contract.TokenRefreshCoordinator.FailureKind.SERVER,
+                )
                 return@withContext false
             }
             val json = JSONObject(body)
@@ -249,9 +276,16 @@ class XAIOAuthManager(context: Context, instanceId: String) : OAuthManager(conte
                 json.put("expire_at", System.currentTimeMillis() + expiresIn * 1000)
             }
             saveTokensJson(json)
+            Log.i(TAG, coordinator.resultLine(coordinator.recordSuccess(
+                providerKey = providerKey,
+                generation = begin.generation,
+                newTokenVersion = tokenVersionOf(json.optString("refresh_token", "")),
+                expiresAtMs = json.optLong("expire_at", 0L),
+            )))
             true
         } catch (e: Exception) {
             Log.e(TAG, "xAI refresh error", e)
+            fail(com.openminis.app.account.contract.TokenRefreshCoordinator.FailureKind.NETWORK)
             false
         }
     }
