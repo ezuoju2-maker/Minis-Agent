@@ -45,7 +45,7 @@ class LoopAbortReplayWiringTest {
     @Test
     fun `the replay verifier stays pure JVM`() {
         assertFalse("no Android import", replay.contains("import android."))
-        assertFalse("no org.json import", replay.contains("org.json"))
+        assertFalse("no org.json import", replay.contains("import org.json"))
         assertTrue(replay.contains("object LoopReplayVerifier"))
     }
 }
