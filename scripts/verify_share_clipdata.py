@@ -32,8 +32,8 @@ DOC = ROOT / "docs/sharing.md"
 FILESHARING = MAIN / "com/openminis/app/share/FileSharing.kt"
 
 EXPECTED_STREAM_SITES = 13
-EXPECTED_COVERED = 2          # 1 pre-existing + 1 wired by board 23
-EXPECTED_MISSING = 11         # known legacy sites, pinned
+EXPECTED_COVERED = 13        # every chooser site now grants ClipData
+EXPECTED_MISSING = 0          # no legacy gap left
 POLICY_VERSION = "board23-1"
 
 # A helper call is equivalent to an inline `clipData = ...`: the helper's
@@ -91,8 +91,8 @@ def main() -> int:
 
     checks = [
         ("13 stream chooser sites", len(sites) == EXPECTED_STREAM_SITES),
-        ("at least 2 covered", len(covered) >= EXPECTED_COVERED),
-        ("no NEW missing site", len(missing) <= EXPECTED_MISSING),
+        ("all 13 covered", len(covered) == EXPECTED_COVERED),
+        ("no missing grant", len(missing) == 0),
         ("ChatSharePreviewScreen wired", any(
             s["file"] == "ChatSharePreviewScreen.kt" and s["covered"] for s in sites)),
         ("LogManagementScreen still covered", any(
@@ -103,7 +103,7 @@ def main() -> int:
          "FLAG_GRANT_READ_URI_PERMISSION" in helper_src
          and "FLAG_GRANT_WRITE_URI_PERMISSION" not in helper_src),
         ("docs/sharing.md exists", bool(doc)),
-        ("doc pins 13 / 2 / 11", all(k in doc for k in ("13", "11 处", "board23-1"))),
+        ("doc pins 13 / 13 / 0", all(k in doc for k in ("13 个", "全部", "board23-1"))),
     ]
     for name, ok in checks:
         print(f"  [{'PASS' if ok else 'FAIL'}] {name}")

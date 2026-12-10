@@ -6,7 +6,7 @@ package com.openminis.app.share.contract
  *
  * Boards 08..22 declared 17 / 18 / 19 / 20 / 21 / 22 / 23 / 24 / 25 / 26 /
  * 27 / 28 / 29 / 30 / 31 capabilities (9..23 PROVIDED, 2 PARTIAL, 6 ABSENT).
- * Declares **32 (24/2/6)** and `requiredGates()` grows from 53 to
+ * Declares **32 (25/1/6)** and `requiredGates()` grows from 53 to
  * **54** (the new gate is `share_clipdata_ci_gate`).
  *
  * SCOPE LINE: board 18 owns backup/migration packages, board 19 owns update
@@ -51,18 +51,18 @@ object ShareSurfaceContract {
 
     const val TAG = "share-surface"
     const val POLICY_VERSION = "board23-1"
-    const val SHARING_DOC_LINES = 99
+    const val SHARING_DOC_LINES = 106
     const val SHARING_DOC_LINES_AT_HEAD = 0
     const val SHARE_MAIN_FILES = 8
     const val CHAT_SHARE_UI_FILES = 11
     const val SHARE_MODULE_FILES = 19
     const val CHOOSER_STREAM_SITES = 13
-    const val CLIPDATA_MISSING_AFTER = 11
+    const val CLIPDATA_MISSING_AFTER = 0
     const val INGRESS_PATTERN_FAMILIES = 11
     const val SENSITIVE_DIRS = 7
     const val PATH_ELEMENTS = 11
-    const val PROVIDED_COUNT = 24
-    const val PARTIAL_COUNT = 2
+    const val PROVIDED_COUNT = 25
+    const val PARTIAL_COUNT = 1
     const val ABSENT_COUNT = 6
 
     enum class Status { PROVIDED, PARTIAL, ABSENT }
@@ -146,10 +146,9 @@ object ShareSurfaceContract {
             "REAL FIX: FileSharing.uriFor() now consults SharePathPolicy and copies any file under 7 sensitive dirs (logs, minis-sessions, minis-global, Backups, updates, ubuntu-rootfs, rpc-attachments) into cacheDir/share before granting a URI — the behaviour its own KDoc already promised",
             residual = "file_provider_paths.xml is deliberately UNCHANGED: it still has 1 <root-path path=\"storage/\"> (Android explicitly discourages root-path [citation:2][citation:12]) and still lists 6 sensitive <files-path> entries. Deleting them would break mounted-folder / SD-card sharing guarded by MountedFileProviderRootTest",
             mitigation = "SharePathPolicy.audit() pins 11 path elements / 1 root-path / 7 sensitive dirs; the copy-on-grant rule closes the practical oversharing path without removing the feature; the XML is exported byte-for-byte so the audit is reproducible"),
-        GapFact(Gap.SHARE_CLIPDATA_COVERAGE, Status.PARTIAL,
-            "REAL FIX: FileSharing.attachStream() sets clipData = ClipData.newRawUri + EXTRA_STREAM + FLAG_GRANT_READ_URI_PERMISSION, and ChatSharePreviewScreen now uses it; a CI verifier blocks regressions [citation:11]",
-            residual = "of 13 EXTRA_STREAM chooser sites, 1 was already covered, 1 is wired by board 23, and 11 legacy sites (CrashFrequencyDetector, LargeContentGuard, FullscreenImageViewer, InlineMediaPlayer, FilePreviewScreen, 2x SessionListScreen, MCPIntegrationsScreen, SkillsManagementScreen, BackupAndRestoreScreen, WebAppActivity) still lack clipData; they were NOT rewritten because each needs a real Kotlin build to verify",
-            mitigation = "verify_share_clipdata.py --strict pins the known 11 and fails only when the count grows; SharePathPolicy.audit() pins 13 / 1 / 12 / 1 / 11"),
+        GapFact(Gap.SHARE_CLIPDATA_COVERAGE, Status.PROVIDED,
+            "FileSharing.attachStream() sets clipData = ClipData.newRawUri + EXTRA_STREAM + FLAG_GRANT_READ_URI_PERMISSION; all 13 EXTRA_STREAM chooser sites call it (CrashFrequencyDetector, LargeContentGuard, ChatSharePreviewScreen, FullscreenImageViewer, InlineMediaPlayer, FilePreviewScreen, 2x SessionListScreen, LogManagementScreen, MCPIntegrationsScreen, SkillsManagementScreen, BackupAndRestoreScreen, WebAppActivity)",
+            mitigation = "verify_share_clipdata.py --strict asserts 13 sites / 13 covered / 0 missing; SharePathPolicy.audit() pins 13 / 1 / 12 / 1 / 0"),
 
         GapFact(Gap.EXTERNAL_CONTENT_ON_SHARE_TEXT, Status.ABSENT,
             "0 hits for UntrustedContent.wrap / <external_content anywhere on the share-ingress path: ChatScreen.kt:537-543 pastes PendingShare.Item.Kind.INLINE_TEXT straight into the composer via setInputText(draft), so it becomes a USER-ROLE message [citation:9][citation:19]",

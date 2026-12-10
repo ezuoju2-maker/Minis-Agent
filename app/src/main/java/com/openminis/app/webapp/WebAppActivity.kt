@@ -397,7 +397,7 @@ class WebAppActivity : ComponentActivity() {
         }
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "text/html"
-            putExtra(Intent.EXTRA_STREAM, uri)
+            com.openminis.app.share.FileSharing.attachStream(this, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         val chooser = Intent.createChooser(

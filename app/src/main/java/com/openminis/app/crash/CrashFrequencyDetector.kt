@@ -499,7 +499,7 @@ object CrashFrequencyDetector {
                 putExtra(Intent.EXTRA_EMAIL, arrayOf(recipient))
                 putExtra(Intent.EXTRA_SUBJECT, subject)
                 putExtra(Intent.EXTRA_TEXT, body)
-                putExtra(Intent.EXTRA_STREAM, attachment)
+                com.openminis.app.share.FileSharing.attachStream(this, attachment)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 this.selector = selector
@@ -524,7 +524,7 @@ object CrashFrequencyDetector {
         return try {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/zip"
-                putExtra(Intent.EXTRA_STREAM, attachment)
+                com.openminis.app.share.FileSharing.attachStream(this, attachment)
                 putExtra(Intent.EXTRA_SUBJECT, subject)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }

@@ -1266,7 +1266,7 @@ private fun shareBackupPackage(context: android.content.Context, file: java.io.F
         )
         val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
             type = "application/octet-stream"
-            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            com.openminis.app.share.FileSharing.attachStream(this, uri)
             putExtra(android.content.Intent.EXTRA_TITLE, file.name)
             addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

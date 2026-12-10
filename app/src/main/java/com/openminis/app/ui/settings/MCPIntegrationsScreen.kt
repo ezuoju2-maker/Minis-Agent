@@ -1156,7 +1156,7 @@ private fun shareMcpServerJson(context: android.content.Context, serverId: Strin
     }
     val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = "application/json"
-        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+        com.openminis.app.share.FileSharing.attachStream(this, uri)
         putExtra(android.content.Intent.EXTRA_SUBJECT, "$safeName-mcp.json")
         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

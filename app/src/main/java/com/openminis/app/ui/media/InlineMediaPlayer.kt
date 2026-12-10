@@ -588,7 +588,7 @@ private fun shareMediaFile(context: android.content.Context, file: File, mime: S
     }
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = mime
-        putExtra(Intent.EXTRA_STREAM, uri)
+        com.openminis.app.share.FileSharing.attachStream(this, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     val chooser = Intent.createChooser(intent, file.name).apply {

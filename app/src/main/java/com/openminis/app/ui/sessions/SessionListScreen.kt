@@ -2924,7 +2924,7 @@ private fun shareSessionExport(context: Context, result: com.openminis.app.share
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = mime
         putExtra(Intent.EXTRA_SUBJECT, result.fileName.substringBeforeLast('.'))
-        putExtra(Intent.EXTRA_STREAM, result.uri)
+        com.openminis.app.share.FileSharing.attachStream(this, result.uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(
@@ -3007,7 +3007,7 @@ private fun exportSession(
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "application/zip"
                 putExtra(Intent.EXTRA_SUBJECT, session.title ?: "Conversation")
-                putExtra(Intent.EXTRA_STREAM, uri)
+                com.openminis.app.share.FileSharing.attachStream(this, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val chooser = Intent.createChooser(

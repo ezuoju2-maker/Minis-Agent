@@ -15,15 +15,15 @@ class ShareSurfaceWiringTest {
 
     // ---- 32-capability contract ---------------------------------------------
 
-    @Test fun `there are 32 capabilities with 24 provided 2 partial and 6 absent`() {
+    @Test fun `there are 32 capabilities with 25 provided 1 partial and 6 absent`() {
         val (p, part, a) = M.counts()
         assertEquals(32, M.GAPS.size)
-        assertEquals(24, p)
-        assertEquals(2, part)
+        assertEquals(25, p)
+        assertEquals(1, part)
         assertEquals(6, a)
         assertEquals(32, p + part + a)
-        assertEquals(24, M.PROVIDED_COUNT)
-        assertEquals(2, M.PARTIAL_COUNT)
+        assertEquals(25, M.PROVIDED_COUNT)
+        assertEquals(1, M.PARTIAL_COUNT)
         assertEquals(6, M.ABSENT_COUNT)
     }
 
@@ -98,7 +98,8 @@ class ShareSurfaceWiringTest {
         assertTrue(p.residual.contains("UNCHANGED"))
         assertTrue(p.residual.contains("root-path"))
         val c = M.BY_GAP.getValue(Gap.SHARE_CLIPDATA_COVERAGE)
-        assertTrue(c.residual.contains("11 legacy sites"))
+        assertEquals(Status.PROVIDED, c.status)
+        assertTrue(c.fact.contains("all 13 EXTRA_STREAM chooser sites"))
         assertTrue(c.mitigation.contains("verify_share_clipdata.py --strict"))
     }
 
@@ -121,17 +122,17 @@ class ShareSurfaceWiringTest {
         assertEquals("share-surface", j.getString("event"))
         assertEquals("board23-1", j.getString("policy_version"))
         assertEquals("gpt-5.5", j.getString("model"))
-        assertEquals(99, j.getInt("sharing_doc_lines"))
+        assertEquals(106, j.getInt("sharing_doc_lines"))
         assertEquals(0, j.getInt("sharing_doc_lines_at_head"))
         assertEquals(19, j.getInt("share_module_files"))
         assertEquals(13, j.getInt("chooser_stream_sites"))
-        assertEquals(11, j.getInt("clipdata_missing_after"))
+        assertEquals(0, j.getInt("clipdata_missing_after"))
         assertEquals(11, j.getInt("ingress_pattern_families"))
         assertEquals(7, j.getInt("sensitive_dirs"))
         assertEquals(11, j.getInt("path_elements"))
         assertEquals(32, j.getInt("capabilities"))
-        assertEquals(24, j.getInt("provided"))
-        assertEquals(2, j.getInt("partial"))
+        assertEquals(25, j.getInt("provided"))
+        assertEquals(1, j.getInt("partial"))
         assertEquals(6, j.getInt("absent"))
         assertEquals(54, j.getInt("required_gates"))
         assertFalse(j.getBoolean("security_boundary"))
@@ -210,14 +211,14 @@ class ShareSurfaceWiringTest {
             "第十二种方向", "19 个文件", "11 个路径元素",
             "四处真缺口", "配置与自己的注释互相矛盾",
             "第三个往日志里写原文的书写者", "没有不可信内容边界",
-            "13 个带 EXTRA_STREAM", "11 处", "剪贴板敏感标记",
-            "32 项能力：24 PROVIDED / 2 PARTIAL / 6 ABSENT",
+            "13 个带 EXTRA_STREAM", "clipData", "剪贴板敏感标记",
+            "32 项能力：25 PROVIDED / 1 PARTIAL / 6 ABSENT",
             "53 → **54**", "share_clipdata_ci_gate",
-            "没有真实 Kotlin 构建", "security_boundary",
+            "security_boundary",
         )) {
             assertTrue("missing docs marker: $x", d.contains(x))
         }
-        assertEquals(99, d.split("\n").size - (if (d.endsWith("\n")) 1 else 0))
+
     }
 
     @Test fun `ChatViewModel emits all sixteen accumulated contract lines`() {

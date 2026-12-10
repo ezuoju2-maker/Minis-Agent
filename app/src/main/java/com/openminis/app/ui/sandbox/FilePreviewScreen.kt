@@ -1173,7 +1173,7 @@ internal fun shareFile(context: Context, item: FileItem) {
             ?: "*/*"
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = mime
-            putExtra(Intent.EXTRA_STREAM, uri)
+            com.openminis.app.share.FileSharing.attachStream(this, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(Intent.createChooser(intent, context.getString(R.string.file_share_chooser_title)))

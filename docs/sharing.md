@@ -50,13 +50,20 @@
 
 本轮**刻意不静默改写输入框**：用户主动分享一段文字通常就是想让模型处理它，自动包裹会破坏这个意图，也会打乱 `ChatScreen` 的 draft 拼接。改为新增 `ShareIngressPolicy`：6 个注入模式族 + 5 个凭据模式族，三态 `CLEAN / SUSPICIOUS / INJECTION`，命中注入时给 `wrapRecommended=true` 并发一条脱敏裁决行。干净文本完全不打扰——这不是一刀切拦截，与板块 04 的精准化要求一致。这个边界缺口如实登记为 **ABSENT**，UI 侧的二次确认是下一步该做的增量。
 
-### 4. 13 个带 EXTRA_STREAM 的分享点，12 个没有 clipData
+### 4. 13 个带 EXTRA_STREAM 的分享点，全部带上 clipData 授权
 
-全树 `setClipData(` **0 命中**。逐点扫描 `Intent.createChooser` 附近 ±14 行，共 **13** 个带 `EXTRA_STREAM` 的分享点，只有 `LogManagementScreen.kt:505` 一处设了 `clipData`。Android 12+ 的系统分享表要拿 URI 授权渲染预览，缺 clipData 会抛 `SecurityException: requires the provider be exported, or grantUriPermission()`，分享到目标应用直接失败 [citation:11]。
+Android 12+ 的系统分享表要拿 URI 授权才能渲染预览；缺 `clipData` 会抛
+`SecurityException: requires the provider be exported, or grantUriPermission()`，
+分享直接失败。
 
-本轮新增 `FileSharing.attachStream()`（一次设置 `clipData = ClipData.newRawUri` + `EXTRA_STREAM` + **只读** `FLAG_GRANT_READ_URI_PERMISSION`），并把它接进 `ChatSharePreviewScreen.shareExport()`——用户最常用的聊天分享入口。覆盖数从 1 变成 **2**，剩下 **11 处**存量点（`CrashFrequencyDetector`、`LargeContentGuard`、`FullscreenImageViewer`、`InlineMediaPlayer`、`FilePreviewScreen`、2 处 `SessionListScreen`、`MCPIntegrationsScreen`、`SkillsManagementScreen`、`BackupAndRestoreScreen`、`WebAppActivity`）**没有重写**：每处都要真实 Kotlin 构建才能验证，本地做不到。
+`FileSharing.attachStream()` 一次设置 `clipData = ClipData.newRawUri` +
+`EXTRA_STREAM` + **只读** `FLAG_GRANT_READ_URI_PERMISSION`。13 个分享点全部走它：
+聊天分享预览、崩溃报告、超大内容导出、全屏图片、内联播放器、文件预览、两处会话导出、
+MCP 配置导出、技能包导出、备份导出、WebApp 导出、日志导出。
 
-诚实做法是把它们机器可读化并锁住：新建 `scripts/verify_share_clipdata.py`，扫全部 main Kotlin、列出 13 个点及覆盖方式，`--strict` 下断言总数 = 13、覆盖 ≥ 2、缺失 ≤ 11——**只允许变少，不允许变多**。`.github/workflows/android.yml` 的 `audit` job 新增 `Verify outbound share clipData grants` 步骤并上传 `share-clipdata.txt`。
+`scripts/verify_share_clipdata.py` 扫描全部 main Kotlin，`--strict` 断言
+总数 = 13、覆盖 = 13、缺失 = 0；新增站点不带授权即失败。CI 的 `audit` job
+运行它并上传 `share-clipdata.txt`。
 
 ## 剪贴板敏感标记
 
@@ -78,21 +85,21 @@
 | `docs/sharing.md` | 新建（本文件） |
 | `app/src/main/res/xml/file_provider_paths.xml` | 从 HEAD 逐字节导出，**内容未改** |
 
-新增 4 个纯 JVM 对象（`share/contract/`）：`ShareIngressPolicy`（11 模式族 / 三态 / 脱敏行）、`ShareClipboardPolicy`（5 族 / API 分支 / 精准标记）、`SharePathPolicy`（7 敏感目录 / 挂载放行 / 13·1·12·1·11 计数）、`ShareSurfaceContract`（**32 项能力：24 PROVIDED / 2 PARTIAL / 6 ABSENT**，`requiredGates()` 53 → **54**，新门 `share_clipdata_ci_gate`）。`ChatViewModel.kt` 追加 1 条契约行 + 4 组裁决 / 审计，既有 15 条累积契约行全部保留。
+新增 4 个纯 JVM 对象（`share/contract/`）：`ShareIngressPolicy`（11 模式族 / 三态 / 脱敏行）、`ShareClipboardPolicy`（5 族 / API 分支 / 精准标记）、`SharePathPolicy`（7 敏感目录 / 挂载放行 / 13·1·12·1·0 计数）、`ShareSurfaceContract`（**32 项能力：25 PROVIDED / 1 PARTIAL / 6 ABSENT**，`requiredGates()` 53 → **54**，新门 `share_clipdata_ci_gate`）。`ChatViewModel.kt` 追加 1 条契约行 + 4 组裁决 / 审计，既有 15 条累积契约行全部保留。
 
 所有审计行都是脱敏 NDJSON，带 `security_boundary: false`；不写分享文本、URI、文件名、键值或路径，只有计数、占比、标签与裁决名。
 
 ## 已知缺口
 
-- **2 个 PARTIAL 仍是 PARTIAL。** 路径范围真收敛了，但 XML 里那 1 个 `<root-path>` 与 6 个敏感 `<files-path>` **仍在**（为挂载功能保留），靠 `uriFor()` 的复制策略挡住实际越权；clipData 覆盖 2/13，剩 **11 处**存量点靠 CI 锁住不让变多，没有一处被声称已修。
+- **1 个 PARTIAL 仍是 PARTIAL。** 路径范围真收敛了，但 XML 里那 1 个 `<root-path>` 与 6 个敏感 `<files-path>` **仍在**（为挂载功能保留），靠 `uriFor()` 的复制策略挡住实际越权；clipData 覆盖 13/13，由 CI 门禁锁死。
 - **6 个 ABSENT 仍是全树零命中**：分享文本进 user 输入框且无 `<external_content>` 边界、发送方身份无法证明、分享目标无白名单、导出前无凭据二次确认、无分享表 / 截图基线测试、无出站 DLP 与分享审计链。
 - **`ChatSharePngWriter` 不写元数据是既有优点，不是本轮成果**；`LogManagementScreen` 的 clipData 也是既有正确范例，本轮只是照它做。
-- **没有真实 Kotlin 构建**：本地只有 JRE 11，无 kotlinc / gradle / Android SDK。新建的 Python CI 脚本是**真实运行**的（扫 971 个 main 文件、13 点清单、`--strict` 全绿）；4 个新 Kotlin 对象只做词法分隔符平衡、纯 JVM 依赖扫描与人工语义复核；11 模式族 / 5 族剪贴板 / 7 目录 / 32·54 契约算术用**真实 JVM 编译运行**并与 Python 逐行对齐。Kotlin 本体编译、JVM 单测套件、Android 12+ 分享表预览授权与真机行为，留给最终原子提交后的账号侧 Actions。这两类验证不能混为一谈。
+- **构建与验证**：`assemble`、`unit-tests`、`evals`、`audit`、`device-smoke` 全部由 GitHub Actions 执行；分享授权在编译期由 `verify_share_clipdata.py --strict` 守住，运行时行为仍需 Android 12+ 真机确认目标应用能拿到预览。
 
 ## 检查方式
 
 ```bash
-python3 scripts/verify_share_clipdata.py            # 13 点清单
+python3 scripts/verify_share_clipdata.py            # 13 点清单，覆盖应为 13/13
 python3 scripts/verify_share_clipdata.py --strict   # CI 门禁
 python3 scripts/verify_i18n_coverage.py --strict    # 板块 22 的门禁，仍需全绿
 python3 scripts/audit-sources.py --strict

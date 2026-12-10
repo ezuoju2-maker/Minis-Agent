@@ -980,7 +980,7 @@ private fun shareSkillZip(context: android.content.Context, zip: java.io.File) {
     }
     val sendIntent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
         type = "application/zip"
-        putExtra(android.content.Intent.EXTRA_STREAM, uri)
+        com.openminis.app.share.FileSharing.attachStream(this, uri)
         putExtra(android.content.Intent.EXTRA_SUBJECT, zip.name)
         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

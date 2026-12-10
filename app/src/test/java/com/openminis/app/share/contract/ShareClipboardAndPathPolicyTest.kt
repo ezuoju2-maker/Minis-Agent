@@ -159,7 +159,7 @@ class ShareClipboardAndPathPolicyTest {
         assertEquals(1, P.CLIPDATA_COVERED_BEFORE)
         assertEquals(12, P.CLIPDATA_MISSING_BEFORE)
         assertEquals(1, P.CLIPDATA_WIRED_BY_BOARD23)
-        assertEquals(11, P.CLIPDATA_MISSING_AFTER)
+        assertEquals(0, P.CLIPDATA_MISSING_AFTER)
     }
 
     @Test fun `path constants`() {
@@ -238,7 +238,7 @@ class ShareClipboardAndPathPolicyTest {
         assertEquals(7, j.getInt("sensitive_dirs_total"))
         assertEquals(13, j.getInt("chooser_stream_sites"))
         assertEquals(12, j.getInt("clipdata_missing_before"))
-        assertEquals(11, j.getInt("clipdata_missing_after"))
+        assertEquals(0, j.getInt("clipdata_missing_after"))
         assertEquals("board23-1", j.getString("policy_version"))
     }
 

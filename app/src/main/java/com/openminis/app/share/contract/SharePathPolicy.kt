@@ -56,7 +56,7 @@ object SharePathPolicy {
     const val CLIPDATA_COVERED_BEFORE = 1
     const val CLIPDATA_MISSING_BEFORE = 12
     const val CLIPDATA_WIRED_BY_BOARD23 = 1
-    const val CLIPDATA_MISSING_AFTER = 11
+    const val CLIPDATA_MISSING_AFTER = 0
     const val MAX_COPY_BYTES = 1L * 1024 * 1024 * 1024
     const val SAFE_NAME_MAX = 80
 
