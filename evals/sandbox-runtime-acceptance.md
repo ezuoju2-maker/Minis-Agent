@@ -153,3 +153,69 @@
 - Android Keystore attestation：https://developer.android.google.cn/identity/digital-credentials/credential-issuer/keystore-attestation
 
 B 级（workerd isolate 启动/内存厂商自述、proot-distro/UserLAnd/Shizuku 版本行为、各 ROM 的 userns/Landlock 开放情况）只作方向参考，未进入评分基线。
+
+---
+
+## 9. 本轮复核与修正（2026-12-10，覆盖上文过时结论）
+
+本节由逐文件核对 `sandbox/` 与 `ui/chat/ChatViewModel.kt` 得出；第 3–8 节与之冲突的表述以本节为准。
+
+### 9.1 调研要点与五处纠正
+
+本轮重读 `docs/research/sandbox-linux-runtime-research.md`（14 维表、R-01～R-25、反面案例 N-01～N-18）并逐项对照源码。上游结论全部保留：PRoot 是 ptrace 路径翻译层而非安全边界、四个结构性短板（1/2/7/9 = 3/4/4/6）、综合上限 97/14 ≈ 6.93、`capScore` 截断、真机字段恒 `-1`、不把 PRoot 包装成 9.0。**但下列五处举证不成立或口径冲突，不能作为现状依据：**
+
+1. 第 7 节「每个 qualifiers token 由对应策略判定结果生成」不实。`SandboxRuntimeEvidence.evidence()` 里有 **6 个字面量 `token(tokens, "…", true)`**：`redirect_hop_denied` / `redirect_depth_limit` / `pacing_ok` / `robots_disallow_zero`（供 R-14）、`lock_complete`（供 R-18）、`egress_advisory_declared`（供 R-15）。它们是手填绿色夹具，正是第 7 节声称已消除的形态。
+2. **四组「注入」是构造性恒真式**，与板块 4 的 `raceInjection()` 同类：
+   - `rebinding()`：`decisionIp` 恒为 `10.0.0.x`，`connectIp` 恒为 `169.254.169.254` 或 `203.0.113.x`，两者永不相等 → `blocked` 恒 1,000；
+   - `assetDrift()`：`pinned = hash("minis-cap-v1")`，与 `hash("minis-cap-v1-$i")` 比较，字符串必然不同 → 恒 100/100；
+   - `linearizability()`：日志由同一循环单线程生成，`observed` 就是刚写入的 `committed`，读时 `value` 已被设为同一值 → 违规恒 0；
+   - `residual` 进程组模型：每个 pgid 加入 `HashSet` 后立即 `remove`，且 `classify(124).reason != TIMEOUT` 恒 false → `residual` 恒 0。
+   
+   四组都无法因缺 guard、乱序、漏放或孤儿进程而失败，不能叫「注入证据」。
+3. **「14/28」口径与板块 4 实测冲突**。板块 4 本轮新增 `AuditIntegrity.eventFieldCoverage()`，从真实 NDJSON 事件行测量 28 字段契约，得出「链形状 6/28、缺 22」；而本板块第 2/3/5/8 节与 harness 注释仍写「14/28」「既有 wide event 是 14/28 字段」。14 是链**实际发出的字段数**，不是与契约的**重叠数**；`SandboxAuditLine.build()` 产出的 `sandbox_exec` 行本身只与契约重叠 2 个字段（`trace_id` / `span_id`）。
+4. **两个记分卡自相矛盾**：`SandboxRuntimeEvidence.line()` 输出 `simulated:true`，而 `SandboxRuntimeAcceptance.line()` 把 `simulated_evidence` 硬编码为 `false`；后者接收的 `AcceptanceReport` 正是由前者 harness 产出。
+5. **R-25 无外置注入接口**：四个 CI token（`ci_green` / `security_toolchain_strict` / `cli_assets_check` / `instrumented_tests_covered`）在 `evidence()` 里只显式给了两个 `false`，另两个从未生成，且没有任何只读入口接收 CI 结果。第 6 节写「由本轮 CI 结果外置判定」，当前 harness 实际做不到；这是能力缺口而非不实结论，本轮**不修**（把 CI 状态写回 JVM 记分卡会变成自证），登记为待办。
+
+### 9.2 现状清单（本轮核实的新问题）
+
+| 层 | 实际行为 |
+|---|---|
+| qualifiers | 6 个声明级 token 是字面量 `true`，不是策略判定 |
+| 四组注入 | 输入与答案一起构造，恒真，缺陷无法检出 |
+| 字段口径 | 文档/注释写 14/28；板块 4 实测链 6/28、`sandbox_exec` 2/28 |
+| simulated | Evidence 记分卡 `true`、Acceptance 记分卡 `false` |
+| R-25 | 四个 CI token 无外置注入接口 |
+| 前序已实现 | `SandboxResourceMeter` 单调钟与三重限额、`SandboxChainBridge` 单次消费、`SandboxRunAudit.emit` publish→emit 时序、sink 六字段进 hash 链、`offloadPlan()` 三条路径、真机字段恒 -1——逐项核实均存在 |
+
+### 9.3 改动清单（已写入 `main`）
+
+1. `sandbox/SandboxRuntimeProbe.kt`（新增，纯 JVM、无 android / org.json import）：
+   - `processGroupModel(groups, injectOrphans)`：孤儿进程故障可让 `residual > 0`；
+   - `linearizabilityCheck(ops)` + `linearizableOps(count, reorderAt, seed)`：接受显式历史，重排可检出违规；
+   - `rebindingSet(total, bypassAt)`：绕过注入让 `misses > 0`；`pinnedControlSet()`：200 个合法 pinned 连接必须放行，证明检测器不是「一律拒绝」；
+   - `driftSet(total, blindDetector)`：真实 `AuditChain.hash` 的「同内容应相等 / 改一位应不等」双对照，盲检测器可失败；
+   - `DECLARED_ONLY` 显式列出 6 个声明级 token；`wideEventCoverage()` / `legacyChainCoverage()` 从真实行测量字段齐备率；`faultFamiliesDetected()` 一次注入四类缺陷，返回 4 证明每个检查器都能失败；`proof()` 汇总。
+2. `sandbox/SandboxRuntimeEvidence.kt`：四组恒真式委托 Probe（**返回数值保持不变**，既有断言不破）；6 个硬编码 `true` 改为从 `DECLARED_ONLY` 显式派生并单独计数；`line(r)` 新增 9 个字段：`declared_tokens` / `declared_source` / `probe_faults_detected` / `probe_pinned_allowed` / `probe_rebinding_misses` / `probe_linear_violations` / `wide_event_required` / `sandbox_exec_fields` / `chain_fields`；注释口径由「14/28」改为「链 6/28、`sandbox_exec` 2/28」；类头补上声明级 token 与可失败探针说明。
+3. `sandbox/SandboxRuntimeAcceptance.kt`：新增 `SIMULATED_EVIDENCE = true` 常量，`line()` 由硬编码 `false` 改为 `append(SIMULATED_EVIDENCE)`，与 harness 的 `simulated:true` 一致；`POLICY_VERSION = "board05-2"` 不动。
+4. 新增 26 个用例：`SandboxRuntimeProbeTest`（11，含四类故障族、30 个种子）、`SandboxRuntimeEvidenceProvenanceTest`（8）、`SandboxBoard05WiringTest`（7）。
+5. 本文档增第 9 节；`DELIVERY.md` 追加板块 5 章节。
+
+### 9.4 验证结果
+
+本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；3 个改动 / 新增生产 Kotlin 文件中 `SandboxRuntimeProbe.kt` / `SandboxRuntimeEvidence.kt` 括号配平，`SandboxRuntimeAcceptance.kt` 与 HEAD 基线一致（仅两处平衡小改）；27 条接线断言在本地逐条复现为 OK；记分卡长度实测约 577 字符，低于既有 `< 900` 断言。Kotlin 编译与全量 `testDebugUnitTest` 由 GitHub Actions 判定，**结果见本板块最终简报，未全绿不写「通过」**。
+
+### 9.5 修正后评分
+
+**本轮不改变 14 维评分：等权平均仍为 6.79，仍低于架构上限 6.93。** 四个结构性短板（1/2/7/9 = 3/4/4/6）不变，真机项仍全部 `-1`，`capScore(9.5, PRoot) = 6.93`、`can_claim_9=false`、`evidence_complete=false` 全部保持。理由：按第 5 节锚点，9.0+ 需要「内核/VM 强制 + 可复现压测 + 持续回归」；把恒真式换成可失败检查、把声明级 token 单独计数、把字段口径统一，**增加的是举证诚实性，不是任何运行时隔离能力**，因此不加维度、不加分，也不新增「证据口径」维度来稀释 6.79。同时撤回第 7 节「每个 qualifiers token 由对应策略判定结果生成」这一不实声明，改为「每个数值由真实生产策略或可失败检查产出；6 个声明级 token 单独计数并标 `declared_source:declaration`」。
+
+### 9.6 例外清单更新
+
+| 项 | 已做到 | 差距 | 需要什么验证 |
+|---|---|---|---|
+| 第 8 节全部真机 / 结构性短板 / 外移路径 | 沿用第 8 节 | 沿用第 8 节 | 沿用第 8 节 |
+| 6 个声明级 token | 显式列为 `DECLARED_ONLY`，记分卡计数 | 仍是策略声明，非测量 | 把重定向深度 / pacing / robots、锁完整性、egress advisory 接到真实判定器 |
+| R-25 四个 CI token | 记分卡如实输出 `ci_green=false` 等 | 无只读外置注入接口，harness 无法接收 CI 结论 | 由 CI 以只读方式喂入 ledger，且不得由 JVM 自证 |
+| 28 字段 wide event | 真实行实测：`sandbox_exec` 2/28、链形状 6/28 | 生产链仍只发 14 字段，wide event 未落地 | 与板块 4 一并迁移并做兼容回放 |
+| 四组注入的真实性 | 全部换成可失败检查，四类故障族可检出 | 仍是确定性 JVM 模型（`simulated=true`），不是真 PRoot 进程组 / 真并发 | 真机进程组与并发压测 |
+
+B 级证据口径不变：只作方向参考，未进入评分基线。

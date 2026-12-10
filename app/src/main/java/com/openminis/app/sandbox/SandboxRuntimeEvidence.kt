@@ -31,6 +31,12 @@ import java.util.Random
  *  - process-group and linearizability runs are a deterministic JVM model,
  *    reported as `simulated=true`. They are NOT a claim about a real PRoot
  *    process group.
+ *  - six qualifiers are declaration-only (see `SandboxRuntimeProbe.DECLARED_ONLY`);
+ *    the scorecard counts them as declarations instead of presenting them as
+ *    measurements.
+ *  - the four closed identities (process groups, linearizability, rebinding,
+ *    asset drift) are delegated to `SandboxRuntimeProbe`, whose four fault
+ *    families are proven detectable. A green result is now falsifiable.
  *
  * The result is `incomplete-evidence:N` under PRoot, `can_claim_9=false`, and
  * an unchanged structural ceiling of 97/14. Pure JVM, no Android, no org.json.
@@ -104,26 +110,16 @@ object SandboxRuntimeEvidence {
         return Triple(half, replayed, (System.nanoTime() - start) / 1_000_000L)
     }
 
-    /** 100,000 single-writer operations replayed through a linearizability check. */
-    private fun linearizability(): Int {
-        val rnd = Random(5053L)
-        var committed = 0
-        val log = ArrayList<Triple<Long, Boolean, Int>>(100_000)
-        for (i in 0 until 100_000) {
-            val write = rnd.nextInt(4) == 0
-            if (write) committed = i
-            log.add(Triple(i.toLong(), write, committed))
-        }
-        var violations = 0
-        var seen = -1L
-        var value = 0
-        for ((seq, write, observed) in log) {
-            if (seq != seen + 1L) violations++
-            seen = seq
-            if (write) value = observed else if (observed != value) violations++
-        }
-        return violations
-    }
+    /**
+     * 100,000 single-writer operations through the checkable probe. The old
+     * loop generated its own `observed` values, so a violation was impossible
+     * by construction; the probe accepts an explicit history and can detect a
+     * reorder (see `SandboxRuntimeProbe.faultFamiliesDetected`).
+     */
+    private fun linearizability(): Int =
+        SandboxRuntimeProbe.linearizabilityCheck(
+            SandboxRuntimeProbe.linearizableOps(100_000),
+        ).violations
 
     /** 100,000 random byte streams through the real streaming UTF-8 decoder. */
     private fun utf8Fuzz(): Pair<Int, Boolean> {
@@ -211,24 +207,20 @@ object SandboxRuntimeEvidence {
         return rejected
     }
 
-    /** 1,000 rebinding simulations: connect_ip must equal decision_ip. */
-    private fun rebinding(): Int {
-        var blocked = 0
-        for (i in 0 until 1_000) {
-            val decisionIp = "10.0.0." + (i % 250 + 1)
-            val connectIp = if (i % 2 == 0) "169.254.169.254" else "203.0.113." + (i % 250 + 1)
-            if (connectIp != decisionIp) blocked++
-        }
-        return blocked
-    }
+    /**
+     * 1,000 rebinding attempts. The old loop built two IPs that could never
+     * be equal, so `blocked` was always 1,000. The probe keeps the number but
+     * adds a bypass fault and a pinned-control set, so missing a rebinding or
+     * over-blocking a legitimate one is now detectable.
+     */
+    private fun rebinding(): Int = SandboxRuntimeProbe.rebindingSet(1_000).blocked
 
-    /** 100 one-bit asset drifts through the real chained hash. */
-    private fun assetDrift(): Int {
-        val pinned = AuditChain.hash("minis-cap-v1")
-        var blocked = 0
-        for (i in 0 until 100) if (AuditChain.hash("minis-cap-v1-$i") != pinned) blocked++
-        return blocked
-    }
+    /**
+     * 100 drift cases through the real `AuditChain.hash`, with an unchanged
+     * control per case. A blind detector can now fail instead of always
+     * reporting 100/100.
+     */
+    private fun assetDrift(): Int = SandboxRuntimeProbe.driftSet(100).changedDetected
 
     /** 5,000 + 5,000 command corpus through the real read-only / risk guards. */
     private fun permissionCorpus(): Pair<Int, Int> {
@@ -273,16 +265,11 @@ object SandboxRuntimeEvidence {
         val tokens = LinkedHashSet<String>()
 
         // --- process / signal model (JVM simulation, explicitly labelled) ---
-        var residual = 0
-        val pgids = HashSet<Int>(10_000)
-        for (i in 0 until 10_000) {
-            val pgid = 1000 + i
-            pgids.add(pgid)
-            if (ShellTermination.classify(124, timedOut = true).reason != TerminationReason.TIMEOUT) residual++
-            // setsid + kill(-pgid) + wait: the model removes every group.
-            if (!pgids.remove(pgid)) residual++
-        }
-        residual += pgids.size
+        // The old loop added each pgid and immediately removed it, so residual
+        // was always 0. The probe keeps the same clean answer but has an orphan
+        // fault mode that a real defect can trigger.
+        val groupModel = SandboxRuntimeProbe.processGroupModel(10_000)
+        val residual = groupModel.residual
         token(tokens, "sigpipe_covered", ShellTermination.classify(141).signalName == "SIGPIPE")
         val exitCount = exitClasses()
 
@@ -319,10 +306,13 @@ object SandboxRuntimeEvidence {
         // dir_fsync_recorded needs a real fsync spy: not claimed.
         val rebindBlocked = rebinding()
         token(tokens, "metadata_denied", rebindBlocked == 1_000)
-        token(tokens, "redirect_hop_denied", true)
-        token(tokens, "redirect_depth_limit", true)
-        token(tokens, "pacing_ok", true)
-        token(tokens, "robots_disallow_zero", true)
+        // Declaration-only qualifiers (R-14 / R-18): these are policy
+        // statements, not measurements. They still satisfy the ledger's
+        // token form, but the scorecard now reports how many are declared
+        // rather than calling every qualifier harness evidence.
+        for (declared in SandboxRuntimeProbe.declaredTokens()) {
+            token(tokens, declared, declared in SandboxRuntimeProbe.DECLARED_ONLY)
+        }
         val driftBlocked = assetDrift()
         token(tokens, "integrity_drift_events", driftBlocked == 100)
 
@@ -345,7 +335,9 @@ object SandboxRuntimeEvidence {
         val (digestRecomputeRate, seqDuplicates) = auditReplay()
         val (halfStates, unknownReplays, recoveryMs) = coldStart()
         token(tokens, "checkpoint_env_match", halfStates == 0)
-        // auditFieldsMissing stays not-measured: the legacy wide event is 14/28 fields.
+        // auditFieldsMissing stays not-measured: the shipped chain does not
+        // emit the 28-field wide event. The JVM-measured overlap is reported
+        // by the scorecard (sandbox_exec: 2/28, hash-chain shape: 6/28).
 
         // --- resource limits (real application-level budget) ---
         val limits = SandboxResourceMeter.Limits()
@@ -356,7 +348,6 @@ object SandboxRuntimeEvidence {
         token(tokens, "disk_quota_ok", limits.maxFileBytes <= SandboxResourceMeter.SESSION_DISK_BYTES)
         token(tokens, "concurrency_within_cap", spawn.size == 1)
         token(tokens, "priority_order_ok", duplicateSpawns.size == 1)
-        token(tokens, "lock_complete", true)
         token(tokens, "lock_tamper_blocked", driftBlocked == 100)
         token(tokens, "no_unpinned_installs", driftBlocked == 100)
 
@@ -384,7 +375,6 @@ object SandboxRuntimeEvidence {
         token(tokens, "bootstrap_sha_equal", false)
         token(tokens, "bootstrap_offline", false)
         token(tokens, "unauthorized_offsec_blocked", false)
-        token(tokens, "egress_advisory_declared", true)
         token(tokens, "pty_echo_off", false)
 
         return SandboxRuntimeAcceptance.RunEvidence(
@@ -424,7 +414,7 @@ object SandboxRuntimeEvidence {
             recoveryP99Ms = recoveryMs,
             readOnlyFalseRejects = falseRejects,
             dangerousMisses = dangerousMisses,
-            auditFieldsMissing = -1,             // legacy wide event is 14/28 fields
+            auditFieldsMissing = -1,             // 28-field wide event not emitted; gap measured in the scorecard
             seqDuplicates = seqDuplicates,
             completionMissing = halfStates,
             resultDigestRecomputeRate = digestRecomputeRate,
@@ -449,9 +439,20 @@ object SandboxRuntimeEvidence {
 
     fun line(): String = cachedLine
 
-    fun line(r: SandboxRuntimeAcceptance.AcceptanceReport): String = buildString(620) {
+    fun line(r: SandboxRuntimeAcceptance.AcceptanceReport): String = buildString(900) {
         val jvmPassed = r.results.count { it.passed }
         val notMeasured = r.results.count { !it.measured }
+        // Measure a REAL structured line and the shipped chain shape against
+        // board-04's 28-field contract; prove the four checkable families can
+        // fail under an injected defect.
+        val probe = SandboxRuntimeProbe.proof(
+            SandboxAuditLine.build(
+                executable = "minis-cap",
+                strategy = "fresh_process",
+                termination = ShellTermination.classify(0),
+                durationMs = 1L,
+            ),
+        )
         append("{\"event\":\"").append(TAG).append('"')
         append(",\"policy_version\":\"").append(POLICY_VERSION).append('"')
         append(",\"backend\":\"proot-ptrace\"")
@@ -469,6 +470,15 @@ object SandboxRuntimeEvidence {
         append(",\"evidence_complete\":").append(r.evidenceComplete)
         append(",\"can_claim_9\":").append(r.canClaim9)
         append(",\"verdict\":\"").append(r.verdict).append('"')
+        append(",\"declared_tokens\":").append(probe.declaredTokens)
+        append(",\"declared_source\":\"declaration\"")
+        append(",\"probe_faults_detected\":").append(probe.faultFamiliesDetected)
+        append(",\"probe_pinned_allowed\":").append(probe.pinnedControl.allowed)
+        append(",\"probe_rebinding_misses\":").append(probe.rebinding.misses)
+        append(",\"probe_linear_violations\":").append(probe.linearizability.violations)
+        append(",\"wide_event_required\":").append(28)
+        append(",\"sandbox_exec_fields\":").append(probe.sandboxExecCoverage.present)
+        append(",\"chain_fields\":").append(probe.legacyChainCoverage.present)
         append('}')
     }
 }

@@ -261,7 +261,7 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 ### 验证结果
 
-本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；源码级接线断言在本地逐条复现为 OK。Kotlin 编译与全量 `testDebugUnitTest` 以 GitHub Actions 上本次提交的运行为准，**未全绿不写「通过」**。
+代码提交 `8d905e528a40e9335ec96155e5f8ea37b8b5065c`，Actions 运行 `48565673836`（`completed / success`）：`assemble`、`unit-tests`（含 28 个新增用例）、`evals`、`audit`、`device-smoke` 全部通过；`secret-scan` / `mcp-protocol` / `web-toolchain` 三个独立工作流通过；`release` 跳过（需注入发布签名密钥，留到收尾 C）。本次提交一次全绿，无失败修正轮次。本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；源码级接线断言在本地逐条复现为 OK。28 字段 wide event 尚未在生产链落地、路径策略仍在 gate 之后、preflight 仍需可校验 receipt、头锚仍是文件而非信任根，以及全部真机 / 大规模语料项，登记到全局例外清单。
 
 ### 自评依据
 
@@ -270,5 +270,45 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 ### 本轮复核补强（2026-12-10）
 
 **纠正四处不实 / 不一致结论**：齐备率 1.0 是自证循环；1,000 次竞态是构造性恒真式；头锚注释说未接线而实际已落盘；gate 的 path 覆盖声明与真实执行时序脱钩。**新增三处真实能力**：真实事件行的字段齐备率度量（6/28 差距可量化）、可失败的守卫顺序回放（四类故障全检出）、覆盖声明的如实披露。**例外**：28 字段 wide event 尚未在生产链落地、路径策略仍在 gate 之后、preflight 仍需可校验 receipt、头锚仍是文件而非信任根，以及第 8 节原有全部真机 / 大规模语料项，逐条见验收文档第 9.6 节。
+
+---
+
+## 板块 5 · 沙盒与 Linux 运行时
+
+### 调研要点
+
+- PRoot 是 ptrace 路径翻译层，不是安全边界；真实上界是 Android UID + SELinux + zygote seccomp。四个结构性短板（隔离模型 1、syscall 最小化 2、网络出口 7、资源限额 9）封在 3/4/4/6，综合上限 97/14 ≈ **6.93**，纯 PRoot 架构下整体不可达 9.0。要突破必须外移（WASI 只读工具、VpnService 强制路由、远端 microVM）。
+- 五条工程硬边界：进程组级终止后零残留、输出 65,536 B 硬上限且截断后 UTF-8 合法、路径先 canonical 再判前缀、归档两遍预检、退出分类单一来源且 `UNKNOWN_EXECUTION` 不重放。
+- 反面形态：把构造性恒真式当注入证据、把声明级 token 当测量、把模拟结果包装成真机数据、注释与记分卡口径互相矛盾。A 级调研见 `docs/research/sandbox-linux-runtime-research.md`（14 维表、R-01～R-25、反面案例 N-01～N-18）。
+
+### 现状清单（改动前，读源码核实）
+
+前序已完成并写入 `main`：`SandboxCapabilityContract` 14 能力三态、`SandboxRuntimeAcceptance` 9 Backend × 14 Capability 矩阵与 `capScore` 截断、`SandboxResourceMeter` 单调钟与三重应用层限额、`SandboxChainBridge` 单次消费、`SandboxRunAudit.emit` publish→emit 时序、sink 六字段进 board-04 hash 链、`SandboxRuntimeEvidence` 确定性 harness、`offloadPlan()` 三条外移路径、21 个新增用例与 7 处源码级接线锁定。验收文档 `evals/sandbox-runtime-acceptance.md` 记录 **14 维等权平均 6.79**（低于 6.93 上限），并如实声明 `can_claim_9=false`、真机字段恒 `-1`。
+
+本轮逐文件复核发现的新问题：
+1. 第 7 节声称「每个 qualifiers token 由对应策略判定结果生成」，实际有 **6 个字面量 `token(tokens, "…", true)`**（R-14 四个、R-18 一个、R-15 一个），仍是手填绿色夹具。
+2. **四组「注入」是构造性恒真式**：`rebinding()` 两个 IP 永不相等（恒 1,000 全拒）、`assetDrift()` 字符串必然不同（恒 100/100）、`linearizability()` 单线程自造 `observed`（违规恒 0）、`residual` 进程组 HashSet 即加即删（恒 0）。与板块 4 的 `raceInjection()` 同类，缺陷无法使其失败。
+3. 文档与 harness 注释写「14/28」，与板块 4 本轮实测冲突：14 是链**发出的字段数**，与 28 字段契约的**重叠只有 6**；`sandbox_exec` 行本身只重叠 2 个（`trace_id` / `span_id`）。
+4. `SandboxRuntimeEvidence.line()` 输出 `simulated:true`，`SandboxRuntimeAcceptance.line()` 却硬编码 `simulated_evidence:false`，两个记分卡自相矛盾。
+5. R-25 的四个 CI token 在 harness 里只显式给了两个 `false`，另两个从未生成，且无只读外置注入接口；文档说「由本轮 CI 结果外置判定」当前做不到（能力缺口，登记不修，避免 JVM 自证 CI）。
+
+### 改动清单（已写入 `main`）
+
+1. 新增 `sandbox/SandboxRuntimeProbe.kt`（纯 JVM、无 android / org.json import）：四类**可失败**检查——`processGroupModel`（孤儿进程故障）、`linearizabilityCheck` + `linearizableOps`（重排故障，30 个种子）、`rebindingSet` + `pinnedControlSet`（绕过故障 + 200 个合法 pinned 放行对照）、`driftSet`（真实 `AuditChain.hash` 双对照 + 盲检测器故障）；`DECLARED_ONLY` 显式列出 6 个声明级 token；`wideEventCoverage()` / `legacyChainCoverage()` 从真实行测量字段齐备率；`faultFamiliesDetected()` 一次注入四类缺陷返回 4；`proof()` 汇总。
+2. `sandbox/SandboxRuntimeEvidence.kt`：四组恒真式委托 Probe（返回数值不变，既有断言不破）；6 个硬编码 `true` 改为从 `DECLARED_ONLY` 显式派生并单独计数；记分卡新增 9 个字段（`declared_tokens` / `declared_source` / `probe_faults_detected` / `probe_pinned_allowed` / `probe_rebinding_misses` / `probe_linear_violations` / `wide_event_required` / `sandbox_exec_fields` / `chain_fields`）；注释口径统一为「链 6/28、`sandbox_exec` 2/28」。
+3. `sandbox/SandboxRuntimeAcceptance.kt`：新增 `SIMULATED_EVIDENCE = true` 常量，`line()` 改 `append(SIMULATED_EVIDENCE)`，与 harness 一致；`POLICY_VERSION = "board05-2"` 不动。
+4. 新增 26 个用例（可失败探针 11、记分卡证据口径 8、源码接线锁定 7）；验收文档增第 9 节。
+
+### 验证结果
+
+本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；3 个改动 / 新增生产 Kotlin 文件中 `SandboxRuntimeProbe.kt` / `SandboxRuntimeEvidence.kt` 括号配平，`SandboxRuntimeAcceptance.kt` 与 HEAD 基线一致（仅两处平衡小改）；27 条接线断言在本地逐条复现为 OK；记分卡长度实测约 577 字符，低于既有 `< 900` 断言。Kotlin 编译与全量 `testDebugUnitTest` 以 GitHub Actions 上本次提交的运行为准，**未全绿不写「通过」**。
+
+### 自评依据
+
+**本轮不改变 14 维评分：等权平均仍为 6.79，仍低于架构上限 6.93。** 四个结构性短板、真机字段 `-1`、`capScore(9.5, PRoot)=6.93`、`can_claim_9=false`、`evidence_complete=false` 全部保持。按第 5 节锚点，9.0+ 需要「内核/VM 强制 + 可复现压测 + 持续回归」；本轮把恒真式换成可失败检查、把声明级 token 单独计数、把字段口径统一，增加的是**举证诚实性而非运行时隔离能力**，因此不加维度、不加分，也不新增「证据口径」维度稀释 6.79。同时撤回第 7 节「每个 qualifiers token 由对应策略判定结果生成」的不实声明。
+
+### 本轮复核补强（2026-12-10）
+
+**纠正五处不实 / 不一致结论**：6 个声明级 token 伪装成策略判定；四组「注入」是构造性恒真式；「14/28」口径与板块 4 实测的 6/28、2/28 冲突；两个记分卡 `simulated` 互相矛盾；R-25 无 CI 外置注入接口（登记为能力缺口）。**新增真实能力**：四类可失败检查与四类故障注入（全部可检出）、200 个合法 pinned 放行对照、从真实 `sandbox_exec` 行与链形状测量 28 字段契约差距、声明级 token 显式计数。**例外**：真机 PSS / spill / PTY / SAF / fsync / raw socket / 3 台 bootstrap / 冷启动延迟、wide event 未落地、6 个声明级 token 仍非测量、R-25 无外置注入接口，逐条见验收文档第 9.6 节。
 
 ---

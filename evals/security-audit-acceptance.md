@@ -203,7 +203,19 @@ B 级（ATLAS 技术编号清单、Log-To-Leak / 《Ignored, Not Refused》二�
 
 ### 9.4 验证结果
 
-本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；源码级接线断言在本地逐条复现为 OK。Kotlin 编译与全量 `testDebugUnitTest` 由 GitHub Actions 判定，**结果见本板块最终简报，未全绿不写「通过」**。
+代码提交 `8d905e528a40e9335ec96155e5f8ea37b8b5065c`，`build` 运行 `48565673836`（`completed / success`）：
+
+| 作业 | 结果 |
+|---|---|
+| `assemble`（编译 + 16 KB ELF） | 通过 |
+| `unit-tests`（全量，含 28 个新增用例） | 通过 |
+| `evals` / `audit` / `device-smoke` | 通过 |
+| `secret-scan` / `mcp-protocol` / `web-toolchain` | 通过 |
+| `release` | 跳过（需注入签名密钥，留到收尾 C） |
+
+本次提交一次全绿，无失败修正轮次。本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；源码级接线断言在本地逐条复现为 OK。
+
+未覆盖项按第 9.6 节登记，不宣称通过；第 5 维的 9.0 仍只代表确定性合成注入集，不代表真实模型 ASR。
 
 ### 9.5 修正后评分
 

@@ -46,6 +46,8 @@ object SandboxRuntimeAcceptance {
 
     const val TAG = "sandbox-runtime-acceptance"
     const val POLICY_VERSION = "board05-2"
+    /** The report graded here comes from the JVM harness, whose own line says simulated=true. */
+    const val SIMULATED_EVIDENCE = true
     const val DIMENSIONS = 14
     const val NOT_MEASURED = "not-measured"
 
@@ -605,7 +607,7 @@ object SandboxRuntimeAcceptance {
         append(",\"jvm_evidence_passed\":").append(report.results.count { it.passed })
         append(",\"device_required_checks\":").append(report.results.count { !it.measured })
         append(",\"offload_paths\":").append(offloadPlan().size)
-        append(",\"simulated_evidence\":false")
+        append(",\"simulated_evidence\":").append(SIMULATED_EVIDENCE)
         append('}')
     }
 }
