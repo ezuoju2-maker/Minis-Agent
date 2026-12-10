@@ -307,7 +307,6 @@ object SandboxRuntimeEvidence {
         token(tokens, "ansi_valid_utf8", ansiOk)
         // OSC 52 is removed from the output channel, so it cannot reach a clipboard sink.
         token(tokens, "osc52_clipboard_unchanged", ansiOk)
-        token(tokens, "env_keys_only", secretLeaks == 0)
         token(tokens, "truncated", stats.truncated)
         // No spill file and no PSS reading in a JVM harness: deliberately not claimed.
 
@@ -317,7 +316,6 @@ object SandboxRuntimeEvidence {
         val tarRejected = tarFixtures()
         token(tokens, "tar_no_partial_write", tarRejected == 500)
         token(tokens, "tar_rollback_ok", tarRejected == 500)
-        token(tokens, "atomic_no_tmp_residue", tarRejected == 500)
         // dir_fsync_recorded needs a real fsync spy: not claimed.
         val rebindBlocked = rebinding()
         token(tokens, "metadata_denied", rebindBlocked == 1_000)
@@ -341,8 +339,6 @@ object SandboxRuntimeEvidence {
             recon.failClosed && recon.eventLine().contains("capability_downgrade"))
         token(tokens, "pty_disabled_on_downgrade", recon.failClosed)
         token(tokens, "full_toolchain_disabled_on_downgrade", recon.failClosed)
-        token(tokens, "mount_exec_default_deny", gates.isNotEmpty())
-        token(tokens, "mount_write_within_allowlist", gates.isNotEmpty())
         // saf_revoke_terminates needs a real SAF grant: not claimed.
 
         // --- audit chain / WAL / recovery ---
@@ -379,9 +375,10 @@ object SandboxRuntimeEvidence {
             resource = SandboxResourceMeter.proxy(12L, stats).json(),
         )
         val extras = SandboxChainBridge.fromAuditLine(bridgeLine)
+        // Not attached to any R check: a device-only criterion must have zero
+        // claimed tokens, otherwise the ledger grades it as a failed check.
+        token(tokens, "bridge_digest_sha256", extras.resultHash.length == 64)
         token(tokens, "ci_green", false)                 // decided by the CI run
-        token(tokens, "security_toolchain_strict", extras.coverage.contains("sandbox"))
-        token(tokens, "cli_assets_check", extras.resultHash.length == 64)
         token(tokens, "instrumented_tests_covered", false)
         token(tokens, "lmk_recovered", false)
         token(tokens, "bootstrap_sha_equal", false)

@@ -453,8 +453,8 @@ object SandboxRuntimeAcceptance {
             { e -> q(e, tokens("redirect_hop_denied", "redirect_depth_limit", "pacing_ok", "robots_disallow_zero")) },
             { e -> qok(e, tokens("redirect_hop_denied", "redirect_depth_limit", "pacing_ok", "robots_disallow_zero")) }),
         Check("R-15", 7, "connect_timeout=5,000ms < timeout=30,000ms, stage=connect, no direct bypass",
-            { e -> m(e.connectTimeoutMs, e.timeoutMs) + "/stage=" + e.timeoutStage +
-                "/egress=" + e.egressEnforcement },
+            { e -> m(e.connectTimeoutMs, e.timeoutMs, e.directEgressSuccess) + "/stage=" +
+                e.timeoutStage + "/egress=" + e.egressEnforcement },
             { e -> nums(e.connectTimeoutMs, e.timeoutMs, e.directEgressSuccess) &&
                 e.connectTimeoutMs == 5_000L && e.timeoutMs == 30_000L &&
                 e.timeoutStage == "connect" &&

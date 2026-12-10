@@ -257,8 +257,8 @@ whether a step may start — the deadline does.
   `SandboxResourceMeter`: a monotonic elapsed value, wall-derived CPU proxy,
   real stdout+stderr byte totals as a file-byte proxy, `rss_mib = -1`, and a
   0.95 watermark with three application-level limits. These are *proxies*, not
-  `cpu.max` / `memory.max` / `pids.max` / `io.max`; a real `/proc` sampler,
-  and an `rlimit` pass still need a device.
+  `cpu.max` / `memory.max` / `pids.max` / `io.max`; a real `/proc` sampler
+  and an `rlimit` pass are not yet wired and still need a device.
 - **Wall-clock deadline: fixed on the production path.** `forTimeout()` is now
   monotonic. The remaining exposure is the five `System.currentTimeMillis()`
   duration measurements in `ExecutionCoordinator`, which affect reporting
