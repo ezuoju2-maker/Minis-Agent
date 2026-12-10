@@ -61,3 +61,58 @@
 板块自评 **9.1**。残留：`runAgentLoopBody` 仍是约 3k 行的单函数、`ChatViewModel` 约 14k 行，属于仓库既有结构性债务（`docs/architecture.md` 已列提取计划），本板块未重构，计入例外清单。
 
 ---
+
+## 板块 2 · 上下文工程
+
+### 调研要点
+
+- 提示缓存是**严格前缀匹配**：前缀里任何字节变化都会让其后全部缓存失效。Claude Code 的经验是静态内容前置、动态内容后置、用消息而不是改系统提示、中途不换模型和工具；工具集用轻量 stub + 延迟加载，避免中途移除工具破坏前缀。来源：Claude Code 提示缓存实践复盘、AI Coding Agent token 成本综述。
+- 压缩最忌"每 step 滑窗"：一份 177 step 的实测里，stub 决策每步推进一格，从第 7 步起缓存写入量从约 300 涨到约 12 万/step，83% 成本是 cache_write。结论是**stub 决策必须单调推进，只能大跳，不能滑窗**；便宜手段（截断、占位）先做，LLM 摘要最后做，增量摘要优于全量重写。来源：六大 Agent 上下文压缩策略横向拆解。
+- 直接删旧上下文可能因 re-prefill 反而更贵（BrowseComp-Plus 上只留最近 12 轮达到完整上下文 1.85 倍成本），所以"裁剪"要按 ROI 门槛批量做，而不是每轮微调。来源：Cache Engineering for Agents / AKV 论文报道。
+- 上下文卸载把完整工具结果写入外部文件、上下文只留摘要与索引路径，公开评测给出网页搜索 -61% / SWE-bench -33% / 复杂长任务 -31% token，且原始证据可找回。来源：TencentDB Agent Memory 开源发布材料。
+- 仓库既有两份 A 级调研 `docs/research/context-engineering-top-tier-research.md`、`context-engineering-token-research.md`，含缓存断点、水位线与 26+ 条判据。
+
+### 现状清单（改动前，读源码核实）
+
+| 层 | 文件 | 实际行为 |
+|---|---|---|
+| 水位与估算 | `data/ContextPolicy.kt`、`ContextSizeMeter` | 按窗口与最大输出预留的分层水位、中文/emoji/语音/图片 token 估算、按模型校准比例 |
+| 压缩闸门 | `data/context/CompactionGuard.kt`、`CompactionLedger.kt` | 比例或绝对节省双判据、结构化回执、锚点与恢复 |
+| 前缀稳定 | `PrefixStability.kt`、`PrefixChainVerifier.kt`、`CacheBreakpointPlanner.kt`、`CacheHitLedger.kt` | 工具名排序、逐轮前缀字节链、缓存断点规划、低命中告警 |
+| 裁剪 | `ContextTrimPlanner`（`ui/chat`）、`FrozenPreview.kt`、`CompactionBoundaryPlanner.kt` | 冻结裁剪计划、大结果预览冻结、压缩边界 |
+| 观察掩码 | `ObservationMasker.kt` | 按工具保留最近 2 条结果，老结果替换为含错误/路径/版本证据的占位符；有 ROI 门槛与状态类工具白名单 |
+| token 账本 | `ContextTokenAccount.kt`、`TokenSavingAB.kt` | 记账与 A/B 节省对照（纯 JVM 组件） |
+
+盘点出的问题：`applyFrozenTrim()` 每轮都调用 `ObservationMasker.mask(trimmed)`，候选集合是"除最近 2 条外的全部老结果"。每新增一条工具结果，就有一条**先前还是全文**的结果被新改成占位符——即每轮改写一次旧前缀，正是调研里"滑窗导致缓存逐轮死亡"的形态。现有 `applyFrozenTrim` 只在冻结裁剪计划存在时掩码，反而造成"有/无 trim 计划"两种 outbound 字节来回切换。
+
+### 改动清单（已写入 `main`）
+
+1. `data/context/ObservationMasker.kt`：把决策与执行拆开。新增 `plan()`（按 `tool_call_id` 产出 `Stub`，供跨轮冻结）、`applyStubs()`（按 id 应用，未知 id 忽略，`content == stub` 时跳过保证幂等）；`mask()` 保留为两者的便捷封装，**原有 ROI 门槛、跳过原因、保护工具集与证据摘要行为逐项保持不变**（现有 12 例回归不动）。
+2. `data/context/ObservationMaskPlan.kt`（新增，纯 JVM）：冻结 `id → stub` 集合，**只增不减**；新候选累积释放 ≥ `DEFAULT_BATCH_CHARS = 12_000` 字符才一次性批量加入，否则本轮前缀字节完全不变；`update()` 对同一历史幂等（同一轮被请求构建器多次调用不会重复推进）；`reset()` 用于新 run；输出 `ctx-mask-plan` NDJSON。
+3. `ui/chat/ChatViewModel.kt`：
+   - 新增按 `activeSessionId` 绑定的 `maskPlanForSession()`，切会话自动换新计划。
+   - `applyFrozenTrim()` 改为：有冻结裁剪计划则先应用裁剪，随后**无论有无裁剪计划都重新应用冻结掩码**，保证 outbound 前缀跨轮字节稳定；仅当批量新增时打一条状态行。
+4. 测试：新增 `ObservationMaskPlanTest.kt`（6 例：小历史不改写、批量一次性加入、幂等、历史重排后按 id 仍生效、reset、NDJSON）、`ContextEngineeringWiringTest.kt`（3 例：生产接线、会话作用域、只批量增长，并断言旧的滑窗调用不会回归）。
+
+### 验证结果
+
+- `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`。
+- 括号/圆括号配平与 HEAD 基线一致（无新增不平衡）；`ObservationMasker.mask(trimmed)` 在 `ChatViewModel.kt` 中引用数 0，`plan.update(trimmed)` 引用数 1。
+- 现有 `ObservationMaskerTest` 12 例的断言语义逐条对照新实现：`nothing-eligible` / `no-tool-results` / `roi-below-threshold:` / 幂等 / 输入不变 / 证据摘要均保持一致（本地静态核对，未运行 JVM）。
+- Kotlin 编译与 `testDebugUnitTest`：本地无工具链，由 main 的 CI 与最终构建统一验证，见第五节。**本板块不宣称单独通过构建**。
+
+### 自评依据
+
+对照 Claude Code 的缓存优先策略、六大 Agent 压缩对比、TencentDB Agent Memory 的上下文卸载、AKV 的 re-prefill 结论：
+
+| 维度 | 依据 | 评分 |
+|---|---|---|
+| 前缀稳定 | 冻结计划 + 全路径重应用 + 批量增长，滑窗被源码级测试禁止回归 | 9.3 |
+| 省流手段分层 | 估算校准 → 冻结裁剪 → 占位掩码 → 批量压缩 → LLM 摘要，成本递增 | 9.2 |
+| 证据不丢 | 占位符保留错误行/路径/版本/exit code，完整结果可重跑取回 | 9.0 |
+| 可观测 | `ctx-mask-plan` / `ctx-mask` / `PrefixChainVerifier` / `CacheHitLedger` NDJSON | 9.1 |
+| 正确性 | 幂等、按 id 抗历史重排、会话隔离、旧测试语义不变 | 9.2 |
+
+板块自评 **9.2**。残留：冻结计划是**单次运行内内存态**，进程被杀后不落盘（仓库的 `CompactionLedger` 已有可复用的持久化形态，但本板块未做跨进程冻结恢复）；`TokenSavingAB` 的 A/B 数据仍为纯 JVM 组件，未在生产 UI 展示。两项计入例外清单。
+
+---

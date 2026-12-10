@@ -69,11 +69,13 @@ object ObservationMasker {
     fun isPlaceholder(text: String): Boolean = text.startsWith(PLACEHOLDER_PREFIX)
 
     private data class Occurrence(
-        val messageIndex: Int,
-        val partIndex: Int,
+        val id: String,
         val name: String,
         val content: String,
     )
+
+    /** One replacement keyed by the tool-call id, so a frozen plan survives history edits. */
+    data class Stub(val id: String, val text: String, val savedChars: Int)
 
     /**
      * Keep the exact lines that change the next decision. A blanket truncation
@@ -97,21 +99,36 @@ object ObservationMasker {
     }
 
     fun mask(messages: List<LLMMessage>, config: Config = Config()): Result {
+        val planned = planWithReason(messages, config)
+        if (planned.stubs.isEmpty()) return Result(messages, 0, 0, planned.skippedReason)
+        return applyStubs(messages, planned.stubs.associate { it.id to it.text })
+    }
+
+    private data class PlanResult(val stubs: List<Stub>, val skippedReason: String?)
+
+    /**
+     * Same candidate selection as [mask], but keyed by tool-call id so the
+     * decision can be frozen across turns. Rewriting one more old result on
+     * every turn (a sliding window) invalidates the cached prefix from that
+     * point on; a frozen plan only ever grows, in batches.
+     */
+    fun plan(messages: List<LLMMessage>, config: Config = Config()): List<Stub> =
+        planWithReason(messages, config).stubs
+
+    private fun planWithReason(messages: List<LLMMessage>, config: Config): PlanResult {
         val occurrences = ArrayList<Occurrence>()
-        for (mi in messages.indices) {
-            val parts = messages[mi].contentParts
-            for (pi in parts.indices) {
-                val part = parts[pi]
+        for (message in messages) {
+            for (part in message.contentParts) {
                 if (part is AgentContentPart.ToolResult &&
                     !part.isError &&
                     part.imageData == null &&
                     !isPlaceholder(part.content)
                 ) {
-                    occurrences.add(Occurrence(mi, pi, part.name, part.content))
+                    occurrences.add(Occurrence(part.id, part.name, part.content))
                 }
             }
         }
-        if (occurrences.isEmpty()) return Result(messages, 0, 0, "no-tool-results")
+        if (occurrences.isEmpty()) return PlanResult(emptyList(), "no-tool-results")
 
         val byName = LinkedHashMap<String, MutableList<Occurrence>>()
         for (o in occurrences) byName.getOrPut(o.name) { ArrayList() }.add(o)
@@ -125,15 +142,14 @@ object ObservationMasker {
                 candidates.add(o)
             }
         }
-        if (candidates.isEmpty()) return Result(messages, 0, 0, "nothing-eligible")
+        if (candidates.isEmpty()) return PlanResult(emptyList(), "nothing-eligible")
 
         val saved = candidates.sumOf { it.content.length }
         if (saved < config.minSavedChars) {
-            return Result(messages, 0, 0, "roi-below-threshold:$saved/${config.minSavedChars}")
+            return PlanResult(emptyList(), "roi-below-threshold:$saved/${config.minSavedChars}")
         }
 
-        val replacements = HashMap<Pair<Int, Int>, String>(candidates.size)
-        for (o in candidates) {
+        val stubs = candidates.map { o ->
             val digest = evidenceDigest(o.content)
             val stub = buildString(220) {
                 append(PLACEHOLDER_PREFIX).append(": tool=").append(o.name)
@@ -142,23 +158,36 @@ object ObservationMasker {
                 if (digest.isNotEmpty()) append("Evidence kept: ").append(digest).append(". ")
                 append("Re-run the tool if the full output is needed.]")
             }
-            replacements[o.messageIndex to o.partIndex] = stub
+            Stub(o.id, stub, o.content.length)
         }
+        return PlanResult(stubs, null)
+    }
 
+    /** Apply an id-keyed plan. Unknown ids are ignored, so compaction cannot break it. */
+    fun applyStubs(messages: List<LLMMessage>, stubs: Map<String, String>): Result {
+        if (stubs.isEmpty()) return Result(messages, 0, 0, "no-tool-results")
+        var masked = 0
+        var saved = 0
         val out = ArrayList<LLMMessage>(messages.size)
-        for (mi in messages.indices) {
-            val message = messages[mi]
-            var changed = false
+        for (message in messages) {
             val parts = message.contentParts.toMutableList()
+            var changed = false
             for (pi in parts.indices) {
-                val stub = replacements[mi to pi] ?: continue
-                val part = parts[pi] as AgentContentPart.ToolResult
+                val part = parts[pi] as? AgentContentPart.ToolResult ?: continue
+                val stub = stubs[part.id] ?: continue
+                if (part.content == stub) continue
                 parts[pi] = part.copy(content = stub)
                 changed = true
+                masked++
+                saved += part.content.length
             }
             out.add(if (changed) message.copy(contentParts = parts) else message)
         }
-        return Result(out, candidates.size, saved, null)
+        return if (masked == 0) {
+            Result(messages, 0, 0, "nothing-eligible")
+        } else {
+            Result(out, masked, saved, null)
+        }
     }
 
     fun line(turn: Int, result: Result): String = buildString(180) {

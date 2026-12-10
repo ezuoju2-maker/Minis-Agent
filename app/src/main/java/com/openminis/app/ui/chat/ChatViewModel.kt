@@ -816,6 +816,17 @@ class ChatViewModel(
 
     private var trimCollapseUnlockedSid: String? = null
 
+    private var observationMaskSid: String? = null
+    private var observationMaskPlan: com.openminis.app.data.context.ObservationMaskPlan? = null
+
+    private fun maskPlanForSession(): com.openminis.app.data.context.ObservationMaskPlan {
+        if (observationMaskSid != activeSessionId || observationMaskPlan == null) {
+            observationMaskSid = activeSessionId
+            observationMaskPlan = com.openminis.app.data.context.ObservationMaskPlan()
+        }
+        return observationMaskPlan!!
+    }
+
     private val FIXED_RATIO_MAX = 1.5
 
     private val SIMULATED_SUMMARY_TOKENS = 3_000
@@ -857,25 +868,32 @@ class ChatViewModel(
 
     private fun applyFrozenTrim(compacted: List<LLMMessage>): List<LLMMessage> {
         val state = trimState?.takeIf { trimStateSid == activeSessionId }
-        if (state == null) return compacted
-        val trimmed = ContextTrimPlanner.apply(compacted, state, trimOffloader)
-        if (trimmed == null) {
-            AppLogger.info(TAG, "[ctx-trim] frozen plan no longer matches the history — dropped, will re-plan")
-            trimState = null
-            trimReplanPending = true
-            return compacted
+        val trimmed = if (state == null) {
+            compacted
+        } else {
+            val appliedTrim = ContextTrimPlanner.apply(compacted, state, trimOffloader)
+            if (appliedTrim == null) {
+                AppLogger.info(TAG, "[ctx-trim] frozen plan no longer matches the history — dropped, will re-plan")
+                trimState = null
+                trimReplanPending = true
+                compacted
+            } else {
+                appliedTrim
+            }
         }
-        // A frozen trim plan means this request already rewrites its prefix, so
-        // masking old observations here costs no extra cache miss. A healthy
-        // cached prefix (no plan) is returned byte-for-byte above.
-        val masked = com.openminis.app.data.context.ObservationMasker.mask(trimmed)
-        if (masked.applied) {
+        // Re-applying the same frozen stubs keeps the outbound prefix byte-stable.
+        // New stubs are adopted only as a batch worth one cache rewrite, never one
+        // per turn: a sliding "keep last N" decision invalidates the prefix every
+        // time a new tool result arrives.
+        val plan = maskPlanForSession()
+        val verdict = plan.update(trimmed)
+        if (verdict.changed) {
             AppLogger.info(
-                com.openminis.app.data.context.ObservationMasker.TAG,
-                com.openminis.app.data.context.ObservationMasker.line(observationMaskSeq++, masked),
+                com.openminis.app.data.context.ObservationMaskPlan.TAG,
+                plan.line(observationMaskSeq++, verdict),
             )
         }
-        return masked.messages
+        return verdict.messages
     }
 
     private fun replanTrim(site: String, allowCollapse: Boolean): ContextTrimPlanner.Result? {
