@@ -105,6 +105,21 @@ object LoopStateMachine {
     fun arbitrate(candidates: List<StopPriority>): StopPriority =
         candidates.minByOrNull { it.ordinal } ?: StopPriority.CONTINUE
 
+    /**
+     * Map a loop exit reason to the priority that must be sealed at the end of
+     * the run. The loop body has many `break` paths; without this mapping only
+     * budget exhaustion and the normal final answer ever reach [terminate].
+     */
+    fun stopPriorityFor(exitReason: String, exitedNormally: Boolean): StopPriority = when {
+        exitReason == "cancelled" -> StopPriority.CANCELLED
+        exitReason.startsWith("budget-") || exitReason == "turn-cap" -> StopPriority.BUDGET
+        exitReason == "context-full" -> StopPriority.CONTEXT_UNRECOVERABLE
+        exitReason == "guardrail" || exitReason == "blocked" -> StopPriority.GUARDRAIL
+        exitReason == "provider-unavailable" -> StopPriority.PROVIDER_UNAVAILABLE
+        !exitedNormally -> StopPriority.BUDGET
+        else -> StopPriority.MODEL_FINAL
+    }
+
     fun arbitrate(vararg candidates: StopPriority): StopPriority = arbitrate(candidates.toList())
 
     /** Seal the terminal result. A second terminate cannot rewrite it. */

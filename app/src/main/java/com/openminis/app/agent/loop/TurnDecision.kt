@@ -41,9 +41,6 @@ data class TurnDecision(
     val outcome: TurnOutcome,
     val reason: String,
     val canResume: Boolean,
-    val persistBeforeDecision: Boolean = true,
-    val consumesToolCall: Boolean = false,
-    val fallThrough: Boolean = false,
     val note: String? = null,
     val traceOutcome: String,
 )
@@ -74,7 +71,6 @@ object TurnDecisionEngine {
                     outcome = TurnOutcome.RETRY_SAME_REQUEST,
                     reason = "dsml-leak-retry",
                     canResume = false,
-                    persistBeforeDecision = false,
                     traceOutcome = "continue:retry",
                 )
             } else {
@@ -92,13 +88,13 @@ object TurnDecisionEngine {
         )
         // 4. Truncation is resumable: the partial text is already persisted.
         if (s.maxTokens && !s.closingRequestDue) return stopResumable("max-tokens")
-        // 5. Empty turns keep their recovery path and may fall through to 6-9
-        //    so a sub-agent can still receive its one-shot closing request.
+        // 5. An empty turn stops resumably. The one-shot sub-agent closing
+        //    request and the empty-turn recovery are handled by the loop body
+        //    before this engine is reached, so no continuation is emitted here.
         if (s.emptyTurn) return TurnDecision(
             outcome = TurnOutcome.STOP_RESUMABLE,
             reason = "empty-turn",
             canResume = true,
-            fallThrough = true,
             traceOutcome = "stop:empty-turn",
         )
         // 6. One-shot closing request for a sub-agent; tools are withdrawn.

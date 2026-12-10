@@ -6656,7 +6656,10 @@ class ChatViewModel(
         turnGen: Long,
     ) {
         AppLogger.info(TAG_STREAM, "runAgentLoop ENTER provider=${provider.javaClass.simpleName} historySize=${agentHistory.size}")
-        runCatching {
+        // Cancellation and failures must reach runAgentLoop's handlers. A plain
+        // runCatching here would swallow CancellationException and leave the run
+        // looking like a normal finish.
+        try {
             var chars = 0L
             var maxOne = 0
             var toolResults = 0
@@ -8932,6 +8935,19 @@ class ChatViewModel(
                 }
             }
         }
+        // Every exit path (truncation, empty turn, refusal, context-full,
+        // delegation mute, turn cap) lands here. Seal the terminal exactly once
+        // so the run always has one traceable stop reason.
+        if (!loopState.sealed) {
+            loopState = com.openminis.app.agent.loop.LoopStateMachine.terminate(
+                loopState,
+                com.openminis.app.agent.loop.LoopStateMachine
+                    .stopPriorityFor(stopDiagExit, loopExitedNormally),
+                stopDiagExit,
+                !loopExitedNormally,
+            )
+            AppLogger.info(TAG, com.openminis.app.agent.loop.LoopStateMachine.line(loopState))
+        }
         AppLogger.info(TAG, prefixChain.summaryLine())
         loopEffects.cancel().let { cancelReport ->
             AppLogger.info(TAG, loopEffects.line(cancelReport))
@@ -8967,6 +8983,17 @@ class ChatViewModel(
             }
         } else {
             AppLogger.info(TAG_STREAM, "runAgentLoop EXIT (loop body ended naturally)")
+        }
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            AppLogger.info(TAG_STREAM, "[stop-diag] runAgentLoopBody cancelled sid=$activeSessionId")
+            throw ce
+        } catch (t: Throwable) {
+            AppLogger.warning(
+                TAG_STREAM,
+                "[stop-diag] runAgentLoopBody error sid=$activeSessionId " +
+                    "error=${t.javaClass.simpleName}: ${t.message?.take(200)}",
+            )
+            throw t
         }
     }
 

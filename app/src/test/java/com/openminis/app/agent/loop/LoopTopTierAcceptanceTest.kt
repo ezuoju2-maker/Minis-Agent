@@ -317,4 +317,36 @@ class LoopTopTierAcceptanceTest {
         assertEquals(1, o.getInt("drained"))
         assertFalse(o.getBoolean("replay_allowed"))
     }
+
+    @Test
+    fun `every loop exit reason maps to a stop priority`() {
+        val p = LoopStateMachine.StopPriority
+        assertEquals(p.BUDGET, LoopStateMachine.stopPriorityFor("budget-token-cap", true))
+        assertEquals(p.BUDGET, LoopStateMachine.stopPriorityFor("turn-cap", false))
+        assertEquals(p.CONTEXT_UNRECOVERABLE, LoopStateMachine.stopPriorityFor("context-full", true))
+        assertEquals(p.GUARDRAIL, LoopStateMachine.stopPriorityFor("guardrail", true))
+        assertEquals(p.PROVIDER_UNAVAILABLE, LoopStateMachine.stopPriorityFor("provider-unavailable", false))
+        assertEquals(p.CANCELLED, LoopStateMachine.stopPriorityFor("cancelled", false))
+        assertEquals(p.MODEL_FINAL, LoopStateMachine.stopPriorityFor("max-tokens", true))
+        assertEquals(p.MODEL_FINAL, LoopStateMachine.stopPriorityFor("refusal", true))
+        assertEquals(p.MODEL_FINAL, LoopStateMachine.stopPriorityFor("no-tool-calls", true))
+        assertEquals(p.BUDGET, LoopStateMachine.stopPriorityFor("tool-only-stop", false))
+    }
+
+    @Test
+    fun `a late terminate cannot rewrite a sealed exit`() {
+        var s = LoopStateMachine.initial()
+        s = LoopStateMachine.advance(s, LoopStateMachine.Phase.MODEL_REQUEST, 7)
+        s = LoopStateMachine.terminate(
+            s,
+            LoopStateMachine.stopPriorityFor("context-full", true),
+            "context-full",
+            false,
+        )
+        val first = s.terminal
+        s = LoopStateMachine.terminate(s, LoopStateMachine.StopPriority.CONTINUE, "late-tool-result", true)
+        assertEquals(first, s.terminal)
+        assertEquals(1, s.illegalTransitions)
+        assertTrue(s.sealed)
+    }
 }

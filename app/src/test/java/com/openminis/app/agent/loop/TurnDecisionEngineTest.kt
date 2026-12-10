@@ -99,18 +99,17 @@ class TurnDecisionEngineTest {
     }
 
     @Test
-    fun `dsml exhaustion is resumable and a retry persists nothing`() {
+    fun `dsml exhaustion is resumable and a retry keeps running`() {
         val retry = TurnDecisionEngine.evaluate(signals(dsmlLeak = true))
         assertEquals(TurnOutcome.RETRY_SAME_REQUEST, retry.outcome)
-        assertFalse(retry.persistBeforeDecision)
-        assertFalse(retry.consumesToolCall)
+        assertFalse(retry.canResume)
         assertEquals("continue:retry", retry.traceOutcome)
 
         val exhausted = TurnDecisionEngine.evaluate(signals(dsmlLeak = true, dsmlRetriesLeft = false))
         assertEquals("dsml-retry-exhausted", exhausted.reason)
         assertEquals(TurnOutcome.STOP_RESUMABLE, exhausted.outcome)
         assertTrue(exhausted.canResume)
-        assertTrue(exhausted.persistBeforeDecision)
+        assertEquals("stop:dsml-retry-exhausted", exhausted.traceOutcome)
     }
 
     @Test
@@ -138,10 +137,11 @@ class TurnDecisionEngineTest {
     }
 
     @Test
-    fun `an empty turn falls through to the continuations`() {
+    fun `an empty turn stops resumably even when a closing request is due`() {
         val d = TurnDecisionEngine.evaluate(signals(empty = true, closing = true))
         assertEquals("empty-turn", d.reason)
-        assertTrue(d.fallThrough)
+        assertEquals(TurnOutcome.STOP_RESUMABLE, d.outcome)
+        assertTrue(d.canResume)
         assertEquals("stop:empty-turn", d.traceOutcome)
     }
 
@@ -153,7 +153,7 @@ class TurnDecisionEngineTest {
     }
 
     @Test
-    fun `continuations never consume a tool call`() {
+    fun `continuations keep the run open`() {
         for (s in listOf(
             signals(closing = true),
             signals(scheduled = true),
@@ -163,7 +163,7 @@ class TurnDecisionEngineTest {
         )) {
             val d = TurnDecisionEngine.evaluate(s)
             assertEquals(d.reason, TurnOutcome.CONTINUE, d.outcome)
-            assertFalse(d.reason, d.consumesToolCall)
+            assertFalse(d.reason, d.canResume)
             assertEquals("continue", d.traceOutcome)
         }
     }

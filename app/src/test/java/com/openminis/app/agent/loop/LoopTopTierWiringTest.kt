@@ -78,6 +78,18 @@ class LoopTopTierWiringTest {
     }
 
     @Test
+    fun `cancellation and all exits are wired into the loop body`() {
+        assertTrue("cancellation must propagate out of the loop body",
+            loop.contains("catch (ce: kotlinx.coroutines.CancellationException)"))
+        assertTrue("an unexpected failure must not be swallowed",
+            loop.contains("catch (t: Throwable)"))
+        assertTrue("every exit must seal a terminal reason",
+            loop.contains("if (!loopState.sealed)"))
+        assertTrue("exit reasons must use one shared priority mapping",
+            loop.contains("stopPriorityFor(stopDiagExit, loopExitedNormally)"))
+    }
+
+    @Test
     fun `the new objects stay pure JVM`() {
         for (src in listOf(state, errors, effects)) {
             assertFalse("no Android import", src.contains("import android."))
