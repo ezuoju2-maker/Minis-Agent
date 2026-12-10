@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.openminis.app.data.repository.ProviderRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
