@@ -253,12 +253,12 @@ whether a step may start — the deadline does.
 
 ## Known gaps
 
-- **No CPU / RSS / file-byte attribution.** The sandbox emits `SandboxAuditLine`
-  live with real per-stream byte stats, but there is still no `rlimit` / cgroup
-  accounting pass on this Android runtime: that is not yet wired, so the line
-  cannot report CPU time, peak RSS or file bytes written. `GlobalShellThrottle`
-  admission and `BoundedOutputAccumulator` are the compensating controls, not
-  substitutes for `cpu.max` / `memory.max` / `pids.max` / `io.max`.
+- **CPU / file-byte proxies, RSS and rlimit still unmeasured.** Board 05 adds
+  `SandboxResourceMeter`: a monotonic elapsed value, wall-derived CPU proxy,
+  real stdout+stderr byte totals as a file-byte proxy, `rss_mib = -1`, and a
+  0.95 watermark with three application-level limits. These are *proxies*, not
+  `cpu.max` / `memory.max` / `pids.max` / `io.max`; a real `/proc` sampler,
+  and an `rlimit` pass still need a device.
 - **Wall-clock deadline: fixed on the production path.** `forTimeout()` is now
   monotonic. The remaining exposure is the five `System.currentTimeMillis()`
   duration measurements in `ExecutionCoordinator`, which affect reporting
@@ -273,9 +273,9 @@ whether a step may start — the deadline does.
   socket-bearing host roots for *user-selected* mounts, but the system `/dev`
   bind remains. Closing it needs a real mount namespace (a bwrap-style
   migration) or an execve-level broker, not another path check.
-- **No external anchoring for these records.** `host-bind` and
-  `sandbox-capability` go to `AppLogger`, not to the board-04 `audit-chain`.
-  They are evidence in the run report, not tamper-evident credentials.
+- **Structured `sandbox_exec` is chained; anchoring is still a file.**
+  `SandboxChainBridge` publishes the full redacted line and `installEventSink`
+  consumes it once into `audit-chain.jsonl` with its sha256 `result_hash`.
 - **No kernel-level isolation.** `SandboxCapabilityContract` names seven ABSENT
   capabilities; a workload on the shared host kernel is still one system call
   away from the host. Moving to gVisor / a microVM is a platform decision, not

@@ -47,6 +47,7 @@ object SandboxRunAudit {
         val spanId: String? = null,
         val sessionId: String? = null,
         val backend: String = "proot",
+        val resource: String? = null,
     )
 
     data class Report(
@@ -78,12 +79,17 @@ object SandboxRunAudit {
             stdout = f.stdout,
             stderr = f.stderr,
             seccompFallback = f.seccompFallback,
+            resource = f.resource,
         )
         return Report(termination, line)
     }
 
     fun emit(f: Facts, log: TraceLog = TraceLog.shared): Report {
         val report = build(f)
+        // Board 05: publish the *full* structured line before the TraceEvent is
+        // dispatched, so the installEventSink writer can chain its digest and
+        // runtime facts instead of only a thin TraceEvent summary.
+        SandboxChainBridge.publish(report.auditLine)
         val event = log.emit(
             turn = 0,
             kind = "sandbox",

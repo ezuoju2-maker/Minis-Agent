@@ -6776,6 +6776,7 @@ class ChatViewModel(
         // failures. Advisory first (a note the model can act on), hard stop last.
         AppLogger.info(TAG, com.openminis.app.tools.CliAssetManifest.line())
         AppLogger.info(TAG, com.openminis.app.observability.SecurityAcceptance.line())
+        AppLogger.info(TAG, com.openminis.app.sandbox.SandboxRuntimeEvidence.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {
@@ -10915,16 +10916,27 @@ class ChatViewModel(
                                 }
                             }
                         }
+                        // Board 05: a sandbox execution publishes its full
+                        // structured line just before this TraceEvent; consume
+                        // it once so the chain commits to termination, stream
+                        // stats and resource attribution, not only a summary.
+                        val sandboxExtras = if (e.kind == "sandbox") {
+                            com.openminis.app.sandbox.SandboxChainBridge.take()
+                        } else null
                         val chained = com.openminis.app.observability.AuditChain.append(
                             traceId = com.openminis.app.observability.TraceIds.forSession(sessionId),
                             kind = e.kind,
                             tool = e.name,
-                            outcome = if (e.ok) "success" else "failure",
+                            outcome = sandboxExtras?.outcome ?: if (e.ok) "success" else "failure",
+                            guardrailPolicy = sandboxExtras?.guardrailPolicy ?: "",
                             guardrailVerdict = if (e.kind == "guard") {
                                 if (e.ok) "allow" else "deny"
                             } else "",
-                            coverage = if (e.kind == "guard") "dataflow,secret_scan" else "",
-                            decisionInputs = if (e.kind == "guard") e.summary.take(64) else "",
+                            coverage = sandboxExtras?.coverage
+                                ?: if (e.kind == "guard") "dataflow,secret_scan" else "",
+                            decisionInputs = sandboxExtras?.decisionInputs
+                                ?: if (e.kind == "guard") e.summary.take(64) else "",
+                            resultHash = sandboxExtras?.resultHash ?: "",
                             nowEpochMs = System.currentTimeMillis(),
                         )
                         chainFile.appendText(chained.line + "\n")

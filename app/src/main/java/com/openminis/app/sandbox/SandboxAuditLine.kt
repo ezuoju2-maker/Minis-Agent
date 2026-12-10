@@ -32,6 +32,7 @@ object SandboxAuditLine {
         stdout: StreamStats? = null,
         stderr: StreamStats? = null,
         seccompFallback: Boolean = false,
+        resource: String? = null,
     ): String = buildString(320) {
         append("{\"event\":\"").append(EVENT).append('"')
         append(",\"trace_id\":").append(nullable(traceId))
@@ -49,6 +50,7 @@ object SandboxAuditLine {
         append(",\"seccomp_fallback\":").append(seccompFallback)
         append(",\"stdout\":").append(stream(stdout))
         append(",\"stderr\":").append(stream(stderr))
+        append(",\"resource\":").append(resource ?: "null")
         append('}')
     }
 

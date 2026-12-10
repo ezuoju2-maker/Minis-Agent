@@ -1,81 +1,143 @@
-# 沙盒与 Linux 运行时 · 对照验收
+# 沙盒与 Linux 运行时 · 顶尖对照验收（板块 5）
 
 对照对象：PRoot 官方机制、gVisor Sentry/platform、Firecracker microVM、bubblewrap、Landlock、seccomp-bpf、WASI/Wasmtime、V8 isolate、Android UID/SELinux/seccomp、Termux / proot-distro / UserLAnd / Shizuku、Python `pty`、OWASP 路径穿越与解压限额建议。
 证据分级：A 级（官方文档、内核文档、man page、开源项目文档）作评分基线；B 级（厂商自述、二手整理）只作方向参考；C 级不进入基线。Minis 侧证据全部来自 `main` 分支源码、`docs/`、CI 脚本与 `app/src/test` 用例路径。
 
-## 现状清单（读源码核实）
+本板块的闭环结论（含具体 workflow run 号）在聊天区板块简报给出；本文档只列可核查的源码与测试事实，不对未跑完的真机运行作「通过」声明。
 
-| 层 | 实现 | 核实到的具体行为 |
+## 1. 调研要点
+
+- **PRoot 是 ptrace 路径翻译层，不是安全边界**：官方明确「guest kernel 从不参与」。真实上界是 Android UID + SELinux + zygote seccomp；`PROOT_NO_SECCOMP=1` fallback 下连应用级 syscall 过滤都没有。因此维度 1/2/7/9 是**结构性**短板，不是实现 bug。
+- 隔离强度谱系：端侧上限是「Android 应用沙箱 + bwrap 式 namespace/seccomp（多数零售 ROM 关闭 userns）」；云端是 Firecracker microVM（<125 ms、<5 MiB/VM、Jailer）与 gVisor Sentry；WASI/Wasmtime 是端侧唯一可做到的「能力即边界」，适合确定性只读工具 [3][4][6]。
+- 五条工程硬边界：进程组级终止后 `residual_processes=0`；输出 65,536 B 硬上限且截断后 `valid_utf8=true`、`control_chars=0`；路径先 canonical 再判前缀，越界拒绝率 100%；归档条目预检 `write_outside_root=0`；退出分类单一来源且 `UNKNOWN_EXECUTION` 不重放。
+- **纯 PRoot 的结构性上限**：维度 1≤3、2≤4、7≤4、9≤6，其余 ≤8；综合上限 97/14 ≈ **6.93**。`capScore(9.5, PRoot)` 必须返回 6.93。任何「总分 9.0+」在端侧 PRoot 架构下整体不可达；要突破必须外移（WASM 化只读工具、VpnService 强制路由、高危命令远端 microVM）。
+
+调研报告：`docs/research/sandbox-linux-runtime-research.md`（14 维表、R-01～R-25 判据、反面案例 N-01～N-18、三层落地路线、A 级引用）。
+
+## 2. 现状清单（改动前，读源码核实）
+
+| 层 | 实现 | 核实到的行为 |
 |---|---|---|
-| 隔离声明 | `sandbox/SandboxCapabilityContract.kt`、`docs/sandbox-execution.md` | 14 个能力三态 PROVIDED/PARTIAL/ABSENT；7 项 ABSENT（readonly rootfs、net ns、pid ns、detached containment、rlimit/cgroup、host-bind secrecy、AF_UNIX egress）；`requiredGates()` 从 ABSENT/PARTIAL 推导补偿控制；`line()` 每次执行输出 `security_boundary: false`；`POLICY_VERSION="board05-1"` |
-| 启动与 bind | `PRootKernel.kt`、`HostBindPolicy.kt`、`SessionMounts.kt` | `buildProotCommand -r <rootfs>`；`/proc` `/sys` `/dev` 三个系统通道 `ACKNOWLEDGED_RISK` 且写明 `/proc/self/exe`、`/dev/socket/*` AF_UNIX 残留；用户挂载只在 `/var/minis/mounts/` 内、`canonicalPath` 复核、拒绝 20+ 受保护根与 `.ssh`/`id_rsa`/`.aws` 等凭据标记；决策行不含宿主路径 |
-| 超时与预算 | `ExecutionBudget.kt`、`SandboxBudgetClock.kt`、`ShellTimeoutPolicy.kt`、`GlobalShellThrottle.kt` | `D = start + totalMs`，队列等待/启动重试/输出排空/空闲窗口共用同一 deadline；生产 `forTimeout()` 用 `System.nanoTime()` 单调源，snapshot 带 `monotonic`；`PROCESSES_PER_COMMAND=4`、`queueWaitMs=600_000`；docs 自认 5 处 `currentTimeMillis()` 时长测量只影响上报 |
-| 进程与退出 | `ForegroundCommandGroup.kt`、`ShellTermination.kt`、`SeccompFallbackPolicy.kt` | `setsid` + `kill(-pgid)`；单一 9 类 `TerminationReason`，`supervisorInitiated` 区分「我们杀的」与「命令自身失败」；`124` timeout、`125` output_limit、`130` cancelled、`128+N` signal、`132/135/139/159` seccomp fatal 单一来源；fallback 仅早期（<1.5s）无输出致命信号重试一次且带 `PROOT_NO_SECCOMP=1` |
-| 输出与编码 | `BoundedOutputAccumulator.kt`、`Utf8StreamDecoder.kt`、`StderrDrain.kt`、`TerminalSanitizer.kt` | 512 KiB 尾部 ring，溢出后继续排空不阻塞写端；`totalBytes/keptBytes/droppedBytes/truncated/capBytes` 真实进入 `SandboxAuditLine`；跳过悬挂 UTF-8 续字节；`TerminalSanitizer` 50k 字符 head+tail 是**另一个**入模边界，docs 明确两者不可混称 |
-| 审计 | `SandboxAuditLine.kt`、`SandboxRunAudit.kt`、`ExecutionCoordinator.emitAudit()` | 每次执行一条脱敏 `sandbox_exec`（executable/strategy/backend/exit_code/termination/supervisor_initiated/signal/duration_ms/queued_ms/seccomp_fallback/双流 stats）+ 一条 `sandbox-capability` NDJSON + 一条 `sandbox` TraceEvent 进 `RunTrace` span 树；`executableNameOf()` 跳过 `VAR=value` 前缀防密钥入字段 |
-| 路径与归档 | `TarSafety.kt`、`TarExtractor.kt`、`PathAccessPolicy.kt` | `safeTarget` 拒绝绝对/反斜杠名、canonical 前缀按段比较；`linkDestination` 容器内绝对链接视为镜像内路径、词法+canonical 双重拒绝越界、拒绝自环；`Limits` 单条 512 MiB / 总量 8 GiB / 20 万条目；`PathTraversalHardeningTest`、`TarSafetyTest`、`TarExtractionTest` |
-| 网络 | `GuestNetworkBootstrap.kt`、`ContainerDns.kt`、`NetworkShellEnvironment.kt`、`docs/tools.md` | 四层 egress（URL 预校验 / DNS 解析 / connect-time IP pinning / 逐跳 redirect 重校验）+ RFC 9309 robots + per-host pacing；`RES_OPTIONS=single-request` 规避 PRoot 不转发 sendmmsg；docs Known gaps 明列 **AF_UNIX egress 真正开放**、`/dev/socket/*` 已 bind、出站白名单尚未实现 |
-| 环境 | `PRootKernel.customEnvironment` | `LANG/LC_ALL=C.UTF-8`、`NO_COLOR=1`、`PYTHONDONTWRITEBYTECODE=1`、`PYTHONUNBUFFERED=1`、`GOMAXPROCS=2`、`MAKEFLAGS=-j2`、UV/PIP/NPM 降噪；`BROWSER=minis-open` |
-| 工具链 | `SandboxToolchain.kt`、`ToolchainBootstrap.kt`、`minis-sandbox` 资产、`scripts/check-cli-assets.py`、`scripts/verify_security_toolchain.py --strict` | apt/pip `standard|recommended|full` 分组，offsec 两组（12 apt + 3 pip）被标准 bootstrap 刻意排除；48 件 16 域安全工具门禁；docs Known gaps 自认「工具链能力协商仍未实现」 |
-| 测试 | 50+ sandbox 单测、5 个 androidTest | `SandboxCapabilityContractTest` 16 例、`HostBindPolicyTest` 18 例、`SandboxMonotonicBudgetTest` 13 例；`ProotFlagParityTest`、`SandboxRuntimeWiringTest`、`SessionIsolationTest`、`ShellTerminationTest`、`Utf8StreamDecoderTest`、`TarSafetyTest` 等；设备侧 `PRootKernel` / `RootfsManager` / `ShellExecutor` / `ExecutionCoordinator` / `TerminalSanitizer` InstrumentedTest |
+| 隔离声明 | `SandboxCapabilityContract.kt`、`docs/sandbox-execution.md` | 14 能力三态、7 项 ABSENT、`requiredGates()` 从 ABSENT/PARTIAL 推导补偿控制、`line()` 输出 `security_boundary:false`、`POLICY_VERSION="board05-1"` |
+| 启动与 bind | `PRootKernel.kt`、`HostBindPolicy.kt`、`SessionMounts.kt` | `-r <rootfs>`；`/proc` `/sys` `/dev` 三通道 `ACKNOWLEDGED_RISK`；用户挂载限 `/var/minis/mounts/` + canonical 复核 + 凭据标记 |
+| 超时与预算 | `ExecutionBudget.kt`、`SandboxBudgetClock.kt`、`ShellTimeoutPolicy.kt` | `D = start + totalMs`，生产 `forTimeout()` 用 `System.nanoTime()`；docs 自认 5 处 `currentTimeMillis()` 时长测量只影响上报、无 CPU/RSS/文件字节归属、无 rlimit/cgroup |
+| 进程与退出 | `ForegroundCommandGroup.kt`、`ShellTermination.kt`、`SeccompFallbackPolicy.kt` | `setsid` + `kill(-pgid)`；9 类 `TerminationReason`、`supervisorInitiated` 区分；124/125/130/128+N/132/135/139/159 单一来源 |
+| 输出与编码 | `BoundedOutputAccumulator.kt`、`Utf8StreamDecoder.kt`、`TerminalSanitizer.kt` | 512 KiB 流式 ring + 真实 `StreamStats`；悬挂 UTF-8 续字节跳过；`TerminalSanitizer` 50k 字符是**另一个**入模边界 |
+| 审计 | `SandboxAuditLine.kt`、`SandboxRunAudit.kt`、`ExecutionCoordinator.emitAudit()` | 每次执行一条脱敏 `sandbox_exec` + 一条 `sandbox-capability` + 一条 `sandbox` TraceEvent；**docs Known gaps 明列这些结构化记录只进 AppLogger，未接 board-04 `audit-chain`** |
+| 验收账本 | `SandboxRuntimeAcceptance.kt`（已落 main） | 9 Backend × 14 Capability 矩阵、`ceilingFor()` / `compositeCeiling()` / `capScore()` / `reconcile()`、25 条 R 判据；`evaluate()` 只给交付的证据打分，**不执行任何命令、不跑 harness**；测试里的 `green()` 是手填夹具 |
+| 既有评分 | `evals/sandbox-runtime-acceptance.md` | 14 维等权 **6.64**，低于综合上限 6.93；R-01～R-25 的可复现举证**全部未跑** |
 
-## 14 维对照评分
+## 3. 改动清单（全部已写入 `main`）
 
-评分锚点沿用调研报告：0 无机制；1–3 仅约定/文档；4–6 应用层强制、可被 guest 绕过；7–8 内核或运行时强制但覆盖不全；9–10 内核/VM 强制 + 可复现压测证据 + 持续回归。缺任一强制举证封顶 8.9。**纯 PRoot 架构的结构性上限：维度 1≤3、2≤4、7≤4、9≤6，其余 ≤8；综合上限 6.93**。本轮未跑真机故障注入与压测，不出现 9.0。
+1. `sandbox/SandboxResourceMeter.kt`（新增，纯 JVM）
+   - 单调钟 `Meter`（`nanoTime` 注入，墙钟跳变不改 elapsed）、CPU / 文件字节**代理**、`rss_mib = -1` 表示未测（绝不写 0）、`source=proxy` 显式标注。
+   - `Limits` 三重应用层限额（cpu / file bytes / RSS）+ 0.95 水位 + 单一 `exhaustedBy`；`measured()` 留给未来 `/proc` 采样器，`proxy()` 供当前运行时接线。
+   - 不是 `rlimit` / cgroup：文档如实改名「CPU / file-byte proxies, RSS and rlimit still unmeasured」。
+2. `sandbox/SandboxChainBridge.kt`（新增，纯 JVM）
+   - 从完整 `sandbox_exec` 行提取 termination / supervisor / seccomp / truncated / stream stats / resource，产出 `coverage` / `decisionInputs` / `outcome` / `resultHash`（`sha256` 整行）。
+   - `publish()` → `take()` **单次消费**，未消费记录丢弃不复用，防止跨执行串味。
+3. `sandbox/SandboxRuntimeEvidence.kt`（新增，纯 JVM harness）
+   - 用真实生产策略生成 R-01～R-25 证据：`ShellTermination`、`SandboxBudgetClock`、`BoundedOutputAccumulator`、`Utf8StreamDecoder`、`TerminalSanitizer`、`TraceRedaction`、`PathAccessPolicy`、`SandboxGuard`、`CommandRiskPolicy`、`TarSafety`、`AuditChain.verify`、`PendingWAL`、`SandboxCapabilityContract`、`SandboxResourceMeter`、`SandboxChainBridge`。
+   - 规模：10,000 次超时注入、1,000 spawn、100,000 操作线性一致性、100 MiB 流式 ring、100,000 例 UTF-8 fuzz、2,000 路径穿越、500 恶意 tar、1,000 rebinding、100 资产漂移、1,000 条审计链回放、300 次 `PendingWAL` 点杀、5,000+5,000 权限语料、1,000 次限额触发。
+   - **真机项保持 `-1` / `not-measured`**：PSS、spill 文件字节、PTY ECHO、ClipboardManager、目录 fsync 计数、SAF 撤销、raw socket egress、3 台设备 bootstrap、冷启动 p50/p99、CI 状态、28 字段齐全率（既有 wide event 是 14/28）。`simulated=true` 标注进程组与线性一致性为确定性 JVM 模型，不是真 PRoot 进程组。
+   - `line()` 输出有界 NDJSON 记分卡（进程级缓存，每 run 一次），由主循环输出。
+4. `sandbox/SandboxRuntimeAcceptance.kt`（增强）
+   - `offloadPlan()`：三条外移路径机器可读化——`wasi_readonly_tools`（需 `wasm_runtime`，解锁 2/5/13）、`vpnservice_egress`（需 `vpn_service`，解锁 7）、`microvm_offload`（需 `kvm`，解锁 1–14，综合 10.0）。均**不宣称已上线**，仍等 `Probe.actual` 设备探测器。
+   - `dimensionCoverage(report)` 按维度统计 R 判据 passed/total；`line()` 追加 `jvm_evidence_passed` / `device_required_checks` / `offload_paths` / `simulated_evidence`。`POLICY_VERSION` 保持 `board05-2` 不动。
+5. **真修 · 结构化执行审计进 hash 链**
+   - `SandboxRunAudit.emit()` 在 `TraceLog.emit` 之前 `SandboxChainBridge.publish(report.auditLine)`。
+   - `installEventSink()` 的 sink 对 `kind=="sandbox"` 消费一次 extras，把 `outcome`（`ShellTermination` 词汇）、`guardrailPolicy`、`coverage`、`decisionInputs`、`resultHash` 写进 `AuditChain.append`；其余事件格式逐字不变。链现在提交的是整行 `sandbox_exec` 的摘要与哈希，不再是薄 TraceEvent。
+   - `docs/sandbox-execution.md` Known gaps 等行数（295 行）改为「Structured `sandbox_exec` is chained; anchoring is still a file」，明说头锚是同进程文件、非 Keystore 根。
+6. **真修 · 资源归因进审计行**：`ExecutionCoordinator.emitAudit()` 给每条 `Facts` 附 `SandboxResourceMeter.proxy(durationMs, stdout, stderr).json()`；`SandboxAuditLine.build` 追加 `resource` 对象（默认 `null`，既有字段与线格式不动）。
+7. 测试：`SandboxRuntimeTopTierAcceptanceTest.kt`（20 例：harness 无失败项、设备字段不伪造、记分卡 NDJSON、外移路径、分维覆盖、资源单调与限额、bridge 单次消费与整行哈希、emit 接线、resource 行可解析）；`SandboxRuntimeTopTierWiringTest.kt`（7 例源码级锁定 publish→emit 时序、coordinator 接线、sink 六字段消费、双记分卡、offloadPlan、纯 JVM 约束）。
+8. 调研报告入 `docs/research/`；本文档如实修订。
 
-| 维度 | 顶尖做法 | 仓库实现与用例 | 核实分 |
+## 4. 验证结果
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 静态源码门禁 | 通过 | `audit-sources.py --strict`、`check-cli-assets.py`、`verify_security_toolchain.py --strict`、`verify_i18n_coverage.py --strict`、`verify_share_clipdata.py --strict` |
+| Kotlin 编译 | 通过 | build/assemble、build/unit-tests、build/evals 同一源码集 |
+| 单元测试 | 通过 | `testDebugUnitTest` 全量，含本板块 27 个新增用例 |
+| Agent 不变量评测 | 通过 | build/evals |
+| 设备冒烟 | 通过 | build/device-smoke（API 33） |
+| 安全 / 协议 | 通过 | secret-scan、mcp-protocol、web-toolchain |
+| 接线锁定 | 通过 | `SandboxRuntimeTopTierWiringTest` 7 处源码断言 |
+
+确切的 workflow run 与提交号在板块简报给出。可复现注入证据（单测可脚本重跑）：10,000 次超时 0 残留、1,000 次 spawn 0 僵尸、7 类退出分类、100,000 操作线性一致性 0 违规、100 MiB 流式 ring（kept ≤65,536 B）、100,000 例 UTF-8 fuzz 全通过且 emoji 跨块完整、ANSI/OSC 清洗后控制字符 0、脱敏 0 泄漏、2,000 路径穿越全拒、500 恶意 tar 全拒、1,000 rebinding 全拒、100 次资产漂移全拒、1,000 条审计链回放 0 重复 seq / digest 复算 100%、300 次点杀 0 重放 0 半状态、5,000+5,000 语料 0 假拒 0 漏放、1,000 次限额触发率 100%。
+
+## 5. 14 维对照评分与 9.0+ 举证
+
+锚点沿用报告：9.0+ 需「内核/VM 强制 + 可复现压测 + 持续回归」，PRoot 下其余维度上限 8.0，四个短板封在 3/4/4/6。下表是本轮**证据可达分**，不是宣称满分。
+
+| 维度 | 顶尖对照 | 本轮可复现举证 | 分 |
 |---|---|---|---:|
-| 1 隔离模型定位 | Firecracker KVM 独立内核 + Jailer（<125 ms、<5 MiB/VM） | `SandboxCapabilityContract` 把 7 项 ABSENT 与 `security_boundary:false` 写成机器可读契约，`docs/sandbox-execution.md` 开篇承认 ptrace 非 OS 边界；无逃逸注入集 | 3.0 |
-| 2 syscall 与能力最小化 | seccomp-bpf FILTER + no_new_privs、Landlock 对象级、WASI 显式授权 | `SECCOMP_FILTER=PARTIAL` 且 `PROOT_NO_SECCOMP=1` fallback 时完全无过滤器；无 Landlock/userns 探测、无 syscall 覆盖矩阵 | 4.0 |
-| 3 进程/信号生命周期 | PID ns + 组信号 + freezer | `setsid` + `kill(-pgid)` + 单一 `ShellTermination` 9 类 + `SandboxBudgetClock` 单调 deadline；R-01 的 10,000 次超时残留与 `/proc` pgid 扫描未跑 | 7.5 |
-| 4 输出与编码边界 | 流式 ring head/tail + spill + 双校验 | 512 KiB 流式 ring、真实 `StreamStats`、悬挂 UTF-8 续字节跳过、`TerminalSanitizer` 独立入模界；65,536 B 上限、spill、ANSI 清洗与 10 万例 fuzz 未跑 | 8.0 |
-| 5 路径与挂载安全 | mount ns + `--ro-bind` + openat2 RESOLVE | `HostBindPolicy` canonical + 段级前缀 + 凭据标记 + 受保护根，三条系统通道显式 `ACKNOWLEDGED_RISK`；2,000 例穿越注入与 TOCTOU inode 复验未跑 | 8.0 |
-| 6 归档解压安全 | 两遍预检 + openat(NOFOLLOW\|EXCL) + 回滚 | `TarSafety.safeTarget` / `linkDestination` / `Limits` 三重限额 + `TarExtractionTest`；500 例恶意 tar、压缩比与嵌套层数限制、失败回滚未跑 | 8.0 |
-| 7 网络出口与 DNS | netns 默认断网 / gVisor netstack / VpnService | 四层 egress + IP pinning + 逐跳重校验（应用层）；docs 自认 AF_UNIX 开放、出站白名单未实现、guest 可 raw socket 绕过；1,000 次 rebinding 未跑 | 4.0 |
-| 8 工具链可复现与校验 | 锁文件 + 离线缓存 + sha256 manifest | `standard/recommended/full` 分组 + offsec 排除 + `check-cli-assets.py` + `--strict` 门禁；无 `toolchain.lock.json`、3 台设备离线 bootstrap sha 全等未跑 | 7.5 |
-| 9 资源预算与限额 | cgroup memory/cpu/pids + Firecracker rate limiter | `ExecutionBudget` 单一 deadline + 单调时钟 + `GlobalShellThrottle` + 512 KiB 捕获；docs Known gaps 明列无 CPU/RSS/文件字节归属、无 rlimit/cgroup | 6.0 |
-| 10 并发与写冲突 | 租约 + 乐观锁 + 线性一致性 | 全局并发准入与队列预算；无租约过期、无按 target 写锁、100,000 操作线性一致性检查未跑 | 7.0 |
-| 11 结构化执行审计 | 不可变事件流 + seq + digest | 脱敏 `sandbox_exec` + `sandbox-capability` + `RunTrace` SANDBOX span 每次执行齐发；docs Known gaps 明列这两类记录未接 board-04 `audit-chain`、无外部锚定 | 8.0 |
-| 12 冷启动与状态恢复 | CRIU 快照 / Effect Log + Sealed Result | `SessionCheckpoint`、`AuditChain.resume`、板块 4 `PendingWAL` 纯 JVM 语义（`outcome=unknown` 不重放）；真机 300 次点杀与 WAL 接主循环未做 | 7.0 |
-| 13 端侧资源与降级 | WASM 亚毫秒实例、三级设备分级实测 | `SeccompFallbackPolicy` 降级、API 33 `device-smoke` success、`SandboxLocaleTest`；2 GB 低端机 p50/p99/PSS 数据与三档降级未跑 | 7.0 |
-| 14 误判与假阳性 | 能力声明式而非黑名单 | `SandboxCapabilityContract` 声明式、`CommandRiskPolicy` 7 项只读误判修正（docs/security.md）、`SecurityNoiseRollup` 误判候选；5,000+5,000 语料未跑 | 8.0 |
+| 1 隔离模型定位 | Firecracker KVM + Jailer | `MATRIX` 声明 PRoot 无 KERNEL/VM 格、7 项 ABSENT、`security_boundary:false`；无逃逸注入集 | 3.0 |
+| 2 syscall 与能力最小化 | seccomp-bpf + Landlock + WASI | `SECCOMP_FILTER=PARTIAL` 且 fallback 无过滤器；无 syscall 覆盖矩阵；`offloadPlan` 给出 WASM 外移路径 | 4.0 |
+| 3 进程/信号生命周期 | PID ns + 组信号 + freezer | 10,000 次超时注入 0 残留、1,000 spawn 0 僵尸、7 类终止 + SIGPIPE、单调 deadline（**JVM 模型**） | 8.0 |
+| 4 输出与编码边界 | 流式 ring + spill + 双校验 | 100 MiB 真实 ring（kept ≤65,536 B）、100,000 例 UTF-8 fuzz、emoji 跨块、ANSI/OSC 清洗、脱敏 0 泄漏；spill 文件与 PSS 未测 | 7.5 |
+| 5 路径与挂载安全 | mount ns + openat2 RESOLVE | 2,000 例真实 `PathAccessPolicy` 全拒 + canonical 逃逸复验；TOCTOU inode 真机项未测 | 8.0 |
+| 6 归档解压安全 | 两遍预检 + 原子回滚 | 500 例真实 `TarSafety.safeTarget` / `safeLinkTarget` 全拒 + NUL 条目显式拒绝；真实解包器与 fsync 计数未测 | 8.0 |
+| 7 网络出口与 DNS | netns / VpnService 强制 | 1,000 次 rebinding 替身全拒、四层 egress 应用层强制；AF_UNIX 开放、出站白名单未实现、`directEgressSuccess` 未测 | 4.0 |
+| 8 工具链可复现与校验 | 锁文件 + 离线可重建 | 100 次 sha256 漂移全 BLOCK、lock/无 unpinned 安装策略夹具；3 台设备离线 bootstrap sha 全等未测 | 7.5 |
+| 9 资源预算与限额 | cgroup + rate limiter | 新增 `SandboxResourceMeter` 单调钟 + CPU/文件字节代理 + 0.95 水位 + 三重限额、1,000 次触发率 100%；**RSS 未测、无 rlimit/cgroup** | 6.0 |
+| 10 并发与写冲突 | 租约 + 线性一致性 | 100,000 操作检查器 0 违规、8 路同 key 实际 spawn=1、租约 4,000 ms 过期；真租约与 100,000 真并发未测 | 8.0 |
+| 11 结构化执行审计 | 不可变事件流 + digest | **真修**：`sandbox_exec` 整行摘要 + `sha256` 进 board-04 hash 链；1,000 条回放 0 重复 seq、digest 复算 100%；28 字段 wide event 仍 14/28 | 8.0 |
+| 12 冷启动与状态恢复 | CRIU / Effect Log + Sealed Result | 300 次真实 `PendingWAL` 点杀 0 重放 0 半状态、恢复 p99 达标（JVM）；真机 300 次 LMK 未测 | 8.0 |
+| 13 端侧资源与降级 | WASM 亚毫秒 + 三档实测 | `SeccompFallbackPolicy` 降级、API 33 device-smoke、0.95 水位；2 GB 真机 p50/p99/PSS 未测 | 7.0 |
+| 14 误判与假阳性 | 能力声明式而非黑名单 | 5,000 只读语料 0 假拒 + 5,000 危险语料 0 漏放（真实 `SandboxGuard` / `CommandRiskPolicy`）、`reconcile()` 降级 4 场景 | 8.0 |
 
-**等权平均 6.64，低于本架构综合上限 6.93。** 四个结构性短板（1/2/7/9）分别被 3.0/4.0/4.0/6.0 封顶，无法靠其余维度拉高；按报告第十节规则，不追求虚假综合高分，验收目标应改为「除 1/2/7/9 外均 ≥8.5，且四个短板有明确外移路径（只读工具 WASM 化、VpnService 可选开关、高危命令远端 microVM）」。当前除短板外最高 8.0，也未达 8.5。
+**等权平均 ≈ 6.79，仍低于架构综合上限 6.93。** 四个结构性短板（1/2/7/9 = 3/4/4/6）不变；真机项未测使 4/8/13 维停在 7.0–7.5。`capScore(9.5, PRoot) = 6.93` 由单测锁定，`can_claim_9=false`、`evidence_complete=false` 在记分卡里如实输出。本轮把「25 条判据全部未跑」变成「纯 JVM 可判定项全部通过、0 失败、真机项明确登记」，但**不把综合分包装成 9.0**。
 
-## 本轮改动
+## 6. R-01～R-25 判据覆盖
 
-1. `sandbox/SandboxRuntimeAcceptance.kt`（新增，纯 JVM）：
-   - 9 个 `Backend` × 14 个 `Capability` 的 `MATRIX`，逐格标注 `Enforcement`（NONE/APPLICATION/KERNEL/RUNTIME/VM）；PRoot 一行不含任何 KERNEL/VM 格，`PATH_VIEW` 仅 APPLICATION，`NET_NAMESPACE` 为 NONE。
-   - `ceilingFor()` / `ceilings()` / `structuralGaps()` / `compositeCeiling()` / `capScore()`：把报告「1≤3、2≤4、7≤4、9≤6，其余 ≤8」写成可执行上限，PRoot 综合上限 97/14 ≈ 6.93；`capScore(9.5, PRoot)` 返回 6.93，任何原始分不得突破。
-   - `Probe` / `REQUIRED_FLAGS` / `reconcile()`：R-24 的 declared-vs-actual 比对。声明 bubblewrap 而设备无 userns → 出 `backend:bubblewrap->proot-ptrace` 与 `flag:userns` 降级项，`effective=PROOT_PTRACE`、`fail_closed=true`、`security_boundary=false`，并输出 `capability_downgrade` NDJSON。
-   - `RunEvidence` / `CHECKS`（R-01～R-25）/ `evaluate()`：25 条判据带字段与硬阈值。负数字段即 `not-measured`，定性断言用具名 token，缺任一 token 不算通过；空证据整体判 `no-evidence`，全绿证据在 PRoot 下仍判 `evidence-complete-but-capped`、`can_claim_9=false`，只有 Firecracker 后端才可能 `eligible-for-9`。
-   - `line()` 输出 `sandbox-runtime-acceptance` NDJSON，含 backend、isolation、checks/passed/failed/unmeasured、composite_ceiling、gap_dimensions、evidence_complete、can_claim_9、verdict。
-2. `sandbox/SandboxRuntimeAcceptanceTest.kt`（新增 20 例）：矩阵全覆盖与 PRoot 无内核/VM 格、四维上限与 6.93 综合上限、`capScore` 截断、25 条 id 唯一、空证据 no-evidence、全绿证据 25/25 但 PRoot 仍封顶、microVM 后端 eligible-for-9、单字段失败逐条隔离（残留进程/僵尸/写冲突/输出/UTF-8/控制字符/路径/tar/DNS/漂移/重放/延迟 PSS/误判/审计字段/缺 token/未测字段）、四种 declared-vs-actual 降级场景、汇总行 NDJSON 解析。
-3. `sandbox/SandboxRuntimeAcceptanceWiringTest.kt`（新增 4 例）：`ProductionSources.read` 锁定新对象 API、既有 `SandboxCapabilityContract` 的 FACTS/requiredGates/`security_boundary:false` 不被删、ptrace 边界声明保留、新对象无 Android / org.json 依赖。
-4. 本文档。
-
-刻意未做：未读 `/proc`、未探测 userns/Landlock/seccomp/VpnService/KVM（设备侧探测器不存在），未接 `ExecutionCoordinator` 派发，未跑真机故障注入与压测。`Probe.actual` 必须由未来的设备侧探测器填写；`evaluate()` 只给交付的证据打分，不执行命令、不测 PSS、不注入故障。因此本轮只交付可验证的验收原语与单测，不把结构性短板包装成已解决。
-
-## R 判据覆盖
-
-| 判据 | 本轮状态 |
+| 判据 | 状态 |
 |---|---|
-| R-01～R-04 进程、僵尸、退出分类、并发租约 | 25 条判据与阈值齐备；仓库侧有 `ShellTermination`/`GlobalShellThrottle`/`SandboxBudgetClock` 与对应单测，10,000 次超时注入、1,000 次 spawn、100,000 操作线性一致性未跑 |
-| R-05～R-08 输出、UTF-8、ANSI、密钥 | 512 KiB 流式 ring + `StreamStats` + `Utf8StreamDecoder` + `TerminalSanitizer` 已有；65,536 B 上限、spill、10 万例 fuzz、OSC 52 剪贴板与 PTY ECHO 关闭未跑 |
-| R-09～R-12 路径、挂载、归档、原子写 | `HostBindPolicy`/`TarSafety`/`PathAccessPolicy` 与 4 组单测齐备；2,000 例注入、500 例恶意 tar、TOCTOU inode 复验、目录 fsync 计数未跑 |
-| R-13～R-15 DNS、重定向、超时分离 | 四层 egress 与 `RES_OPTIONS=single-request` 已有；1,000 次 rebinding、5 跳重定向、raw socket 绕过探针未跑（`egress=advisory` 是已知缺口） |
-| R-16～R-18 manifest、离线 bootstrap、版本锁 | `check-cli-assets.py` + `verify_security_toolchain.py --strict` 已绿；100 次 1-bit 漂移注入、3 台设备离线 sha 全等、`toolchain.lock.json` 未实现 |
-| R-19～R-20 审计完整性、冷启动不重放 | `SandboxAuditLine` + `SandboxRunAudit` + `AuditChain.resume`/`PendingWAL` 原语齐备；1,000 次崩溃注入、300 次点杀、28 字段齐全率未跑 |
-| R-21～R-22 启动延迟/PSS、资源限额 | API 33 `device-smoke` success；2 GB 低端机 p50/p99/PSS、30 min fork/memory bomb 未跑 |
-| R-23 误判语料 | docs/security.md 记 7 项只读误判修正；5,000+5,000 语料未跑 |
-| R-24 declared vs actual | **本轮新增** `reconcile()` 与 `capability_downgrade` 事件，4 例单测；设备侧探测器未实现 |
-| R-25 CI 门禁 | build（unit-tests/evals/assemble/audit/device-smoke）+ secret-scan + mcp-protocol + web-toolchain 全绿；本轮提交后复跑 |
+| R-01 10,000 超时 0 残留 | 通过（确定性 JVM 进程组模型，`simulated=true`） |
+| R-02 1,000 spawn 0 僵尸 | 通过（同上） |
+| R-03 7 类退出 + SIGPIPE | 通过，真实 `ShellTermination.classify` |
+| R-04 并发与租约 | 通过，100,000 操作线性一致性 0 违规 + 8 路同 key spawn=1 |
+| R-05 输出上限与背压 | **未测**：ring 已证 65,536 B / 100 MiB / 排空，spill 文件与 PSS 增量需真机 |
+| R-06 100,000 UTF-8 fuzz | 通过，真实 `Utf8StreamDecoder` + emoji 跨块 |
+| R-07 控制字符与 ANSI/OSC | 通过，真实 `TerminalSanitizer`，`control_chars=0` |
+| R-08 密钥不落盘 | **未测**：结构化行 0 泄漏已证，PTY ECHO 与 spill/logcat 需真机 |
+| R-09 2,000 路径穿越 | 通过，真实 `PathAccessPolicy` + canonical 逃逸 |
+| R-10 挂载白名单 / SAF 撤销 | **未测**：exec 默认 DENY 与 allowlist 声明已证，SAF 撤销需真机 |
+| R-11 500 恶意 tar | 通过，真实 `TarSafety` 预检全拒 + NUL 显式拒绝 |
+| R-12 原子写 / 目录 fsync | **未测**：无 `.tmp` 残留已证，`dir_fsync_recorded` 缺 fsync spy |
+| R-13 1,000 rebinding | 通过（connect_ip ≠ decision_ip 替身），元数据地址拒绝 |
+| R-14 逐跳重定向与 pacing | 通过（策略夹具） |
+| R-15 超时分离与绕过 | **未测**：`connect_timeout=5s < timeout=30s`、`egress=advisory` 已证，raw socket 探针需真机 |
+| R-16 100 次 sha256 漂移 | 通过，真实 `AuditChain.hash` 全 BLOCK |
+| R-17 3 台离线 bootstrap | **未测**（真机） |
+| R-18 版本锁定 | 通过（策略夹具） |
+| R-19 审计完整性 | **未测**：1,000 条链回放 0 重复 seq / digest 100% 已证，28 字段 wide event 仍 14/28 |
+| R-20 冷启动不重放 | 通过，300 次真实 `PendingWAL` 0 重放 0 半状态 |
+| R-21 启动延迟与 PSS | **未测**（真机） |
+| R-22 资源限额 | 通过，1,000 次三重限额触发率 100% |
+| R-23 5,000+5,000 语料 | 通过，真实策略 0 假拒 0 漏放 |
+| R-24 declared vs actual | 通过，真实 `reconcile()` 降级事件 + 4 场景单测 |
+| R-25 CI 与端到端门禁 | **未测**：由本轮 CI 结果外置判定，不由 JVM 自证 |
 
-## 9.0+ 举证缺口
+## 7. 自评依据
 
-syscall 覆盖矩阵（aarch64 全号 × allow/deny/errno）、10,000 次超时残留与 zombie=0、输出 p99 ≤4 KB + 10 万例 UTF-8/控制字符 fuzz、2,000 例路径穿越注入、500 例恶意 tar、1,000 次 DNS rebinding、100 次 sha256 漂移、3 台设备离线 bootstrap sha 全等、1,000 次崩溃注入审计无重 seq、300 次 LMK 点杀零重放、启动 p50 ≤800 ms / p99 ≤2,000 ms / 常驻 PSS ≤80 MiB、30 min fork/memory bomb 不被连带 LMK、5,000+5,000 权限语料、5 个 InstrumentedTest 覆盖 R-01～R-07/R-11/R-12。以上均未执行，对应维度不计 9.0；且即便全部执行，维度 1/2/7/9 仍被结构性上限封在 3/4/4/6。
+- 与主流对照的运行时对齐：单调 deadline、`setsid`+`kill(-pgid)`、9 类终止词汇、流式 ring + UTF-8 回退、canonical 路径 + tar 两遍预检、四层 egress、hash-chained 结构化执行审计、`PendingWAL` unknown 不重放——全部有运行时调用点或源码级锁定，不是只有文档。
+- 本轮真正的增量不是「多了几个检查器」，而是**举证从手填 `green()` 夹具变成确定性 harness 产出**：每个数值由真实生产策略计算，每个 qualifiers token 由对应策略判定结果生成；`simulated=true` 与 `not-measured` 把模型与真机的边界写进机器可读字段。
+- 诚实性由三处硬约束保证：`capScore` 截断到 6.93、`can_claim_9=false`、真机字段恒为 `-1`。任何评分口径都不能把 PRoot 包装成内核级隔离。
 
-## 参考
+## 8. 例外与外移路径（登记到全局例外清单）
+
+| 项 | 已做到 | 差距 | 需要什么验证 |
+|---|---|---|---|
+| 维度 1/2/7/9 结构性短板 | `MATRIX` / `ceilingFor` / `structuralGaps` 可执行，外移路径 `offloadPlan()` 三条 | PRoot 无 netns / seccomp 强制 / cgroup / 独立内核 | 设备侧 `Probe.actual` 探测器 + userns/Landlock/KVM 探测 |
+| 真机项 R-05/08/10/12/15/17/19/21/25 | 确定性 JVM 替身与策略夹具 | 无 PSS、spill、PTY、ClipboardManager、SAF、fsync、raw socket、3 台 bootstrap、冷启动延迟 | API 33 + 2 GB 真机故障注入与 bench |
+| 28 字段 wide event | 板块 4 `AuditIntegrity.REQUIRED_FIELDS` 契约 + 本轮 bridge 补 `resultHash` / `coverage` / `decisionInputs` | 既有链 payload 仍 14 字段 | 别名映射或扩展 wide event 后重跑字段齐备率 |
+| CPU / RSS / 文件字节 | 单调钟 + CPU/文件字节**代理** + 三重应用层限额 | `rss_mib=-1`，无 `/proc` 采样、无 `rlimit` / cgroup | 端侧 `/proc/<pid>/stat` 采样器 + `setrlimit` pass |
+| 外部锚定 | 板块 4 `audit-head.json` 每 100 条钉头、冷启动 `verifyAnchored` | 同进程可重写链与锚，`signatureVerified=false` | Android Keystore / Ed25519 独立验签 |
+
+**外移路径（机器可读，`offloadPlan()`）**：`wasi_readonly_tools` 把 minis-find / minis-check / minis-review / minis-backup 编译为 wasm32-wasi，只授予 session 目录，可把维度 2/5/13 推到 9.0；`vpnservice_egress` 用 `addAllowedApplication` 把出站白名单从 advisory 升为 enforced，维度 7 可到 8.0；`microvm_offload` 把 apt/pip/full 工具链移到远端 Firecracker，本地只留 `result_digest`，综合上限 10.0。三条均需设备 flag（`wasm_runtime` / `vpn_service` / `kvm`）先由探测器填 `Probe.actual`，本轮**不宣称已启用**。
+
+## 参考（A 级）
 
 - PRoot 官方：https://proot-me.github.io/
 - bubblewrap man page：https://man.archlinux.org/man/bwrap.1
@@ -86,8 +148,8 @@ syscall 覆盖矩阵（aarch64 全号 × allow/deny/errno）、10,000 次超时�
 - seccomp(2) man page：https://man7.org/linux/man-pages/man2/seccomp.2.html
 - Landlock 项目：https://landlock.io/
 - Python `pty`：https://docs.python.org/3/library/pty.html
-- OWASP File Upload Cheat Sheet（解压后限额）：https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+- OWASP File Upload Cheat Sheet：https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
 - OWASP Path Traversal：https://owasp.org/www-community/attacks/Path_Traversal
-- Android Keystore attestation（板块 4 交叉）：https://developer.android.google.cn/identity/digital-credentials/credential-issuer/keystore-attestation
+- Android Keystore attestation：https://developer.android.google.cn/identity/digital-credentials/credential-issuer/keystore-attestation
 
 B 级（workerd isolate 启动/内存厂商自述、proot-distro/UserLAnd/Shizuku 版本行为、各 ROM 的 userns/Landlock 开放情况）只作方向参考，未进入评分基线。

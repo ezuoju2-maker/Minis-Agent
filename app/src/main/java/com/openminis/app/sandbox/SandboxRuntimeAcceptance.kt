@@ -534,6 +534,51 @@ object SandboxRuntimeAcceptance {
         return AcceptanceReport(backend, results, ceiling, gaps, verdict)
     }
 
+    /**
+     * Three machine-readable exits from the four structural gaps. Each path
+     * names the device flag it needs and the dimensions it can raise. None of
+     * them is claimed as shipped: `Probe.actual` still has to come from a
+     * device-side detector.
+     */
+    data class OffloadPath(
+        val id: String,
+        val requires: Set<String>,
+        val unlocks: List<Int>,
+        val ceilingAfter: Double,
+        val note: String,
+    )
+
+    fun offloadPlan(): List<OffloadPath> = listOf(
+        OffloadPath(
+            id = "wasi_readonly_tools",
+            requires = setOf("wasm_runtime"),
+            unlocks = listOf(2, 5, 13),
+            ceilingAfter = compositeCeiling(Backend.WASI_WASMTIME),
+            note = "compile minis-find/check/review/backup to wasm32-wasi; grant only the session dir",
+        ),
+        OffloadPath(
+            id = "vpnservice_egress",
+            requires = setOf("vpn_service"),
+            unlocks = listOf(7),
+            ceilingAfter = ceilingFor(Backend.BUBBLEWRAP, 7),
+            note = "addAllowedApplication turns advisory egress into enforced egress",
+        ),
+        OffloadPath(
+            id = "microvm_offload",
+            requires = setOf("kvm"),
+            unlocks = (1..DIMENSIONS).toList(),
+            ceilingAfter = compositeCeiling(Backend.FIRECRACKER_MICROVM),
+            note = "apt/pip/full toolchain off device; keep only result_digest locally",
+        ),
+    )
+
+    /** Per-dimension (passed, total) over the 25 R criteria. */
+    fun dimensionCoverage(report: AcceptanceReport): Map<Int, Pair<Int, Int>> =
+        (1..DIMENSIONS).associateWith { d ->
+            val rows = report.results.filter { it.dimension == d }
+            rows.count { it.passed } to rows.size
+        }
+
     /** One bounded NDJSON line for the run report. */
     fun line(report: AcceptanceReport): String = buildString {
         append("{\"event\":\"").append(TAG).append('"')
@@ -557,6 +602,10 @@ object SandboxRuntimeAcceptance {
         append(",\"evidence_complete\":").append(report.evidenceComplete)
         append(",\"can_claim_9\":").append(report.canClaim9)
         append(",\"verdict\":\"").append(ndjsonEsc(report.verdict)).append('"')
+        append(",\"jvm_evidence_passed\":").append(report.results.count { it.passed })
+        append(",\"device_required_checks\":").append(report.results.count { !it.measured })
+        append(",\"offload_paths\":").append(offloadPlan().size)
+        append(",\"simulated_evidence\":false")
         append('}')
     }
 }

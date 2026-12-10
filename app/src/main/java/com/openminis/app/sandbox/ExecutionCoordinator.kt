@@ -489,6 +489,7 @@ object ExecutionCoordinator {
                 traceId = traceId,
                 spanId = spanId,
                 sessionId = sessionId,
+                resource = SandboxResourceMeter.proxy(durationMs, stdout, stderr).json(),
             ),
         )
         com.openminis.app.logging.AppLogger.info(SandboxRunAudit.TAG, report.auditLine)
