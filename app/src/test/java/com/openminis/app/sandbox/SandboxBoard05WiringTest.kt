@@ -39,7 +39,7 @@ class SandboxBoard05WiringTest {
     }
 
     @Test
-    fun `the scorecard measures real lines instead of quoting 14/28`() {
+    fun `the scorecard measures real lines instead of quoting 14 of 28`() {
         assertFalse(harness.contains("14/28"))
         assertTrue(harness.contains("SandboxRuntimeProbe.proof("))
         assertTrue(harness.contains("SandboxAuditLine.build("))

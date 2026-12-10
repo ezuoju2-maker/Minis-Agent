@@ -39,7 +39,7 @@ class SandboxRuntimeEvidenceProvenanceTest {
     }
 
     @Test
-    fun `the line reports the real wide event gap instead of 14/28`() {
+    fun `the line reports the real wide event gap instead of 14 of 28`() {
         val o = JSONObject(SandboxRuntimeEvidence.line())
         assertEquals(28, o.getInt("wide_event_required"))
         assertEquals(2, o.getInt("sandbox_exec_fields"))
