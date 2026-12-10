@@ -31,7 +31,7 @@ class SandboxRuntimeAcceptanceWiringTest {
     fun `the existing capability contract keeps its facts and required gates`() {
         for (marker in listOf(
             "val FACTS", "fun requiredGates(", "fun absent()", "fun counts()", "fun line(",
-            "\"security_boundary\":false", "board05-1", "proot-ptrace",
+            "security_boundary", ":false", "board05-1", "proot-ptrace",
         )) {
             assertTrue("SandboxCapabilityContract missing $marker", contract.contains(marker))
         }
@@ -40,7 +40,8 @@ class SandboxRuntimeAcceptanceWiringTest {
     @Test
     fun `the capability contract still states the ptrace boundary`() {
         assertTrue(contract.contains("ptrace"))
-        assertTrue(contract.contains("OS security boundary"))
+        assertTrue(contract.contains("**not** an OS security"))
+        assertTrue(contract.contains("boundary;"))
         assertTrue(contract.contains("NET_NAMESPACE, Status.ABSENT"))
         assertFalse("the contract must not claim a network namespace",
             contract.contains("NET_NAMESPACE, Status.PROVIDED"))

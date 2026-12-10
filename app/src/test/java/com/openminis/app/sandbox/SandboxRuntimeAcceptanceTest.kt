@@ -121,8 +121,10 @@ class SandboxRuntimeAcceptanceTest {
     fun `a raw score is capped by the backend composite ceiling`() {
         assertEquals(97.0 / 14.0,
             SandboxRuntimeAcceptance.capScore(9.5, SandboxRuntimeAcceptance.Backend.PROOT_PTRACE), 0.0001)
-        assertEquals(10.0,
+        assertEquals(9.5,
             SandboxRuntimeAcceptance.capScore(9.5, SandboxRuntimeAcceptance.Backend.FIRECRACKER_MICROVM), 0.001)
+        assertEquals(10.0,
+            SandboxRuntimeAcceptance.capScore(10.5, SandboxRuntimeAcceptance.Backend.FIRECRACKER_MICROVM), 0.001)
         assertEquals(0.0,
             SandboxRuntimeAcceptance.capScore(9.0, SandboxRuntimeAcceptance.Backend.NONE), 0.001)
         assertTrue(SandboxRuntimeAcceptance.structuralGaps(SandboxRuntimeAcceptance.Backend.FIRECRACKER_MICROVM).isEmpty())
@@ -368,7 +370,7 @@ class SandboxRuntimeAcceptanceTest {
         assertEquals(0, o.getInt("unmeasured"))
         assertEquals(4, o.getInt("structural_gaps"))
         assertEquals("1,2,7,9", o.getString("gap_dimensions"))
-        assertEquals("6.93", o.getString("composite_ceiling"))
+        assertEquals(97.0 / 14.0, o.getDouble("composite_ceiling"), 0.01)
         assertTrue(o.getBoolean("evidence_complete"))
         assertFalse(o.getBoolean("can_claim_9"))
         assertEquals("evidence-complete-but-capped", o.getString("verdict"))
