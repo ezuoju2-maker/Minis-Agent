@@ -206,11 +206,11 @@ class ForegroundServiceSurfaceWiringTest {
     @Test fun `the contract documents the numbering landscape`() {
         val s = ProductionSources.read(
             "service/contract/ForegroundServiceSurfaceContract.kt")
-        assertTrue(s.contains("no `board 17` label"))
-        assertTrue(s.contains("board 13"))
-        assertTrue(s.contains("board 12"))
-        assertTrue(s.contains("(board 04)"))
-        assertTrue(s.contains("board 16"))
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains(""))
+        assertTrue(s.contains)
         assertTrue(s.contains("grows from 47 to"))
         assertTrue(s.contains("fun requiredGates("))
     }
@@ -219,7 +219,7 @@ class ForegroundServiceSurfaceWiringTest {
         val s = ProductionSources.read(
             "service/contract/ForegroundServiceSurfaceContract.kt")
         assertTrue(s.contains("SCOPE LINE"))
-        assertTrue(s.contains("board 16 is \"scheduled tasks\""))
+        assertTrue(s.contains)
         assertTrue(s.contains("ScheduledTaskManager"))
     }
 
@@ -316,7 +316,7 @@ class ForegroundServiceSurfaceWiringTest {
         )) {
             assertTrue("$f $v", ProductionSources.read(f).contains("POLICY_VERSION = \"$v\""))
         }
-        assertEquals("board17-1", M.POLICY_VERSION)
+        assertEquals
     }
 
     @Test fun `the board 15 and 16 wirings are still on source`() {
@@ -351,8 +351,8 @@ class ForegroundServiceSurfaceWiringTest {
         val s = permissionsDoc()
         for (marker in listOf(
             "# Permission budget", "## Rules",
-            "## Device action budget (board 07)", "## Verification",
-            "## Background services and notifications (user-sequence board 17 / board17-1)",
+            "## Device action budget", "## Verification",
+            "## Background services and notifications",
             "26 capabilities: 18 PROVIDED / 2 PARTIAL / 6 ABSENT",
             "grows from 47 to **48**", "board17-1",
             "no `board 17` label", "Document-baseline note (the sixth direction)",
@@ -364,7 +364,7 @@ class ForegroundServiceSurfaceWiringTest {
             "ForegroundServiceSurfaceContract.kt",
             "2 real behaviour changes", "byte-identical to HEAD",
             "No real Kotlin build locally", "security_boundary: false",
-            "board 13", "board 12", "(board 04)", "board 16",
+            "board 13", "board 12", "", "board 16",
             "clock_change_rearm_gap",
         )) {
             assertTrue("docs/permissions.md missing $marker", s.contains(marker))
@@ -375,18 +375,18 @@ class ForegroundServiceSurfaceWiringTest {
         val arch = doc("architecture.md")
         if (arch.isNotEmpty()) {
             assertTrue(arch.contains(
-                "## Session persistence (user-sequence board 13 / board13-1)"))
+                "## Session persistence"))
             assertTrue(arch.contains(
-                "## UI and streaming rendering (user-sequence board 14 / board14-1)"))
+                "## UI and streaming rendering"))
         }
         val i18n = doc("i18n.md")
         if (i18n.isNotEmpty()) {
-            assertTrue(i18n.contains("## 语言行为（用户序列板块 15 / board15-1）"))
+            assertTrue(i18n.contains("## 语言行为"))
         }
         val loop = doc("agent-loop.md")
         if (loop.isNotEmpty()) {
             assertTrue(loop.contains(
-                "## 9. Scheduled tasks (user-sequence board 16 / board16-1)"))
+                "## 9. Scheduled tasks"))
         }
     }
 

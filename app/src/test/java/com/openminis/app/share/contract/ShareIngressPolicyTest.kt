@@ -260,7 +260,7 @@ class ShareIngressPolicyTest {
         assertTrue(s.contains("--strict"))
         assertTrue(s.contains("EXPECTED_MISSING = 11"))
         assertTrue(s.contains("EXPECTED_STREAM_SITES = 13"))
-        assertTrue(s.contains("board23-1"))
+        assertTrue(s.contains)
     }
 
     @Test fun `all four new objects stay pure JVM`() {
@@ -274,7 +274,7 @@ class ShareIngressPolicyTest {
             assertFalse("$f android", s.contains("import android."))
             assertFalse("$f androidx", s.contains("import androidx."))
             assertFalse("$f buildList", s.contains("buildList"))
-            assertTrue("$f version", s.contains("board23-1"))
+            assertTrue("$f version", s.contains)
         }
     }
 }

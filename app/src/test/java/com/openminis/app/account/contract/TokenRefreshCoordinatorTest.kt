@@ -339,8 +339,8 @@ class TokenRefreshCoordinatorTest {
         val doc = listOf(java.io.File("../docs/security.md"),
             java.io.File("docs/security.md")).firstOrNull { it.isFile } ?: return
         val s = doc.readText()
-        assertTrue(s.contains("## 十二、账号授权与配额（用户序列板块 12 / board12-1）"))
+        assertTrue(s.contains("## 十二、账号授权与配额"))
         assertTrue(s.contains("21 项能力：13 PROVIDED / 2 PARTIAL / 6 ABSENT"))
-        assertTrue(s.contains("4 个 manager 没有并发保护"))
+        assertTrue(s.contains("刷新协调器覆盖所有 manager"))
     }
 }

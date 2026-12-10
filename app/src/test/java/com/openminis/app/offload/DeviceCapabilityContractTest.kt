@@ -196,7 +196,7 @@ class DeviceCapabilityContractTest {
         assertTrue(s.contains("moe.shizuku.manager.permission.API_V23"))
         assertTrue(s.contains("MANAGE_EXTERNAL_STORAGE"))
         assertTrue(s.contains("## Rules"))
-        assertTrue(s.contains("## Device action budget (board 07)"))
+        assertTrue(s.contains("## Device action budget"))
         assertTrue(s.contains("## Known gaps"))
         assertTrue(s.contains("EXTRA_IS_SENSITIVE"))
         assertTrue(s.contains("IntentSanitizer"))

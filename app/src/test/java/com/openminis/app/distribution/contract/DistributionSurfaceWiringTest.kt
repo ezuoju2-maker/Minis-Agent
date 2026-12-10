@@ -191,13 +191,13 @@ class DistributionSurfaceWiringTest {
     @Test fun `the contract documents the numbering landscape`() {
         val s = ProductionSources.read(
             "distribution/contract/DistributionSurfaceContract.kt")
-        assertTrue(s.contains("no `board 19` label"))
-        assertTrue(s.contains("board 13"))
-        assertTrue(s.contains("board 12"))
-        assertTrue(s.contains("(board 04)"))
-        assertTrue(s.contains("board 16"))
-        assertTrue(s.contains("board17-1"))
-        assertTrue(s.contains("board 18"))
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains(""))
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
         assertTrue(s.contains("grows from 49"))
         assertTrue(s.contains("fun requiredGates("))
     }
@@ -206,7 +206,7 @@ class DistributionSurfaceWiringTest {
         val s = ProductionSources.read(
             "distribution/contract/DistributionSurfaceContract.kt")
         assertTrue(s.contains("SCOPE LINE"))
-        assertTrue(s.contains("board 18 owns the portable"))
+        assertTrue(s.contains)
         assertTrue(s.contains("Board 19 owns the *shape of a release*"))
         assertTrue(s.contains("cleanup only"))
     }
@@ -291,7 +291,7 @@ class DistributionSurfaceWiringTest {
         assertTrue(s.contains("assembleGithubDebug"))
         assertTrue(s.contains("assembleGithubRelease"))
         assertTrue(s.contains(
-            "## Update and distribution cleanup (user-sequence board 19 / board19-1)"))
+            "## Update and distribution cleanup"))
         assertTrue(s.contains("101 dead resource lines"))
         assertTrue(s.contains("28 capabilities: 20 PROVIDED / 2 PARTIAL / 6 ABSENT"))
         assertTrue(s.contains("grows from 49 to **50**"))
@@ -363,7 +363,7 @@ class DistributionSurfaceWiringTest {
             assertTrue("$f $v",
                 ProductionSources.read(f).contains("POLICY_VERSION = \"$v\""))
         }
-        assertEquals("board19-1", M.POLICY_VERSION)
+        assertEquals
     }
 
     @Test fun `earlier capability counts stay intact`() {

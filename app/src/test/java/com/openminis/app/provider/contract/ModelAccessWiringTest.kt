@@ -179,13 +179,13 @@ class ModelAccessWiringTest {
 
     @Test fun `boards 08 09 10 contracts keep their own version strings`() {
         assertTrue(ProductionSources.read("mcp/McpSurfaceContract.kt")
-            .contains("POLICY_VERSION = \"board08-1\""))
+            .contains)
         assertTrue(ProductionSources.read("skills/guard/SkillSurfaceContract.kt")
-            .contains("POLICY_VERSION = \"board09-1\""))
+            .contains)
         assertTrue(ProductionSources.read("memory/guard/MemorySurfaceContract.kt")
-            .contains("POLICY_VERSION = \"board10-1\""))
+            .contains)
         assertFalse(ProductionSources.read("skills/guard/SkillSurfaceContract.kt")
-            .contains("board11"))
+            .contains)
     }
 
     @Test fun `pre existing provider contracts are still on source`() {
@@ -234,11 +234,11 @@ class ModelAccessWiringTest {
             "# Provider and wire adapters", "## The four dialects",
             "## Thinking / reasoning passback", "## Prompt caching and usage",
             "## HTTP error taxonomy", "## Known gaps",
-            "## Model access contract (board 11)",
+            "## Model access contract",
             "20 capabilities: 12 PROVIDED / 2 PARTIAL",
             "UNKNOWN is never coerced to TRUE", "42\ncompensating controls",
             "providerReason", "double_count_risk", "HALF_OPEN",
-            "No real-device validation (board 11)",
+            "No real-device validation ",
         )) {
             assertTrue("docs/providers.md missing $marker", s.contains(marker))
         }

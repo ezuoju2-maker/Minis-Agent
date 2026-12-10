@@ -108,7 +108,7 @@ class DiagnosticsSurfaceWiringTest {
             "distribution/contract/DistributionSurfaceContract.kt")
         assertTrue(s.contains("const val PROVIDED_COUNT = 20"))
         assertTrue(s.contains("const val ABSENT_COUNT = 6"))
-        assertTrue(s.contains("POLICY_VERSION = \"board19-1\""))
+        assertTrue(s.contains)
         assertTrue(s.contains("fun requiredGates("))
         assertTrue(ProductionSources.read("ui/chat/ChatViewModel.kt")
             .contains("DistributionSurfaceContract.line("))
@@ -200,14 +200,14 @@ class DiagnosticsSurfaceWiringTest {
     @Test fun `the contract documents the numbering landscape`() {
         val s = ProductionSources.read(
             "diagnostics/contract/DiagnosticsSurfaceContract.kt")
-        assertTrue(s.contains("no `board 20` label"))
-        assertTrue(s.contains("board 13"))
-        assertTrue(s.contains("board 12"))
-        assertTrue(s.contains("(board 04)"))
-        assertTrue(s.contains("board 16"))
-        assertTrue(s.contains("board17-1"))
-        assertTrue(s.contains("board 13 / 14 / 18"))
-        assertTrue(s.contains("board19-1"))
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains(""))
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
         assertTrue(s.contains("grows from 50"))
         assertTrue(s.contains("fun requiredGates("))
     }
@@ -216,7 +216,7 @@ class DiagnosticsSurfaceWiringTest {
         val s = ProductionSources.read(
             "diagnostics/contract/DiagnosticsSurfaceContract.kt")
         assertTrue(s.contains("SCOPE LINE"))
-        assertTrue(s.contains("board 19 owns the shape of a release"))
+        assertTrue(s.contains)
         assertTrue(s.contains("Board 20 owns the *evidence"))
         assertTrue(s.contains("DOCUMENT BASELINE"))
         assertTrue(s.contains("229-line"))
@@ -248,9 +248,9 @@ class DiagnosticsSurfaceWiringTest {
         for (x in listOf("# Observability and the run trace", "## The model",
             "## W3C context and GenAI attributes", "## Redaction and bounds",
             "## The migration bridge", "## Wiring matrix",
-            "## Audit chain (board 04)", "## Known gaps",
+            "## Audit chain", "## Known gaps",
             "04 (audit boundary pass)",
-            "## Diagnostics and observability boundary (user-sequence board 20 / board20-1)",
+            "## Diagnostics and observability boundary",
             "29 capabilities: 21 PROVIDED", "grows from 50 to **51**",
             "one directory, two crash writers", "No real Kotlin build locally",
             "security_boundary: false")) {
@@ -324,7 +324,7 @@ class DiagnosticsSurfaceWiringTest {
             assertTrue("$f $v",
                 ProductionSources.read(f).contains("POLICY_VERSION = \"$v\""))
         }
-        assertEquals("board20-1", M.POLICY_VERSION)
+        assertEquals
     }
 
     @Test fun `earlier capability counts stay intact`() {

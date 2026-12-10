@@ -255,7 +255,7 @@ class NotificationCapabilityAndRecoveryGuardTest {
         assertEquals(2, j.getInt("clock_bases"))
         assertTrue(j.getString("timezone_sandbox_consumer")
             .contains("broadcastTimezoneChange"))
-        assertEquals("clock_change_rearm_gap", j.getString("closes_board16_gap"))
+        assertEquals("clock_change_rearm_gap", j.getString)
         assertEquals("board17-1", j.getString("policy_version"))
     }
 

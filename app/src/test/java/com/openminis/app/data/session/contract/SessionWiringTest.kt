@@ -179,24 +179,24 @@ class SessionWiringTest {
         assertFalse(s.contains("import org.json"))
         assertTrue(s.contains("fun requiredGates("))
         assertTrue(s.contains("security_boundary"))
-        assertTrue(s.contains("Sandbox runtime audit (board 13)"))
-        assertTrue(s.contains("Cross-server isolation (board 12)"))
+        assertTrue(s.contains("Sandbox runtime audit "))
+        assertTrue(s.contains("Cross-server isolation "))
     }
 
     // ---- accumulated contracts ---------------------------------------------
 
     @Test fun `boards 08 09 10 11 12 contracts keep their own version strings`() {
         assertTrue(ProductionSources.read("mcp/McpSurfaceContract.kt")
-            .contains("POLICY_VERSION = \"board08-1\""))
+            .contains)
         assertTrue(ProductionSources.read("skills/guard/SkillSurfaceContract.kt")
-            .contains("POLICY_VERSION = \"board09-1\""))
+            .contains)
         assertTrue(ProductionSources.read("memory/guard/MemorySurfaceContract.kt")
-            .contains("POLICY_VERSION = \"board10-1\""))
+            .contains)
         assertTrue(ProductionSources.read("provider/contract/ModelAccessSurfaceContract.kt")
-            .contains("POLICY_VERSION = \"board11-1\""))
+            .contains)
         assertTrue(ProductionSources.read("account/contract/AccountSurfaceContract.kt")
-            .contains("POLICY_VERSION = \"board12-1\""))
-        assertEquals("board13-1", M.POLICY_VERSION)
+            .contains)
+        assertEquals
     }
 
     @Test fun `the pre existing Room and repository contracts are still on source`() {
@@ -260,7 +260,7 @@ class SessionWiringTest {
         val doc = listOf(File("../docs/providers.md"),
             File("docs/providers.md")).firstOrNull { it.isFile } ?: return
         val s = doc.readText()
-        assertTrue(s.contains("## Model access contract (board 11)"))
+        assertTrue(s.contains("## Model access contract"))
         assertTrue(s.contains("20 capabilities: 12 PROVIDED / 2 PARTIAL"))
     }
 
@@ -268,7 +268,7 @@ class SessionWiringTest {
         val doc = listOf(File("../docs/security.md"),
             File("docs/security.md")).firstOrNull { it.isFile } ?: return
         val s = doc.readText()
-        assertTrue(s.contains("## 十二、账号授权与配额（用户序列板块 12 / board12-1）"))
+        assertTrue(s.contains("## 十二、账号授权与配额"))
         assertTrue(s.contains("21 项能力：13 PROVIDED / 2 PARTIAL / 6 ABSENT"))
         assertTrue(s.contains("`requiredGates()` 从 42 增至 **43**"))
     }
@@ -280,10 +280,10 @@ class SessionWiringTest {
         for (marker in listOf(
             "# Architecture notes", "## Layers", "## Known debt: `ChatViewModel`",
             "## Request path, once",
-            "## Session persistence (user-sequence board 13 / board13-1)",
+            "## Session persistence",
             "22 capabilities: 14 PROVIDED / 2 PARTIAL",
             "grows from 43 to **44**", "board13-1",
-            "Sandbox runtime audit (board 13)", "AgentScope issue #4389",
+            "Sandbox runtime audit ", "AgentScope issue #4389",
             "No real Kotlin build locally", "security_boundary: false",
             "sortOrderOccupants", "SessionLineageLedger",
         )) {

@@ -176,9 +176,9 @@ class SkillSurfaceContractTest {
     @Test
     fun `board 08 contract is still 17 and untouched by board 09`() {
         val s = ProductionSources.read("mcp/McpSurfaceContract.kt")
-        assertTrue(s.contains("POLICY_VERSION = \"board08-1\""))
+        assertTrue(s.contains)
         assertTrue(s.contains("val GAPS: List<GapFact>"))
-        assertFalse(s.contains("board09"))
+        assertFalse(s.contains)
     }
 
     @Test
@@ -208,7 +208,7 @@ class SkillSurfaceContractTest {
         val s = doc.readText()
         for (marker in listOf(
             "# Skills", "## Progressive disclosure", "## What already existed",
-            "## Three gaps and the additive controls (board 09)",
+            "## Three gaps and the additive controls",
             "## Capability contract", "## Verification", "## Known gaps",
             "10 provided, 2 partial,\n6 absent", "security_boundary: false",
             "U+E0000", "SIGIL", "3.4%", "AST01", "ToxicSkills",

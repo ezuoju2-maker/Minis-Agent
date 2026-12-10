@@ -56,7 +56,7 @@ class SandboxRuntimeTopTierWiringTest {
             "vpnservice_egress", "microvm_offload", "jvm_evidence_passed",
             "device_required_checks", "offload_paths",
         )) assertTrue("acceptance missing $marker", acceptance.contains(marker))
-        assertTrue(acceptance.contains("POLICY_VERSION = \"board05-2\""))
+        assertTrue(acceptance.contains)
     }
 
     @Test

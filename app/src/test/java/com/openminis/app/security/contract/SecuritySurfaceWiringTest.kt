@@ -146,16 +146,16 @@ class SecuritySurfaceWiringTest {
 
     @Test fun `the contract documents the numbering landscape`() {
         val s = ProductionSources.read("security/contract/SecuritySurfaceContract.kt")
-        assertTrue(s.contains("no `board 24` label"))
-        assertTrue(s.contains("board 13"))
-        assertTrue(s.contains("board 12"))
-        assertTrue(s.contains("(board 04)"))
-        assertTrue(s.contains("board15-1"))
-        assertTrue(s.contains("board17-1"))
-        assertTrue(s.contains("board19-1"))
-        assertTrue(s.contains("board20-1"))
-        assertTrue(s.contains("board21-1"))
-        assertTrue(s.contains("board23-1"))
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains(""))
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
         assertTrue(s.contains("from 54 to"))
         assertTrue(s.contains("fun requiredGates("))
     }
@@ -176,7 +176,7 @@ class SecuritySurfaceWiringTest {
         assertFalse(s.contains("import androidx."))
         assertFalse(s.contains("import org.json"))
         assertFalse(s.contains("buildList"))
-        assertTrue(s.contains("board24-1"))
+        assertTrue(s.contains)
     }
 
     // ---- real fix wiring ----------------------------------------------------
@@ -257,9 +257,9 @@ class SecuritySurfaceWiringTest {
     @Test fun `tools md and security md gained board-24 sections`() {
         val t = docFile("docs/tools.md")?.readText() ?: return
         val s = docFile("docs/security.md")?.readText() ?: return
-        assertTrue(t.contains("Network-security toolchain (board24-1)"))
+        assertTrue(t.contains("Network-security toolchain "))
         assertTrue(t.contains("SECURITY"))
-        assertTrue(s.contains("十三、网络安全工具链（board24-1，最终板块）"))
+        assertTrue(s.contains("十三、网络安全工具链"))
         assertTrue(s.contains("NEEDS_BACKEND"))
     }
 

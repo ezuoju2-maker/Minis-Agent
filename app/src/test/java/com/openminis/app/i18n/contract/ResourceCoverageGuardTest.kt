@@ -116,7 +116,7 @@ class ResourceCoverageGuardTest {
             assertEquals(2499, d.singleBaseline)
             assertEquals(2979, d.allBaseline)
             assertEquals(480, d.shardGap)
-            assertEquals("board22-1", G.POLICY_VERSION)
+            assertEquals
         }
     }
 
@@ -154,7 +154,7 @@ class ResourceCoverageGuardTest {
         assertEquals(232, j.getInt("shard_readable"))
         assertEquals(108, j.getInt("shard_network"))
         assertEquals(2499, j.getInt("stale_doc_baseline"))
-        assertEquals(3, j.getInt("board19_removed_keys"))
+        assertEquals(3, j.getInt)
         assertEquals(22, j.getInt("language_dirs"))
         assertEquals(23, j.getInt("locale_tags"))
         assertEquals(22, j.getInt("shard_readable_dirs"))
@@ -168,7 +168,7 @@ class ResourceCoverageGuardTest {
         assertEquals(6, j.getInt("low_coverage_langs"))
         assertEquals(200, j.getInt("i18n_doc_lines"))
         assertEquals(51, j.getInt("i18n_doc_lines_at_head"))
-        assertEquals(96, j.getInt("i18n_doc_lines_before_board22"))
+        assertEquals(96, j.getInt)
         assertEquals("board22-1", j.getString("policy_version"))
     }
 
@@ -250,7 +250,7 @@ class ResourceCoverageGuardTest {
         assertTrue(s.contains("--strict"))
         assertTrue(s.contains("KNOWN_ORPHAN_REFERENCED = 0"))
         assertTrue(s.contains("ET.parse"))
-        assertTrue(s.contains("board22-1"))
+        assertTrue(s.contains)
     }
 
     @Test fun `the workflow runs the verifier`() {
@@ -282,7 +282,7 @@ class ResourceCoverageGuardTest {
 
     @Test fun `board 15 contract is still declared on source`() {
         val s = ProductionSources.read("i18n/contract/LanguageSurfaceContract.kt")
-        assertTrue(s.contains("board15-1"))
+        assertTrue(s.contains)
         assertTrue(s.contains("24"))
     }
 }

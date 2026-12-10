@@ -356,7 +356,7 @@ class ProviderWireContractTest {
         val doc = listOf(java.io.File("../docs/providers.md"),
             java.io.File("docs/providers.md")).firstOrNull { it.isFile } ?: return
         val s = doc.readText()
-        assertTrue(s.contains("## Model access contract (board 11)"))
+        assertTrue(s.contains("## Model access contract"))
         assertTrue(s.contains("20 capabilities: 12 PROVIDED / 2 PARTIAL"))
         assertTrue(s.contains("UNKNOWN is never coerced to TRUE"))
     }

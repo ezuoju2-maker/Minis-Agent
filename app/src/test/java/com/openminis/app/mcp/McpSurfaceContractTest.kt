@@ -205,9 +205,9 @@ class McpSurfaceContractTest {
         for (marker in listOf(
             "# MCP client and capability negotiation", "## Two protocol eras",
             "2026-07-28", "server/discover", "## Capability declaration and the gate",
-            "## Server → client requests", "## Cross-server isolation (board 12)",
+            "## Server → client requests", "## Cross-server isolation",
             "## Verification", "## Known gaps", "mcp-protocol.yml",
-            "## Tool name namespace, annotation trust and surface contract (board 08)",
+            "## Tool name namespace, annotation trust and surface contract",
             "CVE-2026-76097", "9 provided", "6 absent", "security_boundary: false",
             "6/6 unpinned", "tools/list_changed", "RFC 8707",
         )) {

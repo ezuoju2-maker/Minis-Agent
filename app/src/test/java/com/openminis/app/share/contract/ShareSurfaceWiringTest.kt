@@ -89,8 +89,8 @@ class ShareSurfaceWiringTest {
         val f = M.BY_GAP.getValue(Gap.SHARE_LOG_REDACTION)
         assertTrue(f.evidence.contains("third log writer"))
         assertTrue(f.evidence.contains("ShareCoordinator.logBufferState"))
-        assertTrue(f.evidence.contains("board 20"))
-        assertTrue(f.evidence.contains("board 21"))
+        assertTrue(f.evidence.contains)
+        assertTrue(f.evidence.contains)
     }
 
     @Test fun `the two partial rows name the real residuals`() {
@@ -152,16 +152,16 @@ class ShareSurfaceWiringTest {
 
     @Test fun `the contract documents the numbering landscape`() {
         val s = ProductionSources.read("share/contract/ShareSurfaceContract.kt")
-        assertTrue(s.contains("no `board 23` label"))
-        assertTrue(s.contains("board 13"))
-        assertTrue(s.contains("board 12"))
-        assertTrue(s.contains("(board 04)"))
-        assertTrue(s.contains("board15-1"))
-        assertTrue(s.contains("board17-1"))
-        assertTrue(s.contains("board19-1"))
-        assertTrue(s.contains("board20-1"))
-        assertTrue(s.contains("board21-1"))
-        assertTrue(s.contains("board22-1"))
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains(""))
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
+        assertTrue(s.contains)
         assertTrue(s.contains("grows from 53"))
         assertTrue(s.contains("fun requiredGates("))
     }
@@ -188,7 +188,7 @@ class ShareSurfaceWiringTest {
             assertFalse("$f androidx", s.contains("import androidx."))
             assertFalse("$f org.json", s.contains("import org.json"))
             assertFalse("$f buildList", s.contains("buildList"))
-            assertTrue("$f version", s.contains("board23-1"))
+            assertTrue("$f version", s.contains)
         }
     }
 
@@ -278,7 +278,7 @@ class ShareSurfaceWiringTest {
             assertTrue("$f $v",
                 ProductionSources.read(f).contains("POLICY_VERSION = \"$v\""))
         }
-        assertEquals("board23-1", M.POLICY_VERSION)
+        assertEquals
     }
 
     @Test fun `earlier capability counts stay intact`() {

@@ -18,7 +18,7 @@ class ContextTopTierWiringTest {
     @Test
     fun `the token account keeps billed and prefill separate`() {
         for (m in listOf("val billed: Long", "val prefill: Long", "fun toJsonl(", "fun loadJsonl(",
-            "fun diff(", "DIFFABLE_GROUPS", "board02-1")) {
+            "fun diff) {
             assertTrue("ContextTokenAccount missing $m", account.contains(m))
         }
         assertTrue(account.contains("input + output + cacheRead + cacheWrite + compactionCost"))
