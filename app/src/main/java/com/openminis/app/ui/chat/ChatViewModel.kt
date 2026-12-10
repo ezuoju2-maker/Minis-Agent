@@ -2355,8 +2355,9 @@ class ChatViewModel(
                     .rejectionReason(summaryTokens, replacedTokens)
                 AppLogger.info(
                     TAG,
-                    com.openminis.app.data.context.CompactionBoundaryPlanner
-                        .diagnose(replacedTokens, summaryTokens),
+                    com.openminis.app.data.context.CompactionBoundaryPlanner.diagnose(
+                        replacedTokens, summaryTokens,
+                    ),
                 )
                 if (guardReason != null) {
                     AppLogger.warning(
@@ -7026,6 +7027,16 @@ class ChatViewModel(
                         dynamicTailOnly = prefixDelta.stable,
                     ),
                 ),
+            )
+            val breakpointPlan = com.openminis.app.data.context.CacheBreakpointPlanner.planForPrefix(
+                frozenChars = (loopSystemPrompt?.length ?: 0) +
+                    com.openminis.app.data.context.PrefixStability.canonical(prefixTools).length,
+                volatileInPrefix = volatileFragments.size,
+                stable = prefixDelta.stable,
+            )
+            AppLogger.info(
+                com.openminis.app.data.context.CacheBreakpointPlanner.TAG,
+                com.openminis.app.data.context.CacheBreakpointPlanner.line(breakpointPlan),
             )
             if (!prefixDelta.stable) {
                 AppLogger.warning(

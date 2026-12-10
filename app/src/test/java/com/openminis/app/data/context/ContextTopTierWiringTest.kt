@@ -85,6 +85,16 @@ class ContextTopTierWiringTest {
     }
 
     @Test
+    fun `the loop plans cache breakpoints on the real prefix path`() {
+        assertTrue(loop.contains("CacheBreakpointPlanner.planForPrefix("))
+        assertTrue(loop.contains("CacheBreakpointPlanner.line("))
+        val planner = ProductionSources.read("data/context/CacheBreakpointPlanner.kt")
+        assertTrue(planner.contains("HARD_MAX_BREAKPOINTS = 4"))
+        assertTrue(planner.contains("breakpoint_in_volatile"))
+        assertTrue(planner.contains("volatile-inside-frozen-prefix"))
+    }
+
+    @Test
     fun `all five new objects stay pure JVM`() {
         for (src in listOf(account, chain, boundary, frozen, ab)) {
             assertFalse("no Android import", src.contains("import android."))
