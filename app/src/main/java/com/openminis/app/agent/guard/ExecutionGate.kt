@@ -55,6 +55,10 @@ object ExecutionGate {
         val uncovered: List<String>,
         val reason: String,
         val policyVersion: String = POLICY_VERSION,
+        /** Args contain a path-like field, but this receipt did not evaluate it. */
+        val pathArgPresent: Boolean = false,
+        /** Path policy runs later in the dispatch layer, not in this gate. */
+        val pathPolicyDeferred: Boolean = false,
     ) {
         val allowed: Boolean get() = verdict == Verdict.ALLOW
         val evaluatedCount: Int get() = coverage.count { it.status == Coverage.EVALUATED }
@@ -89,6 +93,13 @@ object ExecutionGate {
         // without inventing a fake entry in the production catalogue.
         val tier = tierOverride ?: ToolCallPolicy.resolve(name).tier
         val tainted = TaintLedger.isTainted()
+        // Disclosure, not enforcement: PathAccessPolicy.evaluate runs later,
+        // inside the tool dispatch layer. A receipt that silently marks
+        // path_policy NOT_APPLICABLE for a path-bearing call overstates what
+        // this gate actually checked. The field is recorded, never used to
+        // change the verdict, so the existing fail-closed behaviour is intact.
+        val pathArgPresent = hasPathArg(argsJson)
+        val pathPolicyDeferred = pathArgPresent && !pathApplicable
         val checks = ArrayList<Check>(7)
         checks += Check("preflight", if (preflightRan) Coverage.EVALUATED else Coverage.DID_NOT_RUN)
         checks += Check("risk_tier", Coverage.EVALUATED, tier.name.lowercase())
@@ -136,10 +147,17 @@ object ExecutionGate {
             coverage = checks,
             uncovered = uncovered,
             reason = reason,
+            pathArgPresent = pathArgPresent,
+            pathPolicyDeferred = pathPolicyDeferred,
         )
     }
 
-    fun line(d: Decision): String = buildString(300) {
+    /** Pure JVM key probe; no org.json, no regex, no argument echo. */
+    fun hasPathArg(argsJson: String): Boolean =
+        argsJson.contains("\"path\"") || argsJson.contains("\"file\"") ||
+            argsJson.contains("\"target\"")
+
+    fun line(d: Decision): String = buildString(340) {
         append("{\"seq\":").append(d.seq)
         append(",\"tool\":\"").append(esc(d.tool)).append('"')
         append(",\"args_hash\":\"").append(d.argsHash).append('"')
@@ -153,6 +171,8 @@ object ExecutionGate {
         append(",\"evaluated\":").append(d.evaluatedCount)
         append(",\"uncovered\":").append(d.uncovered.size)
         append(",\"uncovered_names\":\"").append(esc(d.uncovered.joinToString(","))).append('"')
+        append(",\"path_arg_present\":").append(d.pathArgPresent)
+        append(",\"path_policy_deferred\":").append(d.pathPolicyDeferred)
         append('}')
     }
 

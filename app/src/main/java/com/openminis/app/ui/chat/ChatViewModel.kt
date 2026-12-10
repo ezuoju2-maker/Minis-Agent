@@ -9706,9 +9706,14 @@ class ChatViewModel(
         val gate = com.openminis.app.agent.guard.ExecutionGate.evaluate(
             name = name,
             argsJson = argsJson,
+            // preflightValidateToolCall(name, args, agentTools) already ran in
+            // the dispatcher; a rejected call never reaches executeToolCached.
             preflightRan = true,
             boundaryAllowed = boundary.allowed,
             boundaryRule = boundary.rule,
+            // PathAccessPolicy.evaluate runs later in guardWriteTarget. The
+            // receipt records path_policy_deferred for path-bearing args rather
+            // than claiming this gate evaluated the path policy.
         )
         AppLogger.info(
             com.openminis.app.agent.guard.ExecutionGate.TAG,

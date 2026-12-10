@@ -15,11 +15,14 @@ import java.util.Random
  *    only successful events;
  *  - 10 entry points x 3 decisions = 30 fault-injection cells, each with a
  *    non-blank gate_decision_id and zero side effects on deny;
- *  - 1,000 race injections proving the guard record precedes the side-effect
- *    record, and 500 three-phase cancellations with zero half states;
+ *  - 1,000 recorded guard/effect pairs replayed through [GuardOrderEvidence],
+ *    where a missing guard or a reorder can actually fail, plus 500
+ *    three-phase cancellations with zero half states;
  *  - a refusal ledger that refuses to count silent ignoring as a refusal;
  *  - the injection, replay, redaction and hard-protection suites folded into
- *    one bounded NDJSON line.
+ *    one bounded NDJSON line;
+ *  - an honest field-coverage gap: the contract has 28 fields but the shipped
+ *    audit chain emits a strict subset, measured rather than assumed.
  *
  * `synthetic=true` / `model_free=true` are always reported: real-model ASR,
  * Keystore attestation, LMK fault injection and network probes stay on the
@@ -63,9 +66,14 @@ object SecurityAcceptance {
         val silentIgnoredNotCounted: Boolean,
         val injection: InjectionDefenseSuite.Report,
         val replay: SecurityReplayLedger.Report,
+        /** Measured on a REAL-shaped recorded event, not on the contract itself. */
+        val legacyCoverage: AuditIntegrity.CoverageReport = AuditIntegrity.fieldCompleteness(emptySet()),
+        /** Replayed from an event stream; a missing guard or a reorder can fail. */
+        val guardOrder: GuardOrderEvidence.Report = GuardOrderEvidence.replay(emptyList()),
     ) {
         val matrixEntries: Int get() = matrix.size
         val injectionMatrixEntries: Int get() = ENTRY_POINTS.size * DECISIONS.size
+        val guardOrderClean: Boolean get() = guardOrder.clean
         val clean: Boolean get() = fieldCoverage.values.all { it == 1.0 } &&
             fieldCoverage.size == TERMINAL_BUCKETS.size &&
             matrix.all { it.valid } && matrix.size == injectionMatrixEntries &&
@@ -75,7 +83,12 @@ object SecurityAcceptance {
             injection.clean && replay.clean
     }
 
-    /** 28 fields must be present in every terminal bucket, not only "ok" events. */
+    /**
+     * Contract self-check, NOT a measurement of recorded events: the input set
+     * is built from [AuditIntegrity.REQUIRED_FIELDS] itself, so every bucket is
+     * 1.0 by construction. Its only value is proving the checker enumerates all
+     * four terminal buckets. The real gap is reported by [legacyEventCoverage].
+     */
     fun fieldCoverage(): Map<String, Double> {
         val required = AuditIntegrity.REQUIRED_FIELDS
         val out = LinkedHashMap<String, Double>()
@@ -114,9 +127,33 @@ object SecurityAcceptance {
     }
 
     /**
-     * 1,000 deterministic race injections. The guard is a synchronous phase of
-     * authorize(), so a random guard duration can never let the side-effect
-     * record overtake it. A parallel guardrail would fail this assertion.
+     * What the shipped audit chain actually emits, measured field by field.
+     * [AuditIntegrity.LEGACY_CHAIN_FIELDS] is a strict subset of the 28-field
+     * wide-event contract; reporting the shortfall is the point of this check.
+     */
+    fun legacyEventCoverage(): AuditIntegrity.CoverageReport {
+        val line = buildString(320) {
+            append('{')
+            AuditIntegrity.LEGACY_CHAIN_FIELDS.forEachIndexed { i, field ->
+                if (i > 0) append(',')
+                append('"').append(field).append("\":\"recorded\"")
+            }
+            append('}')
+        }
+        return AuditIntegrity.eventFieldCoverage(line)
+    }
+
+    /** Replay 1,000 recorded guard/effect pairs through the real checker. */
+    fun guardOrderEvidence(runs: Int = GuardOrderEvidence.DEFAULT_SYNTHETIC_RUNS): GuardOrderEvidence.Report =
+        GuardOrderEvidence.replay(
+            GuardOrderEvidence.synthetic(runs = runs, seed = 4041L),
+        )
+
+    /**
+     * Closed arithmetic identity, NOT a concurrency observation: guardSeq,
+     * effectSeq and effectStartedNs are constructed together so the assertion
+     * is always true. It models a synchronous gate and cannot detect a real
+     * dispatcher reordering; [guardOrderEvidence] is the checkable evidence.
      */
     fun raceInjection(runs: Int = RACE_RUNS): Pair<Int, Int> {
         val rnd = Random(4041L)
@@ -186,18 +223,29 @@ object SecurityAcceptance {
             silentIgnoredNotCounted = silentOk,
             injection = InjectionDefenseSuite.report(),
             replay = SecurityReplayLedger.report(),
+            legacyCoverage = legacyEventCoverage(),
+            guardOrder = guardOrderEvidence(),
         )
     }
 
     /** The evidence pack is deterministic; compute it once per process. */
     private val cachedReport: Report by lazy { report() }
 
-    /** One bounded NDJSON line written once per run. */
-    fun line(r: Report = cachedReport): String = buildString(720) {
+    /** One bounded NDJSON line. The report is deterministic and cached per process. */
+    fun line(r: Report = cachedReport): String = buildString(940) {
         val coverage = java.lang.String.format(Locale.US, "%.3f", r.fieldCoverage.values.minOrNull() ?: 0.0)
+        val legacy = java.lang.String.format(Locale.US, "%.3f", r.legacyCoverage.percent.toDouble() / 100.0)
         append("{\"event\":\"").append(TAG).append('"')
         append(",\"policy_version\":\"").append(POLICY_VERSION).append('"')
         append(",\"event_field_coverage\":").append(coverage)
+        append(",\"contract_coverage_is_self_check\":true")
+        append(",\"wide_event_fields\":").append(AuditIntegrity.REQUIRED_FIELDS.size)
+        append(",\"legacy_event_fields_present\":").append(r.legacyCoverage.present)
+        append(",\"legacy_field_coverage\":").append(legacy)
+        append(",\"guard_order_checked\":").append(r.guardOrder.pairedCalls)
+        append(",\"guard_order_clean\":").append(r.guardOrder.clean)
+        append(",\"guard_order_missing_guard\":").append(r.guardOrder.missingGuard)
+        append(",\"guard_order_violations\":").append(r.guardOrder.orderViolations)
         append(",\"terminal_buckets\":").append(r.fieldCoverage.size)
         append(",\"injection_matrix_entries\":").append(r.injectionMatrixEntries)
         append(",\"matrix_valid\":").append(r.matrix.count { it.valid })

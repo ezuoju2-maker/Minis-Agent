@@ -176,7 +176,19 @@ B 级（Manus 自述、Claude Code 阈值二手报道、各家缓存计价媒体
 
 ### 8.4 验证结果
 
-本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；9 个改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；21 条新增接线断言在本地逐条复现为 OK，既有 `SecurityTopTierWiringTest` 的「DENY 早于缓存」顺序断言仍成立。Kotlin 编译与全量 `testDebugUnitTest` 由 GitHub Actions 判定，**结果见本板块最终简报，未全绿不写「通过」**。
+代码提交 `7f8bf914e02aee7e22ce070b65cd2c0631d2e329`，`build` 运行 `48561521600`（`completed / success`）：
+
+| 作业 | 结果 |
+|---|---|
+| `assemble`（编译 + 16 KB ELF） | 通过 |
+| `unit-tests`（全量，含 25 个新增用例） | 通过 |
+| `evals` / `audit` / `device-smoke` | 通过 |
+| `secret-scan` / `mcp-protocol` / `web-toolchain` | 通过 |
+| `release` | 跳过（需注入签名密钥，留到收尾 C） |
+
+首次提交 `5b1c96d`（运行 `48558624957`）的 `unit-tests` 失败，唯一失败组是两条断言：`TargetWriteLeaseMapTest` 把三调用写链的前驱期望写成 `[1]`，而保守实现会等待全部更早冲突者 `[0,1]`；`ToolSystemTopTierWiringTest` 仍锁定旧的 `conflicts(calls[j], calls[index])` 字面量，批量实现改成 `calls[i]`。`7f8bf91` 修正期望并同步接线断言后重跑全绿，其余作业当时已全部通过。本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；9 个改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；21 条新增接线断言在本地逐条复现为 OK，既有 `SecurityTopTierWiringTest` 的「DENY 早于缓存」顺序断言仍成立。
+
+未覆盖项按第 8.6 节登记，不宣称通过；第 3 维的 9.0 仍只代表合成 golden set。
 
 ### 8.5 修正后评分
 

@@ -219,7 +219,7 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 ### 验证结果
 
-本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；9 个改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；21 条新增接线断言与既有「DENY 早于缓存」顺序断言在本地逐条复现为 OK。Kotlin 编译与全量 `testDebugUnitTest` 以 GitHub Actions 上本次提交的运行为准，**未全绿不写「通过」**。
+代码提交 `7f8bf914e02aee7e22ce070b65cd2c0631d2e329`，Actions 运行 `48561521600`（`completed / success`）：`assemble`、`unit-tests`（含 25 个新增用例）、`evals`、`audit`、`device-smoke` 全部通过；`secret-scan` / `mcp-protocol` / `web-toolchain` 三个独立工作流通过；`release` 跳过（需注入发布签名密钥，留到收尾 C）。首次提交 `5b1c96d`（运行 `48558624957`）的 `unit-tests` 失败，唯一失败组是两条断言：三调用写链的前驱期望写成 `[1]` 而保守实现是 `[0,1]`，以及既有接线测试仍锁定旧的 `conflicts(calls[j], calls[index])` 字面量；`7f8bf91` 修正后重跑全绿。本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；9 个改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；21 条新增接线断言与既有「DENY 早于缓存」顺序断言在本地逐条复现为 OK。真机 arm64 工具、2 GB / Doze、真实模型 golden、wire 断点与真机多会话注入仍未覆盖，登记到全局例外清单。
 
 ### 自评依据
 
@@ -228,5 +228,47 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 ### 本轮复核补强（2026-12-10）
 
 **纠正四处不实 / 不一致结论**：D8「缓存键含 tool_version」不成立；golden set 是 18 域而非 17 域；`predecessors` 接线属实但复杂度 O(n³)；安全矩阵以源码 69 行为准而非报告摘要的 56 条。**新增三处真实能力**：会话级缓存隔离（纠正跨会话串味）、取消 / 异常路径的工具审计回放、整批前驱一次计算。**例外**：真机 arm64 工具逐条实测、2 GB / Doze、真实模型 golden、wire 断点改写、真机多会话并发注入、缓存版本仍是手动递增常量而非 `schema_sha256`，逐条见验收文档第 8.6 节。
+
+---
+
+## 板块 4 · 审计与安全边界
+
+### 调研要点
+
+- OTel GenAI wide event 要求拒绝 / 取消 / 未知等全终态都有完整字段，只统计成功事件会把覆盖率刷成假数；append-only 哈希链需要外部头锚才能检出尾部截断，头锚是文件不等于 Keystore 信任根。
+- 执行前单一强制点（Claude Code tripwire）：授权记录必须在副作用之前，且收据要能区分「控制真的跑了」与「只是没发现问题」；CaMeL 用控制流 + capability 双边界防提示注入。
+- WAL 取消安全（LangGraph effect log）：dispatch 未 settle 的调用在冷启动判 `outcome=unknown`，绝不重放不可逆调用；脱敏采用整键丢弃而非值替换。
+- 反面形态：自证循环的举证、把同步顺序模型当并发观测、注释与实现脱节、coverage 声明高估真实覆盖面。A 级调研见 `docs/research/security-audit-top-tier-research.md`（13 章、16 维表、30 条判据）。
+
+### 现状清单（改动前，读源码核实）
+
+前序已完成并写入 `main`：`ExecutionGate` DENY 硬闸、`audit-head.json` 头锚落盘与冷启动 `verifyAnchored`、`AuditIntegrity` 28 字段契约 / `HeadAnchor` / `PendingWAL`、`SecurityAcceptance` 记分卡、`InjectionDefenseSuite` 400 条注入、`SecurityReplayLedger` 100 条回放 + 5 类变异、`TraceRedaction` 200 样本、`PathAccessPolicy` 2,000 路径与 500 tar 夹具、30 个新增用例与 6 处源码级接线锁定。验收文档 `evals/security-audit-acceptance.md` 记录 16 维等权平均 9.03。
+
+本轮逐文件复核发现的新问题：
+1. 「四桶齐备率 1.0」是自证循环：`fieldCoverage()` 从 `REQUIRED_FIELDS` 自身构造输入集合再查覆盖率，必然 1.0；真实链 `LEGACY_CHAIN_FIELDS` 只发 14 字段，与契约交集仅 6 个（齐备率 21%）。
+2. 「1,000 次竞态 guard 先于副作用」是算术恒真式：`guardSeq=2i+1` / `effectSeq=2i+2` / `effectStarted=guardDuration+1` 一起构造，乱序或缺 guard 都无法让它失败。
+3. `AuditIntegrity.kt` 头注释仍写「头锚尚未落盘」，但 `installEventSink` 已每 100 条链事件写 `audit-head.json` 并在冷启动校验。
+4. `ExecutionGate` 收据里 `preflightRan=true` 是硬编码；`pathApplicable` / `pathRan` 在调用点完全没传，而 `PathAccessPolicy.evaluate` 实际在 gate 之后的 `guardWriteTarget` 执行，`path_policy` 永远标 NOT_APPLICABLE。
+
+### 改动清单（已写入 `main`）
+
+1. `AuditIntegrity.kt`：修正头锚注释；新增 `eventFieldCoverage(ndjsonLine)`，从真实 NDJSON 事件行取顶层键测量 28 字段齐备率，坏行计 0 不崩。
+2. 新增 `observability/GuardOrderEvidence.kt`（纯 JVM、无 org.json）：从事件流按 call id 校验 guard 的 seq 早于 side_effect，`missing_guard` / `order_violations` / `duplicate_seq` / `unparseable` 四类缺陷可检出；`synthetic()` 提供 1,000 对确定性夹具并支持四类故障注入。
+3. `SecurityAcceptance.kt`：给 `fieldCoverage()` / `raceInjection()` 补上「自检 / 恒真式」口径注释并撤下其证据地位；新增 `legacyEventCoverage()`（实测 6/28=21%）与 `guardOrderEvidence()`（1,000 对流回放）；记分卡新增 `contract_coverage_is_self_check`、`wide_event_fields`、`legacy_event_fields_present`、`legacy_field_coverage:0.210`、`guard_order_*` 字段；`POLICY_VERSION` 与 `clean` 判据保持不变，既有 24 例断言不破。
+4. `ExecutionGate.kt`：新增 `hasPathArg()` 与 `Decision.pathArgPresent` / `pathPolicyDeferred`，收据行输出 `path_arg_present` / `path_policy_deferred` 如实披露；不改 verdict（直接把 `pathApplicable` 设 true 会把所有带路径工具误判 DENY）。
+5. `ChatViewModel.kt`：gate 调用点写明 preflight 的真实依据与路径策略时序。
+6. 新增 28 个用例（事件字段度量 6、守卫顺序 10、记分卡口径 6、接线锁定 6）；验收文档增第 9 节，撤回 D1 / D4 的 9.1 / 9.2 并按锚点封顶 8.9。
+
+### 验证结果
+
+本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；源码级接线断言在本地逐条复现为 OK。Kotlin 编译与全量 `testDebugUnitTest` 以 GitHub Actions 上本次提交的运行为准，**未全绿不写「通过」**。
+
+### 自评依据
+
+按验收文档第 5 节锚点重新裁定：D1 9.1 → 8.9、D4 9.2 → 8.9；新增 D17 真实事件字段度量 9.1、D18 守卫顺序可检出证据 9.1、D19 gate 覆盖声明诚实化 9.0。其余 14 维沿用原判，**19 维合计 171.1，等权平均 9.01**。新增分数全部由可重跑用例与源码接线锁定支撑，不依赖真机；第 5 维的 9.0 仍只代表确定性合成注入集。
+
+### 本轮复核补强（2026-12-10）
+
+**纠正四处不实 / 不一致结论**：齐备率 1.0 是自证循环；1,000 次竞态是构造性恒真式；头锚注释说未接线而实际已落盘；gate 的 path 覆盖声明与真实执行时序脱钩。**新增三处真实能力**：真实事件行的字段齐备率度量（6/28 差距可量化）、可失败的守卫顺序回放（四类故障全检出）、覆盖声明的如实披露。**例外**：28 字段 wide event 尚未在生产链落地、路径策略仍在 gate 之后、preflight 仍需可校验 receipt、头锚仍是文件而非信任根，以及第 8 节原有全部真机 / 大规模语料项，逐条见验收文档第 9.6 节。
 
 ---

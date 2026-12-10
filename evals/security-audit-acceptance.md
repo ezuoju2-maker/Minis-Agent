@@ -161,3 +161,72 @@
 - vLLM prefix caching：https://docs.vllm.ai/en/latest/design/prefix_caching/
 
 B 级（ATLAS 技术编号清单、Log-To-Leak / 《Ignored, Not Refused》二手数值、各厂商自测）只作设计依据，未进入评分基线。
+
+---
+
+## 9. 本轮复核与修正（2026-12-10，覆盖上文过时结论）
+
+本节由逐文件核对 `observability/`、`agent/guard/` 与 `ui/chat/ChatViewModel.kt` 得出；第 3–8 节与之冲突的表述以本节为准。
+
+### 9.1 调研要点与四处纠正
+
+本轮重读 `docs/research/security-audit-top-tier-research.md`（13 章、16 维表、30 条判据）并逐项对照源码。上游结论保留：OTel GenAI wide event 全终态、append-only 哈希链 + 外部头锚、CaMeL 控制/数据流双边界、执行前单一强制点（Claude Code tripwire）、整键丢弃脱敏、WAL 取消安全（LangGraph effect log）。**但下列四处与源码不符或举证不成立，不能作为现状依据：**
+
+1. 第 5 节 D1 写「28 字段契约 + 四桶齐备率 1.0」并给 9.1。核实：`SecurityAcceptance.fieldCoverage()` 用 `REQUIRED_FIELDS.associateWith { ... }` **从契约自身构造输入集合**，再交给 `fieldCompleteness(fields.keys)` 检查——必然 1.0，是自证循环，不是对任何真实审计事件的测量。同一文件里的 `LEGACY_CHAIN_FIELDS` 明列真实链只发 14 个字段，与 28 字段契约的交集只有 **6 个**（`seq` / `ts` / `trace_id` / `tool` / `prev_hash` / `outcome`），真实齐备率 21%。
+2. 第 5 节 D4 写「1,000 次竞态 guard 先于副作用」并给 9.2。核实：`raceInjection()` 中 `guardSeq=2i+1`、`effectSeq=2i+2`、`effectStartedNs=guardDurationNs+1`，三个数一起构造，断言恒真；没有任何并发或真实派发顺序观测，乱序、缺 guard 都无法让它失败。注释里「A parallel guardrail would fail this assertion」不成立。
+3. `AuditIntegrity.kt` 头注释仍写「`installEventSink` does not yet write a head anchor file; wiring that is a separate increment」，但 `ChatViewModel` 已在 `installEventSink` 每 100 条链事件写 `audit-head.json`，冷启动 `verifyAnchored(persisted.take(anchor.eventCount), anchor)` 校验。注释与行为不符（与板块 1 同类问题）。
+4. `ExecutionGate` 收据高估覆盖面：调用点把 `preflightRan = true` 硬编码（依据是 dispatcher 的 `preflightValidateToolCall` 确实先跑过，成立但收据无法自证）；`pathApplicable` / `pathRan` 两个参数在调用点**完全没传**，而 `PathAccessPolicy.evaluate` 实际在 `guardWriteTarget`（更内层）里、在 gate 之后执行，因此 `path_policy` 永远被标成 `NOT_APPLICABLE`，带路径参数的调用也不会体现。
+
+### 9.2 现状清单（本轮核实的新问题）
+
+| 层 | 实际行为 |
+|---|---|
+| 字段齐备率 | 契约自检恒为 1.0；真实链 14 字段、与契约交集 6、齐备率 21%，差距未被度量 |
+| 守卫顺序 | 算术恒真式，缺 guard / 乱序 / 重复 seq / 坏行均无法检出 |
+| 头锚注释 | 说未接线，实际已落盘并冷启动校验 |
+| gate 收据 | path 覆盖声明与真实执行时序脱钩；preflight 依据靠调用方口头传入 |
+| 前序已实现 | 硬闸 DENY、`audit-head.json`、`PendingWAL` 500 次取消、400 条注入、100 条回放、2,000 路径、500 tar、200 脱敏——逐项核实均存在 |
+
+### 9.3 改动清单（已写入 `main`）
+
+1. `observability/AuditIntegrity.kt`：修正头锚状态注释；新增 `eventFieldCoverage(ndjsonLine)`，用 `JSONObject` 取真实事件行的顶层键交给 `fieldCompleteness`，坏行按 0 字段处理不抛异常。
+2. `observability/GuardOrderEvidence.kt`（新增，纯 JVM、无 org.json）：从 NDJSON 事件流解析 `seq` / `call_id` / `kind`，按 call id 分组校验 guard 的 seq 是否早于 side_effect；`missing_guard` / `order_violations` / `duplicate_seq` / `unparseable` 四类缺陷可检出、只计数不修补；`synthetic()` 提供 1,000 对确定性夹具并支持四类故障注入；`line()` 输出有界 NDJSON。
+3. `observability/SecurityAcceptance.kt`：
+   - `fieldCoverage()` / `raceInjection()` 补上口径注释，明确前者是契约自检、后者是构造性恒真式，**不再作为证据**；
+   - 新增 `legacyEventCoverage()`：用 `LEGACY_CHAIN_FIELDS` 造真实链形状的行，实测 6/28 = 21%；
+   - 新增 `guardOrderEvidence()`：1,000 对事件流经 `GuardOrderEvidence.replay()` 校验；
+   - `Report` 新增 `legacyCoverage` / `guardOrder` / `guardOrderClean`，记分卡新增 `contract_coverage_is_self_check:true`、`wide_event_fields:28`、`legacy_event_fields_present:6`、`legacy_field_coverage:0.210`、`guard_order_checked:1000`、`guard_order_clean`、`guard_order_missing_guard`、`guard_order_violations`；
+   - `POLICY_VERSION` 保持 `board04-3`、`clean` 判据不变，既有 24 例断言不破。
+4. `agent/guard/ExecutionGate.kt`：新增 `hasPathArg(argsJson)`；`Decision` 新增 `pathArgPresent` / `pathPolicyDeferred`；收据行输出 `path_arg_present` / `path_policy_deferred`，如实披露路径策略在 gate 之后的执行层校验。**不改 verdict 逻辑**：若把 `pathApplicable` 直接设为 true 会把所有带路径的工具判成 `DID_NOT_RUN` 进而 DENY，属于破坏性改动，登记为待办。
+5. `ui/chat/ChatViewModel.kt`：在 gate 调用点写明 `preflightRan=true` 的真实依据与 `PathAccessPolicy.evaluate` 的时序。
+6. 新增 28 个用例：`AuditIntegrityEventCoverageTest`（6，含 1,000 次随机字段子集）、`GuardOrderEvidenceTest`（10，含 30 个种子重放与 4 类故障矩阵）、`SecurityAcceptanceEvidenceTest`（6）、`SecurityBoard04WiringTest`（6）。
+
+### 9.4 验证结果
+
+本地 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；改动 / 新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；源码级接线断言在本地逐条复现为 OK。Kotlin 编译与全量 `testDebugUnitTest` 由 GitHub Actions 判定，**结果见本板块最终简报，未全绿不写「通过」**。
+
+### 9.5 修正后评分
+
+按第 5 节锚点（缺证据封顶 8.9）重新裁定：
+
+| 维度 | 变化 | 分 |
+|---|---|---:|
+| 1 审计事件完整性 | 原 9.1 撤回：齐备率 1.0 是自证循环，按锚点封顶 | 8.9 |
+| 4 执行前单一强制点 | 原 9.2 撤回：1,000 次竞态是算术恒真式；硬闸时序源码断言仍成立，按锚点封顶 | 8.9 |
+| 17 真实事件字段度量（新增） | `eventFieldCoverage` + 6/28 差距可度量 + 1,000 次随机子集 | 9.1 |
+| 18 守卫顺序可检出证据（新增） | 1,000 对流 + 30 种子重放 + 4 类故障矩阵全部检出 | 9.1 |
+| 19 gate 覆盖声明诚实化（新增） | `path_policy_deferred` 披露 + 6 例接线锁定 | 9.0 |
+
+其余 14 维沿用第 5 节。原 16 维合计 144.4 → 143.9 + 27.2 = **19 维合计 171.1，等权平均 9.01**。第 9、11、16 维仍因缺真机 / 大规模语料数据记 8.8；第 5 维的 9.0 仍只代表确定性合成注入集，不代表真实模型 ASR。所有新增分数由可重跑用例与源码接线锁定支撑，不依赖真机。
+
+### 9.6 例外清单更新
+
+| 项 | 已做到 | 差距 | 需要什么验证 |
+|---|---|---|---|
+| 真实模型 ASR / Keystore / SSRF 真机 / 归档真解包 / 500+500 语料 / LMK / WAL 派发 | 沿用第 8 节 | 沿用第 8 节 | 沿用第 8 节 |
+| 28 字段 wide event 落地 | 契约 28 字段 + 真实链形状差距已度量（6/28） | 生产链仍只发 14 字段，未补齐剩余 22 字段 | 迁移 `AuditChain.Record` 到 wide event 并做兼容回放 |
+| 路径策略前置 | 收据如实标 `path_policy_deferred` | `PathAccessPolicy.evaluate` 仍在 gate 之后、在 `guardWriteTarget` 内执行 | 把路径判定提到 gate 之前并同步 fail-closed 判据 |
+| preflight 自证 | 调用点注释写明 dispatcher 依据 | `preflightRan` 仍是调用方传入的布尔，收据无法独立验证 | 把 `preflightValidateToolCall` 的结果做成可校验 receipt |
+| 头锚信任根 | 文件落盘 + 冷启动校验 + 注释已同步 | 仍是文件，`signatureVerified=false` | Android Keystore attestation + 独立验签 |
+
+B 级证据口径不变：只作设计依据，不进入评分基线。

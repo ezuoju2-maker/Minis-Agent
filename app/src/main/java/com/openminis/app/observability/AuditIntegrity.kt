@@ -20,7 +20,9 @@ private val HEX64 = Regex("^[0-9a-f]{64}$")
  *    matches a pinned head.
  *  - typed variance diagnosis (`FIELD_TAMPER` / `SEQ_GAP` / `LINK_MISMATCH` /
  *    `TAIL_TRUNCATION` / `ANCHOR_MISMATCH`) instead of one generic broken flag.
- *  - `fieldCompleteness()` over the 28-field wide-event contract.
+ *  - `fieldCompleteness()` over the 28-field wide-event contract, and
+ *    `eventFieldCoverage()` which measures a REAL recorded NDJSON event line
+ *    against that contract instead of re-checking a set built from the contract.
  *  - `PendingWAL`: a dispatch/result log whose cold-start `recover()` turns an unsettled
  *    dispatch into `outcome=unknown`, never replays it, and never replays an irreversible
  *    call whose result is unknown.
@@ -30,8 +32,11 @@ private val HEX64 = Regex("^[0-9a-f]{64}$")
  * external trust root is still a gap and `signatureVerified` says so. The existing chain
  * uses the literal `genesis` as its first `prev_hash`; S-02's 64-zero genesis is recorded
  * here as `GENESIS_ZERO` but the legacy wire format is deliberately left untouched so
- * already persisted chains keep verifying. `installEventSink` does not yet write a head
- * anchor file; wiring that is a separate increment.
+ * already persisted chains keep verifying. The head anchor IS now written by
+ * `installEventSink` every 100 chain events and verified on cold start against the
+ * persisted prefix — as a file, not a trust root. `LEGACY_CHAIN_FIELDS` is what the
+ * shipped chain actually emits; it is deliberately far smaller than REQUIRED_FIELDS,
+ * so `eventFieldCoverage()` reports the gap rather than hiding it.
  *
  * Pure JVM, deterministic, synchronised where stateful.
  */
@@ -180,6 +185,22 @@ object AuditIntegrity {
         val missing = REQUIRED_FIELDS.filter { it !in fields }
         val present = REQUIRED_FIELDS.size - missing.size
         return CoverageReport(present, REQUIRED_FIELDS.size, present * 100 / REQUIRED_FIELDS.size, missing)
+    }
+
+    /**
+     * Measure one recorded wide event against the 28-field contract. Unlike a
+     * set built from [REQUIRED_FIELDS] itself, a real event can fail: the shipped
+     * audit chain emits [LEGACY_CHAIN_FIELDS], which is a strict subset. A blank
+     * or malformed line counts as zero fields present, never as a crash.
+     */
+    fun eventFieldCoverage(ndjsonLine: String): CoverageReport {
+        val keys = try {
+            val o = JSONObject(ndjsonLine)
+            o.keys().asSequence().toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+        return fieldCompleteness(keys)
     }
 
     /** Pin a clean chain. Returns null when the chain itself does not verify. */
