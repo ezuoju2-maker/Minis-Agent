@@ -59,22 +59,6 @@ jobs:
             app/build/outputs/apk/**/*.apk
             16kb-report.txt
           if-no-files-found: warn
-      # Artifacts need a signed-in session to download. A rolling prerelease gives every
-      # build a plain https link the user (and the phone) can install directly.
-      - name: Publish rolling debug build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          APK=$(ls app/build/outputs/apk/github/debug/*.apk 2>/dev/null | head -1)
-          if [ -z "$APK" ]; then APK=$(ls app/build/outputs/apk/*/debug/*.apk | head -1); fi
-          echo "publishing $APK"
-          NOTES="自动构建 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。debug 签名，仅用于安装体验。"
-          gh release view latest-build >/dev/null 2>&1 || \
-            gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
-          gh release edit latest-build --notes "$NOTES"
-          gh release upload latest-build "$APK" --clobber
   # Board 1 regression: the dex method limit is not visible to unit tests. A method
   # that ART refuses to verify still compiles, still passes `assemble`, and only
   # fails when the class is loaded on a device. This job loads the built APK on the
