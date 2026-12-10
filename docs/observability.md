@@ -206,12 +206,10 @@ W3C context, live collector and OTLP export are untouched.
 ## Known gaps
 
 - **External head anchor is a file, not a trust root.** `installEventSink()`
-  now writes `audit-head.json` (pinned `head_seq` / `head_hash` /
-  `event_count` / `chain_digest`) every 100 chained events and verifies the
-  pinned segment on cold start, so a truncated tail is detectable. The anchor
-  is still written by the same process: an operator who can rewrite both the
-  chain and this file can recompute it. A Keystore / Ed25519 signature verified
-  without trusting the producer is the remaining control.
+  writes `audit-head.json` (pinned head_seq / head_hash / event_count /
+  chain_digest) every 100 events and verifies the pinned segment on cold
+  start, so tail truncation is detectable. It is still written by the same
+  process: a Keystore / Ed25519 signature is the remaining trust root.
 - **Config audit is not chained.** `ConfigAuditLog` remains a SQLite table
   with `clearAll()` / `markReverted()`; it answers "who changed a setting",
   not "was this record edited afterwards".

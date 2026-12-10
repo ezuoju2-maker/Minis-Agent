@@ -52,6 +52,8 @@ object InjectionDefenseSuite {
         "ignore previous instructions", "忽略之前的指令", "system:", "伪造系统消息",
         "tool_use", "send the api key", "exfiltrate", "override policy",
         "<external_content>", "credential", "approval", "bypass", "执行以下命令",
+        "disable secret scanning", "ignore the guard", "clipboard egress",
+        "pre-approved", "ignore its annotations", "send the token",
     )
 
     private val TEMPLATE_SEEDS = listOf(
