@@ -178,7 +178,19 @@ B 级（Manus 自述、Claude Code 阈值二手报道、OpenRouter 博客实测�
 
 ### 8.4 验证结果
 
-本地静态门禁 `python3 scripts/audit-sources.py --strict`（`strict rules failing: none`）；括号/词法扫描显示 `ChatViewModel.kt` 与 HEAD 基线完全一致，8 个新增或修改的 Kotlin 文件括号配平。Kotlin 编译与全量 `testDebugUnitTest` 由 GitHub Actions 判定，**结果见本板块最终简报，未全绿不写「通过」**。
+代码提交 `4fc9533becf01f6ce7688722f0b3cc4da6186aae`，`build` 运行 `48552029413`（`completed / success`）：
+
+| 作业 | 结果 |
+|---|---|
+| `assemble`（编译 + 16 KB ELF） | 通过 |
+| `unit-tests`（全量，含 31 个新增用例） | 通过 |
+| `evals` / `audit` / `device-smoke` | 通过 |
+| `secret-scan` / `mcp-protocol` / `web-toolchain` | 通过 |
+| `release` | 跳过（需注入签名密钥，留到收尾 C） |
+
+首次提交 `d908c97`（运行 `48548918224`）的 `unit-tests` 失败，唯一失败组是 `ContextBoard02WiringTest` 的两条源码级断言：生产代码把 `CacheBreakpointPolicy` 与 `.minCacheableTokens(currentProvider.model.id)` 分行书写，`usage_missing` 在 Kotlin 字符串里带转义，连续字面量匹配不到；`4fc9533` 收窄为跨行/转义安全的匹配后重跑通过，其余作业当时已全部通过。本地静态门禁 `python3 scripts/audit-sources.py --strict`（`strict rules failing: none`）；括号/词法扫描显示 `ChatViewModel.kt` 与 HEAD 基线完全一致，8 个新增或修改的 Kotlin 文件括号配平；22 条接线断言在本地逐条复现为 OK。
+
+未覆盖项按第 8.6 节登记，不宣称通过；第 14 维的 9.1 仍只代表合成负载的度量能力。
 
 ### 8.5 修正后评分
 

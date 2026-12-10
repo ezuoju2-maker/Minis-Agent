@@ -171,7 +171,17 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 5. `ChatViewModel.kt`：每轮按当前模型档位规划断点、校验合法性与跨轮稳定；两条记账分支累积曲线点；正常退出与取消/异常退出都输出曲线校验行。
 6. 新增 31 个用例（模型矩阵 10、曲线 9、账本 6、接线锁定 6）；`evals/context-engineering-acceptance.md` 增第 8 节撤回原 D17 的 9.0 并按锚点封顶 8.9。
 
-**验证结果**：本地 `audit-sources.py --strict` 为 `strict rules failing: none`；8 个改动/新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致。Kotlin 编译与全量单测以 GitHub Actions 上本次提交的运行为准，未全绿不写「通过」。
+**验证结果**（代码提交 `4fc9533becf01f6ce7688722f0b3cc4da6186aae`，Actions 运行 `48552029413`）：
+
+| 作业 / 工作流 | 结果 | 说明 |
+|---|---|---|
+| `assemble` | 通过 | Kotlin 主源码编译 + 16 KB ELF 校验 |
+| `unit-tests` | 通过 | `testDebugUnitTest` 全量，含本板块 31 个新增用例 |
+| `evals` / `audit` / `device-smoke` | 通过 | 行为评测、源码门禁、API 33 冒烟 |
+| `secret-scan` / `mcp-protocol` / `web-toolchain` | 通过 | 三个独立工作流均为成功 |
+| `release` | 跳过 | 需注入发布签名密钥，留到收尾 C 阶段 |
+
+同一提交的 `build` 运行总结论为 `completed / success`。首次提交 `d908c97`（运行 `48548918224`）的 `unit-tests` 失败，唯一失败组是 `ContextBoard02WiringTest` 的两条源码级断言：生产代码把 `CacheBreakpointPolicy` 与 `.minCacheableTokens(...)` 分行书写，且 `usage_missing` 在 Kotlin 字符串里带转义，连续字面量匹配不到；`4fc9533` 收窄为跨行/转义安全的匹配后重跑全绿，其余作业当时已全部通过。本地 `audit-sources.py --strict` 为 `strict rules failing: none`；8 个改动/新增 Kotlin 文件括号配平，`ChatViewModel.kt` 与 HEAD 基线一致；全部 22 条接线断言在本地逐条复现为 OK。真机多模态折算、跨会话串味、低 RAM / Doze、真实模型 A/B 与 wire 断点改写仍未覆盖，登记到全局例外清单。
 
 **自评依据**：修正后 19 维合计 171.2，等权平均 **9.01**（D2 9.1、D17 8.9、新增 D18 9.1 / D19 9.0，其余沿用第 5 节）。新增分数均由可重跑用例与源码接线锁定支撑，不依赖真机；D17 因规划器仍未改写 wire 主动降到 8.9，D14 的 9.1 仍只代表合成负载度量能力。
 
