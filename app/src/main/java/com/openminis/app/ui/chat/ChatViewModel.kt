@@ -6817,15 +6817,15 @@ class ChatViewModel(
                 )
             }
             loopState = com.openminis.app.agent.loop.LoopStateMachine.advance(
-                loopState, com.openminis.app.agent.loop.Phase.MODEL_REQUEST, turn,
+                loopState, com.openminis.app.agent.loop.LoopStateMachine.Phase.MODEL_REQUEST, turn,
             )
             AppLogger.info(TAG, com.openminis.app.agent.loop.LoopStateMachine.line(loopState))
             AppLogger.info(TAG_STREAM, "[stop-diag] turn=$turn START sid=$activeSessionId — requesting the model")
             val budgetSnap = turnBudget.snapshot(turn)
             if (budgetSnap.exhausted) {
                 val stopVerdict = com.openminis.app.agent.loop.LoopStateMachine.arbitrate(
-                    com.openminis.app.agent.loop.StopPriority.BUDGET,
-                    com.openminis.app.agent.loop.StopPriority.CONTINUE,
+                    com.openminis.app.agent.loop.LoopStateMachine.StopPriority.BUDGET,
+                    com.openminis.app.agent.loop.LoopStateMachine.StopPriority.CONTINUE,
                 )
                 loopState = com.openminis.app.agent.loop.LoopStateMachine.terminate(
                     loopState, stopVerdict, "budget-${budgetSnap.reason}", resumable = true,
@@ -8243,7 +8243,7 @@ class ChatViewModel(
                 if (turn == 0) generateSessionTitleIfNeeded()
                 loopState = com.openminis.app.agent.loop.LoopStateMachine.terminate(
                     loopState,
-                    com.openminis.app.agent.loop.StopPriority.MODEL_FINAL,
+                    com.openminis.app.agent.loop.LoopStateMachine.StopPriority.MODEL_FINAL,
                     "decision-${decision.reason}",
                     resumable = decision.canResume,
                 )
