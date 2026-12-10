@@ -320,17 +320,16 @@ class LoopTopTierAcceptanceTest {
 
     @Test
     fun `every loop exit reason maps to a stop priority`() {
-        val p = LoopStateMachine.StopPriority
-        assertEquals(p.BUDGET, LoopStateMachine.stopPriorityFor("budget-token-cap", true))
-        assertEquals(p.BUDGET, LoopStateMachine.stopPriorityFor("turn-cap", false))
-        assertEquals(p.CONTEXT_UNRECOVERABLE, LoopStateMachine.stopPriorityFor("context-full", true))
-        assertEquals(p.GUARDRAIL, LoopStateMachine.stopPriorityFor("guardrail", true))
-        assertEquals(p.PROVIDER_UNAVAILABLE, LoopStateMachine.stopPriorityFor("provider-unavailable", false))
-        assertEquals(p.CANCELLED, LoopStateMachine.stopPriorityFor("cancelled", false))
-        assertEquals(p.MODEL_FINAL, LoopStateMachine.stopPriorityFor("max-tokens", true))
-        assertEquals(p.MODEL_FINAL, LoopStateMachine.stopPriorityFor("refusal", true))
-        assertEquals(p.MODEL_FINAL, LoopStateMachine.stopPriorityFor("no-tool-calls", true))
-        assertEquals(p.BUDGET, LoopStateMachine.stopPriorityFor("tool-only-stop", false))
+        assertEquals(LoopStateMachine.StopPriority.BUDGET, LoopStateMachine.stopPriorityFor("budget-token-cap", true))
+        assertEquals(LoopStateMachine.StopPriority.BUDGET, LoopStateMachine.stopPriorityFor("turn-cap", false))
+        assertEquals(LoopStateMachine.StopPriority.CONTEXT_UNRECOVERABLE, LoopStateMachine.stopPriorityFor("context-full", true))
+        assertEquals(LoopStateMachine.StopPriority.GUARDRAIL, LoopStateMachine.stopPriorityFor("guardrail", true))
+        assertEquals(LoopStateMachine.StopPriority.PROVIDER_UNAVAILABLE, LoopStateMachine.stopPriorityFor("provider-unavailable", false))
+        assertEquals(LoopStateMachine.StopPriority.CANCELLED, LoopStateMachine.stopPriorityFor("cancelled", false))
+        assertEquals(LoopStateMachine.StopPriority.MODEL_FINAL, LoopStateMachine.stopPriorityFor("max-tokens", true))
+        assertEquals(LoopStateMachine.StopPriority.MODEL_FINAL, LoopStateMachine.stopPriorityFor("refusal", true))
+        assertEquals(LoopStateMachine.StopPriority.MODEL_FINAL, LoopStateMachine.stopPriorityFor("no-tool-calls", true))
+        assertEquals(LoopStateMachine.StopPriority.BUDGET, LoopStateMachine.stopPriorityFor("tool-only-stop", false))
     }
 
     @Test
