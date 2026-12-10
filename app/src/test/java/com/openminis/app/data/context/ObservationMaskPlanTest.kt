@@ -57,8 +57,8 @@ class ObservationMaskPlanTest {
         val p = plan()
         val first = p.update(history(9))
         val second = p.update(history(9))
-        assertEquals(first.addedStubs, second.addedStubs)
-        assertEquals(0, second.addedStubs)
+        assertTrue("the first pass must adopt the batch", first.addedStubs > 0)
+        assertEquals("the second pass must add nothing", 0, second.addedStubs)
         assertEquals(first.messages, second.messages)
     }
 
