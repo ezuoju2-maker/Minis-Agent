@@ -95,10 +95,13 @@ object SandboxRuntimeProbe {
             out.add(Op(i.toLong(), write, committed))
         }
         if (reorderAt in 1 until count) {
-            val a = out[reorderAt]
-            val b = out[reorderAt - 1]
-            out[reorderAt - 1] = a.copy(seq = b.seq)
-            out[reorderAt] = b.copy(seq = a.seq)
+            // Swap the two neighbouring RECORDS without rewriting their seq:
+            // the checker must then see a real out-of-order history. Copying
+            // swapped seq values back into place would leave the sequence
+            // monotonically increasing and hide the defect.
+            val tmp = out[reorderAt]
+            out[reorderAt] = out[reorderAt - 1]
+            out[reorderAt - 1] = tmp
         }
         return out
     }
