@@ -149,7 +149,7 @@ class SandboxRuntimeTopTierAcceptanceTest {
     @Test
     fun `the resource meter is monotonic and a wall clock jump cannot shorten elapsed`() {
         var nanos = 1_000_000L
-        val meter = SandboxResourceMeter.Meter(nanos = { nanos })
+        val meter = SandboxResourceMeter.Meter(nanoTime = { nanos })
         val first = meter.elapsedMonotonicMs()
         nanos += 5_000_000L
         val second = meter.elapsedMonotonicMs()
