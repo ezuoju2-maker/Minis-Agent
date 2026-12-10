@@ -24,10 +24,10 @@ import com.openminis.app.tools.ToolCallPolicy
  *    version, the coverage set and the reason — a verifiable receipt in the
  *    same shape as the chained audit event.
  *
- * The verdict is recorded here; applying it as a hard runtime brake is a
- * separate, CI-gated step (see docs/security.md). Control flow is unchanged
- * in this increment — what changes is that the decision is *made*, *before*
- * the action, with proof of which controls were present.
+ * The verdict is now a hard runtime brake: `ChatViewModel.executeToolCached`
+ * returns before any side effect when this object says DENY. ASK keeps the
+ * existing approval flow. The decision is *enforced*, not only recorded,
+ * with proof of which controls actually ran.
  *
  * Pure JVM: no Android, no org.json, deterministic, synchronised.
  */

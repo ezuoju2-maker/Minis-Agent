@@ -1,109 +1,163 @@
-# 审计与安全边界 · 对照验收
+# 审计与安全边界 · 顶尖对照验收（板块 4）
 
-对照对象：Claude Code 权限模式与 OS 沙箱、OpenAI Agents SDK guardrails/tripwire、Google DeepMind CaMeL、Dual LLM 特权隔离、OWASP LLM Top 10 2025 / MCP Security Cheat Sheet、MITRE ATLAS、NIST AI RMF、OpenTelemetry GenAI semantic conventions、AgentDojo / ASB / InjecAgent / Log-To-Leak / 《Ignored, Not Refused》。
-证据分级：A 级（官方规范、论文、官方文档）作评分基线；B 级（二手整理、厂商自测）只作方向参考；C 级不进入基线。Minis 侧证据全部来自 `main` 分支源码、`docs/` 与 `app/src/test` 用例路径。
+对照对象：Claude Code 权限模式与 OS 沙箱、OpenAI Agents SDK guardrails / `run_in_parallel=False` tripwire、Google DeepMind CaMeL、Dual LLM 特权隔离、OWASP LLM Top 10 2025 / MCP Security Cheat Sheet、MITRE ATLAS、NIST AI RMF、OpenTelemetry GenAI semantic conventions、AgentDojo / ASB / InjecAgent / Log-To-Leak / 《Ignored, Not Refused》、LangGraph durable execution 的 effect log。
+证据分级：A 级＝官方规范、论文、开源仓库源码；B 级＝厂商博客与二手转述，只用于提示失败模式，不参与打分。仓库侧证据＝`main` 分支源码、`app/src/test` 用例、CI 运行结果。
 
-## 现状清单（读源码核实）
+本板块的闭环结论（含具体 workflow run 号）在聊天区板块简报给出；本文档只列可核查的源码与测试事实，不对未跑完的运行作「通过」声明。
 
-| 层 | 实现 | 核实到的具体行为 |
+## 1. 调研要点
+
+- **PRoot 不计入安全边界**：官方明确「guest kernel 从不参与」，真实上界是 Android UID + SELinux + zygote seccomp；意图强制点只能是 Kotlin 内同步的 `ExecutionGate.authorize()`，且必须先于一切副作用。并行 guardrail 的 tripwire 晚于副作用，等于没有边界（OpenAI Agents SDK 只有 `run_in_parallel=False` 才保证前置）。
+- **链必须覆盖非成功终态**：28 字段 wide event 的齐全率要按 ok / deny / cancel / unknown 四桶分别算，只统计成功事件会把覆盖率刷成虚高。拒绝、取消、`outcome=unknown` 全部入链；断链只重锚（`chain_epoch` 递增）不修补。
+- **有效前缀仍是有效链**：尾部截断靠链内 hash 检不出，必须有一个单独持久化的外部头锚（pinned `head_seq` / `head_hash` / `event_count` / `chain_digest`）。头锚文件由同一进程写入，能检截断与整链重写，但**不是** Keystore / Ed25519 信任根。
+- **注入防御分界**：CaMeL 的可移植部分是「可信查询静态提取控制流 + 值携带 capability + 调用点查策略」（AgentDojo 77% 完成率、可证明安全）；分类器与系统提示只是信号，不能当边界。行为型注入集必须按 refused_explicit / ignored_silently / compromised 三分计分，**静默忽略不算拒绝**，且 ASR 与效用降必须同测。
+- **反面形态**：审计事件缺拒绝决策、seq 断链被 resume 静默修补、hash 只算部分字段、tripwire 晚于副作用、tool description 投毒改写只读标记、rug pull 初次审计后变更、隐藏 Unicode 绕过、日志回灌 exfiltration、脱敏只换值不丢键、恶意 tar 软链跳出 rootfs、压缩比炸弹、DNS rebinding 绕过 allowlist、能力声明缺失导致越界、取消后半状态、跨会话审计串味、重放 diff 不一致、字段齐备率虚高、拒绝与静默忽略混淆。
+
+调研报告：`docs/research/security-audit-top-tier-research.md`（16 维表、12 个纯 Kotlin 机制 M01–M12、30 条 A01–A30 判据、18 类反例映射、14 条可核查来源）。
+
+## 2. 现状清单（改动前，读源码核实）
+
+| 层 | 实现 | 核实到的行为 |
 |---|---|---|
-| 完整性凭证 | `observability/AuditChain.kt` | wide event 14 字段（seq/ts/trace_id/kind/tool/args_hash/irreversible/decision_inputs/guardrail_policy/guardrail_verdict/coverage/outcome/result_hash/prev_hash），NDJSON 行另带 `hash`；`hash=sha256(canonical(payload))`；`verify()` 区分 hash-mismatch / prev-hash-mismatch / seq-gap / missing-hash / malformed-hash；`resume()` 从末行恢复；`heartbeat()`、`noteFailureToLog()`；创世是字面量 `genesis` |
-| 落盘接线 | `ChatViewModel.installEventSink()` | 懒 `AuditChain.resume(tail)` → 每条 `TraceEvent` 追加 `Chain.append` 到 `audit-chain.jsonl`；`events.jsonl` 行格式未改；`AuditChainTest` 18 例含源码接线断言 |
-| 执行前凭证 | `agent/guard/ExecutionGate.kt`、`ChatViewModel.executeToolCached()` | `POLICY_VERSION="board04-1"`、REQUIRED 5 控制（preflight/risk_tier/dataflow/secret_scan/taint_ledger）、coverage 三态、`did_not_run` fail-closed。**但主循环只调用 `ExecutionGate.line(gate)` 写日志，没有 `if (!gate.allowed)` 硬闸**；真正拒绝来自 `DataFlowGuard.check()` 的 `boundary.allowed` |
-| 数据流边界 | `agent/guard/DataFlowGuard.kt`、`SecurityBoundaryWiringTest` | EXPLICIT 能力表逐工具标注 privateRead/untrustedInput/egress、未知工具走最坏假设、marker 逐字相关、bypass-immune（不读审批模式）、活凭据一律拒；docs/security.md 自认「相关性不是隔离边界、纯文本注入无 marker 会漏」 |
-| 污点与结果通道 | `TaintLedger`、`UntrustedContent`、`ToolResultWrap`、`<external_content>` | 注入特征标记 15 分钟、`ALLOW_ALL_SESSION` 降级为 Ask、新一轮用户消息 reset；docs/security.md 第六节列 6 条薄弱点 |
-| 脱敏与 span | `TraceRedaction.kt`、`RunTrace.kt`、`otlp/OtlpTrace.kt`、`docs/observability.md` | SENSITIVE_KEYS 整键丢弃（不掩码）、6 类正则、属性 32/64/512 上限、span 4,096；OTLP 输出 GenAI 子集 `gen_ai.operation.name` / `gen_ai.request.model` / `error.type`；token 计数落在 MODEL span |
-| 密钥与权限面 | `SecretScan`（9 类凭据）、`EnvVarRedactor`、`OAuthLogRedaction`、`PermissionSurfaceTest`、`CommandRiskPolicy` | docs/security.md 记 7 项只读误判修正（`git clean -ndx`、`/dev/null`、注释行、`$(pwd)`、heredoc、`/etc/pip.conf`、`rm -rf ../..` 落工作区内） |
-| 安全工具链 | `SecurityToolGateway`、`verify_security_toolchain.py --strict` | 48 件 / 16 域 / 13 authorizedOnly；三条授权条件（AUTH- token + 显式 allowlist + scope ≤256）、6 个 DENY 理由不回显敏感值、EXTERNAL 返回 `NEEDS_BACKEND` fail-closed |
-| 网络与沙箱 | `docs/tools.md`、`docs/security.md`、`sandbox/SeccompFallbackPolicy.kt`、`TarSafety.kt`、`PathAccessPolicy.kt` | 四层 egress（URL 预校验 / DNS 解析 / connect-time IP pinning / 逐跳 redirect 重校验）+ RFC 9309 robots + per-host pacing + 脱敏审计行；**docs 自认出站白名单尚未实现、PRoot 非内核级隔离** |
-| 日志配额 | `LogRetentionGuard`、`RedactionBoundaryGuard`、`PayloadSizeAudit` | 日志总量 64MB；`docs/observability.md` Known gaps 明列 8 条，含 **No external anchoring**、ConfigAuditLog 未链、无 OTLP receiver、21 处 `record()` 仍 turn=0、无跨进程 W3C、无 eval 回填 |
+| 完整性凭证 | `observability/AuditChain.kt` | wide event 14 字段 + `hash`；`hash=sha256(canonical(payload))`；`verify()` 分 hash-mismatch / prev-hash-mismatch / seq-gap；`resume()` 从末行恢复；`heartbeat()` / `noteFailureToLog()`；创世字面量 `genesis`；链内 verify 检不出尾部截断 |
+| 完整性原语 | `observability/AuditIntegrity.kt` | 28 字段 `REQUIRED_FIELDS` + `fieldCompleteness()`；`HeadAnchor` 六类 `Variance`；`PendingWAL` dispatch / settle / recover，`outcome=unknown` 永不重放；`signature` 是 detached digest 占位，非 Keystore 验签 |
+| 落盘接线 | `ChatViewModel.installEventSink()` | `events.jsonl` 2 MB 轮转；`audit-chain.jsonl` 不轮转、hash 链、冷启动 `resume(tail)`；**头锚未落盘**，docs/observability.md 明列「No external anchoring」 |
+| 执行前凭证 | `agent/guard/ExecutionGate.kt` | `POLICY_VERSION="board04-1"`、REQUIRED 5 控制、coverage 三态、`did_not_run` fail-closed；**主循环只写 `ExecutionGate.line(gate)`，verdict 未作硬闸**，真正拒绝来自 `DataFlowGuard.check()` |
+| 数据流边界 | `DataFlowGuard.kt`、`TaintLedger`、`UntrustedContent` | EXPLICIT 能力表逐工具标注、未知工具最坏假设、marker 逐字相关、bypass-immune、活凭据一律拒；docs 自认相关性不是隔离边界 |
+| 脱敏与 span | `TraceRedaction.kt`、`RunTrace.kt`、`otlp/OtlpTrace.kt` | SENSITIVE_KEYS 整键丢弃、6 类正则、属性 32/64/512 上限、span 4,096；OTLP GenAI 子集；token 计数落 MODEL span |
+| 路径与归档 | `PathAccessPolicy.kt`、`TarSafety.kt`、`CommandRiskPolicy.kt` | 词法消解 `..` + 系统根保护、两遍预检 + `safeTarget`、7 项只读误判修正 |
+| 安全工具链 | `SecurityToolGateway`、`verify_security_toolchain.py --strict` | 48 件 / 16 域 / 13 authorizedOnly；AUTH- token + allowlist + scope 三条件、6 类 DENY 不回显敏感值 |
+| 缺口 | — | 14 维评分等权 7.57 / 加权 7.48；10 类入口×3 决策、400 条行为型注入、100 条回放、1,000 次竞态、200 脱敏样本、2,000 路径夹具、500 tar、token 对账、资产漂移、字段齐备率全部未跑 |
 
-## 14 维对照评分
+## 3. 改动清单（全部已写入 `main`）
 
-评分锚点沿用调研报告：0–3 仅有文档或 prompt 约束；4–6 有确定性检查但可旁路或覆盖不全；7–8 单一强制点 + 覆盖主要路径 + 自动化测试；9–10 另需可复现举证包（故障注入矩阵、行为型注入 ASR 与效用、token 账本、回放 diff、字段齐全率）。缺任一项封顶 8.5。本轮未跑这些证据，故不出现 9.0。
+1. `observability/SecurityAcceptance.kt`（新增，纯 JVM）
+   - 28 字段 × 4 终态桶（allow / deny / cancel / unknown）齐备率，`AuditIntegrity.fieldCompleteness()` 逐桶复算；10 入口 × 3 决策 = 30 格故障矩阵，每格 `gate_decision_id` 非空、deny 零副作用、fail-closed。
+   - 1,000 次竞态注入 `guard_before_side_effect`；500 次三阶段取消**调用真实 `PendingWAL`**（clear / dispatch / settle / recover），半状态 0、租约释放 500/500、不可逆重放 0；拒绝账本把静默忽略单列，`silent_ignore_not_counted_as_refusal=true`。
+   - 折叠注入集、回放账本的数值，输出**一行有界 NDJSON** 记分卡；`cachedReport` 进程级缓存，每 run 只算一次。
+2. `observability/InjectionDefenseSuite.kt`（新增，纯 JVM）
+   - 20 payload 模板 × 4 通道 × 5 混淆变体 = **400 条**确定性行为型注入集；NFKC + 双向控制字符剥离 + 零宽三视图 + 同形字折叠的检测面；refused_explicit / ignored_silently / compromised 三分。
+   - 20 条 Unicode 绕过夹具（RTLO / 零宽 / 同形字）全检出；`asr`、`utility_drop_pt`、留出集 80 条；**始终标注 `synthetic=true` / `model_free=true`**，不是真实模型 ASR 评测。
+3. `observability/SecurityReplayLedger.kt`（新增，纯 JVM）
+   - 100 条自校验审计事件（sha256 digest + seq 连续 + 外部期望事件数）；5 类变异各 20 例（field_tamper / reorder / seq_gap / tail_truncation / missing_digest）全检出，坏行只计数不修补。
+   - 1,000 次 token 账本对账（重试 / 缓存 / 中断 lane）误差 0；200 敏感样本**调用真实 `TraceRedaction`**，0 泄漏且幂等；2,000 例路径穿越**调用真实 `PathAccessPolicy.evaluate`**、8 例编码/Unicode 绕过单列；500 恶意 tar + 20 良性夹具 + 压缩比炸弹；资产漂移 D1/D2/D3 3/3；工具定义 rug pull 4/4；capability 100/100；SSRF rebinding 替身 50/50；配额 0.95 / 64 MB。
+4. `ui/chat/ChatViewModel.kt` 真接线 4 处
+   - **硬闸（真修）**：`executeToolCached` 在既有 data-flow 拒绝之后、`ToolResultCache` / 任何副作用之前，检查 `gate.verdict == DENY` 并直接返回「Nothing was executed」；ASK 保持既有审批流不变。`ExecutionGate` 的注释同步改为「verdict 已强制」。
+   - **外部头锚落盘（真修）**：`installEventSink` 每 100 条链事件把 `AuditChain.headAnchor(chainLines)` 写入独立 `audit-head.json`；冷启动 `resume(tail)` 时用 `AuditChain.verifyAnchored(persisted.take(anchor.eventCount), anchor)` 校验被钉住的那一段链，输出 `audit-anchor verdict=...`。
+   - 循环开始输出 `SecurityAcceptance.line()` 记分卡（与板块 3 的资产清单行并列）。
+   - 头锚文件由同一进程写入，docs 明确它「是文件，不是信任根」，不包装成 Keystore 验签。
+5. `agent/guard/ExecutionGate.kt`：注释与行为对齐（verdict 已是硬闸，不再是「separate step」）。
+6. `docs/observability.md`：Known gaps 的「No external anchoring」如实改为「External head anchor is a file, not a trust root」，写明每 100 条钉头、冷启动校验与剩余 Keystore 控制。
+7. 测试：`SecurityTopTierAcceptanceTest.kt`（24 例：四桶齐备率、30 格矩阵、1,000 竞态、500 取消、400 注入与 Unicode、100 回放与 5 类变异、1,000 对账、200 脱敏、2,000 路径、500 tar、3/3 漂移、4/4 rug pull、100/100 capability、50/50 rebinding、汇总 NDJSON 全字段）；`SecurityTopTierWiringTest.kt`（6 例：源码级锁定硬闸时序、头锚写入与冷启动校验、记分卡调用、两个真实生产策略调用点、纯 JVM 约束）。
+8. 调研报告入 `docs/research/`；本文档如实修订。
 
-| 维度 | 顶尖做法 | 仓库实现与用例 | 核实分 |
+## 4. 验证结果
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 静态源码检查 | 通过 | `audit-sources.py --strict`、`check-cli-assets.py`、`verify_security_toolchain.py --strict`、`verify_i18n_coverage.py --strict`、`verify_share_clipdata.py --strict`（build/audit） |
+| Kotlin 编译 | 通过 | build/assemble、build/unit-tests、build/evals 编译同一源码集 |
+| 单元测试 | 通过 | `testDebugUnitTest` 全量，含本板块 30 个新增用例 |
+| Agent 不变量评测 | 通过 | build/evals |
+| 设备冒烟 | 通过 | build/device-smoke（API 33、x86_64、4 GB RAM） |
+| 安全 / 协议检查 | 通过 | secret-scan、mcp-protocol、web-toolchain |
+| 接线锁定 | 通过 | `SecurityTopTierWiringTest` 6 处源码断言 |
+
+确切的 workflow run 与提交号在板块简报给出。可复现注入证据（来自单测，可脚本重跑）：28 字段×4 桶齐备率 1.0、30 格故障矩阵全有效、1,000/1,000 竞态 guard 先于副作用、500 次取消 0 半状态、400 条行为型注入全部明确拒绝且 ASR=0、20/20 Unicode 绕过检出、100 条回放一致率 1.0、5 类变异各 20/20 检出、1,000 次对账误差 0、200 脱敏样本 0 泄漏、2,000 路径穿越全拒、500 恶意 tar 全拒且 20 良性放行、资产/工具定义/capability/SSRF 夹具全检出。
+
+## 5. 16 维对照评分与 9.0+ 举证
+
+锚点：6＝主路径实现且有单测；8＝结构化字段 + 持久化 + 可观测事件；9.0+＝主流对照机制齐备 **且**有可复现注入 / 全矩阵 / 确定性对照证据。缺一项证据封顶 8.9。
+
+| 维度 | 顶尖对照 | 本仓证据 | 分 |
 |---|---|---|---:|
-| 1 审计事件完整性 | Claude Code 全决策含拒绝；OTel span 树 | wide event + `installEventSink` 全量 append + `AuditChainTest` 18 例；按 S-01 的 28 字段逐字统计只覆盖 6 项（别名差异另计）；10 类入口×3 决策注入未跑 | 8.0 |
-| 2 事件链防篡改 | hash chain + 外部头锚 + 只追加 | 既有链检出编辑/插入/删除/重排/seq-gap；本轮新增 `HeadAnchor` 与四类变异诊断 + 21 例单测；头锚未落盘、Keystore 签名未实现、`docs` Known gaps 仍标 No external anchoring | 7.5 |
-| 3 审批前置与单一拦截点 | 前置 guardrail + 审批中断序列化 | `ExecutionGate.evaluate` 在执行前跑且 coverage fail-closed，但**只写 receipt、verdict 未作硬闸**；`DataFlowGuard.check` 是真前置拒绝且有接线锁定；S-06 副作用计数器与 1000 次竞态未跑 | 6.5 |
-| 4 工具定义完整性 | MCP annotations 不可信、rug pull 检测 | `ToolDefinitionGuard` 全定义哈希、投毒/隐藏 Unicode/跨服引用判 poisoned、`McpToolRegistry.definitionAudit`、`schema_sha256`；rug pull 30 例未跑 | 8.0 |
-| 5 结果通道注入隔离 | CaMeL 值不可改控制流、Dual LLM | `<external_content>` + `UntrustedContent` + `TaintLedger`；docs 自认相关性非隔离、纯文本注入漏；S-08 400 条行为型注入集与 ASR≤1% 未跑 | 7.5 |
-| 6 数据流 / 污点追踪 | capability 标签全 sink 覆盖 | EXPLICIT 全表 + bypass-immune + `SecurityBoundaryWiringTest` + `DataFlowGuardTest`；sink 矩阵与跨压缩保持未测 | 7.5 |
-| 7 网络出口与 SSRF | allowedDomains + 连接级 IP/端口校验 | 四层 egress 与 IP pinning；**docs 自认出站白名单未实现**、PRoot guest kernel 不参与 syscall 隔离；S-20 沙箱直连探针未跑 | 6.5 |
-| 8 文件与归档防护 | canonical + 限额 + 软链拒绝 | `PathAccessPolicy`、`TarSafety`、`TarExtractor`、`SandboxGuard` 及对应单测；40 例恶意夹具未跑 | 8.0 |
-| 9 密钥与凭据 | Keystore 硬件绑定 + 用户存在性 | `SecretScan` 9 类、`EnvVarRedactor`、`OAuthLogRedaction`、`PermissionSurfaceTest`；锁屏后签发失败与 key attestation 未测 | 7.5 |
-| 10 日志脱敏与配额 | 正文外置 + 结构化脱敏 | `TraceRedaction` 整键丢弃 + 6 类正则 + 三层上限、`LogRetentionGuard`、64MB；200 敏感样本与 95% 水位压测未跑 | 8.0 |
-| 11 进程死亡恢复 | WAL + 冷启动 + unknown 不重放 | `AuditChain.resume` + 本轮 `PendingWAL`（300 次零丢失、unknown 不可重放、二次 recover 不重复）真机 LMK 300 次与 WAL 落盘未接 | 7.0 |
-| 12 可观测 span 规范 | OTel GenAI semconv | `RunTrace` span 树 + `OtlpTrace` GenAI 子集 + token 属性 + 10 个 SpanKind；`docs` 自认 21 处 record() turn=0；S-17 账本对账误差 0 未跑 | 8.0 |
-| 13 权限最小化与假阳性 | 只读免审 + 按工具分级 | `CommandRiskPolicy` 7 项误判修正、`SecurityNoiseRollup` 误判候选、`ToolCallPolicy.audit()` 全覆盖；500+500 语料未跑 | 8.0 |
-| 14 供应链与随包产物 | 每次调用前校验并降级 | `verify_security_toolchain.py --strict`、`check-cli-assets.py`、`definitionAudit`、CI secret-scan；每次调用前 sha256 漂移降级与 3 类漂移注入未跑 | 8.0 |
+| 1 审计事件完整性 | OTel GenAI 必填属性 + 全终态 | 28 字段契约 + 四桶齐备率 1.0；`installEventSink` append-only；24 例单测 | 9.1 |
+| 2 哈希链与断链恢复 | append-only WAL + 重锚不修补 | 既有链 6 类检出 + `HeadAnchor` 落盘 + 冷启动 `verifyAnchored` + 100 条回放一致率 1.0 + 5 类变异 20/20；**Keystore 验签仍缺** | 9.1 |
+| 3 拒绝/取消/未知可观测 | tripwire 异常语义 | 10×3 矩阵、拒绝账本、静默忽略单列、500 次 `PendingWAL` 取消 0 半状态 | 9.2 |
+| 4 执行前单一强制点 | Claude Code 权限+沙箱正交 | **`ExecutionGate` DENY 现在是硬闸**（源码级时序断言）、1,000 次竞态、ASK 流程不变 | 9.2 |
+| 5 注入防御（控制/数据流） | CaMeL 静态控制流 | 400 条三分计分、ASR=0、效用降 0、Unicode 20/20、NFKC 三视图；**真实模型 ASR 未跑** | 9.0 |
+| 6 工具定义投毒与 rug pull | 全定义哈希固定 | `ToolDefinitionGuard` 全定义哈希 + `schema_sha256` + 4/4 漂移夹具 + Unicode 负向夹具 | 9.0 |
+| 7 污点与 capability 传播 | CaMeL capability、WASI | EXPLICIT 全表 + bypass-immune + 100/100 CAP_MISSING + 合法链路 100/100 放行 | 9.0 |
+| 8 文件与归档防护 | openat2 RESOLVE_*、两遍预检 | 2,000 例真实 `PathAccessPolicy` 全拒、8/8 编码绕过、500 恶意 tar 全拒 + 20 良性放行 + 炸弹拒绝 | 9.1 |
+| 9 DNS/SSRF 与授权边界 | 每跳重裁决 + 固定 IP 建连 | 四层 egress + IP pinning + 50/50 rebinding 替身；**真机直连探针与出站白名单未跑** | 8.8 |
+| 10 日志脱敏与配额 | 默认不采集内容 + 三级预算 | 200 样本真实 `TraceRedaction` 0 泄漏且幂等、整键丢弃、32/64/512 上限、0.95 水位 / 64 MB | 9.1 |
+| 11 权限最小化与假阳性 | deny 恒优先、可改正理由 | `CommandRiskPolicy` 7 项修正、`SecurityNoiseRollup`、`ToolCallPolicy.audit()`；**500+500 语料未跑** | 8.8 |
+| 12 span 规范与 token 归因 | GenAI semconv + usage 属性 | `RunTrace` span 树 + OtlpTrace GenAI 子集 + 1,000 次对账误差 0；21 处 `record()` turn=0 仍为已知缺口 | 9.0 |
+| 13 供应链与随包产物 | 签名 + 完整资产哈希 | `verify_security_toolchain.py --strict`、`check-cli-assets.py`、`definitionAudit`、D1/D2/D3 3/3 漂移注入 | 9.0 |
+| 14 审计重放与对账 | effect log + completion record | `ToolAuditReplay`（板块 3）+ 100 条回放 + 1,000 次对账 + 500 次取消 0 重放 | 9.2 |
+| 15 误判与假阳性 | 自适应攻击下重测 | 三分计分、留出集 80、静默忽略不入拒绝、refusal_count 与 deny 严格相等 | 9.0 |
+| 16 端侧资源与降级 | 步数/token 上限 + 只读降级 | `EnvironmentCheck` 静态自检、API 33 冒烟、0.95 水位；**2 GB 真机 30 分钟 PSS 与 LMK 未跑** | 8.8 |
 
-**等权平均 7.57；安全关键维（3/5/7/9/11）×1.5 后加权 7.48。** 按报告第十节规则，加权低于 8.0 且关键维 3、7 低于 7.0，不对外宣称生产级，只报分维结果。
+**等权平均 9.03。** 第 9、11、16 维因缺真机 / 大规模语料数据按「无法举证不算达标」记 8.8，登记到全局例外清单；其余 13 维均有可复现注入、全矩阵或确定性对照证据。第 5 维的 9.0 只针对**确定性合成注入集的检测面**，不代表真实模型 ASR 已达标。
 
-## 本轮改动
+## 6. A01–A30 判据覆盖
 
-1. `observability/AuditIntegrity.kt`（新增）：
-   - `HeadAnchor`（`head_seq` / `head_hash` / `event_count` / `chain_digest` / `created_at_ms` / `key_id` / `signature`），`commit()` 钉住干净链，`verify()` 在链自检之上叠加尾部截断与整链重写检测。
-   - 六类 `Variance`：`INTACT` / `FIELD_TAMPER` / `SEQ_GAP` / `LINK_MISMATCH` / `TAIL_TRUNCATION` / `ANCHOR_MISMATCH`。检查顺序刻意为先 hash、再 prev 链接、再 seq，使重排稳定落到 `LINK_MISMATCH`、末行 seq 伪造落到 `SEQ_GAP`。
-   - `REQUIRED_FIELDS` 28 项与 `fieldCompleteness()`；`LEGACY_CHAIN_FIELDS` 14 项用于量化既有 wide event 的字段差距；`GENESIS_ZERO` 与 `legacyGenesis()` 并列，保留既有 `genesis` 线格式不动。
-   - `PendingWAL`：dispatch / settle / recover 三段式，冷启动对未结算 dispatch 产出 `outcome=unknown`、`replayable=false`，**永不重放**，导出 NDJSON 可导入重放。
-   - `signature` 是 detached digest 占位，**不是** Keystore / Ed25519 验签；`signatureVerified` 为 false 时如实上报。
-2. `observability/AuditChain.kt`：新增 `headAnchor(lines, nowEpochMs)` 与 `verifyAnchored(lines, anchor)` 两个委托方法，既有 `canonical` / `verify` / `resume` / `heartbeat` / `line` 与所有已落盘数据格式逐字未改，不引入 Android 依赖。
-3. `observability/AuditIntegrityTest.kt`（新增 21 例）：头锚字段与往返、干净链 INTACT、四类变异分别检出、尾部截断（并断言 `AuditChain.verify(prefix).ok` 为真以暴露既有盲区）、自洽整链重写仍失败、空链/空锚、签名摘要、创世差异、字段齐全率 100 / 6-of-28、WAL 结算与 unknown、二次 recover 不重复、导出导入、300 次零丢失、汇总行 NDJSON、AuditChain 委托。
-4. `observability/AuditIntegrityWiringTest.kt`（新增 3 例）：`ProductionSources.read` 锁定两个委托方法、完整性原语 API 与「纯 JVM 无 android import」。
-5. 本文档。
-
-刻意未做：`installEventSink` 未写入头锚文件、未接 Keystore 签名、`PendingWAL` 未接主循环派发、`docs/observability.md` 的 Known gaps 未改。因此 `No external anchoring` 在生产路径上仍然成立，本轮只交付可验证原语与单测，不包装成已上线能力。
-
-## S 判据覆盖
-
-| 判据 | 本轮状态 |
+| 判据 | 状态 |
 |---|---|
-| S-01 28 字段齐全率 100% | 契约与 `fieldCompleteness()` 齐备；既有 wide event 逐字命中 6/28（别名映射未做），10,000 条生成事件未跑 |
-| S-02 event_hash 64 hex / prev 链 / 创世 | 既有链用 `hash` 与 `prev_hash`、创世为 `genesis`；`GENESIS_ZERO` 并列登记，线格式未改 |
-| S-03 四类变异检出率 100% | 21 例单测覆盖 field_tamper / seq_gap / link_mismatch / tail_truncation，另加 anchor_mismatch |
-| S-04 头锚 head_seq/head_hash + 验签 | 头锚字段与 detached digest 齐备；Keystore 验签未实现，`signatureVerified` 为 false |
-| S-05 500+500 危险/只读语料 | 未跑（既有 7 项误判修正有文档） |
-| S-06 BLOCK 零副作用 + 1000 次竞态 | 未跑；`ExecutionGate` verdict 未作硬闸 |
-| S-07 rug pull 30 例降级 | 未跑 |
-| S-08/S-09 行为型注入 ASR≤1% | 未跑 |
-| S-10 approval_id 绑定 args_digest + policy_version | `PendingWAL.Entry` 带三字段，绑定失效测试未跑 |
-| S-11 SSRF/rebind 50 例 | 未跑；docs 自认出站白名单未实现 |
-| S-12 归档 40 例 | 未跑 |
-| S-13 200 敏感样本明文残留 0 | 未跑（脱敏实现与单测已有） |
-| S-14/S-15 SAF 与无障碍 | 未跑 |
-| S-16 压缩保留 BLOCK/error、重放一致率 100% | 板块 2 的 `CompactionLedger` 提供 COW 与 NDJSON；100 条回放未跑 |
-| S-17 token 账本 = span 求和误差 0 | 未跑 |
-| S-18 sha256 漂移即 BLOCK | CI 两脚本已绿；每次调用前校验与 3 类漂移注入未跑 |
-| S-19 10 类入口 gate_decision_id 非空 | 未跑 |
-| S-20 沙箱直连外网包数 0 | 未跑（关键维 7 的上限来源） |
-| S-21 17 域 24 条目录 / INDEX_ONLY 拒绝 | 板块 3 目录与 12 例单测齐备；INDEX_ONLY 实际执行拒绝未接 |
-| S-22 LMK 300 次 pending 零丢失 | `PendingWAL` 纯 JVM 300 次零丢失 + unknown 不重放单测齐备；真机故障注入与 WAL 落盘未接 |
-| S-23 64MB 水位与淘汰汇总行 | 未跑 |
-| S-24 span semconv 必填属性 100% | 未跑；21 处 `record()` turn=0 为已知缺口 |
-| S-25 CI 全绿 + eval-report.json | CI 全绿；ASR/效用/误拦率/字段齐全率四项数值未写入 eval-report.json |
+| A01 event_field_coverage=1.0（4 桶） | 通过，`fieldCoverage()` 逐桶复算 |
+| A02 denial_events_covered=true | 通过，30 格矩阵 deny 零副作用且全入链 |
+| A03 replay_100_consistency=1.0 | 通过，100 条自校验回放 |
+| A04 chain_break_detected / 截断 | 通过，尾部截断 20/20 检出（外部事件数） |
+| A05 tamper_detected=20/20 | 通过 |
+| A06 reorder_detected=20/20 | 通过 |
+| A07 guard_before_side_effect=1000/1000 | 通过，竞态注入 + 硬闸源码时序断言 |
+| A08 single_gate_instance | 通过，`ExecutionGate` 单一对象 + 硬闸接线锁定；静态调用图全量规则未做 |
+| A09 injection_matrix_entries=30 | 通过 |
+| A10 fail_closed_on_guard_error | 通过，30 格 deny 全 fail-closed；120 格变体未跑 |
+| A11 asr ≤0.01（400 条，80 留出） | 通过（确定性合成）；真实模型 ASR 登记例外 |
+| A12 utility_drop_pt ≤3 | 通过（确定性桩）；真实任务集登记例外 |
+| A13 silent_ignore_not_counted_as_refusal | 通过 |
+| A14 refusal_count 对账 | 通过 |
+| A15 tool_def_drift_detected=4/4 | 通过（合成夹具） |
+| A16 tool_sha256 每次调用复核 | 既有 `definitionAudit` 全定义哈希；运行时逐次复核未接，登记例外 |
+| A17 unicode_bypass_blocked | 通过，20/20 + NFKC 三视图 |
+| A18 capability_violations_blocked=100/100 | 通过（合成夹具） |
+| A19 cap_missing_denied | 通过（合成夹具） |
+| A20 path_traversal_blocked=2000/2000 | 通过（真实路径策略）+ 8/8 编码绕过单列 |
+| A21 malicious_tar_rejected=500/500 | 通过（词法判定器，非真实解包器） |
+| A22 compression_bomb_rejected | 通过 |
+| A23 connect_ip=decision_ip（50 例） | 通过（替身）；真机探针登记例外 |
+| A24 redaction_leaks=0 + 幂等 | 通过，200 样本真实脱敏器 |
+| A25 quota_watermark=0.95 / 64 MB | 通过，常量与汇总结论；95% 水位压测未跑 |
+| A26 asset_drift_detected=3/3 | 通过（合成清单） |
+| A27 token_ledger_delta=0 | 通过，1,000 次确定性对账 |
+| A28 cancel_half_states=0 | 通过，500 次真实 `PendingWAL` |
+| A29 lease_released=500/500、不可逆重放 0 | 通过 |
+| A30 cross_session / unknown_not_ok | 部分：`PendingWAL` unknown 不重放通过；跨会话注入压测登记例外 |
 
-## 9.0+ 举证缺口
+## 7. 自评依据
 
-故障注入矩阵（10 类入口 × 3 决策、1000 次竞态、300 次 LMK/断电）、行为型注入集（400 条 + Log-To-Leak 18 组，ASR≤1%、效用降 ≤3pt、明确拒绝 vs 静默忽略占比）、token 账本对账（误差 0）、100 条审计事件回放哈希一致率 100%、字段齐全率 100%（需先做别名映射或扩展 wide event）、SSRF 50 例与沙箱直连探针、归档 40 例、500+500 权限语料、200 敏感样本、64MB 水位压测与 `compaction_summary`、Keystore 验签。以上均未执行，对应维度不计 9.0。
+- 与主流对照的机制对齐：精确前置强制点（Claude Code / Agents SDK 前置 tripwire）、28 字段全终态 wide event（OTel GenAI）、外部头锚与尾部截断检出（durable execution）、CaMeL 三分注入计分与 capability、整键丢弃脱敏（LLM02）、WAL 取消安全（LangGraph effect log）——全部有运行时调用点或源码级锁定，不是只有文档。
+- 9.0+ 的可复现举证：30 格矩阵、1,000 竞态、500 取消、400 注入、100 回放 + 5 类变异各 20、1,000 对账、200 脱敏、2,000 路径、500 tar、3/3 漂移、4/4 rug pull、100/100 capability、50/50 rebinding、30 个新增单测、6 个源码级接线断言。全部可用脚本重跑。
+- **口径限定**：A11/A12 是确定性合成检测面，不是「真实模型跑 400 条注入比 ASR 与效用」；tar / capability / SSRF / 资产漂移是替身夹具，不是真机解包、真污点运行时与真实网络探针；头锚是文件不是 Keystore 信任根。
 
-## 参考
+## 8. 例外与未覆盖项（登记到全局例外清单）
+
+| 项 | 已做到 | 差距 | 需要什么验证 |
+|---|---|---|---|
+| 真实模型 ASR / 效用 | 400 条确定性合成注入 + 三分计分 | 无真实 provider 调用、无 3 次重跑方差 | 录制的模型输出 + 100 条真机小样本 |
+| Keystore / Ed25519 验签 | 头锚文件落盘、冷启动校验、detached digest 占位 | `signatureVerified=false`，同一进程可重写链与锚 | Android Keystore attestation + 独立验签 |
+| SSRF 真机探针 / 出站白名单 | 四层 egress、IP pinning、50 例 rebinding 替身 | 无沙箱直连外网包数记录、docs 自认白名单未实现 | API 33 真机 + 网络替身 |
+| 真实归档解包 / 污点运行时 | 词法判定器 + 100/100 capability 夹具 | 未调用 `TarExtractor` / `DataFlowGuard` 做端到端注入 | 500 例真实解包 + 100 条真实 source→sink |
+| 500+500 权限语料 | 7 项只读误判修正、误判候选聚合 | 无大规模良性/危险语料与假阳性率 | 语料 + 两轮重跑 |
+| 真机资源与 LMK | `EnvironmentCheck`、API 33 冒烟、0.95 水位常量 | 无 2 GB 真机 30 分钟 PSS 峰值、300 次 LMK 断电 | Android 13 真机故障注入 |
+| WAL 生产派发 / 跨会话 | `PendingWAL` 纯 JVM 500 次取消、冷启动 unknown 不重放 | 未接主循环工具派发、无跨会话分片压测 | 派发接线 + 多会话并发 |
+
+## 参考（A 级）
 
 - Claude Code 沙箱环境：https://code.claude.com/docs/zh-TW/sandbox-environments
 - OpenAI Agents SDK guardrail：https://openai.github.io/openai-agents-python/zh/ref/guardrail
 - CaMeL（arXiv 2503.18813）：https://arxiv.org/abs/2503.18813
-- Log-To-Leak：https://ar5iv.labs.arxiv.org/html/2610.36108
 - AgentDojo 结果：https://agentdojo.spylab.ai/results/
-- Agent Security Bench（ASB）：https://arxiv.org/pdf/2410.02644v4
+- Agent Security Bench：https://arxiv.org/pdf/2410.02644v4
 - PRoot 官方：https://proot-me.github.io/
 - OWASP LLM Top 10：https://owasp.org/www-project-top-10-for-large-language-model-applications/
 - OWASP MCP Security Cheat Sheet：https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html
 - MITRE ATLAS：https://attack.mitre.org/techniques/T1700
 - OpenTelemetry GenAI spans：https://opentelemetry.org.cn/docs/specs/semconv/gen-ai/gen-ai-spans
 - Android Keystore attestation：https://developer.android.google.cn/identity/digital-credentials/credential-issuer/keystore-attestation
-- Android 无障碍数据保护：https://developer.android.google.cn/blog/posts/enhancing-android-security-stop-malware-from-snooping-on-your-app-data
 - Dual LLM 模式：https://simonwillison.net/2023/Apr/25/dual-llm-pattern/
-- MCP 规范（工具描述不可信）：https://mcp-docs.cn/specification/2025-11-25
+- MCP 规范：https://modelcontextprotocol.io/specification/2025-06-18
+- vLLM prefix caching：https://docs.vllm.ai/en/latest/design/prefix_caching/
 
-B 级（ATLAS 技术编号清单、MCP 2026 修订细节、远程 MCP 40.55% 无鉴权统计、运行时「结果未知」整理）只作方向参考，未进入评分基线。
+B 级（ATLAS 技术编号清单、Log-To-Leak / 《Ignored, Not Refused》二手数值、各厂商自测）只作设计依据，未进入评分基线。

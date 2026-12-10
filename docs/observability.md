@@ -205,11 +205,13 @@ W3C context, live collector and OTLP export are untouched.
 
 ## Known gaps
 
-- **No external anchoring.** The local hash chain detects edits, insertion,
-  deletion, reordering and sequence gaps, but an operator who can rewrite
-  every line can recompute a self-consistent chain. A pinned Merkle root or
-  an Ed25519 signature verified without trusting the producer is the next
-  control, not something this file claims.
+- **External head anchor is a file, not a trust root.** `installEventSink()`
+  now writes `audit-head.json` (pinned `head_seq` / `head_hash` /
+  `event_count` / `chain_digest`) every 100 chained events and verifies the
+  pinned segment on cold start, so a truncated tail is detectable. The anchor
+  is still written by the same process: an operator who can rewrite both the
+  chain and this file can recompute it. A Keystore / Ed25519 signature verified
+  without trusting the producer is the remaining control.
 - **Config audit is not chained.** `ConfigAuditLog` remains a SQLite table
   with `clearAll()` / `markReverted()`; it answers "who changed a setting",
   not "was this record edited afterwards".
