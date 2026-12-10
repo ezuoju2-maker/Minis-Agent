@@ -276,7 +276,7 @@ class SandboxRuntimeAcceptanceTest {
         assertFalse(c.passed)
         assertEquals(SandboxRuntimeAcceptance.NOT_MEASURED, c.value)
         assertEquals(1, r.unmeasured)
-        assertEquals("failed-checks:1", r.verdict)
+        assertEquals("incomplete-evidence:1", r.verdict)
     }
 
     @Test

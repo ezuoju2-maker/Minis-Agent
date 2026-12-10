@@ -169,9 +169,15 @@ object SandboxRuntimeAcceptance {
     fun ceilings(backend: Backend): Map<Int, Double> =
         (1..DIMENSIONS).associateWith { ceilingFor(backend, it) }
 
-    /** Structural shortfalls: dimensions whose ceiling is below 9.0. */
+    /**
+     * Structural shortfalls are the *explicitly capped* dimensions, not every
+     * dimension with an ordinary 8.0 ceiling. Under PRoot that is exactly 1/2/7/9.
+     */
     fun structuralGaps(backend: Backend): List<Int> =
-        ceilings(backend).filter { (_, v) -> v < 9.0 }.keys.sorted()
+        (CEILING_OVERRIDES[backend] ?: emptyMap())
+            .filter { (_, v) -> v < 9.0 }
+            .keys
+            .sorted()
 
     fun compositeCeiling(backend: Backend): Double =
         ceilings(backend).values.sum() / DIMENSIONS.toDouble()
@@ -521,6 +527,7 @@ object SandboxRuntimeAcceptance {
         val verdict = when {
             unmeasured == CHECKS.size -> "no-evidence"
             failed > 0 -> "failed-checks:$failed"
+            unmeasured > 0 -> "incomplete-evidence:$unmeasured"
             ceiling < 9.0 || gaps.isNotEmpty() -> "evidence-complete-but-capped"
             else -> "eligible-for-9"
         }
