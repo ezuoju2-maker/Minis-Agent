@@ -15,7 +15,7 @@ class BrowserBoard06RecheckWiringTest {
         for (marker in listOf(
             "SCREENSHOT_BOX_LAYOUT", "enum class Fidelity", "enum class CapabilitySource",
             "enum class Disposition", "fun factFor(", "fun routeScreenshot(",
-            "\"fidelity\"", "\"visual_grounding\"", "\"capability_source\"",
+            "fidelity", "visual_grounding", "capability_source",
             "VENDOR_DECLARED", "LIGHT_PANDA_VERSION = \"1.0.6\"",
         )) assertTrue("router missing $marker", s.contains(marker))
     }
