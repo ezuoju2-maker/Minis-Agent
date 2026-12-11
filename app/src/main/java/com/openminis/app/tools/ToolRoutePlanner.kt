@@ -9,9 +9,11 @@ import java.util.Locale
  * A model that has to guess `shell_execute` arguments burns turns. This planner
  * resolves a task description to a domain, then to a concrete callable command,
  * with a stable score rather than a model call. The first level is a keyword
- * vote over 17 domains; the second picks the highest-tier usable asset from
- * [CliAssetManifest] or the shipped domain index. Unknown input always falls
- * back to `tool_search`, never to a guessed shell command.
+ * vote over the domains in TERMS; the second uses the small hand-maintained
+ * COMMANDS table below, NOT the full shipping inventory. The complete
+ * preinstalled tool directory is published separately by `tool_search` through
+ * PreinstalledToolDirectory. Unknown input always falls back to `tool_search`,
+ * never to a guessed shell command.
  *
  * The tool set itself is never reordered at runtime: routing only produces a
  * recommendation string. That keeps the prompt-cache prefix byte-stable.
@@ -139,7 +141,9 @@ object ToolRoutePlanner {
         val c = r.candidates.take(3).joinToString(", ") { "${it.domain.wire}=${it.score}" }
         val confidence = String.format(Locale.US, "%.2f", r.confidence)
         return "Route: ${r.domain!!.wire} (confidence=$confidence, candidates: $c). " +
-            "Run ${r.command}. Only the tool definitions themselves stay in the cached prefix."
+            "Run ${r.command}. For a specific engine name, call tool_search with that name to get " +
+            "the exact preinstalled command and its remote-only status. Only the tool definitions " +
+            "themselves stay in the cached prefix."
     }
 
     /** NDJSON for the audit stream. */

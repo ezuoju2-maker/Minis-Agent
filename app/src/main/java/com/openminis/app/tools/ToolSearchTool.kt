@@ -19,8 +19,11 @@ object ToolSearchTool {
             "probing the shell. Returns the exact tool name, its domain, approval tier, offline " +
             "availability and a one-line description. Use it when you are unsure which built-in " +
             "tool or preinstalled sandbox command fits the task (PDF, OCR, spreadsheets, images, " +
-            "network, scheduling, GitHub, device actions, memory, MCP). Calling this costs one " +
-            "short tool result, not a shell round trip.",
+            "network, scheduling, GitHub, device actions, memory, MCP). It also searches the " +
+            "preinstalled tool directory (security, document, data and media commands) and returns " +
+            "the exact runnable command, its availability tier and a remote-only note when the " +
+            "phone cannot run the engine. Calling this costs one short tool result, not a shell " +
+            "round trip.",
         parameters = mapOf(
             "tool_title" to AgentToolParam("string", "A concise 5-10 word summary shown to the user."),
             "query" to AgentToolParam("string", "What you want to do, in a few words. All terms are matched against tool names, domains, descriptions and tags."),
@@ -54,6 +57,7 @@ object ToolSearchTool {
                     val hint = DomainToolIndex.hintFor(query)
                     if (hint.isNotEmpty()) append('\n').append(hint)
                     append('\n').append(ToolRoutePlanner.recommendation(query))
+                    append(directorySection(query, limit))
                 },
                 true,
                 toolTitle = title,
@@ -74,9 +78,32 @@ object ToolSearchTool {
                 val hint = DomainToolIndex.hintFor(query)
                 if (hint.isNotEmpty()) append('\n').append(hint)
                 append('\n').append(ToolRoutePlanner.recommendation(query))
+                append(directorySection(query, limit))
             }.trimEnd(),
             true,
             toolTitle = title,
         )
+    }
+
+    /**
+     * The preinstalled inventory used to exist only as a Kotlin object that
+     * nothing published to the model. This is that publication step: a stable,
+     * bounded list of exact commands, with the capability limit spelled out so
+     * the agent routes an impossible engine to a backend instead of burning a
+     * shell turn on it. Lines deliberately do not start with "- " so existing
+     * bullet-count assertions keep their meaning.
+     */
+    private fun directorySection(query: String, limit: Int): String {
+        val hits = PreinstalledToolDirectory.search(query, limit)
+        if (hits.isEmpty()) return ""
+        return buildString {
+            append("\nPreinstalled tools (").append(hits.size)
+                .append("), declared capabilities, not device-verified:\n")
+            for (h in hits) {
+                append("  [preinstalled] ").append(h.row.describe()).append('\n')
+            }
+            append("Run a listed local command through shell_execute. REMOTE-ONLY entries need a " +
+                "provisioned cloud/desktop backend; do not try a local binary for them.")
+        }
     }
 }

@@ -7056,6 +7056,7 @@ class ChatViewModel(
         // One budget per run: turns, tool-call volume, wall clock and consecutive
         // failures. Advisory first (a note the model can act on), hard stop last.
         AppLogger.info(TAG, com.openminis.app.tools.CliAssetManifest.line())
+        AppLogger.info(TAG, com.openminis.app.tools.PreinstalledToolDirectory.line())
         AppLogger.info(TAG, com.openminis.app.observability.SecurityAcceptance.line())
         AppLogger.info(TAG, com.openminis.app.sandbox.SandboxRuntimeEvidence.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
