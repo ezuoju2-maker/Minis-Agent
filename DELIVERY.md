@@ -884,6 +884,61 @@ GitHub Actions：代码提交 `ad62c86` 的 `build` 运行 **#48759016705 → su
 
 ---
 
+## 板块 9 · 技能体系
+
+### 调研要点
+
+- Agent Skills 的**格式**已定稿、`allowed-tools` 的**权限语义没有定稿**：规范原文是「pre-approved tools ... Experimental」，Claude Code 里未列出的工具仍可调用，裸 `Bash` 等于预批准整个 shell。第三方 SKILL.md 自述的工具清单绝不能直接当白名单，必须取「宿主策略 ∩ 技能声明」的交集 [1][3]。
+- MCP Kotlin SDK 对 `ToolAnnotations` 的原文告警是「All properties ... are hints」「Clients should NEVER make tool use decisions based on ToolAnnotations received from untrusted servers」；`readOnlyHint` / `idempotentHint` 不是事务保证 [6]。
+- MCP 2026-07-28 把列表结果改成带 `ttlMs` / `cacheScope` 的可缓存快照，并给废弃项 12 个月最短窗口；目录刷新应绑定 generation，旧 generation 不可继续派发 [5][7]。
+- Anthropic 的 Tool Search 数字（58 工具约 55K token、72K→8.7K 降约 85%、Opus 4 49%→74%、Opus 4.5 79.5%→88.1%）是**厂商内部评测**，只作方向，不进本板块评分基线 [8]。
+- OWASP AST01 把 Malicious Skills 列 CRITICAL；Snyk ToxicSkills 确认 100% 恶意技能同时使用代码层与自然语言层；技能目录与工具描述同属「模型眼里的系统提示」[2]。
+- 完整调研（A/B/C/D 分级、R1–R6、15 条反面清单、CP1–CP10、12 条来源）见 `docs/research/skills-2026-12-recheck.md`。
+
+### 现状清单（改动前，逐文件核实）
+
+代码层 board 09 的治理已存在：`SkillDefinitionGuard`（12 族扫描 + 隐藏 Unicode + 原始文档 FNV/SHA-256 pin）、`SkillLoadTool`（POISONED / CONTENT_CHANGED 拒绝正文）、`SkillSurfaceContract`（18 项）、`SkillRepository.parseSkillMd`、`SkillArchivePolicy` / `RemoteSourcePolicy` / `SkillRegistry` / `SkillDiskSignature`、guest `minis-skill` 启发式、随包 `minis-core` + 4 份 playbook。**但交付物层整块缺失**：`DELIVERY.md` 只到板块 8、`EXCEPTIONS.md` 只到 N 段、无板块 9 验收文档 / 调研报告 / CHANGELOG 条目。
+
+核实到的四个真实问题：
+
+1. `allowed-tools` / `disable-model-invocation` 在技能路径 0-hit，契约如实标 ABSENT，但没有任何宿主策略交集与 manual-only 判定点；若将来把第三方自述当白名单即为提权。
+2. 技能身份散落在 `SkillRepository`(SQLite) / `SkillRegistry` / `SkillCatalog` / `skills-sources.json` / guest index 五处，无唯一 id、别名冲突、废弃替代、generation 的统一注册期校验。
+3. `<available_skills>` 只有 20 槽的条数上限，无 code-point 总预算，也没有「超限拒绝 vs 截断」的区分。
+4. 契约两行仍写「0 occurrences」，代码与文档会随补强而互相矛盾。
+
+### 改动清单（已写入 `main`）
+
+1. 新增纯 JVM `skills/manifest/SkillManifest.kt`：`HOST_ALLOWED_TOOLS` 为上限、`HOST_DENIED_TOOLS` 永久拒绝裸 shell / MCP passthrough / 凭据；`parseDeclaration()` 只读自己拥有的 frontmatter 键（`allowed-tools` / `disable-model-invocation` / `deprecated` / `replaced-by` / `version` / `generation`），**不改 `parseSkillMd()`**；`register()` fail-fast 拒绝重复 id / 别名冲突 / stale generation / 废弃替代不可解析；`publish()` 排除 MANUAL / DEPRECATED / QUARANTINED / STALE 并按 code points 硬预算，超限返回 `budget-exceeded` 且空发布；`decideDeclaration()` 在加载前拒绝越权声明；三类 `skill-manifest-*` NDJSON 均 `security_boundary:false`。
+2. `SkillRepository.skillPromptFragment()` 接线：从同一份原始 SKILL.md 构建清单、注册、发布，按 `publishedIds` 过滤 `visible`，输出两行清单证据；**未加新 frontmatter 键时输出逐字不变**。
+3. `SkillLoadTool.execute()` 接线：`decideDeclaration()` DENY 时返回边界通知并扣住正文，不记录使用；既有 `SkillDefinitionGuard` 完整性门与正常加载路径不动。
+4. `SkillSurfaceContract` 计数升级：**`POLICY_VERSION` 保持 `board09-1`**（它是 14 个跨板块接线测试锁定的全仓锚点，本轮两轮 CI 已证明不能动），本轮新策略版本放在 `SkillManifest.POLICY_VERSION = board09-2`；`SKILL_PERMISSION_MANIFEST` 与 `MODEL_INVOCATION_CONTROL` 由 ABSENT → **PARTIAL**（不是 PROVIDED：有效工具集尚未在每次工具调用时强制，也无用户侧 manual-only 开关），新增 `partial()` / `partial_names`，`requiredGates()` 派生 `host_policy_intersection` / `load_time_escalation_deny` / `catalog_manual_filter`。计数 10/2/6 → **10/4/4**。
+5. 测试：新增 `SkillManifestTest` 18 条、`SkillManifestWiringTest` 6 条，更新 `SkillSurfaceContractTest` 的计数 / 版本 / 名单 / 文档 marker 断言；既有 12 个技能契约测试一条未删、语义未改。
+6. 结构决策写进 `docs/skills.md`：**不重写 1,469 行 `SkillRepository`**，只正交加一层「版本化清单 + 两个真实决策点」（子调研结构 D），因为大拆会把已验证的安全代码置于风险，且本轮没有真机/真实模型任务集证明新结构更优。
+7. 交付物补齐：本板块六步简报、`evals/skills-acceptance.md`、`docs/research/skills-2026-12-recheck.md`、`EXCEPTIONS.md` O 段、`CHANGELOG.md` 条目、`docs/skills.md` recheck 章节。
+
+### 验证结果
+
+- 本地：`check_kt.py` 对 7 个改动/新增 Kotlin 文件去字符串与注释后 `{}` / `()` / `[]` 净差值全 0、无尾随空白、新对象无 `import android.` / `org.json`；`python3 -m unittest discover -s tests -p '*_test.py'` → **108 tests OK**；`audit-sources.py --strict` → `strict rules failing: none`；`check-cli-assets.py` → ok (23 modules, 39 wrappers)。编译、全量 JVM 单测、审计与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。
+- GitHub Actions：代码提交 `30beefb` 的 `build` **#48773301164 → success**（`assemble` / `unit-tests` 全量 / `evals` / `audit` / `device-smoke` 全 success，`release` 按 tag-only 规则 skipped）；同提交 `mcp-protocol` **#48773301163**、`web-toolchain` **#48773301227**、`secret-scan` **#48773301110** 全 success，`gitleaks` / `protocol` / `guest` 三个 check-run 也全部 success。构建证据分三轮：首次 `9aebe65` 的 `build` #48770270379 因 `SkillManifest.generationOf` 的 Long/Int 类型推断失败；`dd4f9ce` 修正编译后 `build` #48771027313 又因把 `SkillSurfaceContract.POLICY_VERSION` 升为 `board09-2` 触发 14 个跨板块版本守卫测试失败（该常量是全仓锚点）；`30beefb` 把契约锚点改回 `board09-1`、把新策略版本留在 `SkillManifest.POLICY_VERSION = board09-2` 后全绿。三轮均如实记录，不包装成一次通过。 其后仅文档提交，不改源码；本板块构建证据以代码提交为准。
+
+### 自评依据
+
+按 `evals/skills-acceptance.md` 的 12 维表：格式 9.0、渐进披露 8.5、目录治理 9.2、权限交集 8.5、版本废弃 9.0、注入扫描 8.0、内容钉死 8.5、来源供应链 8.5、治理审计链 6.5、会话隔离 6.5、可观测回放 8.5、真机语义 6.0，**等权平均 8.06**。
+
+按既有证据纪律**不宣称 9.0+**：第 4 维的有效工具集只在加载点强制、第 9 维未接 `AuditChain`、第 10 维无 per-skill 沙箱、第 12 维无真机与语义评审，第 6 维是启发式扫描。10/4/4 的契约计数与「PARTIAL 而非 PROVIDED」是本轮最关键的诚实口径。
+
+### 例外
+
+`EXCEPTIONS.md` O 段登记 8 项：运行时逐调用强制与审批 token、Settings manual-only 开关、detached signature / provenance、语义意图评审、治理审计链、per-skill 沙箱、真机安装/加载与 2 GB / Doze、内存 pin 的跨进程续接。`SkillSurfaceContract` 的 4 项 ABSENT 保持原状，不把策略层包装成安全边界。
+
+### 复核闭环（2026-12-11，按顺序重走六步）
+
+调研（官方规范 / MCP SDK / MCP 2026-07-28 / OWASP / 厂商自测分级）→ 现状（逐文件核实代码层已有治理与交付物缺口）→ 改动（清单层 + 两处接线 + 契约升级 + 24 条新用例 + 六份文档）→ 验证（本地四门禁 + Actions 四个工作流）→ 自评（12 维 8.06）→ 例外（O 段 8 项）。
+
+本板块是**首次建立六步闭环**，不是对既有板块的复核返工：此前 `DELIVERY.md` 没有板块 9，代码治理散落在 board 09 的注释与 `docs/skills.md` 里。本轮自身的 CI 失败与修复逐条记录如下。构建证据分三轮：首次 `9aebe65` 的 `build` #48770270379 因 `SkillManifest.generationOf` 的 Long/Int 类型推断失败；`dd4f9ce` 修正编译后 `build` #48771027313 又因把 `SkillSurfaceContract.POLICY_VERSION` 升为 `board09-2` 触发 14 个跨板块版本守卫测试失败（该常量是全仓锚点）；`30beefb` 把契约锚点改回 `board09-1`、把新策略版本留在 `SkillManifest.POLICY_VERSION = board09-2` 后全绿。三轮均如实记录，不包装成一次通过。 未跑完的 CI 不写「通过」，B/C 级外部数字不写进评分基线。
+
+---
+
 ## 全局例外清单
 
 五个板块的未覆盖项统一汇总在 [`EXCEPTIONS.md`](EXCEPTIONS.md)，按真机设备、真实模型与任务集、Provider wire、架构性上限、工程接线与举证口径、Release 签名六类分组，每项标注「已做到 / 差距与所需验证 / 来源板块」。口径约定：合成注入 ≠ 真实模型、JVM 替身 ≠ 真机、文件头锚 ≠ 信任根、未跑完的 CI 不写「通过」。凡未覆盖项一律不包装成达标；28 字段契约的真实差距按板块 4 实测的链 6/28、`sandbox_exec` 2/28 记录。

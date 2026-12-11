@@ -216,3 +216,21 @@
 
 说明：`McpSurfaceContract` 的 17 项三态缺口（9 / 2 / 6）与 6 项 ABSENT 状态未改写；
 本板块新增的是可重跑举证的策略层，不把 ABSENT 包装成已具备的生产能力。
+
+
+## O. 板块 9 · 技能体系（2026-12-11 新增）
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| 运行时逐调用权限强制 | `SkillManifest` 计算 `HOST POLICY ∩ 声明`，越权声明在 `skill_load` 前 DENY；裸 shell / MCP passthrough 永久拒绝 | 有效工具集未在技能激活期间对**每一次工具调用**强制；无活跃技能栈、无绑定 `(skill, tool, args, session)` 且单次消费的审批 token；需运行时接线 + 交错注入用例 | 1, 3 |
+| manual-only 控制 | 解析 `disable-model-invocation` → `Status.MANUAL`，目录发布排除；`deprecated` 必须可解析替代 | 无 Settings 开关、无显式 `/skill-name` 调用通道；只有目录层控制，契约标 PARTIAL 而非 PROVIDED | 1, 3 |
+| 签名与来源 | HTTPS 主机白名单、SHA-256、版本降级拒绝、归档路径/体积策略、磁盘签名熔断 | 无 detached signature / provenance；`SkillRegistry.verify()` 的 hash 来自同一未验签通道；需 ed25519 签名 + 可撤销发布者身份 + 构建期清单 | 2 |
+| 语义意图评审 | 12 族正则 + Unicode Tag / 零宽 / bidi + 边界通知 + 保存门，48 条 guard 用例 | 无 LLM 语义意图评审；paraphrase / 多步语义外泄链无 marker；启发式不是边界，`security_boundary:false` | 2, 6 |
+| 治理审计链 | 导入 / 加载 / 目录 / 清单四类脱敏 NDJSON，字段可解析且有源码级接线锁定 | 仍走 `android.util.Log`，未接板块 4 `AuditChain`；无批准 / 撤销 / 外部锚定历史；重写日志与重算 pin 可得自洽过去 | 2 |
+| per-skill 沙箱隔离 | 会话级启用覆盖、出站策略层 | 脚本仍是普通 PRoot guest 进程，`/dev`（含 `/dev/socket/*`）bind-mount；无 mount/net/pid namespace、cgroup、seccomp；板块 5/8/9 都是策略层 | 2, 5 |
+| 真机与资源 | 本地四门禁 + Actions 全量编译 / 单测 / audit / API 33 冒烟 | 无真机技能安装 / 加载 / 更新、无 2 GB / Doze / 无障碍失效测量、无 ≥100 条浏览器/技能专属攻击语料 | 2, 6 |
+| pin 的跨进程续接 | 原始 SKILL.md FNV-1a 64 + SHA-256 内存 pin，同版本换内容即 CONTENT_CHANGED | pin 在内存，重启后是 FIRST_SEEN 而非已验证延续；需持久化 + 与 `AuditChain` 对齐 | 2, 6 |
+| 外部数字口径 | 报告对 A/B/C/D 分级；评分只统计仓库可重跑用例 | Anthropic 85% / 49→74% 是厂商内部评测，Snyk / Alibaba / ToolRet / RAG-MCP 数字沿用既有引用未独立复核，均不进评分基线 | 8, 9 |
+
+板块 9 的 12 维自评 **8.06** 未达 9.0 门槛，按证据纪律不宣称顶尖达标；评分表见 `evals/skills-acceptance.md`，调研见 `docs/research/skills-2026-12-recheck.md`，六步简报见 `DELIVERY.md` 板块 9。
+

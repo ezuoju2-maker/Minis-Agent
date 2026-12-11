@@ -281,7 +281,7 @@ decision points, which is the smallest change that makes the catalog
 auditable. `parseSkillMd()` is untouched; the new parser reads only the four
 frontmatter keys it owns, from the same raw document.
 
-Evidence: `SkillManifestTest` (21 pure-JVM cases: frontmatter with BOM/CRLF,
+Evidence: `SkillManifestTest` (18 pure-JVM cases: frontmatter with BOM/CRLF,
 host intersection, escalation, duplicate / alias / stale / deprecated
 rejection, budget rejection, load DENY, NDJSON), `SkillManifestWiringTest`
 (6 source-level locks), and the updated `SkillSurfaceContractTest` (10/4/4,

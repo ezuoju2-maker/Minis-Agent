@@ -3,6 +3,12 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 9 · skills)
+
+- **结构完善**：新增纯 JVM `SkillManifest`（宿主策略 ∩ 技能声明、注册期 fail-fast、code-point 硬预算拒绝、manual/deprecated/ quarantine 状态），接线 `skillPromptFragment()` 与 `skill_load`；**不重写** `SkillRepository`，`parseSkillMd()` 与既有 12 个技能契约测试语义不变。
+- **契约升级**：`SkillSurfaceContract` 计数 10/2/6 → **10/4/4**，`POLICY_VERSION` 保持 `board09-1`（全仓锚点），新增层 `SkillManifest` 用 `board09-2`；权限清单与 model-invocation 控制由 ABSENT 升 **PARTIAL**（不是 PROVIDED：尚未逐调用强制、无用户侧开关）。
+- **闭环补齐**：新建 `evals/skills-acceptance.md`、`docs/research/skills-2026-12-recheck.md`，`DELIVERY.md` 增板块 9 六步简报，`EXCEPTIONS.md` 增 O 段，`docs/skills.md` 增 recheck 章节；新增 24 条 JVM 用例，代码提交 `30beefb` 的 `build` #48773301164 全绿。
+
 ## Unreleased (board 6 recheck · browser)
 
 - **事实勘误**：Lightpanda 固定版本 1.0.6 起 `Page.captureScreenshot` 可用，产出的是布局盒 PNG 而非像素渲染；
