@@ -154,26 +154,32 @@ explicitly a heuristic: the Kotlin guard owns the real verdict.
 
 ## Capability contract
 
-`SkillSurfaceContract` declares **18 capabilities: 10 provided, 2 partial,
-6 absent**, in the same PROVIDED / PARTIAL / ABSENT vocabulary as boards 05–08.
+`SkillSurfaceContract` declares **18 capabilities: 10 provided, 4 partial,
+4 absent**, in the same PROVIDED / PARTIAL / ABSENT vocabulary as boards 05–08.
 Board 08 declared 17 (9/2/6); the extra row reflects the additional治理 layer
 skills already have (archive policy, remote host policy, registry checksum,
-downgrade guard, disk-signature breaker). `requiredGates()` derives 10 +
-compensating controls from the missing set alone. Every line carries
-`security_boundary: false`.
+downgrade guard, disk-signature breaker). The 2026-12-11 recheck moved
+`SKILL_PERMISSION_MANIFEST` and `MODEL_INVOCATION_CONTROL` from ABSENT to
+PARTIAL; they are not PROVIDED because the effective tool set is not enforced
+on every tool call and there is no user-facing manual-only switch.
+`requiredGates()` derives 10 + compensating controls from the missing set
+alone. Every line carries `security_boundary: false`, including the new
+`skill-manifest-*` lines.
 
-The 2 PARTIAL rows are deliberate. A regex + Unicode scan cannot replace
+The 4 PARTIAL rows are deliberate. A regex + Unicode scan cannot replace
 semantic intent analysis, and an in-memory pin is not a detached signature
-anchored in a registry or audit chain. Marking them ABSENT would erase the
-work; marking them PROVIDED would claim a boundary that does not exist.
+anchored in a registry or audit chain. The host-policy intersection and the
+manual-only catalog filter are real but are enforced only at load / prompt
+build, not on every tool call. Marking them ABSENT would erase the work;
+marking them PROVIDED would claim a boundary that does not exist.
 
-The 6 ABSENT rows: **no per-skill permission manifest** (`allowed-tools` is
-0-hit), **no detached signature / provenance** (NVIDIA uses a separated
-`skill.oms.sig` plus a skill card), **no LLM-based semantic intent analysis**,
-**no governance audit chain** (board 04's `AuditChain` does not cover skills),
-**no `disable-model-invocation` control**, and **no per-skill sandbox
-isolation** (scripts are ordinary PRoot guest processes, already recorded by
-boards 05 and 08).
+The 4 ABSENT rows: **no detached signature / provenance** (NVIDIA uses a
+separated `skill.oms.sig` plus a skill card), **no LLM-based semantic intent
+analysis**, **no governance audit chain** (board 04's `AuditChain` does not
+cover skills), and **no per-skill sandbox isolation** (scripts are ordinary
+PRoot guest processes, already recorded by boards 05 and 08). A per-skill
+permission declaration and `disable-model-invocation` are now parsed and
+enforced by the host catalog, but neither is a complete capability boundary.
 
 ## Verification
 
@@ -223,3 +229,74 @@ boards 05 and 08).
   files were checked for delimiter balance, pure-JVM dependencies and
   semantics only. Final CI (`android.yml`, `mcp-protocol.yml`) owns the real
   build.
+
+
+## Board 9 recheck: a host-side catalog, not a bigger prompt (2026-12-11)
+
+The board 09 work above closed the metadata / body / pin gaps. The recheck
+addressed the layer that was still missing between "a SKILL.md on disk" and "a
+line in the system prompt": there was no single place that decided which
+skills are publishable, what tools they may declare, and how much index budget
+they may consume. Those decisions were spread across `SkillRepository`,
+`SkillRegistry`, `SkillCatalog`, the guest `minis-skill` index and
+`skills-sources.json`.
+
+`skills/manifest/SkillManifest.kt` (pure JVM) is the new host-side catalog:
+
+- **HOST POLICY ∩ DECLARATION.** Agent Skills' `allowed-tools` is an
+  Experimental *pre-approval* field: tools that are not listed remain callable,
+  and a bare `Bash` grant pre-approves the whole shell. Treating a third-party
+  SKILL.md declaration as a whitelist would let untrusted text define its own
+  permissions. The effective set is therefore `HOST_ALLOWED_TOOLS ∩ declared`,
+  with `shell_execute` / `mcp_call` / credential / raw-network tools in
+  `HOST_DENIED_TOOLS` permanently. An out-of-policy declaration is quarantined
+  in the catalog and refused at `skill_load` before the body reaches the model.
+  An empty declaration is explicitly reported as "host defaults apply" — it is
+  not isolation.
+- **Registration is fail-fast.** `register()` rejects duplicate ids, alias
+  conflicts, stale generations, over-long declarations and deprecated rows
+  without a resolvable non-deprecated replacement. A bad row is never silently
+  skipped, because a silently different catalog is worse than a refused one.
+- **Publication has a hard budget.** `publish()` excludes MANUAL /
+  DEPRECATED / QUARANTINED / STALE rows and sums code points. Over budget (or
+  over 20 slots) returns `budget-exceeded` / `slot-limit-exceeded` with an
+  empty published list — it never truncates the index in half. Code points,
+  not UTF-16 units, because the bundled skill is Chinese.
+- **`disable-model-invocation` is now real.** Parsed into `Status.MANUAL`, it
+  keeps a skill out of `<available_skills>`. `deprecated` + `replaced-by` are
+  parsed too, and the replacement must resolve to a live entry.
+- **Wiring.** `SkillRepository.skillPromptFragment()` builds the catalog from
+  the same raw SKILL.md, filters `selected` by the publication and emits two
+  `skill-manifest-*` NDJSON lines. `SkillLoadTool.execute()` calls
+  `decideDeclaration()` and withholds the body on a DENY. With no extra
+  frontmatter keys — which is the case for the bundled skill and for every
+  existing installed skill — both paths behave exactly as before.
+
+The structure was deliberately **not** rebuilt. `SkillRepository` (1,469
+lines), its SQLite schema, the archive / remote / registry policies and the
+guest CLI all keep their contracts; a big-bang rewrite would have put working,
+tested safety code at risk for no measurable gain. The recheck adds one
+orthogonal layer (the D option from the research report) and two real
+decision points, which is the smallest change that makes the catalog
+auditable. `parseSkillMd()` is untouched; the new parser reads only the four
+frontmatter keys it owns, from the same raw document.
+
+Evidence: `SkillManifestTest` (21 pure-JVM cases: frontmatter with BOM/CRLF,
+host intersection, escalation, duplicate / alias / stale / deprecated
+rejection, budget rejection, load DENY, NDJSON), `SkillManifestWiringTest`
+(6 source-level locks), and the updated `SkillSurfaceContractTest` (10/4/4,
+`board09-2`, partial / absent name lists). Full research:
+`docs/research/skills-2026-12-recheck.md`; scoring:
+`evals/skills-acceptance.md`; six-step brief: `DELIVERY.md` board 9.
+
+### What this does NOT close
+
+- The effective tool set is computed at load time; it is not yet enforced on
+  every tool call while a skill is active (no active-skill stack, no approval
+  token bound to `(skill, tool, args, session)`).
+- There is no Settings switch for manual-only and no explicit `/skill-name`
+  invocation channel.
+- Manifest lines still go to `android.util.Log`, not board 04's `AuditChain`;
+  pins remain in memory; no detached signature, no semantic intent vetting, no
+  per-skill sandbox isolation.
+- No real-device install / load measurement was run. CI owns the build.

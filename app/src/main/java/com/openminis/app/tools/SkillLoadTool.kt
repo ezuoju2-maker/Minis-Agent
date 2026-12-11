@@ -7,6 +7,7 @@ import com.openminis.app.data.model.AgentToolParam
 import com.openminis.app.data.repository.SkillRepository
 import com.openminis.app.skills.guard.SkillDefinitionGuard
 import com.openminis.app.skills.guard.SkillSurfaceContract
+import com.openminis.app.skills.manifest.SkillManifest
 import org.json.JSONObject
 import java.io.File
 
@@ -23,6 +24,11 @@ object SkillLoadTool {
     /** Last capability-contract line, emitted once per load. */
     @Volatile
     var lastSurfaceLine: String? = null
+        private set
+
+    /** Board 9 recheck: host-policy decision for this skill load. */
+    @Volatile
+    var lastSkillManifestLine: String? = null
         private set
 
     fun definition(): AgentToolDefinition = AgentToolDefinition(
@@ -95,6 +101,26 @@ object SkillLoadTool {
         lastSurfaceLine = SkillSurfaceContract.line(skill.id)
         Log.i(TAG, audit)
         Log.i(TAG, lastSurfaceLine!!)
+
+        // Board 9 recheck: the SKILL.md's own `allowed-tools` declaration can
+        // never widen the host policy. A declaration outside it is refused
+        // BEFORE the body reaches the model, not repaired after a bad call.
+        val declaration = SkillManifest.parseDeclaration(content)
+        val loadDecision = SkillManifest.decideDeclaration(declaration)
+        lastSkillManifestLine = SkillManifest.line(loadDecision, skill.id)
+        Log.i(TAG, lastSkillManifestLine!!)
+        if (!loadDecision.allowed) {
+            return ToolExecutionResult(
+                "Loaded skill '${skill.name}' (${skill.id}):\n\n" +
+                    SkillDefinitionGuard.BOUNDARY_NOTICE +
+                    "[Skill content withheld] " + loadDecision.reason +
+                    ". A SKILL.md cannot grant itself tools or bypass the host " +
+                    "policy; the raw instructions were NOT loaded. Review the skill " +
+                    "in Settings → Skills.",
+                false,
+                toolTitle = toolTitle,
+            )
+        }
 
         repo.recordSkillUse(skill.id)
         val header = "Loaded skill '${skill.name}' (${skill.id}):\n\n"

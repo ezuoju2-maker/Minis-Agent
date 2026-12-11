@@ -17,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.openminis.app.skills.guard.SkillDefinitionGuard
 import com.openminis.app.skills.guard.SkillSurfaceContract
+import com.openminis.app.skills.manifest.SkillManifest
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -193,6 +194,11 @@ class SkillRepository(private val context: Context) {
     var lastSkillSurfaceLine: String? = null
         private set
 
+    /** Board 9 recheck: one redacted line for the catalog registration. */
+    @Volatile
+    var lastSkillManifestLine: String? = null
+        private set
+
     private fun guardOrigin(source: ImportSource): SkillDefinitionGuard.Origin = when (source) {
         ImportSource.BUNDLED -> SkillDefinitionGuard.Origin.BUNDLED
         ImportSource.SESSION -> SkillDefinitionGuard.Origin.SESSION
@@ -339,6 +345,52 @@ class SkillRepository(private val context: Context) {
             hasMore = total > selected.size
         }
 
+        // Board 9 recheck: a host-side manifest decides which skills may enter
+        // <available_skills>. A SKILL.md can never grant itself tools: the
+        // official `allowed-tools` field is a PRE-APPROVAL list, not a
+        // whitelist, so the effective set is HOST POLICY ∩ DECLARATION. The
+        // index also has a hard code-point budget; over budget refuses the
+        // whole publication instead of truncating it.
+        val manifestKeys = enabled.map { "${it.id}@${it.version}@${it.importSource.value}" }
+        val manifestGeneration = SkillManifest.generationOf(manifestKeys)
+        val manifestEntries = enabled.map { s ->
+            val raw = try {
+                File(File(skillsDir, s.id), "SKILL.md").readText()
+            } catch (_: Exception) { "" }
+            val decl = SkillManifest.parseDeclaration(raw)
+            val escalations = SkillManifest.escalations(decl.allowedTools)
+            SkillManifest.Entry(
+                id = s.id,
+                name = s.name,
+                version = s.version,
+                origin = when (s.importSource) {
+                    ImportSource.BUNDLED -> SkillManifest.Origin.BUNDLED
+                    ImportSource.SESSION -> SkillManifest.Origin.SESSION
+                    ImportSource.FILE -> SkillManifest.Origin.FILE
+                    ImportSource.URL -> SkillManifest.Origin.URL
+                },
+                digest = SkillManifest.digestOf(s.id, s.version),
+                generation = manifestGeneration,
+                status = when {
+                    escalations.isNotEmpty() -> SkillManifest.Status.QUARANTINED
+                    decl.disableModelInvocation -> SkillManifest.Status.MANUAL
+                    decl.deprecated -> SkillManifest.Status.DEPRECATED
+                    else -> SkillManifest.Status.ACTIVE
+                },
+                declaredTools = decl.allowedTools,
+                effectiveTools = SkillManifest.effectiveTools(decl.allowedTools),
+                replacement = decl.replacement,
+                indexCp = SkillManifest.codePoints(s.name + s.description),
+            )
+        }
+        val registration = SkillManifest.register(manifestEntries, manifestGeneration)
+        val publication = SkillManifest.publish(registration.accepted, manifestGeneration)
+        lastSkillManifestLine = SkillManifest.line(registration)
+        Log.i(TAG, lastSkillManifestLine!!)
+        Log.i(TAG, SkillManifest.line(publication))
+        val publishedIds = publication.publishedIds.toHashSet()
+        val visible = selected.filter { it.id in publishedIds }
+
         // Board 09: the name + description above are untrusted SKILL.md
         // frontmatter and land directly in the system prompt, OUTSIDE any
         // <external_content> boundary. Scan them before publishing and replace
@@ -347,7 +399,7 @@ class SkillRepository(private val context: Context) {
         Log.i(TAG, lastSkillSurfaceLine!!)
         val xml = buildString {
             append("<available_skills>\n")
-            for (skill in selected) {
+            for (skill in visible) {
                 // 按字符截断：中文与 emoji 都是"一个字两个 UTF-16 单元"，按单元切会切出半个字符。
                 val desc = com.openminis.app.data.SafeText.ellipsizeByCodePoints(
                     skill.description, MAX_SKILL_DESC_LENGTH,
@@ -374,10 +426,10 @@ class SkillRepository(private val context: Context) {
             append("Skills:\n")
             append("Reusable instruction sets stored at /var/minis/skills/<name>/SKILL.md. Read the SKILL.md file to load full instructions before using a skill.\n\n")
             append(xml)
-            if (hasMore) {
-                val selectedIds = selected.mapTo(HashSet(selected.size)) { it.id }
-                val omitted = enabled.filter { it.id !in selectedIds }
-                val maxUndisclosed = (100 - selected.size).coerceAtLeast(0)
+            if (hasMore || visible.size < selected.size) {
+                val visibleIds = visible.mapTo(HashSet(visible.size)) { it.id }
+                val omitted = enabled.filter { it.id !in visibleIds }
+                val maxUndisclosed = (100 - visible.size).coerceAtLeast(0)
                 val names = omitted.take(maxUndisclosed).joinToString(", ") { it.name }
                 append("\n\n")
                 append(omitted.size).append(" more skills not shown above: ").append(names)

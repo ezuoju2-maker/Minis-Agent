@@ -5,8 +5,12 @@ package com.openminis.app.skills.guard
  *
  * Boards 05–08 used the same PROVIDED / PARTIAL / ABSENT vocabulary for the
  * PRoot runtime, the browser, the device and MCP. Board 09 declares **18**
- * capabilities — **10 provided, 2 partial, 6 absent** — one more than board
- * 08's 17 (9/2/6). The extra row is not padding: this repository ships an
+ * capabilities — **10 provided, 4 partial, 4 absent** after the 2026-12-11
+ * recheck: `SKILL_PERMISSION_MANIFEST` and `MODEL_INVOCATION_CONTROL` moved
+ * from ABSENT to PARTIAL because a host-side catalog now enforces them at the
+ * prompt-build and load points. They stay PARTIAL, not PROVIDED: the effective
+ * tool set is not yet enforced on every tool call and there is no user-facing
+ * manual-only switch. Board 09 is still one row more than board 08's 17. The extra row is not padding: this repository ships an
  * additional治理 layer for skills that MCP does not have — archive path/size
  * policy, remote host policy, registry checksum, downgrade refusal and a
  * disk-signature reload breaker. Declaring all of that ABSENT would erase
@@ -36,7 +40,7 @@ package com.openminis.app.skills.guard
 object SkillSurfaceContract {
 
     const val TAG = "skill-surface"
-    const val POLICY_VERSION = "board09-1"
+    const val POLICY_VERSION = "board09-2"
     const val BUNDLED_SKILLS = 1
     const val BUNDLED_REFERENCES = 4
 
@@ -102,10 +106,10 @@ object SkillSurfaceContract {
             residual = "the pin lives in memory, is not a detached signature and is not anchored in a registry or board 04's audit chain; clearing pins or restarting the process produces a self-consistent history",
             mitigation = "SkillLoadTool.execute is the enforcement point: POISONED or CONTENT_CHANGED returns a boundary notice instead of the raw body"),
 
-        GapFact(Gap.SKILL_PERMISSION_MANIFEST, Status.ABSENT,
-            "0 occurrences of allowed-tools / allowed_tools / permission declaration on the skill path; a skill never states which tools, paths or hosts it may use",
-            residual = "OWASP AST03 Over-Privileged Skills: a third-party SKILL.md inherits the agent's full tool surface, so a prompt injection has the whole blast radius",
-            mitigation = "RemoteSourcePolicy + ExecutionGate + DataFlowGuard constrain egress generically; none is a per-skill capability manifest"),
+        GapFact(Gap.SKILL_PERMISSION_MANIFEST, Status.PARTIAL,
+            "board 09 recheck adds SkillManifest: HOST_ALLOWED_TOOLS is the ceiling, effective tools = HOST POLICY ∩ the SKILL.md allowed-tools declaration, an out-of-policy declaration is quarantined and refused at skill_load, and a bare shell/mcp grant is always an escalation",
+            residual = "OWASP AST03: the effective set is computed at load time but is NOT enforced on every tool call while a skill is active; there is no active-skill stack, no detached per-skill manifest and no approval token bound to (skill, tool, args, session)",
+            mitigation = "SkillManifest.decideDeclaration() is the load-time enforcement point; RemoteSourcePolicy + ExecutionGate + DataFlowGuard remain generic egress controls, not a security boundary"),
         GapFact(Gap.DETACHED_SIGNATURE_PROVENANCE, Status.ABSENT,
             "no detached skill signature, no provenance record, no ownership/owner metadata; SkillRegistry.verify() only checks a sha256 supplied by the same registry entry",
             residual = "OWASP AST02 / AST04: a registry without provenance lets attackers mass-upload, take over accounts and poison distribution; a hash from the same unverified channel proves nothing about the publisher",
@@ -118,10 +122,10 @@ object SkillSurfaceContract {
             "0 occurrences of AuditChain.append on the skill path; board 09's skill-definition / skill-surface lines go to android.util.Log, not to board 04's tamper-evident chain",
             residual = "OWASP AST09 No Governance: no inventory approval, revocation record or externally anchored history; rewriting the log and recomputing pins yields a self-consistent past",
             mitigation = "board 09 emits one redacted NDJSON line per import / load / prompt build; it is evidence in a run report, not a credential"),
-        GapFact(Gap.MODEL_INVOCATION_CONTROL, Status.ABSENT,
-            "0 occurrences of disable-model-invocation; every installed enabled skill's description is eligible for <available_skills> regardless of whether the user wants the model to auto-activate it",
-            residual = "a skill cannot be marked manual-only, so its frontmatter always competes for the 20-slot system-prompt budget",
-            mitigation = "skillPromptFragment() prioritises bundled / recent / used skills and caps at 20, but has no per-skill invocation flag"),
+        GapFact(Gap.MODEL_INVOCATION_CONTROL, Status.PARTIAL,
+            "board 09 recheck parses disable-model-invocation into SkillManifest.Status.MANUAL; SkillManifest.publish() excludes MANUAL / DEPRECATED / QUARANTINED / STALE rows from <available_skills> and enforces a hard code-point budget that REJECTS an over-budget publication instead of truncating it",
+            residual = "there is still no Settings switch to mark a skill manual-only and no explicit /skill-name invocation channel like Claude Code; the control exists only at the catalog layer",
+            mitigation = "SkillRepository.skillPromptFragment() filters selected skills by the publication; the 20-slot / recent / used prioritisation is unchanged"),
         GapFact(Gap.SKILL_SANDBOX_ISOLATION, Status.ABSENT,
             "skill scripts run as ordinary PRoot guest processes sharing the guest rootfs with /dev (including /dev/socket/*) bind-mounted in; no per-skill mount/net/pid namespace, cgroup or seccomp profile",
             residual = "OWASP AST06 Weak Isolation: a skill executes in the agent's full security context; boards 05 and 08 already record the same kernel boundary as ABSENT",
@@ -133,6 +137,8 @@ object SkillSurfaceContract {
     fun status(g: Gap): Status = BY_GAP.getValue(g).status
 
     fun absent(): List<Gap> = GAPS.filter { it.status == Status.ABSENT }.map { it.gap }
+
+    fun partial(): List<Gap> = GAPS.filter { it.status == Status.PARTIAL }.map { it.gap }
 
     fun counts(): Triple<Int, Int, Int> = Triple(
         GAPS.count { it.status == Status.PROVIDED },
@@ -157,8 +163,9 @@ object SkillSurfaceContract {
             gates += listOf("skill_pin", "load_time_reverify", "rug_pull_report",
                 "reference_path_policy", "reapproval_on_pin_change")
         }
-        if (status(Gap.SKILL_PERMISSION_MANIFEST) == Status.ABSENT) {
-            gates += listOf("execution_gate", "data_flow_guard", "path_access_policy")
+        if (status(Gap.SKILL_PERMISSION_MANIFEST) != Status.PROVIDED) {
+            gates += listOf("execution_gate", "data_flow_guard", "path_access_policy",
+                "host_policy_intersection", "load_time_escalation_deny")
         }
         if (status(Gap.DETACHED_SIGNATURE_PROVENANCE) == Status.ABSENT) {
             gates += "provenance_gap"
@@ -169,8 +176,8 @@ object SkillSurfaceContract {
         if (status(Gap.SKILL_GOVERNANCE_AUDIT_CHAIN) == Status.ABSENT) {
             gates += listOf("audit_chain_gap", "governance_inventory_gap")
         }
-        if (status(Gap.MODEL_INVOCATION_CONTROL) == Status.ABSENT) {
-            gates += "model_invocation_control_gap"
+        if (status(Gap.MODEL_INVOCATION_CONTROL) != Status.PROVIDED) {
+            gates += listOf("model_invocation_control_gap", "catalog_manual_filter")
         }
         if (status(Gap.SKILL_SANDBOX_ISOLATION) == Status.ABSENT) {
             gates += listOf("kernel_isolation_gap", "real_device_validation_gap")
@@ -193,6 +200,8 @@ object SkillSurfaceContract {
         append(",\"absent\":").append(absent)
         append(",\"absent_names\":\"")
             .append(esc(absent().joinToString(",") { it.name.lowercase() })).append('"')
+        append(",\"partial_names\":\"")
+            .append(esc(partial().joinToString(",") { it.name.lowercase() })).append('"')
         append(",\"required_gates\":").append(gates.size)
         append(",\"gates\":\"").append(esc(gates.joinToString(","))).append('"')
         append(",\"security_boundary\":false")

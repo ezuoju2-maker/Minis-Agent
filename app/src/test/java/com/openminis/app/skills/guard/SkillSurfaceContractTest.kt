@@ -10,12 +10,12 @@ import java.io.File
 class SkillSurfaceContractTest {
 
     @Test
-    fun `there are 18 capabilities with 10 provided 2 partial and 6 absent`() {
+    fun `there are 18 capabilities with 10 provided 4 partial and 4 absent`() {
         val (p, part, a) = SkillSurfaceContract.counts()
         assertEquals(18, SkillSurfaceContract.GAPS.size)
         assertEquals(10, p)
-        assertEquals(2, part)
-        assertEquals(6, a)
+        assertEquals(4, part)
+        assertEquals(4, a)
         assertEquals(18, p + part + a)
     }
 
@@ -57,26 +57,30 @@ class SkillSurfaceContractTest {
     }
 
     @Test
-    fun `the two improved but unfinished capabilities are partial`() {
-        assertEquals(SkillSurfaceContract.Status.PARTIAL,
-            SkillSurfaceContract.status(SkillSurfaceContract.Gap.METADATA_INJECTION_SCAN))
-        assertEquals(SkillSurfaceContract.Status.PARTIAL,
-            SkillSurfaceContract.status(SkillSurfaceContract.Gap.AUDIT_RUNTIME_PINNING))
+    fun `the four improved but unfinished capabilities are partial`() {
+        for (g in listOf(
+            SkillSurfaceContract.Gap.METADATA_INJECTION_SCAN,
+            SkillSurfaceContract.Gap.AUDIT_RUNTIME_PINNING,
+            SkillSurfaceContract.Gap.SKILL_PERMISSION_MANIFEST,
+            SkillSurfaceContract.Gap.MODEL_INVOCATION_CONTROL,
+        )) {
+            assertEquals("$g", SkillSurfaceContract.Status.PARTIAL,
+                SkillSurfaceContract.status(g))
+        }
     }
 
     @Test
-    fun `the six structural gaps stay absent`() {
+    fun `the four structural gaps stay absent`() {
         for (g in listOf(
-            SkillSurfaceContract.Gap.SKILL_PERMISSION_MANIFEST,
             SkillSurfaceContract.Gap.DETACHED_SIGNATURE_PROVENANCE,
             SkillSurfaceContract.Gap.SEMANTIC_INTENT_ANALYSIS,
             SkillSurfaceContract.Gap.SKILL_GOVERNANCE_AUDIT_CHAIN,
-            SkillSurfaceContract.Gap.MODEL_INVOCATION_CONTROL,
             SkillSurfaceContract.Gap.SKILL_SANDBOX_ISOLATION,
         )) {
             assertEquals("$g", SkillSurfaceContract.Status.ABSENT, SkillSurfaceContract.status(g))
         }
-        assertEquals(6, SkillSurfaceContract.absent().size)
+        assertEquals(4, SkillSurfaceContract.absent().size)
+        assertEquals(4, SkillSurfaceContract.partial().size)
     }
 
     @Test
@@ -140,16 +144,19 @@ class SkillSurfaceContractTest {
     fun `the contract line is parseable NDJSON and never claims a boundary`() {
         val j = org.json.JSONObject(SkillSurfaceContract.line("minis-core"))
         assertEquals("skill-surface", j.getString("event"))
-        assertEquals("board09-1", j.getString("policy_version"))
+        assertEquals("board09-2", j.getString("policy_version"))
         assertEquals("minis-core", j.getString("skill"))
         assertEquals(1, j.getInt("bundled_skills"))
         assertEquals(4, j.getInt("bundled_references"))
         assertEquals(18, j.getInt("capabilities"))
         assertEquals(10, j.getInt("provided"))
-        assertEquals(2, j.getInt("partial"))
-        assertEquals(6, j.getInt("absent"))
+        assertEquals(4, j.getInt("partial"))
+        assertEquals(4, j.getInt("absent"))
         assertFalse(j.getBoolean("security_boundary"))
-        assertTrue(j.getString("absent_names").contains("skill_permission_manifest"))
+        assertTrue(j.getString("partial_names").contains("skill_permission_manifest"))
+        assertTrue(j.getString("partial_names").contains("model_invocation_control"))
+        assertFalse(j.getString("absent_names").contains("skill_permission_manifest"))
+        assertFalse(j.getString("absent_names").contains("model_invocation_control"))
         assertTrue(j.getInt("required_gates") > 0)
         assertFalse(j.toString().contains("\n"))
     }
@@ -210,9 +217,10 @@ class SkillSurfaceContractTest {
             "# Skills", "## Progressive disclosure", "## What already existed",
             "## Three gaps and the additive controls (board 09)",
             "## Capability contract", "## Verification", "## Known gaps",
-            "10 provided, 2 partial,\n6 absent", "security_boundary: false",
+            "10 provided, 4 partial,\n4 absent", "security_boundary: false",
             "U+E0000", "SIGIL", "3.4%", "AST01", "ToxicSkills",
             "SkillDefinitionGuard", "SkillSurfaceContract", "SkillLoadTool.execute()",
+            "SkillManifest", "HOST POLICY", "budget-exceeded",
             "FNV-1a 64 + SHA-256", "CONTENT_CHANGED", "BOUNDARY_NOTICE",
             "minis-skill", "references/", "disable-model-invocation",
             "No real-device validation",
