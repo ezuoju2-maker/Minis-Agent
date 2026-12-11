@@ -174,7 +174,7 @@ reset on restart).
 
 - `MemoryIngressGuardTest`, `MemorySurfaceContractTest` and
   `MemoryEvolutionWiringTest` cover the 16 pattern families, hidden Unicode,
-  the FNV/SHA-256 pin, the four-state machine, `admittedBody`, the 19-row
+  the FNV/SHA-256 pin, the four-state machine, `admittedBody`, the 20-row
   contract, explicit supersede / history / revision, and source-level wiring.
 - Existing memory contracts are preserved: `MemoryFactRepositoryTest`,
   `MemoryRecallTest`, `MemoryRepositoryRetrievalTest`,
@@ -265,12 +265,13 @@ which is the smallest change that makes the trust decision auditable.
 repository-wide anchor locked by 18 cross-board wiring tests; the new layer
 carries its own `board10-2`.
 
-Evidence: `MemoryWritePolicyTest` (20 pure-JVM cases: namespace tuples, origin
+Evidence: `MemoryWritePolicyTest` (19 pure-JVM cases: namespace tuples, origin
 grades, idempotent replay, conflict versioning, tombstone revocation,
-budget rejection, 1,000 alternating namespace recalls with 0 leakage, 36-cell
-N×M matrix, NDJSON hygiene), `MemoryWritePolicyWiringTest` (6 source-level
-locks), and the updated `MemorySurfaceContractTest` / `MemoryEvolutionWiringTest`
-(20 / 11 / 3 / 6, `partial_names`). Full research:
+budget rejection, 1,000 alternating namespace recalls with 0 leakage, a
+7×6=42-cell N×M matrix, NDJSON hygiene), `MemoryWritePolicyWiringTest` (6
+source-level locks), and the updated `MemorySurfaceContractTest` (20 cases) /
+`MemoryEvolutionWiringTest` (20 cases) with the contract pinned to
+20 / 11 / 3 / 6 and `partial_names`. Full research:
 `docs/research/memory-2026-12-recheck.md`; scoring:
 `evals/memory-acceptance.md`; six-step brief: `DELIVERY.md` board 10.
 

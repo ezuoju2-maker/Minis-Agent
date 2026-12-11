@@ -3,6 +3,12 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 10 · memory)
+
+- **策略层（前序提交落地）**：新增纯 JVM `MemoryWritePolicy`（7 级宿主分派 Source、namespace tuple、写前 `decide()`、召回前 `admit()`/`recall()`、幂等台账 / CONFLICT / tombstone、`budget-exceeded` 空发布），接线 `MemoryRepository.writeMemory()` 与 `getMemory()`；`MemorySurfaceContract` 由 19/11/2/6 → **20/11/3/6**，`POLICY_VERSION` 保持 `board10-1`（18 个跨板块锚点），新层自带 `board10-2`。
+- **闭环补齐（本轮）**：新建 `docs/research/memory-2026-12-recheck.md` 与 `evals/memory-acceptance.md`，`DELIVERY.md` 增板块 10 六步简报，`EXCEPTIONS.md` 增 P 段；`docs/memory.md` 四处事实勘误（19-row→20-row、20→19 用例、36-cell→42-cell、契约计数与用例数分开表述），三处悬空引用随之落地。本轮不改源码、不重新调整整体结构。
+- **验证**：代码提交 `32f0812` 编译失败 → `20bf59d` 一条断言失败 → `b9b67de` 的 `build` #48781902562 全绿；12 维自评 8.14，6 项 ABSENT 契约保持原状。
+
 ## Unreleased (board 9 · skills)
 
 - **结构完善**：新增纯 JVM `SkillManifest`（宿主策略 ∩ 技能声明、注册期 fail-fast、code-point 硬预算拒绝、manual/deprecated/ quarantine 状态），接线 `skillPromptFragment()` 与 `skill_load`；**不重写** `SkillRepository`，`parseSkillMd()` 与既有 12 个技能契约测试语义不变。

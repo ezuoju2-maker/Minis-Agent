@@ -234,3 +234,20 @@
 
 板块 9 的 12 维自评 **8.06** 未达 9.0 门槛，按证据纪律不宣称顶尖达标；评分表见 `evals/skills-acceptance.md`，调研见 `docs/research/skills-2026-12-recheck.md`，六步简报见 `DELIVERY.md` 板块 9。
 
+
+## P. 板块 10 · 记忆（2026-12-11 新增）
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| 物理分区与命名空间强制 | `MemoryWritePolicy.normalizeNamespace()` / `admit()` 策略谓词，1,000 次交替召回 0 泄漏，tuple 恰含一个冒号 | `GLOBAL.md`、日期日志与 `facts.jsonl` 仍是全局共享；namespace 由策略层执行，不是文件系统 / SQLite 约束；MCP 请求侧 namespace 未签名验签 | 6, 12 |
+| 预算硬拒绝与实际返回 | `recall()` 超预算 `budget-exceeded` 且空发布（不截断），19 条用例覆盖 | `getMemory()` 仍在 30 KB / 500 行处输出「output truncated at …」提示，硬拒绝尚未作为返回句柄；需把策略决策映射到真实调用方 | 1, 5 |
+| 幂等落盘 | `decide()` 返回 DUPLICATE 并记 NDJSON，CONFLICT 带新版本 | `idemKey = daily:<file>:<timestamp>`，DUPLICATE 判定**不抑制磁盘 append**（行为对齐既有契约）；需把去重决策接进落盘路径并做并发注入 | 9 |
+| 审计链与 provenance | `sourceSessionId` / `priorValues`、5 类脱敏 NDJSON、6 条源码级接线锁定 | 未接板块 4 `AuditChain`；provenance 与正文同在一份可被污染的 JSONL；pin 在内存，重启后 FIRST_SEEN；无 detached signature / 审批撤销外部锚点 | 12, 14 |
+| 语义召回 | 三因子 + IDF/CJK bigram + hybrid RRF(k=60) + golden recall/MRR | 无语义 embedding / cross-encoder reranker；「remote work」不 match「distributed workforce」；向量是 signed-FNV 哈希，明确不是 embedding | 1, 8 |
+| 时序推理与 abstention | 时间戳驱动 `0.5^(days/30)` 衰减与文件名 | 无 `valid_from/valid_to` 双时态区间、无时间点回放；弱词法命中不会触发 abstention，模型仍可能编造 | 9, 12 |
+| consolidation 与自适应遗忘 | 2,000 事实容量按 `updatedAt` 裁剪、30 天半衰期重排、`supersede` 保留 `priorValues`(8) | 日常日志永不合并或裁剪；衰减只影响排序不删除；无 sleep-time 整理任务 / reflection；冲突消解仍 rule-based，`supersede` 由模型从用户措辞设置 | 15, 16, 9 |
+| 真机与攻击语料 | Actions 全量编译 / 单测 / evals / audit / API 33 冒烟；19+6 条策略与接线用例、42 格矩阵 | 无真机记忆写 / 注入测量、无 LongMemEval 五能力实测、无 ≥100 条 MINJA / AgentPoison 式攻击语料、无 2 GB / Doze 数据 | 10, 11, 12 |
+| 外部数字口径 | 报告对 A/B/C/D 分级；评分只统计仓库可重跑用例 | AgentPoison ≥80% / <0.1%、mem0 p95 91%、Zep DMR 94.8%、ChatGPT 30 天均为论文自报或厂商口径；「12 个月废弃窗口」细粒度表述标 A-，均不进评分基线 | 8, 9, 11, 14, 6 |
+
+板块 10 的 12 维自评 **8.14** 未达 9.0 门槛，按证据纪律不宣称顶尖达标；评分表见 `evals/memory-acceptance.md`，调研见 `docs/research/memory-2026-12-recheck.md`，六步简报见 `DELIVERY.md` 板块 10。`MemorySurfaceContract` 的 6 项 ABSENT 保持原状，策略层不包装成安全边界。
+

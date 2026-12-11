@@ -939,6 +939,60 @@ GitHub Actions：代码提交 `ad62c86` 的 `build` 运行 **#48759016705 → su
 
 ---
 
+## 板块 10 · 记忆
+
+### 调研要点
+
+- 记忆层应是**写入时就能拒绝、召回时强制限额的存储子系统**：Claude Code 会话启动只加载 `MEMORY.md` 前 200 行 / 25KB，且官方明确记忆「是上下文，而不是强制执行的配置」；Letta 2025 年 4 月起把核心记忆编辑权交给 sleep-time agent [5][15][16]。
+- **记忆是投毒面**：AgentPoison 毒化率 <0.1% 即取得 ≥80% 攻击成功率；MINJA 仅靠查询与输出观察就能让 Agent 自己写入恶意记录；OWASP 2026 把 ASI06 Memory & Context Poisoning 单列 [11][10][12]。不可信工具输出 / 网页 / 沙盒 stdout 不得直接写长期记忆。
+- MCP 2026-07-28 移除协议级会话与 `Mcp-Session-Id`、`initialize`，禁止把不透明句柄当认证；`ttlMs` / `cacheScope` 只对 list/read 结果必填，`tools/call` 结果不含二者，`cacheScope` 不强制访问控制。session namespace 必须由应用自己生成并显式传递 [6][7]。
+- Generative Agents 的最常见失败是「没能检索到相关记忆」，即第一跳召回决定上限；mem0 / Zep / AgentPoison 的跑分都是作者自报，**不进本板块评分基线** [1][8][9][11]。
+- 完整调研（A/B/C/D 分级、R1–R6、18 条反面清单、CP1–CP10、18 条来源）见 `docs/research/memory-2026-12-recheck.md`。
+
+### 现状清单（改动前，逐文件核实）
+
+代码层已由前序三次提交补强，逐文件复核均存在：`MemoryWritePolicy`（343 行纯 JVM，7 级宿主分派 `Source`、恰含一个冒号的 namespace tuple、写前 `decide()`、召回前 `admit()`/`recall()`、幂等台账 / CONFLICT / tombstone、`budget-exceeded` 空发布）；`MemoryRepository.writeMemory()` / `getMemory()` 两处真实接线；`MemorySurfaceContract` **20 项 / 11 provided / 3 partial / 6 absent**，锚点 `board10-1` 不动，新层 `board10-2`；`MemoryIngressGuard`（16 族 + 隐藏 Unicode + `admittedBody` + FNV/SHA-256 全文件 pin）；`MemoryRetrieval` 三因子、`HybridMemoryIndex` RRF、`MemoryFactRepository` 的 `supersede` / `revision` / `priorValues` / `resolveConflict()`；19 + 6 条新增用例与 6 条源码级接线锁定。
+
+**但交付物层整块缺失**：`DELIVERY.md` 只到板块 9、`EXCEPTIONS.md` 只到 O 段、无 `evals/memory-acceptance.md`、无 `docs/research/memory-2026-12-recheck.md`、`CHANGELOG.md` 无 board 10 条目；而 `docs/memory.md` 已写「Full research / scoring / six-step brief」三处指向这些**尚不存在**文件的引用。
+
+另核实到 `docs/memory.md` 四处数字口径不实：Verification 段「the 19-row contract」（实际 20 行）；recheck 段 `MemoryWritePolicyTest`「20 pure-JVM cases」（实际 **19** 个 `@Test`）；「36-cell N×M matrix」（实际 **7 源 × 6 namespace = 42 格**）；`(20 / 11 / 3 / 6, partial_names)` 把契约计数与两个测试类的用例数混写。以及三个结构性缺口：store 仍全局（隔离靠策略谓词而非文件系统 / SQLite）、`getMemory()` 仍输出 30 KB / 500 行截断提示而硬拒绝只在策略层、`DUPLICATE` 只记 NDJSON 仍追加磁盘。
+
+### 改动清单（已写入 `main`）
+
+本轮**不改源码、不重新调整整体结构**：前序三次 CI 才把策略层收敛到全绿，此时再动源码会把已验证的接线与 18 个跨板块锚点重新置于风险；真正缺的是可审计的交付闭环。结构决策沿用深研 A+C 轻量策略层（正交加一层），不把全局 store 物理分区（会改磁盘格式、备份恢复形状与十余个钉死契约，且无真机数据证明收益）。
+
+1. 新建 `docs/research/memory-2026-12-recheck.md`：A/B/C/D 分级对标、逐文件核实、R1–R6、18 条反面清单、CP1–CP10 落点、18 条来源与证据边界。对「12 个月废弃窗口」的细粒度口径标 A-，不改写板块 8/9 既有结论。
+2. 新建 `evals/memory-acceptance.md`：可重跑用例表（精确到每个测试类的 `@Test` 数）、12 维评分 **8.14**、与领先实现对照、例外映射。
+3. `DELIVERY.md` 增本板块六步简报；`EXCEPTIONS.md` 增 **P 段 9 项**；`CHANGELOG.md` 增 board 10 条目。
+4. `docs/memory.md` **四处事实勘误**：19-row → 20-row、20 → 19 pure-JVM cases、36-cell → 42-cell（7×6）、把契约计数与两个测试类用例数分开表述；三处悬空引用随之落地。
+5. 本地简报 `板块10_记忆_简报.md`（聊天区交付），逐条记录三轮 CI 与勘误依据。
+
+前序代码改动（核实后纳入本板块举证）：`32f0812` 新增策略层 + 契约升级 + 25 条 JVM 用例；`20bf59d` 修 `bodyHash` 为 `var`；`b9b67de` 收紧 namespace tuple 恰含一个冒号。
+
+### 验证结果
+
+- 本地核对：`MemoryWritePolicy.kt` 343 行，7 个 `Source` × 6 个 namespace = 42 格矩阵；契约源码 `GapFact` 20 行、状态分布 11/3/6；12 个记忆测试类的 `@Test` 计数逐文件统计并写入验收表；`docs/memory.md` 四处不实数字逐条定位。
+- GitHub Actions（**三轮如实记录**）：`32f0812` 的 `build` **#48779256543 → failure**，`MemoryWritePolicy.kt:237 'val' cannot be reassigned`，`assemble` / `unit-tests` / `evals` 失败，同提交 `audit` / `guest` / `protocol` / `gitleaks` 与 `mcp-protocol` #48779256603、`web-toolchain` #48779256432、`secret-scan` #48779256327 仍 success；`20bf59d` 改 `var` 后 `build` **#48779907417 → 再次 failure**，唯一失败组是 `MemoryWritePolicyTest.namespace tuples ... bad=a:b:c expected:<null> but was:<a:b:c>`，`assemble` / `evals` 已 success；`b9b67de` 收紧 tuple 后 `build` **#48781902562 → success**（assemble / 全量 unit-tests / evals / audit / device-smoke 全 success，`release` tag-only 跳过），同提交 `mcp-protocol` **#48781902615**、`web-toolchain` **#48781902714**、`secret-scan` **#48781902509** 全 success，`gitleaks` / `protocol` / `guest` 全绿。
+- 其后仅文档提交，不改源码；本板块构建证据以最终代码提交 `b9b67de` 为准。未跑完的 CI 不写「通过」，论文 / 厂商自报数字不写进评分基线。
+
+### 自评依据
+
+按 `evals/memory-acceptance.md` 12 维表：分层 9.0、投毒防御 8.5、写入策略 9.0、召回质量 9.2、预算纪律 8.5、命名空间 8.0、知识更新 8.5、撤销遗忘 8.0、provenance 审计 6.5、隐私生命周期 7.5、可观测 9.0、真机语义 6.0，**等权平均 8.14**。
+
+比板块 9 的 8.06 略高，靠的是 golden-set recall/MRR、hybrid RRF 与 1,000 次 / 42 格注入证据；**仍不宣称 9.0+**：第 6 维未物理分区、第 9 维未接 `AuditChain`、第 12 维无真机与语义评测，第 2 维是启发式扫描。契约 6 项 ABSENT 保持原状，`security_boundary: false` 不改写。
+
+### 例外
+
+`EXCEPTIONS.md` P 段登记 9 项：物理分区、截断提示与硬拒绝未对齐、`DUPLICATE` 不抑制 append、`AuditChain` / detached provenance、语义 embedding、时序推理 / abstention、consolidation / 自适应遗忘、真机与 LongMemEval 类攻击语料、外部数字口径。
+
+### 复核闭环（2026-12-11，按顺序重走六步）
+
+调研（官方规范 / 厂商文档 / OWASP / 论文分级 / 深研 A–E 结构）→ 现状（逐文件核实代码层策略、接线、契约与 12 个测试类；发现交付物整块缺失与四处数字不实）→ 改动（三份新交付文档 + DELIVERY / EXCEPTIONS / CHANGELOG + 四处勘误；**不动源码**）→ 验证（本地计数核对 + Actions 三轮 CI 与四个工作流）→ 自评（12 维 8.14）→ 例外（P 段 9 项）。
+
+本板块是**首次建立六步闭环**：此前 `DELIVERY.md` 没有板块 10，代码治理散落在 `docs/memory.md` 的 board 10 / recheck 章节与源码注释里，三处文档引用悬空。三轮 CI 失败与修复逐条记录，不包装成一次通过。
+
+---
+
 ## 全局例外清单
 
 五个板块的未覆盖项统一汇总在 [`EXCEPTIONS.md`](EXCEPTIONS.md)，按真机设备、真实模型与任务集、Provider wire、架构性上限、工程接线与举证口径、Release 签名六类分组，每项标注「已做到 / 差距与所需验证 / 来源板块」。口径约定：合成注入 ≠ 真实模型、JVM 替身 ≠ 真机、文件头锚 ≠ 信任根、未跑完的 CI 不写「通过」。凡未覆盖项一律不包装成达标；28 字段契约的真实差距按板块 4 实测的链 6/28、`sandbox_exec` 2/28 记录。
