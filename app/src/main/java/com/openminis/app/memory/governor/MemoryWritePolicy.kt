@@ -149,7 +149,7 @@ object MemoryWritePolicy {
         val id: String,
         val namespace: String,
         val key: String,
-        val bodyHash: String,
+        var bodyHash: String,
         var version: Int,
         var conflicts: Int,
         var revokedAt: Long,
