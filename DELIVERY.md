@@ -703,7 +703,11 @@ GitHub Actions（`assemble` / `unit-tests` / `evals` / `audit` / `device-smoke` 
 与 `rubric has twelve dimensions and a normalised weighted score`（加权浮点 `9.999999999999998` 不等于字面量 `10.0`）。
 修复：前者把计数断言移到过期调用之前并补验过期移除；后者把 `DeviceControlRubric.score()` 统一四舍五入到 3 位小数，诊断行不再受浮点尾数影响。
 对应运行 `48748606484` / `48750383311`，其 `assemble`、`evals`、`audit`、`device-smoke` 与三个独立工作流均为 success。
-最终以修复提交的 `build` 运行结论为准，**运行号待回填**；未跑完的 CI 不写「通过」。
+最终修复提交 `7ce088c` 的 `build` 运行 **#48752135600 → success**：`assemble`、`unit-tests`（全量）、
+`evals`、`audit`、`device-smoke` 五个 job 全部 success，`release` 按 tag-only 规则 skipped；
+同提交独立检查 `gitleaks` / `protocol` / `guest` / `mcp-protocol`（#48752135794）/
+`web-toolchain`（#48752135679）/ `secret-scan`（#48752135604）均 success。
+其后仅文档提交，不改源码；本板块的构建证据以代码提交 `7ce088c` 为准。
 
 ### 自评依据
 

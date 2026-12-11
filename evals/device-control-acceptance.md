@@ -18,9 +18,10 @@ executable data in `devicecontrol/DeviceControlRubric.kt`.
 | `scripts/audit-sources.py --strict` | — | strict source rules stay at zero |
 | `check_kt.py` (local, this board) | 14 files | bracket balance, no trailing whitespace, no Android import in pure-JVM objects |
 
-Kotlin compilation and the full JVM suite run in the `build` workflow on
-`main`; the run id is recorded in `DELIVERY.md` board 7. A JVM fake is not a
-real AccessibilityService: no score below claims a device measurement.
+Kotlin compilation and the full JVM suite passed in `build` run
+**#48752135600** on commit `7ce088c` (`unit-tests` success, full suite). A JVM
+fake is not a real AccessibilityService: no score below claims a device
+measurement.
 
 ## Scores
 
