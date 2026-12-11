@@ -807,9 +807,14 @@ OAuth 栈、`McpSurfaceContract` 17 项三态缺口（9 PROVIDED / 2 PARTIAL / 6
 `python3 -m unittest discover -s tests -p '*_test.py'` 全量通过；
 `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`。
 
-GitHub Actions（`build` 的 assemble / unit-tests / evals / audit / device-smoke，
-以及 `mcp-protocol` / `web-toolchain` / `secret-scan` 独立工作流）：
-**代码提交与运行号待回填**，以 `main` 对应提交的运行结论为准。未跑完的 CI 不写「通过」。
+GitHub Actions：代码提交 `ad62c86` 的 `build` 运行 **#48759016705 → success**：
+`assemble`、`unit-tests`（全量 JVM 单测，含 23 条新增用例）、`evals`、`audit`、
+`device-smoke` 五个 job 全部 success，`release` 按 tag-only 规则 skipped。
+同提交独立工作流 `mcp-protocol` **#48759016748 → success**（guest 契约套件 108 条全通过，
+含 8 条新增）、`web-toolchain` **#48759016658 → success**、
+`secret-scan` **#48759016776 → success**；`gitleaks` / `protocol` / `guest` 三个 check-run 也全部 success。
+代码提交一次即全绿，无中间失败运行。其后仅文档提交，不改源码；本板块的构建证据以代码提交 `ad62c86` 为准。
+未跑完的项不写「通过」。
 
 ### 自评依据
 

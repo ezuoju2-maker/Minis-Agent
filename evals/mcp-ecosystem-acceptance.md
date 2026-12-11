@@ -71,6 +71,10 @@ classification and standard-header consistency cases.
 
 ## CI
 
-Kotlin compilation and the full JVM suite run in the `build` workflow on
-`main`; the guest protocol suite runs in `mcp-protocol.yml`. Run ids are
-recorded in `DELIVERY.md` board 8. Unfinished runs are never written as passed.
+Kotlin compilation and the full JVM suite passed in `build` run
+**#48759016705** on commit `ad62c86` (`assemble` and `unit-tests` success, full
+suite). The guest protocol contract suite passed in `mcp-protocol` run
+**#48759016748** (108 tests, including 8 new board-08 cases). Independent
+`web-toolchain` **#48759016658** and `secret-scan` **#48759016776** also passed.
+Run ids are recorded in `DELIVERY.md` board 8. Unfinished runs are never
+written as passed; there were no failed runs for this board.
