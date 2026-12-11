@@ -43,8 +43,9 @@ class DeviceControlCoreTest {
         val frame = index.publish(listOf(ref("OK"), ref("Cancel")), now)
         assertEquals(ref("OK"), index.resolve(frame, 0, now))
         assertNull(index.resolve(frame, 9, now))
-        assertNull(index.resolve(frame, 0, now + 60_001L))
         assertTrue(index.frameCount() >= 1)
+        assertNull(index.resolve(frame, 0, now + 60_001L))
+        assertEquals(0, index.frameCount())
     }
 
     @Test

@@ -39,10 +39,11 @@ real AccessibilityService: no score below claims a device measurement.
 | 11 | Observability and replay | 9.2 | bounded `ActionJournal`, NDJSON export, before-fingerprint replay, `outcomeLine`, health line |
 | 12 | Compatibility and performance | 6.5 | API 26 floor / API 33 baseline, static guards; no PSS, P99 or ROM matrix |
 
-Weighted total (weights in `DeviceControlRubric.kt`): **7.95**. Under the
+Weighted total (weights in `DeviceControlRubric.kt`): **7.948**. The score
+is rounded to three decimals so the diagnostic line is deterministic. Under the
 "no evidence, no credit" rule the board does **not** claim the overall 9.0
 bar. Six dimensions with only code-and-test evidence (2, 5, 6, 7, 10, 11)
-average **9.07**; the remaining six are device-measurement work and are listed
+average **8.98**; the remaining six are device-measurement work and are listed
 in `EXCEPTIONS.md`.
 
 ## Comparison with leading implementations

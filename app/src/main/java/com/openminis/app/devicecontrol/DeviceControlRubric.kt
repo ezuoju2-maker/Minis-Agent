@@ -36,7 +36,9 @@ object DeviceControlRubric {
             weighted += v * d.weight
             weight += d.weight
         }
-        return if (weight == 0.0) 0.0 else weighted / weight
+        if (weight == 0.0) return 0.0
+        val raw = (weighted / weight).coerceIn(0.0, 10.0)
+        return kotlin.math.round(raw * 1000.0) / 1000.0
     }
 
     fun line(values: Map<String, Double>): String = buildString(420) {

@@ -699,17 +699,21 @@ GitHub Actions（Kotlin 编译、全量 JVM 单测、evals、audit、device-smok
 `main` 的 CI `audit` job 跑全仓，结果以运行记录为准。
 
 GitHub Actions（`assemble` / `unit-tests` / `evals` / `audit` / `device-smoke` 及独立工作流）：
-**代码提交与运行号待回填**，以 `main` 对应提交的 `build` 运行结论为准。未跑完的 CI 不写「通过」。
+首次两次提交的 `unit-tests` 各失败 2 条：`interactive index resolves by frame and index and expires`（过期帧被移除后仍断言 `frameCount >= 1`）
+与 `rubric has twelve dimensions and a normalised weighted score`（加权浮点 `9.999999999999998` 不等于字面量 `10.0`）。
+修复：前者把计数断言移到过期调用之前并补验过期移除；后者把 `DeviceControlRubric.score()` 统一四舍五入到 3 位小数，诊断行不再受浮点尾数影响。
+对应运行 `48748606484` / `48750383311`，其 `assemble`、`evals`、`audit`、`device-smoke` 与三个独立工作流均为 success。
+最终以修复提交的 `build` 运行结论为准，**运行号待回填**；未跑完的 CI 不写「通过」。
 
 ### 自评依据
 
 按 `evals/device-control-acceptance.md` 的 12 维加权表（无自动化证据封顶 7.0）逐项对照 AndroidWorld Forwarder /
 DroidRun Portal / AutoDroid / uiautomator2 / MobileAgentBench / AndroidReality：树覆盖 7.0、节点标识 9.2、语义动作
 7.0、文本输入 6.5、等待幂等 9.0、失败恢复 9.0、终态判定 9.0、服务自愈 7.0、视觉兜底 7.0、安全审批 8.5、
-可观测回放 9.2、兼容性能 6.5，**加权总分 7.95**。
+可观测回放 9.2、兼容性能 6.5，**加权总分 7.948（约 7.95）**。
 
 按「无法举证不算达标」的既有纪律，**整体不宣称达到 9.0+ 顶尖门槛**：六个只靠代码与自动化用例即可闭环的维度
-（节点标识、等待、失败恢复、终态、安全、可观测）平均 **9.07**，达到 9.0+；其余六维被真机测量口径封顶，
+（节点标识、等待、失败恢复、终态、安全、可观测）平均 **8.98**，仍未整体达到 9.0+ 门槛；其余六维被真机测量口径封顶，
 差距逐条登记 `EXCEPTIONS.md` M 段。与本仓库板块 1–6 的评分纪律一致，不把 JVM 替身写成真机成绩。
 
 ### 例外
