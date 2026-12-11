@@ -6763,6 +6763,18 @@ class ChatViewModel(
         com.openminis.app.tools.ToolResultCache.setScope(activeSessionId)
         var loopState = com.openminis.app.agent.loop.LoopStateMachine.initial()
         val loopEffects = com.openminis.app.agent.loop.LoopEffectLog()
+        val loopCheckpoints = com.openminis.app.agent.CheckpointLedger()
+        // Same wall-clock allowance and monotonic clock as TurnBudget below, so
+        // the deadline hint and the budget pressure never disagree on a run.
+        val deadlineWallMs = if (helperConfig != null) {
+            com.openminis.app.agent.loop.TurnBudget.SUBAGENT_MAX_WALL_CLOCK_MS
+        } else {
+            com.openminis.app.agent.loop.TurnBudget.DEFAULT_MAX_WALL_CLOCK_MS
+        }
+        val loopDeadline = com.openminis.app.agent.DeadlineBudget(
+            totalMs = deadlineWallMs,
+            clock = { System.nanoTime() / 1_000_000L },
+        )
         val loopStateLines = mutableListOf<String>()
         val cacheCurve = mutableListOf<com.openminis.app.data.context.CacheWriteCurve.Point>()
         var lastFrozenBreakpointIds: Set<String> = emptySet()
@@ -6786,6 +6798,63 @@ class ChatViewModel(
             val line = com.openminis.app.agent.loop.LoopStateMachine.line(loopState)
             loopStateLines.add(line)
             AppLogger.info(TAG, line)
+            loopCheckpoints.record(
+                key = "loop-${loopState.seq}",
+                title = "phase ${loopState.phase.wire}",
+                status = when {
+                    loopState.sealed && loopState.terminal?.resumable == true -> "done"
+                    loopState.sealed -> "blocked"
+                    else -> "in_progress"
+                },
+                note = loopState.terminal?.let { "${it.priority.wire}:${it.detail}" } ?: "",
+                now = System.currentTimeMillis(),
+            )
+        }
+        fun recordLoopCheckpoint() {
+            val all = loopCheckpoints.all()
+            val done = all.count { it.status == "done" }
+            val blocked = all.count { it.status == "blocked" }
+            val next = loopCheckpoints.nextActionable()?.title ?: "none"
+            AppLogger.info(
+                TAG,
+                "{\"event\":\"loop-checkpoint\",\"policy_version\":\"board01-3\"," +
+                    "\"stages\":${all.size},\"done\":$done,\"blocked\":$blocked," +
+                    "\"next\":\"${com.openminis.app.agent.loop.LoopTrace.escape(next)}\"}",
+            )
+        }
+        fun recordLoopDeadline(): String {
+            val urgency = loopDeadline.urgency().name
+            val remaining = loopDeadline.remaining()
+            val hint = loopDeadline.hint().orEmpty()
+            AppLogger.info(
+                TAG,
+                "{\"event\":\"loop-deadline\",\"policy_version\":\"board01-3\"," +
+                    "\"urgency\":\"$urgency\",\"remaining_ms\":$remaining," +
+                    "\"hint\":\"${com.openminis.app.agent.loop.LoopTrace.escape(hint)}\"}",
+            )
+            return urgency
+        }
+        fun recordLoopArtifacts(
+            replay: com.openminis.app.agent.loop.LoopReplayVerifier.Report,
+        ) {
+            val urgency = recordLoopDeadline()
+            recordLoopCheckpoint()
+            val stages = loopCheckpoints.all()
+            val digest = com.openminis.app.agent.loop.LoopRunDigest.build(
+                stateLines = loopStateLines,
+                replay = replay,
+                effects = loopEffects.snapshot(),
+                checkpointStages = stages.size,
+                checkpointDone = stages.count { it.status == "done" },
+                deadlineUrgency = urgency,
+            )
+            AppLogger.info(TAG, com.openminis.app.agent.loop.LoopRunDigest.line(digest))
+            if (!digest.consistent) {
+                AppLogger.warning(
+                    TAG,
+                    "[loop-digest] run evidence inconsistent: ${digest.problems.joinToString(",")}",
+                )
+            }
         }
         var abortedArtifactsEmitted = false
         // A cancelled or failed run leaves through the catch blocks. It still
@@ -6811,6 +6880,7 @@ class ChatViewModel(
                     loopStateLines.joinToString("\n"),
                 )
                 AppLogger.info(TAG, com.openminis.app.agent.loop.LoopReplayVerifier.line(report))
+                recordLoopArtifacts(report)
                 val curve = com.openminis.app.data.context.CacheWriteCurve.verify(cacheCurve)
                 AppLogger.info(TAG, com.openminis.app.data.context.CacheWriteCurve.line(curve))
                 val abortedAudit = com.openminis.app.tools.ToolAuditReplay
@@ -9274,6 +9344,7 @@ class ChatViewModel(
         loopEffects.cancel().let { cancelReport ->
             AppLogger.info(TAG, loopEffects.line(cancelReport))
         }
+        recordLoopArtifacts(loopReplay)
         val auditLines = buildToolAuditLines()
         val auditReport = com.openminis.app.tools.ToolAuditReplay.replay(auditLines)
         AppLogger.info(TAG, com.openminis.app.tools.ToolAuditReplay.line(auditReport))
