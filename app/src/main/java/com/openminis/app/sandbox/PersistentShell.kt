@@ -69,13 +69,14 @@ class PersistentShell(
         /** Board 05 recheck: the warm path used an unbounded StringBuilder. A
          *  noisy build could grow it without limit before the deadline fired. */
         val capture: BoundedOutputAccumulator = BoundedOutputAccumulator(),
-        /** Read-only view for the existing completion/timeout wiring. Still
-         *  bounded: every call decodes the retained tail, never a full string. */
-        val output: CharSequence get() = capture.text(),
         val lineCallback: ((String) -> Unit)?,
         var onComplete: ((String, Int) -> Unit)? = null,
         @Volatile var pgid: Int? = null,
-    )
+    ) {
+        /** Read-only view for the existing completion/timeout wiring. Still
+         *  bounded: every call decodes the retained tail, never a full string. */
+        val output: CharSequence get() = capture.text()
+    }
 
     suspend fun ensureStarted() {
         if (isAlive) return
