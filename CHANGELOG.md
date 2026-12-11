@@ -3,6 +3,15 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 2 · full rewalk 2026-12-11)
+
+- **承接并行代码**：同步另一账号推入的 `cdd3146089`（内容寻址卸载 artifact + sidecar、单调掩码决策按会话 JSONL 跨进程恢复、冻结预览改用真实 `spillPath`），不覆盖、重新独立调研并逐文件盘点。
+- **复用校验与原子写**：`ContextArtifactPolicy.verify()` 按 SHA-256 校验复用文件；`ContextOffload.persist()` 对坏文件重写并告警 `replaced corrupt artifact`，正文与 sidecar 均 tmp+rename 原子提交，`ctx-artifact` 诊断行增 `reuse_verified`。修掉「等长污染文件被当成命中回给 file_read」的真实缺口。
+- **掩码状态防注入**：`ObservationMaskPlan` 导出增 `schema=2` 与覆盖全部行的 SHA-256 `checksum`；恢复时任一不符整份拒绝（不再坏行跳过），杜绝把篡改后的 stub 文本注入出站前缀。`checksum` 明确定位为本地完整性校验，不是 Keystore 信任根。
+- **测试**：在基线 29 例上新增 14 例（内容寻址 2、持久化净增 5、接线锁定 7），板块相关合计 43 例；含等长污染字节、system-reminder 注入、checksum 篡改、旧无校验格式四类可失败证明；48 条字面量 + 8 条负向 + 2 组块级断言本地复现 OK。
+- **闭环**：新建 `docs/research/context-engineering-2026-12-full-recheck.md`（14 来源、12 类反面案例、端侧取舍）；`evals/context-engineering-acceptance.md` 增第 10 节、`DELIVERY.md` 增板块 2 全量重走六步简报、`EXCEPTIONS.md` 提交 S 段并新增 S.1 补强段。11 维加权自评 **9.02**；按本次调研更严的证据纪律为 8.9 封顶，两种口径与分歧已在文档中列明。
+- **验证**：代码提交 `6564b8ba3a` 的 `build` 运行 `48814990423`（`completed / success`）：`assemble` / `unit-tests` / `evals` / `audit` / `device-smoke` 全通过，`release` 按条件跳过；`secret-scan` / `mcp-protocol` / `web-toolchain` 通过。本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS。真机 LMK / Doze / 弱网、真实模型 A/B、端到端取回投毒注入均未跑，不写通过。
+
 ## Unreleased (board 1 · full rewalk 2026-12-11)
 
 - **主循环接线补齐**：`CheckpointLedger`（阶段台账）与 `DeadlineBudget`（时间预算）此前只被测试引用、生产源码零引用；现接入 `runAgentLoopBody`，随每次状态迁移记账，墙钟上限与单调钟与 `TurnBudget` 共用同一常量与口径。

@@ -251,3 +251,75 @@ B 级（Manus 自述、Claude Code 阈值二手报道、OpenRouter 博客实测�
 
 沿用第 8.5 节的 19 维 171.2 / 等权平均 **9.01**，本轮不重新抬高总分；变化的是举证质量：结果截断正确性、账本可对账、溢出失败有界、可观测四维从「有组件」升级为「有接线 + 有可失败用例」。残留：P0-1 完整内容寻址 artifact、跨 run 三次熔断、P1-2 三级水位与重注预算、P1-3 文件指纹表、P1-5 ReplayReport、P2 全部，以及真机 LMK / Doze、真实模型 A/B、wire 断点改写。逐条见 `EXCEPTIONS.md` I 节，均未宣称通过。
 
+---
+
+## 10. 板块 2 全量重走（2026-12-11；本节结论覆盖第 1–9 节）
+
+用户裁决「从板块 1 全部重走」，并明确本轮在另一账号推入的 `cdd31460896b` 代码基础上补完六步闭环，`main` 上当时尚未写调研文档、验收评分与六步简报。本节按该口径重新走完六步，第 1–9 节保留作历史记录，与本节冲突的表述以本节为准（第 8.6 节「单调 stub 持久化：未落 Room，进程重启重置」、第 9.4 节「P0-1 完整内容寻址 artifact 为残留」均已过时）。
+
+### 10.1 深度调研（动手前完成）
+
+`docs/research/context-engineering-2026-12-full-recheck.md`（仓库内）+ 完整 14 来源报告（本次开发工作区《上下文工程全量重走深度调研.md》）。覆盖：Anthropic 前缀顺序 / ≤4 断点 / 按模型最小可缓存长度 512–4,096 / TTL 与倍率、OpenAI `cached_tokens` 为 `prompt_tokens` 子集、maka PR #5504 的 42/43 `missing` 错账、AKV 论文 1.85× re-prefill、177-step 会话 83% 成本为 cache_write、Claude Code 九段摘要与 3 次熔断、Codex 收益门与检查点事务、Gemini CLI 失败降级、SWE-agent `polling`、Manus 文件系统即上下文、AgentScope SHA-256 去重、TencentDB 四层卸载、Android 13 LMK / Doze / PRoot 双进程约束。反面案例 12 类逐条给出证据与防护模式，证据按 A/B/C 分级，二手数字标「未核实」。调研明确排除 KV 直管、服务端 context editing beta、向量长期记忆、tool RAG、投机预取。
+
+### 10.2 现状清单（读 `main` 源码核实）
+
+基线 `cdd31460896b` 已落地：分层水位与校准、`CompactionGuard` 双判据 + `CompactionLedger` COW、`PrefixStability` / `PrefixChainVerifier` / `CacheBreakpointPolicy` / `CacheWriteCurve` / `CacheHitLedger` 无 usage 不进均值、码点安全 `ToolResultTrim` + `FrozenPreview`、`ContextTokenAccount` 三态账本、`ContextOverflowGuard` 每 run 一次 + `OverflowRecoveryProbe` 压后复测、内容寻址 `ContextArtifactPolicy` + sidecar + 同内容折叠、`ObservationMaskPlan` 单调批量推进并按会话落 JSONL、冻结预览改用真实 `spillPath`。本轮逐文件复核（`Board02RewalkWiringTest` 的 24 条字面量 + 8 条负向断言本地全部复现 OK）后确认三个真实缺口：
+
+1. `ContextOffload.persist()` 只按「文件存在 + 长度相等」判复用命中，从不校验已有字节与 digest 一致，且用 `writeBytes` 直写，与「sidecar 让后续读取可 verify rather than trust」的承诺不符；等长污染文件会被当命中回给 `file_read`。
+2. `ObservationMaskPlan.restore()` 只校验 header 版本，逐行采纳任意 `id -> text`；stub 文本替换工具结果进入出站前缀，被改写的状态文件即提示注入面。
+3. sidecar 的 `argsHash` / `exitCode` 在 6 个生产调用点均未传（能力存在、未接线，登记口径项）；1 MiB 分片按「全文不截断」的设计取舍明确不做。
+
+### 10.3 本轮真实改动（提交 `6564b8ba3acd`，已在 `main`）
+
+| 文件 | 改动 |
+|---|---|
+| `data/context/ContextArtifactPolicy.kt` | 增 `verify(bytes, digestHex)`；`line()` 增 `reuse_verified` 字段 |
+| `data/ContextOffload.kt` | `persist()` 复用前读回并按 digest 校验，校验失败即重写并告警「replaced corrupt artifact」；正文与 sidecar 均经 tmp+rename 原子提交；sidecar 损坏或 digest 不符同样重写 |
+| `data/context/ObservationMaskPlan.kt` | `exportLines()` 增 `schema=2` 与覆盖全部行的 SHA-256 `checksum`；`restore()` 校验版本 / schema / 声明 stub 数 / 行数 / checksum / 每行可解析，任一不符整份拒绝（不再「坏行跳过」）；`checksum` 公开便于离线核对 |
+| 3 个测试文件 + `Board02FullRewalkWiringTest.kt`（新增） | 在 `cdd31460896b` 的 29 例基础上新增 14 例（内容寻址 2、持久化 5 净增、接线锁定 7），合计 43 例；含「等长污染字节必须被拒」「被改成 system-reminder 的 stub 不得进入出站前缀」「checksum 篡改整份拒绝」「旧无校验格式拒绝」等可失败用例 |
+
+`checksum` 是本地文件完整性校验，不是 Keystore 信任根；防半写 / 传输损坏 / 意外篡改，不防能写 app 私有目录且知道算法的攻击者。此边界如实登记，不写成安全边界。
+
+### 10.4 验证结果
+
+| 项 | 结果 |
+|---|---|
+| 本地 `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))` |
+| 括号词法扫描 | 6 个改动 / 新增 Kotlin 文件未闭合括号均为 0 |
+| 源码接线断言 | 旧 24 条 + 新 24 条字面量、8 条负向断言、2 组块级断言本地复现 OK；另有 14 条 JUnit 源码锁定用例 |
+| 提交 `6564b8ba3a` 的 `build` 运行 `48814990423` | `completed / success`：`assemble`、`unit-tests`（全量）、`evals`、`audit`、`device-smoke` 全通过；`release` 按条件跳过 |
+| 同提交独立工作流 | `secret-scan` / `mcp-protocol` / `web-toolchain` 均 `completed / success` |
+
+本地无 Android 工具链，未在本地执行 Gradle；编译、全量单测、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟均由 Actions 覆盖。真机 LMK / Doze / 弱网、真实 provider 任务集 A/B、端到端取回投毒注入、多模态折算、跨会话串味压测未跑，不写通过。
+
+### 10.5 顶尖水平验收（11 维加权，自评 9.02）
+
+按本次调研第 10 章的 11 维权重表评分，对照对象为 Anthropic / OpenAI prompt caching、Claude Code、Codex CLI、Gemini CLI、SWE-agent、Manus、AgentScope、OpenHands、maka PR #5504。
+
+| 维度 | 权重 | 举证 | 分 |
+|---|---:|---|---:|
+| 前缀稳定 | 15% | 工具名排序 + FNV 指纹 + 漂移归因 + 单调批量 stub + 冻结 trim；177-step 合成曲线 | 9.2 |
+| 省流手段分层 | 10% | 分层水位 + 观察遮蔽 + 重复折叠 + 卸载；零模型层覆盖比例未量化 | 9.0 |
+| 证据不丢 | 10% | 全文落盘 + digest 校验 + sidecar + ≤2048 冻结预览 + 真实 spillPath；端到端回读未真机验证 | 9.0 |
+| 结果截断正确性 | 8% | 码点安全截断 + 100,000 次随机分块 0 无效 + `FrozenPreview.safeTruncate` | 9.2 |
+| token 账本可对账 | 12% | `UsageBasis` 三态、分列、missing 熔断、30 样本回放 diff；与服务端账单误差 <1% 未实测 | 9.0 |
+| 溢出失败有界 | 10% | 400/413 分类 + 每 run 一次 + 压后复测拒绝无效自愈 + 终态用例 | 9.1 |
+| 卸载与取回 | 10% | 本轮补齐复用 digest 校验、原子写、sidecar 复核；1 MiB 分片 / 句柄白名单 / 只读降级缺 | 8.9 |
+| 跨进程恢复 | 10% | 掩码状态按会话 JSONL + schema + checksum + tmp/rename + 只增不减；真机 kill 后前缀哈希比对未跑 | 8.8 |
+| 可观测 | 5% | `ctx-artifact` / `ctx-mask-plan` / `ctx-cache-*` / usage 多类 NDJSON，均无正文与凭据 | 9.1 |
+| 测试覆盖 | 5% | 43 例板块用例 + 14 条源码接线锁定 + Actions 全量；表 7 真机类缺 | 9.2 |
+| 端侧真实性 | 5% | 静态自检 + API 33 模拟器冒烟；真机 LMK / Doze / 弱网缺 | 8.5 |
+
+加权合计 **9.02**，且无单维度低于 8.5，满足「加权 ≥9.0 + 短板规则」。与板块 1 的仓库现行口径一致：真机缺失维度记 8.5 并登记例外，不用其他维度补齐。
+
+**口径分歧如实列出**：本次调研报告第 10 章给出更严的证据纪律——「任一维度无法举证即整板块封顶 8.9」。按该规则，「端侧真实性」缺真机日志，板块 2 只能报 **8.9**；9.02 是沿用板块 1 的仓库现行口径。两者差异不在实现，而在评分纪律；本轮不擅自统一，交给用户裁决。无论采用哪一口径，第 7 / 8.6 / S 段的未验证项都不宣称通过。
+
+### 10.6 自评依据与残留
+
+- 9.0+ 的可复现举证：43 例 JVM 用例（含可失败缺陷证明）、14 条源码级接线锁定、Actions 全量编译 / 单测 / eval / audit / 设备冒烟、本地静态门禁与括号扫描、NDJSON 字段级证据。
+- 本轮只补真实缺口，未重写已落地机制，未把合成 A/B 报成真实模型收益，未把规划器诊断报成 wire 断点改写。
+- 残留逐条见 `EXCEPTIONS.md` S 段与 S.1 补强段：1 MiB 分片与 fsync、sidecar 调用方元数据未接线、Room 事务 / 真机 kill 注入、tool_result 合成、压缩回执落盘、wire 断点改写、跨 run 熔断、三级水位重注预算、文件指纹表、ReplayReport、P2 全部、真机与真实模型 A/B。第 14 维（合成 A/B）的分数只代表度量能力，不代表真实模型任务集达标。
+
+

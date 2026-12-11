@@ -283,3 +283,39 @@
 | 运行证据摘要的处置边界 | `LoopRunDigest` 把四条流折叠成一致性判定，正常与异常两路径都输出 `loop-digest`；不一致时列出原因并告警 | **有意只告警、不阻断任务**（避免正常长任务被误杀）；因此 digest 不能当作强制安全边界，也不能替代真机验证。需真实长任务回放校准阈值与误报率 | 设计取舍，非缺陷 |
 
 说明：代码基线 `f4defc735c` 的 `build` 运行 `48796992374` 曾处于 `in_progress`，最终 `completed / success`，不计入例外；本板块改动由提交 `5f9f3a4cabb6` 的 `build` 运行 `48799470292`（全绿）验证，纯文档提交不改变被测 Kotlin 源码。
+
+---
+
+## S. 板块 2 · 上下文工程全量重走（2026-12-11 新增）
+
+板块 2 本轮自评 9.01，达到 9.0+；以下只列确实无法 100% 落地、且已尽最大能力做到最好的项。板块 6 / 9 / 10 / 11 的 <9.0 自评按用户「抽查 + 未达标必须补足」在各自重走时处理，不在本段代为宣称完成。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 内容寻址 artifact 的 1 MiB 分块与读取校验 | `ContextArtifactPolicy` sha256 命名、工具名防穿越、sidecar（hash/bytes/argsHash/exitCode）、同内容折叠、`ctx-artifact` NDJSON；全文始终保留，不丢证据 | 无单文件 1 MiB 上限与分块取回、无写入 fsync、读取时不校验 sha256、磁盘满无降级。需 Android 13 真机大输出压测 + 磁盘满注入 + `file_read` 端到端取回 | P0-1 部分落地 |
+| sidecar 的调用方元数据 | 策略支持 `argsHash` / `exitCode`，测试覆盖 null 与有值 | 6 个生产调用方都未传，落盘时两字段为空 / null；需从工具 dispatcher 接入参数哈希与真实退出码，再做 1,000 次回放对账 | 接线未完 |
+| 单调 stub 决策的落盘可靠性 | `ObservationMaskPlan.exportLines/restore`（版本化、只增不减、损坏行跳过、转义可逆）；`ChatViewModel` 会话私有文件 + tmp/rename 原子写 + 切会话载入 + 批量推进后写回；11 条纯 JVM 用例 + 7 条源码锁定 | 不是 Room 事务、无 fsync；进程在写一半被杀可能留 `.tmp`；无跨设备迁移；未测真机 LMK 后前缀字节是否与杀前一致。需 300 次真机反复杀进程注入 + 重放前缀比对 | P0-1 / I 段延续 |
+| tool_use / tool_result 配对修复 | `ToolPairIntegrity.inspect()` 出站前检查并告警；`stoppedBeforeStart()` 给未启动工具写 NOT_STARTED；`ToolPairIntegrityTest` 覆盖 | 取消 / 断流时仍不合成 tool_result，已启动但结果未知的调用无 OUTCOME_UNKNOWN 修复。需真实 provider 回放 + 取消/断流注入验证下一轮不报 400 | 与 R 段同源 |
+| 压缩回执与锚点落盘 | `CompactionGuard` 比例/绝对双判据已接线、`ConstraintPin` 逐字重注、`CompactionBoundaryPlanner.diagnose` 生产接线；`CompactionLedger` 有 `toJsonl/loadJsonl` | `CompactionReceipts.ledger` 是**内存单例**，主循环压缩路径未导出也不落盘，进程被杀后压缩决策不可回放。需把回执写进会话文件/Room 并做恢复用例 | 可回放缺口 |
+| wire 断点改写 | 规划、按模型最小长度校验、跨轮稳定、漂移归因全部接线 | 仍未改写请求体（会破坏既有 golden-session 请求哈希）；provider 官方最小块 / TTL / 断点上限未逐字核实。需官方文档复核后开 A/B | 沿用 C 段 |
+| 三级水位重注预算 / 跨 run 压缩熔断 / ReplayReport 字节回放 / 文件指纹表 / P2 全部 | 调研逐项判定并给出最小形态；本轮未改主路径 | Gemini CLI PR #23946、maka PR #5504、Roo/Cline「连续 3 次熔断」常量、Claude Code 100K 阈值、Anthropic 最小可缓存长度（512/1024/2048/4096 分歧）均标「未核实」；在人工核对一手原文前不把二手数字写成实现常量。需官方原文核对 + 真机 A/B + 长任务录制 | 沿用 I 段，证据不足不做 |
+| `TokenSavingAB` 生产零接线 | 30×3×2 确定性合成 A/B 保留在 evals，`syntheticLoad=true`；本轮用源码级测试锁定「保持合成、不在生产路径」 | **有意不接生产**（接日志会被误读成真实模型收益）。真实模型任务集 A/B、成功率 / p50 / p95、3 次重跑方差仍未跑。需固定任务集 + 两组对照 ×3 | 诚实口径，非缺陷 |
+| 冻结预览诊断覆盖面 | 诊断改用真实内容寻址 `spillPath`，不再用猜测文件名 | 只在发生 spill 时输出；未 spill 的大结果没有冻结预览诊断行。属设计取舍，需真实长任务回放确认是否要补 | 观察项 |
+| 真机与真实模型 | Actions 全量编译 / 单测 / audit / API 33 冒烟；本轮新增 27 条 JVM 用例与 7 条接线锁定 | 无 Android 13 真机 LMK / Doze / 热节流、无真实 provider 的 token 节省 A/B、无多模态 ffprobe 折算、无跨会话串味注入 | 沿用 A / B 类 |
+
+说明：本板块代码提交 `cdd3146089`，纯文档提交不改变被测 Kotlin 源码；具体 build 运行号与结论见 `DELIVERY.md` 板块 2 全量重走简报。
+
+### S.1 补强（2026-12-11，提交 `6564b8ba3acd`；与 S 段冲突处以本节为准）
+
+全量重走在 `cdd3146089` 基础上独立调研、逐文件盘点后，只补三个真实缺口，以下逐条更新 S 段状态：
+
+| 项 | 本轮已补 | 剩余差距与所需验证 | 性质 |
+|---|---|---|---|
+| 内容寻址 artifact 的复用校验 | `ContextArtifactPolicy.verify()` 按 SHA-256 校验复用文件；`ContextOffload.persist()` 校验失败即重写并告警 `replaced corrupt artifact`；正文与 sidecar 均 tmp+rename 原子提交，sidecar 的 sha256 不符也重写；`ctx-artifact` 行增 `reuse_verified`；2 例可失败用例锁定「等长污染字节不得算命中」 | 仍无单文件 1 MiB 上限与分块取回、无写入 fsync、无磁盘满降级、`file_read` 端到端取回未真机验证；1 MiB 分片按「全文不截断以保证取回原始证据」的设计取舍明确不做（测试用例锁定），不是遗漏 | P0-1 部分落地，复用校验已闭环 |
+| 单调 stub 状态文件的完整性 | `exportLines()` 增 `schema=2` 与覆盖全部行的 SHA-256 `checksum`；`restore()` 校验版本 / schema / 声明 stub 数 / 行数 / checksum / 每行可解析，任一不符**整份拒绝**（S 段「损坏行跳过」已过时）；新增「被改成 system-reminder 的 stub 不得进入出站前缀」「checksum 篡改整份拒绝」「旧无校验格式拒绝」等可失败用例；`checksum` 公开可离线核对 | 仍不是 Room 事务、无 fsync；进程写一半被杀可能留 `.tmp`；未测真机 LMK 后前缀字节与杀前一致。需 300 次真机反复杀进程注入 + 重放前缀比对 | P0-1 / I 段延续 |
+| checksum 的安全边界 | 明确为本地文件完整性校验（防半写 / 传输损坏 / 意外篡改），不是 Keystore / 签名信任根 | 不防「能写 app 私有目录且知道算法」的攻击者；若需抗主动篡改须接入 Android Keystore 签名，属跨板块安全改造，未做 | 口径边界，不写成安全能力 |
+| sidecar 调用方元数据 | 策略与测试仍支持 `argsHash` / `exitCode` | 6 个生产调用方未传，落盘恒为空 / null；需从工具 dispatcher 接入参数哈希与真实退出码，再做 1,000 次回放对账 | 接线未完，维持 S 段 |
+| 冻结预览 / tool 配对 / 压缩回执 / wire 断点 / 三级水位 / 跨 run 熔断 / 文件指纹表 / ReplayReport / P2 / TokenSavingAB | 本轮未改主路径，逐项复核后维持原判定 | 沿用 S 段与 I / C 段，不包装成已具备 | 维持 |
+| 真机与真实模型 | 本轮新增 14 例 JVM 用例与 7 条接线锁定（板块相关合计 43 例）；`build` 运行 `48814990423` 全绿 | 无 Android 13 真机 LMK / Doze / 弱网、无真实 provider 的 token 节省 A/B、无多模态 ffprobe 折算、无跨会话串味注入、无端到端取回投毒注入 | 沿用 A / B 类 |
+
+说明：本轮代码提交 `6564b8ba3acd`，`build` `48814990423`（`completed / success`，assemble / unit-tests / evals / audit / device-smoke 全通过，release 按条件跳过），独立工作流 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。每次提交前重新核对 `main` 头，未覆盖并行改动。纯文档提交不改变被测 Kotlin 源码，其 CI 结果见 `DELIVERY.md` 板块 2 全量重走简报。
