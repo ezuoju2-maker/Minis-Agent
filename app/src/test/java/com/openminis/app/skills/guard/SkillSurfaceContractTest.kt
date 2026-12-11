@@ -144,7 +144,7 @@ class SkillSurfaceContractTest {
     fun `the contract line is parseable NDJSON and never claims a boundary`() {
         val j = org.json.JSONObject(SkillSurfaceContract.line("minis-core"))
         assertEquals("skill-surface", j.getString("event"))
-        assertEquals("board09-2", j.getString("policy_version"))
+        assertEquals("board09-1", j.getString("policy_version"))
         assertEquals("minis-core", j.getString("skill"))
         assertEquals(1, j.getInt("bundled_skills"))
         assertEquals(4, j.getInt("bundled_references"))

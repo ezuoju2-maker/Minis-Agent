@@ -40,7 +40,7 @@ package com.openminis.app.skills.guard
 object SkillSurfaceContract {
 
     const val TAG = "skill-surface"
-    const val POLICY_VERSION = "board09-2"
+    const val POLICY_VERSION = "board09-1"
     const val BUNDLED_SKILLS = 1
     const val BUNDLED_REFERENCES = 4
 

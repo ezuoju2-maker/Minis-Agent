@@ -42,7 +42,11 @@ class SkillManifestWiringTest {
     @Test
     fun `the capability contract reports the two upgraded rows truthfully`() {
         val s = ProductionSources.read("skills/guard/SkillSurfaceContract.kt")
-        assertTrue(s.contains("POLICY_VERSION = \"board09-2\""))
+        assertTrue("the cross-board contract anchor must not move",
+            s.contains("POLICY_VERSION = \"board09-1\""))
+        assertTrue("the new layer carries its own policy version",
+            ProductionSources.read("skills/manifest/SkillManifest.kt")
+                .contains("POLICY_VERSION = \"board09-2\""))
         assertTrue(s.contains("fun partial(): List<Gap>"))
         assertTrue(s.contains("partial_names"))
         assertTrue(s.contains("Gap.SKILL_PERMISSION_MANIFEST, Status.PARTIAL"))
