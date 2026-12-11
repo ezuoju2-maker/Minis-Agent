@@ -1,0 +1,11 @@
+source,metric,value,unit,note
+MobileAgentBench(arXiv 2406.08184),AppAgent success,40,%,exploration-based docs memory
+MobileAgentBench(arXiv 2406.08184),AutoDroid(GPT-3.5) success,27,%,view-hierarchy based
+MobileAgentBench(arXiv 2406.08184),MobileAgent(GPT-4V) success,26,%,screenshot based
+MobileAgentBench(arXiv 2406.08184),AndroidArena success,22,%,demonstration based
+MobileAgentBench(arXiv 2406.08184),CogAgent success,8,%,visual model simple agent
+AutoDroid(DroidTask),action accuracy,90.9,%,paper reported
+AutoDroid(DroidTask),task success,71.3,%,158 tasks; requires host adb
+AndroidWorld(original paper),M3A success,30.6,%,116 tasks / 20 apps
+AndroidWorld(PapersWithCode leaderboard),best reported,85.3,%,leaderboard snapshot; model-side not device-layer
+AndroidReality(arXiv 2608.07775),success drop under perturbation,13-36,percentage points,8 agents
