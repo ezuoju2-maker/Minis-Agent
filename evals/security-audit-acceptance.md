@@ -264,7 +264,6 @@ B 级证据口径不变：只作设计依据，不进入评分基线。
 | 运行 | 提交 | 结论 |
 |---|---|---|
 | `48725339791` | `414ed2cc3e` | `completed / success` |
-| `` |  |  |
 
 #588 的独立检查：`gitleaks=success, protocol=success, guest=success`。本轮未在本地执行 Gradle 或静态门禁脚本，全部由 Actions 覆盖；不以合成注入集冒充真实模型 ASR，不以 JVM 替身冒充真机结论。
 
