@@ -1,6 +1,7 @@
 package com.openminis.app.data
 
 import android.content.Context
+import com.openminis.app.data.context.ContextArtifactPolicy
 import com.openminis.app.logging.AppLogger
 import java.io.File
 
@@ -22,11 +23,24 @@ object ContextOffload {
         return dir
     }
 
-    private fun shortToolId(toolId: String): String =
-        if (toolId.length <= 12) toolId else toolId.takeLast(12)
-
-    private fun sanitize(name: String): String =
-        name.ifEmpty { "tool" }.replace('/', '_')
+    /**
+     * Write one content-addressed artifact plus its sidecar. A repeated result
+     * resolves to the same file name, so the bytes are not written twice. The
+     * full content is always kept: a size cap here would break file_read's
+     * promise that the original evidence can be recovered.
+     */
+    private fun persist(
+        dir: File,
+        decision: ContextArtifactPolicy.Decision,
+        bytes: ByteArray,
+    ): Boolean {
+        val file = File(dir, decision.fileName)
+        val meta = File(dir, decision.sidecarName)
+        val dedupHit = file.isFile && file.length() == bytes.size.toLong()
+        if (!dedupHit) file.writeBytes(bytes)
+        if (!meta.isFile) meta.writeText(decision.sidecarJson)
+        return dedupHit
+    }
 
     fun offloadContent(
         context: Context,
@@ -35,13 +49,26 @@ object ContextOffload {
         toolId: String,
         toolName: String,
         ext: String = "txt",
+        argsHash: String = "",
+        exitCode: Int? = null,
     ): String {
-        val dir = ensureToolsDir(context, sessionId)
-        val fileName = "${sanitize(toolName)}_${shortToolId(toolId)}.$ext"
-        val file = File(dir, fileName)
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        val decision = ContextArtifactPolicy.decide(
+            toolName = toolName,
+            toolId = toolId,
+            bytes = bytes,
+            ext = ext,
+            nowMs = System.currentTimeMillis(),
+            argsHash = argsHash,
+            exitCode = exitCode,
+        )
         return try {
-            file.writeText(content)
-            "$LINUX_OFFLOADS_DIR/tools/$fileName"
+            val dedupHit = persist(ensureToolsDir(context, sessionId), decision, bytes)
+            AppLogger.info(
+                ContextArtifactPolicy.TAG,
+                ContextArtifactPolicy.line(decision, dedupHit),
+            )
+            "$LINUX_OFFLOADS_DIR/tools/${decision.fileName}"
         } catch (e: Exception) {
             AppLogger.warning(TAG, "offloadContent failed: ${e.message}")
             ""
@@ -62,12 +89,20 @@ object ContextOffload {
             "image/webp" -> "webp"
             else -> "bin"
         }
-        val dir = ensureToolsDir(context, sessionId)
-        val fileName = "image_${shortToolId(toolId)}.$ext"
-        val file = File(dir, fileName)
+        val decision = ContextArtifactPolicy.decide(
+            toolName = "image",
+            toolId = toolId,
+            bytes = bytes,
+            ext = ext,
+            nowMs = System.currentTimeMillis(),
+        )
         return try {
-            file.writeBytes(bytes)
-            "$LINUX_OFFLOADS_DIR/tools/$fileName"
+            val dedupHit = persist(ensureToolsDir(context, sessionId), decision, bytes)
+            AppLogger.info(
+                ContextArtifactPolicy.TAG,
+                ContextArtifactPolicy.line(decision, dedupHit),
+            )
+            "$LINUX_OFFLOADS_DIR/tools/${decision.fileName}"
         } catch (e: Exception) {
             AppLogger.warning(TAG, "offloadImage failed: ${e.message}")
             ""

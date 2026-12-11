@@ -822,10 +822,52 @@ class ChatViewModel(
     private var observationMaskSid: String? = null
     private var observationMaskPlan: com.openminis.app.data.context.ObservationMaskPlan? = null
 
+    /** Per-session file for the monotonic stub decisions, rebuilt after a kill. */
+    private fun maskStateFile(): java.io.File {
+        val sid = activeSessionId
+            .replace('/', '_').replace('\\', '_').replace("..", "_")
+            .ifEmpty { "default" }
+        return java.io.File(
+            context.filesDir,
+            "minis-sessions/$sid/ctx/observation-mask.jsonl",
+        )
+    }
+
+    private fun persistMaskPlan(plan: com.openminis.app.data.context.ObservationMaskPlan) {
+        runCatching {
+            val target = maskStateFile()
+            target.parentFile?.mkdirs()
+            val tmp = java.io.File(target.parentFile, "${target.name}.tmp")
+            val body = plan.exportLines().joinToString("\n") + "\n"
+            tmp.writeText(body)
+            if (!tmp.renameTo(target)) {
+                target.writeText(body)
+                tmp.delete()
+            }
+        }.onFailure { t ->
+            AppLogger.warning(TAG, "[ctx-mask] persist failed: ${t.javaClass.simpleName}")
+        }
+    }
+
     private fun maskPlanForSession(): com.openminis.app.data.context.ObservationMaskPlan {
         if (observationMaskSid != activeSessionId || observationMaskPlan == null) {
             observationMaskSid = activeSessionId
-            observationMaskPlan = com.openminis.app.data.context.ObservationMaskPlan()
+            val plan = com.openminis.app.data.context.ObservationMaskPlan()
+            observationMaskPlan = plan
+            runCatching {
+                val file = maskStateFile()
+                if (file.isFile) {
+                    val restored = plan.restore(file.readLines().asSequence())
+                    if (restored > 0) {
+                        AppLogger.info(
+                            TAG,
+                            "[ctx-mask] restored $restored frozen stub(s) sid=$activeSessionId",
+                        )
+                    }
+                }
+            }.onFailure { t ->
+                AppLogger.warning(TAG, "[ctx-mask] restore failed: ${t.javaClass.simpleName}")
+            }
         }
         return observationMaskPlan!!
     }
@@ -895,6 +937,7 @@ class ChatViewModel(
                 com.openminis.app.data.context.ObservationMaskPlan.TAG,
                 plan.line(observationMaskSeq++, verdict),
             )
+            persistMaskPlan(plan)
         }
         return verdict.messages
     }
@@ -9024,17 +9067,6 @@ class ChatViewModel(
                             outputForLlmWithRecovery,
                             maxLines = pressureLimits.maxLines, maxChars = pressureLimits.maxChars,
                         )
-                        if (result.output.length > 4_096) {
-                            val frozenDiag = com.openminis.app.data.context.FrozenPreview.freeze(
-                                result.output,
-                                com.openminis.app.data.ContextOffload.LINUX_OFFLOADS_DIR +
-                                    "/tools/" + id.take(12) + ".txt",
-                            )
-                            AppLogger.info(
-                                TAG,
-                                com.openminis.app.data.context.FrozenPreview.line(frozenDiag),
-                            )
-                        }
                         // Spill the raw tool output. outputForLlmWithRecovery carries
                         // loop warnings, tool-title reminders and [recovery: ...] hints;
                         // saving that would make file_read read our own instructions back
@@ -9045,6 +9077,19 @@ class ChatViewModel(
                             )
                         } else {
                             ""
+                        }
+                        // Diagnose the frozen preview against the path that was
+                        // actually written, not a guessed one: the offload name is
+                        // now content-addressed.
+                        if (spillPath.isNotEmpty() && result.output.length > 4_096) {
+                            val frozenDiag = com.openminis.app.data.context.FrozenPreview.freeze(
+                                result.output,
+                                spillPath,
+                            )
+                            AppLogger.info(
+                                TAG,
+                                com.openminis.app.data.context.FrozenPreview.line(frozenDiag),
+                            )
                         }
                         val outputForLLM = if (!trimmedForModel.wasTrimmed) {
                             trimmedForModel.text
