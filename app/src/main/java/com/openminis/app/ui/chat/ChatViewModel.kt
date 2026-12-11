@@ -8818,6 +8818,10 @@ class ChatViewModel(
                                 it.modelHint + (toolContract?.addendum ?: "")
                         } ?: outputForLlmBase
                         val llmLimits = com.openminis.app.tools.ToolResultLimits.forTool(name)
+                        AppLogger.info(
+                            com.openminis.app.tools.ToolResultLimits.TAG,
+                            com.openminis.app.tools.ToolResultLimits.line(turn, name),
+                        )
                         val ctxWindow = effectiveContextWindowTokens() ?: 0
                         val ctxFillRatio = if (ctxWindow > 0 && lastContextTokens > 0) {
                             lastContextTokens.toDouble() / ctxWindow.toDouble()
@@ -8844,9 +8848,13 @@ class ChatViewModel(
                                 com.openminis.app.data.context.FrozenPreview.line(frozenDiag),
                             )
                         }
-                        val spillPath = if (trimmedForModel.wasTrimmed && outputForLlmWithRecovery.length <= 8_000_000) {
+                        // Spill the raw tool output. outputForLlmWithRecovery carries
+                        // loop warnings, tool-title reminders and [recovery: ...] hints;
+                        // saving that would make file_read read our own instructions back
+                        // as if they were the tool's data.
+                        val spillPath = if (trimmedForModel.wasTrimmed && result.output.length <= 8_000_000) {
                             ContextOffload.offloadContent(
-                                context, activeSessionId, outputForLlmWithRecovery, id, name,
+                                context, activeSessionId, result.output, id, name,
                             )
                         } else {
                             ""

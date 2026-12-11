@@ -32,6 +32,10 @@ object ToolErrorTaxonomy {
         val recovery: Recovery,
         val modelHint: String,
         val reason: String,
+        /** Characters actually scanned. Bounded, never the whole 8 MB output. */
+        val scanChars: Int = 0,
+        /** True when the tail window was needed to see the real error. */
+        val tailWindowUsed: Boolean = false,
     )
 
     private val RATE_LIMIT = Regex(
@@ -53,6 +57,26 @@ object ToolErrorTaxonomy {
     private val CONTRACT = Regex(
         """(?i)(missing required|required field|invalid argument|unknown parameter|unexpected argument|empty or missing|参数不对|缺少参数)"""
     )
+
+    /**
+     * Errors are not evenly distributed in a tool result. Build logs, test
+     * runners and PRoot stderr put the decisive line ("Invalid JSON",
+     * "permission denied", "connection reset") at the very end, while the
+     * first 4,000 characters are ordinary progress output. Scanning only the
+     * head classified those as UNKNOWN and told the model merely "do not retry
+     * blindly" instead of the actionable recovery the taxonomy exists to give.
+     *
+     * The two windows are disjoint and bounded: head 4K + tail 4K. A short
+     * output is scanned whole. This is pure JVM and deterministic.
+     */
+    const val HEAD_SCAN_CHARS = 4_000
+    const val TAIL_SCAN_CHARS = 4_000
+
+    fun scanWindow(output: String): String {
+        if (output.length <= HEAD_SCAN_CHARS) return output
+        val tailStart = (output.length - TAIL_SCAN_CHARS).coerceAtLeast(HEAD_SCAN_CHARS)
+        return output.take(HEAD_SCAN_CHARS) + "\n" + output.substring(tailStart)
+    }
 
     fun classify(
         toolName: String,
@@ -76,44 +100,49 @@ object ToolErrorTaxonomy {
                 "deadline-exceeded",
             )
         }
-        val text = output.take(4000)
+        val text = scanWindow(output)
+        val tailUsed = output.length > HEAD_SCAN_CHARS
+        fun verdict(
+            kind: Kind, retryable: Boolean, recovery: Recovery,
+            hint: String, reason: String,
+        ) = Verdict(kind, retryable, recovery, hint, reason, text.length, tailUsed)
         return when {
-            CONTRACT.containsMatchIn(text) -> Verdict(
+            CONTRACT.containsMatchIn(text) -> verdict(
                 Kind.ARGUMENT_CONTRACT, false, Recovery.SELF_CORRECT,
                 "This is an argument/schema error in your call, not a tool outage. " +
                     "Re-issue with corrected arguments; do not retry the same payload.",
                 "contract-mismatch",
             )
-            RATE_LIMIT.containsMatchIn(text) -> Verdict(
+            RATE_LIMIT.containsMatchIn(text) -> verdict(
                 Kind.RATE_LIMITED, true, Recovery.BACKOFF_RETRY,
                 "Rate limited. Back off before retrying; do not spin on this call.",
                 "rate-limit",
             )
-            PERMISSION.containsMatchIn(text) -> Verdict(
+            PERMISSION.containsMatchIn(text) -> verdict(
                 Kind.PERMISSION_DENIED, false, Recovery.NO_RETRY,
                 "Permission or safety policy denied this call. Do not retry a variant; " +
                     "use a narrower/safer alternative or ask the user.",
                 "permission-denied",
             )
-            FORMAT.containsMatchIn(text) -> Verdict(
+            FORMAT.containsMatchIn(text) -> verdict(
                 Kind.FORMAT, false, Recovery.SELF_CORRECT,
                 "The result could not be parsed. Re-read it in smaller pieces or fix the " +
                     "format; do not treat the raw text as valid structured data.",
                 "format-error",
             )
-            TRANSIENT.containsMatchIn(text) -> Verdict(
+            TRANSIENT.containsMatchIn(text) -> verdict(
                 Kind.TRANSIENT, true, Recovery.BACKOFF_RETRY,
                 "Transient infrastructure failure. A short backoff retry may work; " +
                     "if it repeats, switch approach instead of looping.",
                 "transient",
             )
-            BUSINESS.containsMatchIn(text) -> Verdict(
+            BUSINESS.containsMatchIn(text) -> verdict(
                 Kind.VALIDATION_BUSINESS, false, Recovery.ESCALATE,
                 "The tool ran but rejected the request. Do not retry unchanged; " +
                     "inspect the target and change the inputs.",
                 "business-rejection",
             )
-            else -> Verdict(
+            else -> verdict(
                 Kind.UNKNOWN, false, Recovery.ESCALATE,
                 "The tool failed. Read the error above before deciding; do not retry blindly.",
                 "unclassified",
@@ -128,6 +157,8 @@ object ToolErrorTaxonomy {
         append(",\"retryable\":").append(v.retryable)
         append(",\"recovery\":\"").append(v.recovery.name.lowercase()).append('"')
         append(",\"output_chars\":").append(outputChars)
+        append(",\"scan_chars\":").append(v.scanChars)
+        append(",\"tail_window\":").append(v.tailWindowUsed)
         append(",\"reason\":\"").append(esc(v.reason)).append('"')
         append('}')
     }
