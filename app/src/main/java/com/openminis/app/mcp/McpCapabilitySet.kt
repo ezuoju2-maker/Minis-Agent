@@ -37,6 +37,16 @@ class McpCapabilitySet private constructor(
     /** `(allowed, reason)`. Fail-closed except for the documented legacy shim. */
     fun allows(method: String): Pair<Boolean, String> {
         if (method == "server/discover") return true to "discovery"
+        // 2026-07-28 removed a specific set of lifecycle, subscription,
+        // logging and task methods. The era comes from the negotiated
+        // snapshot, not from a possibly-null version string.
+        val wireVersion = if (era == McpProtocolEra.MODERN) {
+            McpProtocolVersions.MODERN
+        } else {
+            protocolVersion
+        }
+        val removed = McpMethodPolicy.removedReason(wireVersion, method)
+        if (removed != null) return false to removed
         if (method == "ping") return true to "lifecycle"
         if (method == "initialize" || method == "notifications/initialized") {
             return if (era == McpProtocolEra.MODERN) {

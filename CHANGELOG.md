@@ -3,6 +3,25 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 8 · MCP ecosystem)
+
+- **协议版本**：`McpProtocolVersions`、`utils/protocol.py`、`daemon.py` 三处补齐定稿版本
+  `2025-03-26`；新增 `McpMethodPolicy` / `choose_common_version()`，从 `-32022` 的
+  `data.supported` 选最高共同版本，不再把版本号当字符串排序。
+- **无状态时代**：modern 请求不再发送 `ping`、`logging/setLevel`、`roots/list`、
+  `resources/subscribe` / `unsubscribe`、`tasks/list`、`tasks/result`；legacy 路径不变。
+- **MRTR**：新增 `McpRoundTrip` 与 guest 镜像，`resultType` 缺省按 complete、未知值 fail-closed；
+  `inputRequests` 白名单、凭据型表单拒绝、URL 模式显示域名、人在环、最多 3 轮、
+  `requestState` 不进日志、重试必须用新请求 ID。
+- **标准请求头**：`MCP-Protocol-Version` / `Mcp-Method` / `Mcp-Name` 生成与头体一致性自检，
+  仅作用于已协商为 modern 的 HTTP POST；非 ASCII 头值用 `=?base64?...?=` 编码。
+- **工具定义漂移**：新增 `McpReapprovalGate`，`tools/list_changed` 后 fail-closed 强制重列，
+  哈希变更要求人工重批；接线到 `McpToolRegistry`。契约里的 6 项 ABSENT 保持原状。
+- **文档与测试**：新增 `docs/research/mcp-ecosystem-top-tier-research.md`、
+  `docs/research/mcp-ecosystem-benchmarks.csv`、`evals/mcp-ecosystem-acceptance.md`；
+  新增 23 条 JVM 用例与 8 条 guest 契约用例，修正 2 条与 2026-07-28 冲突的既存断言；
+  未覆盖项登记到 `EXCEPTIONS.md` N 段。
+
 ## Unreleased (board 7 · device control)
 
 - **设备控制**：`android-a11y-cli` 现在以无障碍语义动作为主，新增节点复合键与全树指纹、帧内交互元素索引、

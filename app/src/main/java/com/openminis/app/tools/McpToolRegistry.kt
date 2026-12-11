@@ -3,6 +3,7 @@ package com.openminis.app.tools
 import com.openminis.app.data.model.AgentToolDefinition
 import com.openminis.app.data.model.AgentToolParam
 import com.openminis.app.mcp.McpFeatureGate
+import com.openminis.app.mcp.McpReapprovalGate
 import com.openminis.app.mcp.McpSurfaceContract
 import com.openminis.app.mcp.McpToolNamePolicy
 import org.json.JSONObject
@@ -20,6 +21,53 @@ object McpToolRegistry {
     @Volatile
     private var generation: Int = 0
 
+    /**
+     * Board 08 follow-up: a fresh `tools/list` is the only thing that can
+     * clear a stale definition pin. A changed hash demands explicit human
+     * re-approval before any tool on that server may be called again.
+     */
+    private val reapprovalGate = McpReapprovalGate()
+
+    @Volatile
+    var reapprovalLine: String? = null
+        private set
+
+    @Volatile
+    var lastReapprovalReason: String? = null
+        private set
+
+    /** Deliver a `notifications/tools/list_changed` event. */
+    fun onToolsListChanged(server: String): Boolean {
+        val changed = reapprovalGate.onListChanged(server)
+        reapprovalLine = reapprovalGate.line(server)
+        return changed
+    }
+
+    /** Whether a tool call on this server may proceed right now. */
+    fun reapprovalDecision(server: String): McpReapprovalGate.Decision =
+        reapprovalGate.check(server)
+
+    fun approveDefinitions(server: String): Boolean {
+        val ok = reapprovalGate.approve(server)
+        reapprovalLine = reapprovalGate.line(server)
+        return ok
+    }
+
+    private fun definitionHash(tools: List<McpToolCatalog.Tool>): String {
+        val sb = StringBuilder()
+        for (tool in tools) {
+            sb.append(tool.server).append('|').append(tool.name).append('|')
+                .append(tool.description).append('\n')
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(sb.toString().toByteArray(Charsets.UTF_8))
+        val hex = "0123456789abcdef"
+        return digest.joinToString("") { byte ->
+            val v = byte.toInt() and 0xff
+            "${hex[v ushr 4]}${hex[v and 0x0f]}"
+        }
+    }
+
     fun version(): Int = generation
 
     fun current(): List<McpToolCatalog.Tool> = snapshot
@@ -35,6 +83,9 @@ object McpToolRegistry {
             definitionAudit = emptyList()
             nameAuditLine = null
             surfaceAuditLine = null
+            reapprovalGate.clear()
+            reapprovalLine = null
+            lastReapprovalReason = null
             // the isolation scope belongs to the same server roster.
         com.openminis.app.mcp.McpIsolationPolicy.clear()
     }
@@ -96,6 +147,12 @@ object McpToolRegistry {
         val verdicts = tools.map { McpToolCatalog.annotationTrust(it) }
         nameAuditLine = McpToolNamePolicy.line(server, tools.size, collisions, findings, verdicts)
         surfaceAuditLine = McpSurfaceContract.line(server)
+        // Board 08 follow-up: record the pin of this fresh tools/list. A
+        // changed hash leaves the server in REAPPROVAL_REQUIRED until a human
+        // approves; a stale server is refused by reapprovalDecision().
+        val drift = reapprovalGate.relist(server, definitionHash(tools))
+        lastReapprovalReason = drift.reason
+        reapprovalLine = reapprovalGate.line(server)
         return ingest(server, json)
     }
 

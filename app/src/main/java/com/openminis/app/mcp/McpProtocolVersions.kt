@@ -12,7 +12,11 @@ object McpProtocolVersions {
     const val LATEST_LEGACY = "2025-11-25"
     const val TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
 
-    val LEGACY: List<String> = listOf("2025-11-25", "2025-06-18", "2024-11-05")
+    /** Every final legacy revision, newest first. 2025-03-26 introduced
+     *  Streamable HTTP and tool annotations; it must not be skipped. */
+    val LEGACY: List<String> = listOf(
+        "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"
+    )
     val SUPPORTED: List<String> = listOf(MODERN) + LEGACY
 
     const val META_VERSION = "io.modelcontextprotocol/protocolVersion"

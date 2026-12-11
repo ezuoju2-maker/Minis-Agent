@@ -44,7 +44,7 @@ from utils import protocol  # noqa: E402
 # Protocol versions we speak, newest first. A server answers with the version it
 # will use; per spec the client must either accept that or disconnect, so we
 # accept anything we know and fall back to the oldest one we always supported.
-PROTOCOL_VERSIONS = ("2026-07-28", "2025-11-25", "2025-06-18", "2024-11-05")
+PROTOCOL_VERSIONS = ("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 FALLBACK_PROTOCOL = "2025-06-18"
 
 

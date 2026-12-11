@@ -258,3 +258,54 @@ the work; marking them PROVIDED would claim a boundary that does not exist.
   collide confusables, can produce a false positive on an honest `rn`/`1`
   spelling, and does not re-scope qualified references. It detects a shadowing
   attempt; it does not prevent a server from registering the name.
+
+
+## Board 8 follow-up: stateless era, MRTR and drift re-approval (2026-12-11)
+
+The original board 08 / board 12 sections above remain accurate for what they
+describe. This pass closes four gaps that the 2026-07-28 stateless revision made
+visible; it does **not** change the 9 PROVIDED / 2 PARTIAL / 6 ABSENT counts in
+`McpSurfaceContract`, because none of the six ABSENT rows became a full
+production capability.
+
+**Five final revisions.** `McpProtocolVersions`, `utils/protocol.py` and
+`daemon.py` all skipped `2025-03-26`, the revision that introduced Streamable
+HTTP and tool annotations. All three now list the same five versions, and the
+Kotlin and Python suites assert the parity. `McpMethodPolicy.chooseVersion()`
+selects a common version from `-32022 UnsupportedProtocolVersionError`'s
+`data.supported` list rather than downgrading the era on any error.
+
+**Era-aware method admission.** `McpCapabilitySet` and `capability_allows()`
+used to let a modern server receive `ping`, `logging/setLevel`, `roots/list`,
+`resources/subscribe` / `unsubscribe`, `tasks/list` and `tasks/result`. The new
+`McpMethodPolicy` table refuses exactly the methods removed by SEP-2575 and
+SEP-2663, and only in the modern era. `subscriptions/listen`, `tasks/get` and
+`tasks/update` remain available. Legacy handshakes are unchanged.
+
+**MRTR.** `McpRoundTrip` parses `resultType`. An omitted field means an
+earlier-era server and is treated as `complete`; an unknown value is
+fail-closed. `input_required` requests are whitelisted, credential-shaped form
+elicitation is refused, URL mode exposes the target host, a human decision is
+mandatory, and the round count is bounded. `requestState` and the user's answers
+never appear in the NDJSON audit line, and a retry requires a **new request id**
+so a non-idempotent `tools/call` is never silently replayed. The guest-side
+mirror lives in `parse_result_type()` / `roundtrip_retry_params()`.
+
+**Standard request headers.** `standard_headers()` builds `MCP-Protocol-Version`,
+`Mcp-Method` and (for `tools/call`, `resources/read`, `prompts/get`)
+`Mcp-Name`, encodes non-ASCII values as `=?base64?...?=`, and
+`header_consistency()` verifies header/body agreement before
+`HTTPTransport._post` sends a modern request. The legacy path is untouched.
+
+**Drift re-approval.** `McpReapprovalGate` turns
+`notifications/tools/list_changed` into a fail-closed state: stale servers are
+refused until a fresh `tools/list` is ingested through `McpToolRegistry`, a
+changed definition hash demands explicit human approval, and an identical hash
+clears the stale flag. The gate is wired at registration, but the transport
+still has to deliver the notification to `onToolsListChanged()`; that
+subscription loop and the full-description approval UI are still ABSENT.
+
+Evidence: `docs/research/mcp-ecosystem-top-tier-research.md`,
+`docs/research/mcp-ecosystem-benchmarks.csv`, `evals/mcp-ecosystem-acceptance.md`
+and the N section of `EXCEPTIONS.md`. No real third-party MCP server, no App
+Link callback and no public benchmark score is claimed.

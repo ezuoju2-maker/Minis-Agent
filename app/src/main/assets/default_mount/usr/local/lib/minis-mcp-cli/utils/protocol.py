@@ -22,6 +22,7 @@ the single place that fixes both.
 Pure standard library: shared by the iSH (iOS) and PRoot (Android) guests.
 """
 
+import base64
 import copy
 import re
 
@@ -29,7 +30,7 @@ CLIENT_NAME = "minis-mcp-cli"
 CLIENT_VERSION = "1.2.0"
 
 MODERN_VERSION = "2026-07-28"
-LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2024-11-05")
+LEGACY_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 SUPPORTED_VERSIONS = (MODERN_VERSION,) + LEGACY_VERSIONS
 LATEST_LEGACY = LEGACY_VERSIONS[0]
 FALLBACK_VERSION = "2025-06-18"
@@ -287,13 +288,12 @@ def capability_allows(negotiation, method):
     must never receive `tools/call`, even if the agent guessed the name.
     """
     era = (negotiation or {}).get("era") or LEGACY
+    if method == "server/discover":
+        # The era probe itself must be allowed before an era is decided.
+        return True, "discovery"
+    if era == MODERN and method in MODERN_REMOVED_METHODS:
+        return False, "%s-removed-in-2026-07-28" % method
     if method in LIFECYCLE_METHODS:
-        # `server/discover` is the era probe itself, so it must be allowed
-        # before an era has been decided. The other three are era-specific.
-        if method == "server/discover":
-            return True, "discovery"
-        if method == "ping":
-            return True, "lifecycle"
         if era == MODERN:
             return False, "%s-is-legacy-only" % method
         return True, "lifecycle"
@@ -613,3 +613,118 @@ class ResourceWatcher:
 
     def __len__(self):
         return len(self._subscribed)
+
+
+# --- 2026-07-28 stateless follow-up (board 08) -----------------------------
+
+# Methods the 2026-07-28 stateless core removed. Keeping them in an
+# era-agnostic capability gate would send undefined methods to a modern
+# server. See the official Key Changes for SEP-2575 / SEP-2663.
+MODERN_REMOVED_METHODS = frozenset((
+    "ping",
+    "logging/setLevel",
+    "roots/list",
+    "notifications/roots/list_changed",
+    "resources/subscribe",
+    "resources/unsubscribe",
+    "tasks/list",
+    "tasks/result",
+))
+
+RESULT_COMPLETE = "complete"
+RESULT_INPUT_REQUIRED = "input_required"
+RESULT_TASK = "task"
+RESULT_UNKNOWN = "unknown"
+
+NAME_METHODS = frozenset(("tools/call", "resources/read", "prompts/get"))
+
+
+def parse_result_type(result):
+    """Classify one JSON-RPC result under MRTR.
+
+    Every era before 2026-07-28 omits `resultType`; that MUST be treated as
+    `complete`, not as a protocol error. An unknown value is fail-closed.
+    """
+    if not isinstance(result, dict):
+        return RESULT_UNKNOWN, [], None, "missing-result"
+    kind = result.get("resultType")
+    if kind is None or kind == "":
+        return RESULT_COMPLETE, [], None, "legacy-omitted-result-type"
+    if kind == RESULT_COMPLETE:
+        return RESULT_COMPLETE, [], None, "complete"
+    if kind == RESULT_TASK:
+        return RESULT_TASK, [], result.get("requestState"), "task-handle-poll-tasks-get"
+    if kind == RESULT_INPUT_REQUIRED:
+        requests = result.get("inputRequests")
+        if not isinstance(requests, list):
+            requests = []
+        return RESULT_INPUT_REQUIRED, requests, result.get("requestState"), "input-required"
+    return RESULT_UNKNOWN, [], None, "unknown-result-type"
+
+
+def roundtrip_retry_params(params, responses, request_state):
+    """Retry params for MRTR. The caller MUST allocate a NEW JSON-RPC id.
+
+    `requestState` is opaque and stays inside `_meta`; neither it nor the
+    user's answers belong in a log line.
+    """
+    out = copy.deepcopy(params) if isinstance(params, dict) else {}
+    meta = out.get("_meta")
+    if not isinstance(meta, dict):
+        meta = {}
+    if request_state is not None:
+        meta["io.modelcontextprotocol/requestState"] = request_state
+    out["_meta"] = meta
+    out["inputResponses"] = dict(responses) if isinstance(responses, dict) else {}
+    return out
+
+
+def choose_common_version(supported, preferred=MODERN_VERSION):
+    """Pick the highest mutually supported version after a -32022 error."""
+    if not isinstance(supported, (list, tuple)):
+        return None
+    if preferred in supported and preferred in SUPPORTED_VERSIONS:
+        return preferred
+    for version in SUPPORTED_VERSIONS:
+        if version in supported:
+            return version
+    return None
+
+
+def _encode_header_value(value):
+    """Non-ASCII header values use =?base64?{value}?= per the spec."""
+    try:
+        str(value).encode("ascii")
+        return str(value)
+    except (UnicodeEncodeError, AttributeError):
+        raw = str(value).encode("utf-8")
+        return "=?base64?%s?=" % base64.b64encode(raw).decode("ascii")
+
+
+def standard_headers(method, params, version):
+    """The 2026-07-28 standard request headers. Pure function, no I/O."""
+    if version != MODERN_VERSION:
+        return {}
+    headers = {
+        "MCP-Protocol-Version": version,
+        "Mcp-Method": _encode_header_value(method),
+    }
+    if method in NAME_METHODS and isinstance(params, dict):
+        name = params.get("name") or params.get("uri")
+        if name is not None:
+            headers["Mcp-Name"] = _encode_header_value(name)
+    return headers
+
+
+def header_consistency(headers, method, params, version):
+    """Self-check before a modern POST: the headers must agree with the body."""
+    if version != MODERN_VERSION:
+        return True, "legacy-no-standard-headers"
+    expected = standard_headers(method, params, version)
+    for key, value in expected.items():
+        if headers.get(key) != value:
+            return False, "%s-header-mismatch" % key.lower()
+    declared = headers.get("Mcp-Method")
+    if declared is not None and declared != _encode_header_value(method):
+        return False, "mcp-method-mismatch"
+    return True, "headers-consistent"

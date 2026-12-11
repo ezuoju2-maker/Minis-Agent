@@ -728,6 +728,113 @@ DroidRun Portal / AutoDroid / uiautomator2 / MobileAgentBench / AndroidReality�
 
 ---
 
+
+## 板块 8 · MCP 生态
+
+### 调研要点
+
+- MCP 版本号是「最后一次不兼容变更日期」，是线格式选择器而不是营销标签。五个定稿版本为
+  2024-11-05 / **2025-03-26** / 2025-06-18 / 2025-11-25 / **2026-07-28**；最新一版把协议核心改成无状态：
+  移除 `initialize` 握手、`Mcp-Session-Id`、GET 恢复流、`ping`、`logging/setLevel`、
+  `resources/subscribe`、`tasks/list` 与阻塞式 `tasks/result`，改为每请求 `_meta`、必须实现的
+  `server/discover`、MRTR 多轮往返与 Tasks 扩展。版本不匹配返回 **-32022** 并带 `data.supported`，
+  客户端应据此选共同版本重发。来源：官方 2026-07-28 Key Changes、官方版本历史、AWS 官方架构博客、
+  官方版本控制页（本轮检索核实，见 `docs/research/mcp-ecosystem-top-tier-research.md`）。
+- AWS 官方迁移说明同时指出 2026-07-28 保留面向旧客户端的兼容通道，因此不把「GET/DELETE 一律 405」
+  写成硬断言；本轮只对**自己发出的 modern 请求**加标准头。断流按 `unknown_outcome` 处理，
+  非幂等 `tools/call` 绝不自动重发，重发必须用新请求 ID。
+- 工具注解、描述、输出一律不可信：官方 tools 页要求客户端 MUST 把注解视为不可信，除非来自可信服务器；
+  风险闸门（定义哈希 pin、命名空间、描述扫描、结构化输出校验、人在环、追加式审计）必须落在客户端。
+- 没有公开、可比、专门衡量「客户端 MCP 生态成熟度」的排行榜；τ-bench / ToolBench / 投毒基准测的是模型、
+  服务器或攻击面，不引用任何单一数字。完整 11 章、来源清单与证据边界见调研报告，基准数据见
+  `docs/research/mcp-ecosystem-benchmarks.csv`。
+
+### 现状清单（改动前，读源码核实）
+
+已有并写入 `main`（board 08 / board 12 既有成果）：`McpProtocolVersions` 双时代枚举、
+`McpCapabilitySet` + `McpFeatureGate` fail-closed 能力闸门、`McpSamplingGuard` 默认拒绝采样、
+`McpElicitation` 凭据字段拒绝、`McpTaskLedger` 状态机与 `McpResourceWatcher` 订阅去重、
+`McpIsolationPolicy` 跨服务器隔离、`ToolDefinitionGuard` 完整定义 pin、RFC 9728 / RFC 8707 / PKCE
+OAuth 栈、`McpSurfaceContract` 17 项三态缺口（9 PROVIDED / 2 PARTIAL / 6 ABSENT）、
+`utils/protocol.py` 的 `server/discover` + `initialize` 双栈协商、`mcp-protocol.yml` 契约 CI。
+
+逐文件核实出的问题：
+
+1. 三处版本枚举（Kotlin `McpProtocolVersions`、guest `utils/protocol.py`、`daemon.py`）都漏了
+   **2025-03-26**；`isSupported("2025-03-26")` 为 false，这个定稿版本被当成未知版本。
+2. `McpCapabilitySet.allows("ping")` 在 modern era 仍返回 true，`utils/protocol.py` 的
+   `LIFECYCLE_METHODS` 也在 era 判断之前无条件放行 ping；modern 仍可发 `logging/setLevel`、
+   `roots/list`、`resources/subscribe`、`tasks/list`、`tasks/result` 等已被移除的方法。
+3. 两侧都没有 MRTR 处理：没有 `resultType` 解析、`inputRequests` 白名单、`requestState` 不透明保存、
+   `inputResponses` 重试、轮数上限与「省略字段按 complete」的向后兼容分支。
+4. `HTTPTransport._post` 完全没有 2026-07-28 的标准请求头 `MCP-Protocol-Version` / `Mcp-Method` /
+   `Mcp-Name`，也没有发送前的头体一致性自检；非 ASCII 头值编码缺失。
+5. `McpSurfaceContract` 自己承认 `TOOLS_LIST_CHANGED_REAPPROVAL` 为 ABSENT：pin 只在下次
+   `definitions()` 被调用时比较，收到 `tools/list_changed` 后不会强制重新 `tools/list`，
+   已批准服务器可静默改定义。
+6. `-32022` 协商分支写死用 `MODERN_VERSION` 重试，没有从服务端 `supported` 列表选共同版本。
+
+### 改动清单（已写入 `main`）
+
+1. 三处版本枚举补齐 2025-03-26，并新增 Kotlin / Python 双侧「五版一致」断言；
+   `McpMethodPolicy.chooseVersion()` 与 guest `choose_common_version()` 从 `data.supported` 选最高共同版本。
+2. 新增纯 JVM `McpMethodPolicy.kt`：五版清单、8 项 modern 已移除方法、3 项 modern 新增方法、
+   按时代的移除理由与 NDJSON 审计；接线到 `McpCapabilitySet.allows()` 与 guest `capability_allows()`，
+   legacy 路径完全不变。
+3. 新增纯 JVM `McpRoundTrip.kt`：`resultType` 解析（缺省按 complete、未知 fail-closed）、
+   `inputRequests` 白名单、form 模式凭据拒绝、URL 模式显示域名、人在环与最多 3 轮、
+   `requestState` 不进审计行、重试必须新请求 ID；guest 侧新增 `parse_result_type()` /
+   `roundtrip_retry_params()` 镜像。
+4. guest `standard_headers()` / `header_consistency()`：生成 `MCP-Protocol-Version`、`Mcp-Method`、
+   `Mcp-Name`（非 ASCII 用 `=?base64?...?=`），`HTTPTransport._post` 仅在 modern 且非探测请求时附加并自检。
+5. 新增纯 JVM `McpReapprovalGate.kt`：FRESH / STALE / REAPPROVAL_REQUIRED 三态、通知驱动强制重列、
+   哈希变更要求人工重批、相同哈希清除 stale、有界存储、审计行不含定义哈希；接线到
+   `McpToolRegistry.ingestEnvelope()` 并暴露 `onToolsListChanged()` / `reapprovalDecision()`。
+6. 文档：`docs/research/mcp-ecosystem-top-tier-research.md`、
+   `docs/research/mcp-ecosystem-benchmarks.csv`、`evals/mcp-ecosystem-acceptance.md`，
+   `docs/mcp.md` 追加 board 8 follow-up 小节；`DELIVERY.md` / `EXCEPTIONS.md` / `CHANGELOG.md` 同步。
+7. 测试：新增 23 个 JVM 用例（`McpMethodPolicyTest` 6 / `McpRoundTripTest` 9 /
+   `McpReapprovalGateTest` 8，含源码级接线锁定），修正 2 条与 2026-07-28 冲突的既存断言（四版枚举、modern ping 放行），
+   guest 契约测试新增 8 条覆盖五版一致、modern 移除方法、MRTR 分类、版本选择、标准头一致性、
+   非 ASCII 编码与 HTTP 接线锁定。`McpSurfaceContract` 的 17/9/2/6 计数与 6 项 ABSENT 保持原状，
+   不把新增的策略层包装成完整生产能力。
+
+### 验证结果
+
+本地（改动后执行，无 Android 工具链）：`check_kt.py` 对 12 个改动/新增 Kotlin 文件去字符串与注释后
+`{}` / `()` / `[]` 净差值全部为 0、无尾随空白、新增纯 JVM 对象无 `import android.`；
+`python3 -m compileall -q` 覆盖全部 guest Python 模块；
+`python3 -m unittest discover -s tests -p '*_test.py'` 全量通过；
+`python3 scripts/audit-sources.py --strict` → `strict rules failing: none`。
+
+GitHub Actions（`build` 的 assemble / unit-tests / evals / audit / device-smoke，
+以及 `mcp-protocol` / `web-toolchain` / `secret-scan` 独立工作流）：
+**代码提交与运行号待回填**，以 `main` 对应提交的运行结论为准。未跑完的 CI 不写「通过」。
+
+### 自评依据
+
+按 `evals/mcp-ecosystem-acceptance.md` 的 12 维加权表（无自动化证据封顶 7.0，
+六个安全关键维缺证据时整盘封顶 6.0）逐项评分：版本协商 9.0、传输健壮 7.0、授权完整 7.0、
+令牌安全 6.5、定义与漂移 8.5、风险与人在环 8.0、输出校验 6.5、异步任务 8.5、
+资源订阅 6.5、发现懒加载 6.0、审计回放 7.0、互操作 6.0，**加权总分 7.435**。
+四个只靠代码与自动化用例即可闭环的维度（版本协商、定义漂移、风险闸门、异步任务）平均 **8.50**。
+
+按「无法举证不算达标」的既有纪律，**整体不宣称达到 9.0+ 顶尖门槛**：六个安全关键维都有
+自动化证据，故未触发 6.0 整盘封顶；差距全部在真机 / 真实第三方服务器 / 审批 UI 才能测量的维度，
+逐条登记 `EXCEPTIONS.md` N 段。与板块 1–7 一致，不把 JVM 契约测试写成真机成绩，不引用任何
+公开排行榜数字。
+
+### 例外
+
+`McpSurfaceContract` 的 6 项 ABSENT（完整描述审批 UI、通知驱动重审批全链路、跨服务器信息流控制、
+内核级 MCP 隔离、审计外部锚定、用户配置版本 pin）保持原状；本轮新增的 `McpReapprovalGate`
+是策略层补偿，通知订阅与审批 UI 仍未接通，因此不把 `TOOLS_LIST_CHANGED_REAPPROVAL` 改成 PROVIDED。
+`outputSchema` / `structuredContent` 校验、`ttlMs` / `cacheScope` 缓存、
+`subscriptions/listen` 单流、CIMD / App Link 真机授权、真实第三方服务器互通率与 Registry 拉取均属未覆盖项。
+其余见全局例外清单 N 段。
+
+---
+
 ## 全局例外清单
 
 五个板块的未覆盖项统一汇总在 [`EXCEPTIONS.md`](EXCEPTIONS.md)，按真机设备、真实模型与任务集、Provider wire、架构性上限、工程接线与举证口径、Release 签名六类分组，每项标注「已做到 / 差距与所需验证 / 来源板块」。口径约定：合成注入 ≠ 真实模型、JVM 替身 ≠ 真机、文件头锚 ≠ 信任根、未跑完的 CI 不写「通过」。凡未覆盖项一律不包装成达标；28 字段契约的真实差距按板块 4 实测的链 6/28、`sandbox_exec` 2/28 记录。

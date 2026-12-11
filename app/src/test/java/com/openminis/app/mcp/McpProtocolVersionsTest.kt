@@ -18,11 +18,12 @@ class McpProtocolVersionsTest {
     }
 
     @Test
-    fun `supported versions are exactly the four we speak`() {
-        assertEquals(listOf("2026-07-28", "2025-11-25", "2025-06-18", "2024-11-05"),
+    fun `supported versions are exactly the five final revisions we speak`() {
+        assertEquals(listOf("2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"),
             McpProtocolVersions.SUPPORTED)
         assertTrue(McpProtocolVersions.isSupported("2026-07-28"))
         assertTrue(McpProtocolVersions.isSupported("2025-06-18"))
+        assertTrue(McpProtocolVersions.isSupported("2025-03-26"))
         assertFalse(McpProtocolVersions.isSupported(null))
         assertFalse(McpProtocolVersions.isSupported("1999-01-01"))
     }

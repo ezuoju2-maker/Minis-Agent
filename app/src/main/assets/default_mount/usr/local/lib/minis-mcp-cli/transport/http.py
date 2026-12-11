@@ -356,6 +356,18 @@ class HTTPTransport:
                 force_refresh=_oauth_retried)
         if self._session_id:
             headers["Mcp-Session-Id"] = self._session_id
+        # Board 08: 2026-07-28 standard request headers. Only after the era
+        # has been negotiated (_raw is the probe itself), and never on a
+        # legacy handshake. A mismatch is a local bug, not a server error.
+        if self.negotiation and not _raw:
+            version = self.negotiation.get("protocolVersion")
+            if version == protocol.MODERN_VERSION:
+                body_params = body.get("params") if isinstance(body, dict) else None
+                headers.update(protocol.standard_headers(method, body_params, version))
+                ok, reason = protocol.header_consistency(
+                    headers, method, body_params, version)
+                if not ok:
+                    raise MCPError("HEADER_MISMATCH", reason)
         try:
             resp = httpx.post(
                 self.url, json=body, headers=headers, timeout=TIMEOUT_SECONDS,

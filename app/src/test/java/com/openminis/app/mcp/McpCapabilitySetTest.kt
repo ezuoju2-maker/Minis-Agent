@@ -63,7 +63,9 @@ class McpCapabilitySetTest {
         assertFalse(modern.allows("initialize").first)
         assertFalse(modern.allows("notifications/initialized").first)
         assertTrue(modern.allows("server/discover").first)
-        assertTrue(modern.allows("ping").first)
+        // 2026-07-28 removed ping; the old assertion contradicted the spec.
+        assertFalse(modern.allows("ping").first)
+        assertEquals("ping-removed-in-2026-07-28", modern.allows("ping").second)
     }
 
     @Test

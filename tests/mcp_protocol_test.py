@@ -461,5 +461,132 @@ class DaemonWiringTest(unittest.TestCase):
                          if t.negotiation["era"] == protocol.MODERN else [])
 
 
+class Board08StatelessTest(unittest.TestCase):
+
+    def _daemon_source(self):
+        import os
+        here = os.path.dirname(os.path.abspath(__file__))
+        path = os.path.join(
+            here, "..", "app", "src", "main", "assets", "default_mount",
+            "usr", "local", "lib", "minis-mcp-cli", "daemon.py")
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+
+    def _kotlin_source(self):
+        import os
+        here = os.path.dirname(os.path.abspath(__file__))
+        path = os.path.join(
+            here, "..", "app", "src", "main", "java", "com", "openminis",
+            "app", "mcp", "McpProtocolVersions.kt")
+        with open(path, encoding="utf-8") as handle:
+            return handle.read()
+
+    def test_all_five_final_revisions_are_known_on_every_side(self):
+        expected = ("2026-07-28", "2025-11-25", "2025-06-18",
+                    "2025-03-26", "2024-11-05")
+        self.assertEqual(expected, protocol.SUPPORTED_VERSIONS)
+        self.assertIn("2025-03-26", protocol.LEGACY_VERSIONS)
+        self.assertEqual("2025-11-25", protocol.LATEST_LEGACY)
+        self.assertIn('"2025-03-26"', self._daemon_source())
+        self.assertIn('"2025-03-26"', self._kotlin_source())
+
+    def test_modern_removed_methods_are_refused_and_legacy_keeps_them(self):
+        full = {"era": protocol.MODERN, "protocolVersion": protocol.MODERN_VERSION,
+                "capabilities": {"tools": {}, "resources": {"subscribe": True},
+                                "logging": {}, "tasks": {}},
+                "clientCapabilities": {"roots": {}, "sampling": {}}}
+        old = {"era": protocol.LEGACY, "protocolVersion": "2025-11-25",
+               "capabilities": {"tools": {}, "resources": {"subscribe": True},
+                                "logging": {}},
+               "clientCapabilities": {"roots": {}}}
+        for method in protocol.MODERN_REMOVED_METHODS:
+            self.assertFalse(protocol.capability_allows(full, method)[0],
+                             "modern must refuse %s" % method)
+            self.assertEqual("%s-removed-in-2026-07-28" % method,
+                             protocol.capability_allows(full, method)[1])
+        self.assertTrue(protocol.capability_allows(full, "tools/call")[0])
+        self.assertTrue(protocol.capability_allows(full, "server/discover")[0])
+        self.assertTrue(protocol.capability_allows(old, "ping")[0])
+        self.assertTrue(protocol.capability_allows(old, "resources/subscribe")[0])
+        self.assertTrue(protocol.capability_allows(old, "roots/list")[0])
+
+    def test_result_type_classification_is_backward_compatible(self):
+        self.assertEqual(protocol.RESULT_COMPLETE,
+                         protocol.parse_result_type({"content": []})[0])
+        self.assertEqual("legacy-omitted-result-type",
+                         protocol.parse_result_type({"content": []})[3])
+        self.assertEqual(protocol.RESULT_COMPLETE,
+                         protocol.parse_result_type({"resultType": "complete"})[0])
+        self.assertEqual(protocol.RESULT_TASK,
+                         protocol.parse_result_type({"resultType": "task"})[0])
+        self.assertEqual(protocol.RESULT_UNKNOWN,
+                         protocol.parse_result_type({"resultType": "weird"})[0])
+        self.assertEqual(protocol.RESULT_UNKNOWN, protocol.parse_result_type(None)[0])
+        kind, requests, state, reason = protocol.parse_result_type({
+            "resultType": "input_required",
+            "requestState": "opaque",
+            "inputRequests": [{"id": "r1", "kind": "roots/list"}],
+        })
+        self.assertEqual(protocol.RESULT_INPUT_REQUIRED, kind)
+        self.assertEqual(1, len(requests))
+        self.assertEqual("opaque", state)
+
+    def test_mrtr_retry_params_keep_state_opaque_and_do_not_mutate(self):
+        original = {"name": "send", "arguments": {"to": "a"}, "_meta": {"trace": "t"}}
+        out = protocol.roundtrip_retry_params(original, {"r1": "accepted"}, "STATE")
+        self.assertEqual("accepted", out["inputResponses"]["r1"])
+        self.assertEqual("STATE", out["_meta"]["io.modelcontextprotocol/requestState"])
+        self.assertEqual("t", out["_meta"]["trace"])
+        self.assertNotIn("inputResponses", original)
+        self.assertNotIn("io.modelcontextprotocol/requestState", original["_meta"])
+
+    def test_choose_common_version_never_invents_a_version(self):
+        self.assertEqual("2026-07-28",
+                         protocol.choose_common_version(["2026-07-28", "2025-11-25"]))
+        self.assertEqual("2025-11-25",
+                         protocol.choose_common_version(["2025-11-25", "2025-06-18"]))
+        self.assertEqual("2025-03-26", protocol.choose_common_version(["2025-03-26"]))
+        self.assertIsNone(protocol.choose_common_version(["1900-01-01"]))
+        self.assertIsNone(protocol.choose_common_version(None))
+
+    def test_standard_headers_are_body_consistent_and_legacy_is_untouched(self):
+        headers = protocol.standard_headers(
+            "tools/call", {"name": "send", "arguments": {}}, "2026-07-28")
+        self.assertEqual("2026-07-28", headers["MCP-Protocol-Version"])
+        self.assertEqual("tools/call", headers["Mcp-Method"])
+        self.assertEqual("send", headers["Mcp-Name"])
+        self.assertEqual({}, protocol.standard_headers("tools/call", {}, "2025-11-25"))
+        ok, reason = protocol.header_consistency(
+            headers, "tools/call", {"name": "send"}, "2026-07-28")
+        self.assertTrue(ok, reason)
+        forged = dict(headers)
+        forged["Mcp-Method"] = "tools/list"
+        self.assertFalse(protocol.header_consistency(
+            forged, "tools/call", {"name": "send"}, "2026-07-28")[0])
+
+    def test_non_ascii_header_values_use_base64_encoding(self):
+        headers = protocol.standard_headers(
+            "tools/call", {"name": "发送邮件"}, "2026-07-28")
+        self.assertTrue(headers["Mcp-Name"].startswith("=?base64?"))
+        self.assertTrue(headers["Mcp-Name"].endswith("?="))
+        self.assertNotIn("发送邮件", headers["Mcp-Name"])
+        self.assertTrue(protocol.header_consistency(
+            headers, "tools/call", {"name": "发送邮件"}, "2026-07-28")[0])
+
+    def test_the_http_transport_attaches_standard_headers_only_when_modern(self):
+        src_path = __file__
+        import os
+        root = os.path.dirname(os.path.dirname(os.path.abspath(src_path)))
+        path = os.path.join(
+            root, "app", "src", "main", "assets", "default_mount",
+            "usr", "local", "lib", "minis-mcp-cli", "transport", "http.py")
+        with open(path, encoding="utf-8") as handle:
+            src = handle.read()
+        self.assertIn("protocol.standard_headers(method, body_params, version)", src)
+        self.assertIn("protocol.header_consistency(", src)
+        self.assertIn("if self.negotiation and not _raw:", src)
+
+
 if __name__ == "__main__":
     unittest.main()
+

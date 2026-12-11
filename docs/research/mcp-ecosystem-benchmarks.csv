@@ -1,0 +1,6 @@
+version,release_date,era,status,handshake,session_id,key_changes,source,verification
+2024-11-05,2024-11-05,legacy,final,initialize,not_required,"first stable revision; stdio and HTTP+SSE dual endpoints",official version history,verified this round
+2025-03-26,2025-03-26,legacy,final,initialize,optional,"Streamable HTTP replaces HTTP+SSE; OAuth 2.1; tool annotations first appear",official version history + schema diff,verified this round
+2025-06-18,2025-06-18,legacy,final,initialize,optional,"JSON-RPC batching removed; structuredContent and outputSchema; MCP-Protocol-Version MUST; RFC 8707",official changelog,existing repository reference
+2025-11-25,2025-11-25,legacy,final,initialize,optional,"OIDC discovery; icons; incremental scope; URL-mode elicitation; experimental Tasks; CIMD recommended",official version history,verified this round
+2026-07-28,2026-07-28,modern,current,server/discover,removed,"stateless core; per-request _meta; MRTR; subscriptions/listen; standard Mcp-Method and Mcp-Name headers; ttlMs and cacheScope; Tasks extension",official Key Changes + AWS blog,verified this round

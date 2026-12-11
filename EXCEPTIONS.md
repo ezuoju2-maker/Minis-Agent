@@ -190,3 +190,26 @@
 | E12 语义动作占比 ≥90% | 语义动作优先、坐标仅兜底并输出 `visualFallback` | 无 50 任务 ×3 遍真机分布数据 | 真机 + 任务集 |
 | E13 审批确认 UI | `UiActionRisk` 三档 + fail-closed `DENIED_BY_POLICY` | DANGEROUS 动作目前无 in-app 人工确认通道；需 Compose 审批页 + TalkBack 验证 | P1 未落地 |
 | E14 回放与终态的真实性 | 账本 before-fingerprint 回放、GoalVerifier DSL、23 个 JVM 用例 | 均为 JVM 替身；无真实 AccessibilityService、真实模型与扰动任务集 | 合成注入 ≠ 真机 |
+
+
+## N. 板块 8 · MCP 生态（2026-12-11 新增）
+
+| 编号 | 未覆盖项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|---|
+| N1 | 真实第三方 MCP 服务器互通率 | 五版枚举、双栈协商、标准头、modern 移除方法的契约测试 | 需接一批现网 2025-era 与 2026-07-28 服务器，统计握手成功率与失败分类 | 真机/真实服务器 |
+| N2 | CIMD / App Link 回调 / 企业 SSO | PKCE、RFC 9728、RFC 8707、增量 scope 既有单测 | 无设备端授权码回填、Custom Tab 与 SSO 实测；DCR→CIMD 迁移方向未独立复核 | 真机 |
+| N3 | Doze / 网络切换下的重连与 SSE 恢复 | modern 断流按新请求 ID 重发的原则、legacy 404 会话重建 | 弱网、休眠、Wi-Fi↔蜂窝切换的恢复耗时与重复副作用未测 | 真机 |
+| N4 | `tools/list_changed` 全链路 | `McpReapprovalGate` fail-closed 三态 + `McpToolRegistry` 接线 + 23 条 JVM 用例 | 传输层尚未把通知投递到 `onToolsListChanged()`；无自动触发重列 | 工程接线 |
+| N5 | 完整描述审批 UI | 定义完整哈希 pin、描述扫描、审计行不含描述 | 模型看 180 字截断，用户看不到模型实际读到的全文，无法复核投毒 | UI |
+| N6 | `outputSchema` / `structuredContent` 校验 | 工具结果裁剪与不可信标记既有策略 | 未实现 JSON Schema 结果校验；校验失败未转成工具执行错误 | 代码 |
+| N7 | `ttlMs` / `cacheScope` 与工具懒加载 | 目录缓存既有实现 | 未遵守服务端新鲜度提示；首轮延迟与流量节省无测量 | 代码+真机 |
+| N8 | `subscriptions/listen` 单流 | `McpResourceWatcher` 去重、modern 订阅方法已移除判定 | 未实现单条长连接与 `subscriptionId`；移动网络存活时长未测 | 代码+真机 |
+| N9 | 审批 UI 可用性与误拒率 | MRTR / 注解 / 定义漂移的策略层闸门与真值表测试 | 无人工确认通道，headless 默认拒绝；误拒率与交互成本未知 | UI+真机 |
+| N10 | PRoot 进程被杀后的账本对账 | `McpTaskLedger` 状态机与有界退避 | 跨进程恢复、长任务 TTL 与 stdio 子进程 EOF 监护未接真机 | 真机 |
+| N11 | 审计外部锚定 | NDJSON 证据行、不含令牌/描述/不透明 state | `mcp-method` / `mcp-roundtrip` / `mcp-reapproval` 行未进 `AuditChain`，可重写日志自洽 | 架构 |
+| N12 | 用户配置版本 pin | `McpPluginCatalog.versionPinning()` 如实断言 6/6 内置配方未 pin | 未发明包版本、未改启动命令；供应链风险仍在 | 供应链 |
+| N13 | 公开可比排行榜 | 自建 12 维加权标尺 | 没有面向客户端 MCP 成熟度的公开基准，不引用任何单一数字 | 证据边界 |
+| N14 | 2026-07-28 兼容通道 | 只对自身 modern 请求加标准头 | 服务端为旧客户端保留的会话通道未做互通验证；不写死 405 断言 | 互操作 |
+
+说明：`McpSurfaceContract` 的 17 项三态缺口（9 / 2 / 6）与 6 项 ABSENT 状态未改写；
+本板块新增的是可重跑举证的策略层，不把 ABSENT 包装成已具备的生产能力。
