@@ -104,7 +104,7 @@ object BrowserSurfaceContract {
         GapFact(Gap.AGENT_ORIGIN_SET, Status.PROVIDED,
             "BrowserOriginSet: only the user's turn seeds the allowed origin set"),
         GapFact(Gap.DETERMINISTIC_ACTION_GATE, Status.PROVIDED,
-            "BrowserActionPolicy: 27-action explicit table, fail-closed on unmapped"),
+            "BrowserActionPolicy: exhaustive action table (30 actions), fail-closed on unmapped"),
         GapFact(Gap.WEBVIEW_FILE_ACCESS_BASELINE, Status.PARTIAL,
             "WEBVIEW_BASELINE wired into BrowserUseManager.configureWebView and evaluated at boot",
             residual = "other WebViews (WebViewHolder / KaTeX / FilePreview) still enable file access under their own trusted-root checks",

@@ -20,9 +20,10 @@ import com.openminis.app.browser.BrowserAction
  * mode. "Allow everything for this session" was a decision about prompts, not
  * about whether page content may authorise a side effect.
  *
- * The 27-action table is explicit on purpose: a new `BrowserAction` that is
+ * The full action table is explicit on purpose: a new `BrowserAction` that is
  * not classified is FAIL-CLOSED to `CREDENTIAL`, and `unmapped()` is asserted
- * in CI so a new capability cannot quietly acquire a free pass.
+ * in CI so a new capability cannot quietly acquire a free pass. Today that is
+ * 30 actions, asserted by `BrowserActionPolicyTest`.
  *
  * Pure JVM: no Android, no org.json, no network.
  */

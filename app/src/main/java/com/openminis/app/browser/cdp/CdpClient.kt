@@ -25,6 +25,7 @@ class CdpClient(private val wsUrl: String) {
         .build()
 
     private val nextId = AtomicInteger(1)
+    val ledger = CdpInflightLedger()
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
     private val connectLock = Mutex()
     private val sessionLock = Mutex()
@@ -46,7 +47,10 @@ class CdpClient(private val wsUrl: String) {
         override fun onMessage(webSocket: WebSocket, text: String) {
             val obj = runCatching { JSONObject(text) }.getOrNull() ?: return
             val id = obj.optInt("id", -1)
-            if (id >= 0) pending.remove(id)?.complete(obj)
+            if (id >= 0) {
+                ledger.acked(id)
+                pending.remove(id)?.complete(obj)
+            }
         }
 
         override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -114,6 +118,7 @@ class CdpClient(private val wsUrl: String) {
             if (!ws.send(CdpCodec.encodeCall(id, method, params, sessionId))) {
                 throw IOException("CDP rejected $method")
             }
+            ledger.sent(id, method)
             val response = withTimeoutOrNull(timeoutMs) { deferred.await() }
                 ?: throw IOException("CDP $method timed out after ${timeoutMs}ms")
             return CdpCodec.resultOf(response.toString())
@@ -163,7 +168,14 @@ class CdpClient(private val wsUrl: String) {
         drain("CDP closed by client")
     }
 
+    /** Evidence for the last disconnect; the listed commands must not be replayed. */
+    fun inflightLine(): String = ledger.lastDisconnect()?.let { ledger.line(it) } ?: ""
+
+    /** Post-reconnect divergence report against the server's command ids. */
+    fun reconcile(remoteIds: Set<Int>): String = ledger.line(ledger.reconcile(remoteIds))
+
     private fun drain(reason: String) {
+        ledger.disconnect(reason)
         pending.values.forEach { it.completeExceptionally(IOException(reason)) }
         pending.clear()
     }

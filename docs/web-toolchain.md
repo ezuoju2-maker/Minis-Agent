@@ -133,7 +133,7 @@ action restriction and programmatic checks on the target element's properties
 
 `BrowserActionPolicy` is that check for `browser_use`:
 
-- an explicit table classifies all **27** `BrowserAction` values as `READ`,
+- an explicit table classifies all **30** `BrowserAction` values as `READ`,
   `NAVIGATE`, `SIDE_EFFECT` or `CREDENTIAL`. An unclassified new action is
   fail-closed to `CREDENTIAL`, and `unmapped()` is asserted in CI;
 - in a tainted run, `EXECUTE_JS` / `FETCH` / `GET_COOKIES` / `SET_COOKIES` are
@@ -214,6 +214,31 @@ decision for local HTML preview; that is a different surface.
   is a legitimate target inside the sandbox (MCP daemon, CDP, local servers),
   and a lexical shell command cannot reliably classify its URL arguments. This
   is a documented gap, not a silent hole.
+
+## Board 06 follow-up (2026-12-11)
+
+Prose gaps cannot be consumed by a gate. Three pure-JVM objects were added on
+top of the board-06 policy layer, each wired to a production entry point:
+
+- `BrowserSurfaceRouter` — a 27-capability × 3-surface matrix. A capability is
+  rerouted **before** dispatch, and a capability with no live backend returns
+  `UNSUPPORTED` with a reason. `LightPandaTool.screenshot` now uses it: the
+  pinned Lightpanda 1.0.6 build has no renderer, so the tool returns a
+  structured reroute to `browser_use` instead of a runtime error or a claimed
+  PNG. One `browser-route` NDJSON line records every decision.
+- `CdpInflightLedger` — CDP commands are registered when sent and settled when
+  answered. A disconnect marks the unanswered ones `UNKNOWN_OUTCOME`; they are
+  never replayed. `CdpClient.reconcile()` reports late acks, orphan ids and
+  duplicate ids after a reconnect. One `cdp-inflight` / `cdp-reconcile` line
+  per event.
+- `BrowserActionLedger` — a 200-step ring of gate decisions with offline replay
+  verification. `BrowserTabPool.execute()` writes one `browser-ledger` line per
+  action before dispatch; an `unknown` side effect is marked not replayable.
+
+The 30-action count in the gate above was corrected from the stale 27 in both
+code comments and this document. The eight ABSENT capabilities in
+`BrowserSurfaceContract` are unchanged: this follow-up adds dispatch and
+transport correctness, not AX `@refs`, cookie isolation or a renderer.
 
 ## Verification
 

@@ -24,7 +24,8 @@ object LightPandaTool {
             "Reading tools: `open` (navigate + readable text), `read` (more text, supports `start` paging), " +
             "`links` (list anchors with their hrefs), `html` (raw markup), `find` (keyword with context). " +
             "Interaction: `click`, `type`, `press` (keyboard), `scroll`, `wait` (selector or text appears). " +
-            "`eval` runs JavaScript, `screenshot` returns PNG. `toolchain` installs curl/jq/html2text/base64 " +
+            "`eval` runs JavaScript; `screenshot` is rerouted to `browser_use` (no renderer in this engine). " +
+            "`toolchain` installs curl/jq/html2text/base64 " +
             "helpers into the sandbox once so shell scripts can fetch and post-process pages. " +
             "`start`/`stop`/`status` control the engine. Prefer this for scraping, JS-heavy pages, and " +
             "anything you want to run without showing the user a browser.",
@@ -40,7 +41,8 @@ object LightPandaTool {
                     "press: dispatch a key (`key`, e.g. Enter/Tab/Escape/PageDown). " +
                     "scroll: move the viewport (`scroll_y`, negative for up). " +
                     "wait: wait until `selector` exists or `text` appears (`timeout_ms`). " +
-                    "eval: evaluate `expression` and return its value. screenshot: capture the page as PNG. " +
+                    "eval: evaluate `expression` and return its value. " +
+                    "screenshot: unsupported on this engine, returns a reroute to browser_use. " +
                     "toolchain: install curl/jq/html2text/base64 inside the sandbox. " +
                     "start / stop: control the engine. status: report install and connection state.",
                 enumValues = listOf(
@@ -341,6 +343,24 @@ object LightPandaTool {
                 }
 
                 "screenshot" -> {
+                    // The pinned Lightpanda 1.0.6 build has no rendering pipeline:
+                    // Page.captureScreenshot is not implemented. Decide before the
+                    // call so an agent does not spend a turn on a known failure.
+                    val route = com.openminis.app.web.BrowserSurfaceRouter.route(
+                        capability = com.openminis.app.web.BrowserSurfaceRouter.Capability.SCREENSHOT,
+                        preferred = com.openminis.app.web.BrowserSurfaceContract.Surface.HEADLESS,
+                    )
+                    android.util.Log.i(
+                        "browser-route",
+                        com.openminis.app.web.BrowserSurfaceRouter.line(route),
+                    )
+                    if (route.surface != com.openminis.app.web.BrowserSurfaceContract.Surface.HEADLESS) {
+                        return fail(
+                            "Screenshots are not available on the headless engine. " +
+                                "Use browser_use with action=screenshot on " +
+                                (route.surface?.wire ?: "a supported surface") + ".",
+                        )
+                    }
                     val png = client.screenshotPng()
                     val href = runCatching { client.evaluateString("location.href") }.getOrDefault("")
                     val kb = png.size / 1024

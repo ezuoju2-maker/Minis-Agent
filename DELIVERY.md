@@ -313,6 +313,53 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 ---
 
+## 板块 6 · 浏览器
+
+### 调研要点
+
+- Lightpanda 1.0.6 是语义引擎而非小号 Chrome：无渲染管线，`Page.captureScreenshot` / `printToPDF` / Emulation / 布局 API 不可用，靠 `LP.getSemanticTree` / `LP.dump` / `LP.clickNode` 补齐；aarch64 二进制依赖 glibc，只能在 PRoot 的 glibc rootfs 内运行。截图、坐标、PDF 类任务必须在**分派前**改派到可见浏览器，运行期失败再降级会多花一轮模型调用且可能已产生副作用。来源：Lightpanda CDP/LP 官方文档、aarch64 glibc 依赖说明。
+- 标杆共同形态是「结构化页面表示 + 可回指锚点 + 原子动作 + 动作后重取快照」：Stagehand v4 明确只重试 `observe()`、绝不重试 `act()`（可能已点击/付款）；Playwright 用 actionability 把失败前移到副作用之前并用 Trace Viewer 回放；Steel 每会话独立 VM 不共享 cookie。来源：Stagehand v4 迁移文档、Playwright 文档、Steel 文档。
+- CDP 是无序 JSON-RPC，断连无法区分「没发出」与「发出但回包丢了」，必须有在途账本、UNKNOWN_OUTCOME 与重连对账；无自动化证据的维度按评分纪律封顶 7.0。完整报告与 18 条来源见 `docs/research/browser-top-tier-research.md`。
+
+### 现状清单（改动前，读源码核实）
+
+已有并写入 `main`（board 06 及更早）：`BrowserUseManager` 1,825 行 / `BrowserTabPool` 1,258 行 / `BrowserUseJS` 823 行构成可见端 30 个动作；`LightPandaTool` 16 个动作；`minis-web` 四层出站策略（URL/IP 校验、DNS 钉住、逐跳重定向、robots 与限速）；`BrowserSurfaceContract` 15 项三态缺口声明（6 PROVIDED / 1 PARTIAL / 8 ABSENT）；`BrowserActionPolicy` 全动作分类与确定性权限门；`BrowserOriginSet` 任务级 origin 集合；`web-toolchain.yml` 54 个 Python 契约用例；JVM 侧 60 个浏览器/网络相关用例。
+
+逐文件核实出的新问题：
+
+1. 三套后端没有「能力 → 后端」路由表。`LightPandaTool` 的 `screenshot` 直接调 `Page.captureScreenshot`，但固定版本 Lightpanda 不实现该方法，工具描述却写「returns PNG」——属于「宣传可用、设备上没有」的形态。
+2. `CdpClient.drain()` 断连时把所有 pending 以异常完成，`call()` 超时后只 `pending.remove(id)`；没有 `UNKNOWN_OUTCOME`、禁重试、迟到回包与重连对账，断连后复用旧状态会撕裂。
+3. 每个动作只有一行 `browser-action` 决策日志，没有跨步骤动作账本与离线回放校验；副作用动作的「已发出但结果未知」无法表达。
+4. `BrowserActionPolicy` 注释、`BrowserSurfaceContract` 证据串、`docs/web-toolchain.md` 都写「27 个动作」，源码与测试实际是 30 个。
+
+### 改动清单（已写入 `main`）
+
+1. 新增 `web/BrowserSurfaceRouter.kt`（纯 JVM）：27 项能力 × 3 后端静态矩阵、成本优先改派、登录/可见性强制可见端、运行时可用后端求交（可注入「后端全死」）、无后端能力诚实返回 `UNSUPPORTED`、单行 `browser-route` NDJSON。
+2. 新增 `browser/cdp/CdpInflightLedger.kt`（纯 JVM）：sent/acked/disconnect/reconcile 四态，`UNKNOWN_OUTCOME` 禁重试、迟到回包与孤儿 id 可检出、重复 id 计数、`cdp-inflight` / `cdp-reconcile` 证据行。
+3. 新增 `web/BrowserActionLedger.kt`（纯 JVM）：200 步环形账本、字段/序号/终态回放校验、`unknown` 副作用标记不可重放、`browser-ledger` 与 `browser-ledger-replay` 证据行。
+4. 生产接线：`CdpClient` 三处转换点接入在途账本并暴露 `inflightLine()` / `reconcile()`；`BrowserTabPool.execute()` 在唯一入口、派发前写一条动作账本；`LightPandaTool.screenshot` 分派前改派并返回结构化指引，不再谎报 PNG，工具描述同步修正。
+5. 修正三处「27 → 30」不一致（注释、契约证据串、工具链文档）。
+6. 新增 21 个用例：`BrowserSurfaceRouterTest` 9、`CdpInflightLedgerTest` 7、`BrowserActionLedgerTest` 5，含 81 组能力×后端表驱动、1,000 次确定性交错注入、死后端注入、4 类账本缺陷注入与 3 处源码级接线锁定。
+7. 文档：`docs/research/browser-top-tier-research.md`、`evals/browser-acceptance.md`、`docs/web-toolchain.md` 补「Board 06 follow-up」小节。
+
+### 验证结果
+
+本地（改动后执行）：`python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；`check-cli-assets.py` → `ok (23 python module(s), 39 wrapper(s))`；`verify_i18n_coverage.py --strict`、`verify_share_clipdata.py --strict`、`verify_security_toolchain.py --strict` 三项均 `RESULT PASS (strict, 0 error(s))`；`python3 -m unittest discover -s tests -p 'web_guard_test.py'` → `Ran 54 tests ... OK`；11 个改动/新增 Kotlin 文件去字符串与注释后 `{}` / `()` / `[]` 净差值全部为 0；`git diff --check` 无空白错误。新增三个生产对象均无 `import android.`。
+
+GitHub Actions（Kotlin 编译、全量 JVM 单测、evals、audit、device-smoke、三个独立工作流）：**代码提交与运行号待回填**，以 `main` 对应提交的 `build` 运行结论为准。未跑完的 CI 不写「通过」。
+
+### 自评依据
+
+按 `evals/browser-acceptance.md` 的 12 维评分表（无自动化证据封顶 7.0，安全/注入维 6.0）逐项对照 Playwright / Stagehand v4 / Lightpanda / DroidRun：覆盖度 9.0、页面表示 6.5、定位自愈 6.5、等待稳定化 7.0、状态与多标签 8.5、安全边界 8.5、可靠性恢复 8.0、性能资源 6.5、提取质量 6.5、注入与权限 8.0、可观测可回放 9.0、端侧适配 6.5，**等权平均 7.54**。
+
+按「无法举证不算达标」的纪律，**本板块不宣称达到 9.0+ 顶尖门槛**。差距集中在真机 ROM / Doze / 无障碍失效、真实站点 40 步成功率、标注抽取集、浏览器专属攻击语料与 AX `@refs` 差分，逐条登记到 `EXCEPTIONS.md`；能由代码与自动化用例闭环的部分（能力路由、断连语义、动作账本）已做到可重跑举证。
+
+### 例外
+
+`BrowserSurfaceContract` 的 8 项 ABSENT 保持原状（测试锁定 6/1/8），本轮未把新模块包装成「AX 树 / cookie 隔离已补齐」；无头截图改为显式改派而非新增渲染能力；`BrowserActionPolicy` 的 30 动作分类、origin set、四层出站策略沿用既有证据，未重写。其余见全局例外清单 H 段。
+
+---
+
 ## 全局例外清单
 
 五个板块的未覆盖项统一汇总在 [`EXCEPTIONS.md`](EXCEPTIONS.md)，按真机设备、真实模型与任务集、Provider wire、架构性上限、工程接线与举证口径、Release 签名六类分组，每项标注「已做到 / 差距与所需验证 / 来源板块」。口径约定：合成注入 ≠ 真实模型、JVM 替身 ≠ 真机、文件头锚 ≠ 信任根、未跑完的 CI 不写「通过」。凡未覆盖项一律不包装成达标；28 字段契约的真实差距按板块 4 实测的链 6/28、`sandbox_exec` 2/28 记录。

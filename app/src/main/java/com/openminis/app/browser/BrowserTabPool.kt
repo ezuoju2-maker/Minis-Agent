@@ -443,6 +443,19 @@ class BrowserTabPool(private val context: Context) : BrowserTabPoolRegistry.Regi
             "browser-action",
             com.openminis.app.web.BrowserActionPolicy.line(input.action, actionVerdict),
         )
+        // One replayable line per action, written before any dispatch. The gate
+        // decision is settled even when the action itself is blocked.
+        val ledgerRecord = com.openminis.app.web.BrowserActionLedger.record(
+            action = input.action.value,
+            decision = actionVerdict.action.name.lowercase(),
+            outcome = if (actionVerdict.allowed) "gate" else "blocked",
+            sideEffect = actionVerdict.cls == com.openminis.app.web.BrowserActionPolicy.Class.SIDE_EFFECT ||
+                actionVerdict.cls == com.openminis.app.web.BrowserActionPolicy.Class.CREDENTIAL,
+        )
+        android.util.Log.i(
+            "browser-ledger",
+            com.openminis.app.web.BrowserActionLedger.line(ledgerRecord),
+        )
         if (!actionVerdict.allowed) {
             com.openminis.app.web.BrowserOriginSet.noteRefusal()
             return BrowserActionResult.error(

@@ -1,8 +1,8 @@
 # 全局例外清单
 
-仓库 `ezuoju2-maker/Minis-Agent`，分支 `main`，汇总至 **2026-12-10**。
+仓库 `ezuoju2-maker/Minis-Agent`，分支 `main`，汇总至 **2026-12-11**。
 
-本清单汇总板块 1–5 验收文档中所有「登记到全局例外清单」的未覆盖项，以及各板块本轮复核新增的例外。逐板块的调研、现状、改动、验证与自评见 [`DELIVERY.md`](DELIVERY.md)，可重跑举证见 `evals/*-acceptance.md`。
+本清单汇总板块 1–6 验收文档中所有「登记到全局例外清单」的未覆盖项，以及各板块本轮复核新增的例外。逐板块的调研、现状、改动、验证与自评见 [`DELIVERY.md`](DELIVERY.md)，可重跑举证见 `evals/*-acceptance.md`。
 
 **口径约定**（所有板块共用）：
 
@@ -93,3 +93,20 @@
 板块 1 的复核发生在上述记录之前，由 `main` 的统一 CI 验证，最终同样被 `48574162164` 覆盖。各板块的历史修正轮次与本地静态核对细节见 `DELIVERY.md` 对应章节。
 
 **结论**：以上 A–F 类均未完成或不可由本轮代码闭环；G 类只证明「已写进 `main` 的代码能编译、能过全量单测与门禁」，不证明任何真机、真实模型或签名发布结论。
+
+---
+
+## H. 板块 6 · 浏览器（2026-12-11 新增）
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| AX 树 `@refs` 与快照差分 | 三后端能力路由表、`BrowserSurfaceContract` 把 `AX_TREE_REFS` 如实标为 ABSENT | 无编号 AX 快照、无按节点身份的 diff、无 `StaleRef` 生命周期；需可见端 AX 快照实现 + 100 条重排用例 | 6 |
+| 四级定位回退与坐标回读 | 路由表可把坐标类能力改派到可见端 | 无 `ref → semantic → selector → point` 链、无 hit-test 回读、无坐标元数据校验；需 fixture 站点 ≥99% 命中率统计 | 6 |
+| 统一 WaitPlan | `WAIT_FOR_IDLE` / `WAIT_FOR_DOM_STABLE` 与 CDP `readyState` 轮询已在代码内 | 无动作前/后两段式等待、无 SPA/虚拟列表 fixture、未稳动作率未测；需可失败等待用例 | 6 |
+| CDP over PRoot 断连与进程组 | 在途账本、UNKNOWN_OUTCOME 禁重试、重连对账，1,000 次确定性交错用例 | 真 PRoot 进程组 kill、孤儿进程、9222 端口占用、心跳超时未测；需 Android 13 真机故障注入 | 6 |
+| 跨会话 cookie 隔离 | 可见端与无头端明确不共享状态、origin set 限制导航 | 可见 WebView 仍共用 app cookie jar、第三方 cookie 开启；`LOGIN_STATE_ISOLATION` 仍 ABSENT；需独立 profile + 双会话交错注入 | 6 |
+| 无头截图 / PDF / 坐标 | 分派前改派并输出 `browser-route`，不再谎报 PNG | 固定版本 Lightpanda 无渲染能力，改派只给结构化指引；需真机确认可见端截图/PDF 可用 | 6 |
+| 提取质量与性能 | 正文 Markdown、`maxBytes` 截断、四层出站 | 无 ≥200 条标注集、无单步 p95 / PSS / 512 MiB 内存上限真机数据 | 6 |
+| 浏览器专属攻击语料 | 54 条 Python 出站用例、30 动作确定性 gate、400 条仓库注入集 | 无 ≥100 条浏览器专属越狱语料，页面派生字节 100% 包装未测量 | 6 |
+
+板块 6 的 12 维自评 7.54 未达 9.0 门槛，按证据纪律不宣称顶尖达标；评分表与可重跑用例见 `evals/browser-acceptance.md`，六步简报见 `DELIVERY.md` 板块 6。
