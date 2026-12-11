@@ -98,11 +98,6 @@ object CommandRiskPolicy {
         "/etc/ssl/certs/", "/etc/ca-certificates/", "/etc/minis/",
     )
 
-    /** Downloads and destructive verbs make command substitution worth a question. */
-    private val RISKY_IN_SUBSTITUTION = Regex(
-        """\b(curl|wget|nc|ssh|scp|rm|dd|mkfs|shred|chmod|chown|kill|pkill)\b""",
-    )
-
     fun assess(command: String, cwd: String = "/root"): Assessment {
         val raw = stripComments(command.replace("\r\n", "\n"))
         val compact = raw.trim()
@@ -242,10 +237,15 @@ object CommandRiskPolicy {
         // HEAD)`, `$(date +%F)`. Asking about every one of those stopped long autonomous runs for
         // no safety gain; only substitution that hides a download or a destructive verb still
         // needs a decision.
-        if (COMMAND_SUBSTITUTION.containsMatchIn(compact) && RISKY_IN_SUBSTITUTION.containsMatchIn(compact)) {
+        // A search term like `grep -rn kill ./src` or a filename like
+        // `build-kill-list.txt` used to match the whole-command verb regex and
+        // cost the user a confirmation. Only a risky verb in command position
+        // inside the substitution / eval body is a reason to ask.
+        val dynamicRisk = CommandIntent.dynamicRiskyVerb(compact)
+        if (COMMAND_SUBSTITUTION.containsMatchIn(compact) && dynamicRisk) {
             warn("substitution_risky", "runs a download or destructive verb inside command substitution")
         }
-        if (EVAL_OR_EXEC.containsMatchIn(compact) && RISKY_IN_SUBSTITUTION.containsMatchIn(compact)) {
+        if (EVAL_OR_EXEC.containsMatchIn(compact) && dynamicRisk) {
             warn("eval_risky", "eval/exec wraps a download or destructive verb")
         }
         // A multi-line script is not itself a risk: every destructive or obfuscated shape

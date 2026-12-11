@@ -6,40 +6,6 @@ object SandboxGuard {
         val allowed: Boolean get() = !blocked
     }
 
-    private val WRITE_WORDS = listOf(
-        // Redirection with or without whitespace, including fd prefixes (`x>f`, `1>f`, `2>>f`).
-        // `2>&1` (target starts with &), arrow/comparison glyphs (`->`, `=>`, `>=`) and numeric
-        // comparisons (`awk '$1>5'`) are not writes.
-        Regex("""(?<![|&<>=\-])[0-9]*>{1,2}\|?(?![&>=])\s*(?![0-9]+(?:[\s'"]|$))[^\s|&;]"""),
-        Regex("""&>{1,2}\s*[^\s|&;]"""),
-        Regex("""\btee\b"""),
-        Regex("""\brm\b"""),
-        Regex("""\brmdir\b"""),
-        Regex("""\bmv\b"""),
-        Regex("""\bcp\b"""),
-        Regex("""\bmkdir\b"""),
-        Regex("""\btouch\b"""),
-        Regex("""\btruncate\b"""),
-        Regex("""\bchmod\b"""),
-        Regex("""\bchown\b"""),
-        Regex("""\bln\b"""),
-        Regex("""\bsed\s+(?:-[\w-]*i|--in-place)\b"""),
-        Regex("""\bdd\b""" ),
-        Regex("""\binstall\b""" ),
-        Regex("""\b(?:apt|apt-get|apk|yum|dnf)\s+(?:-\S+\s+)*(?:install|upgrade|remove|purge|add)\b"""),
-        Regex("""\b(?:pip|pip3|pipx|npm|pnpm|yarn|gem|composer)\s+(?:-\S+\s+)*(?:install|add|remove|uninstall|update)\b"""),
-        Regex("""\b(?:cargo|go)\s+(?:install|get)\b"""),
-        Regex("""\bfind\b[^\n]*\s(?:-delete|-exec\s+(?:rm|shred|truncate|dd))""" ),
-        Regex("""\bgit\s+(?:-\S+\s+)*(?:checkout|reset|clean|apply|merge|rebase|stash|commit|clone|init|pull|fetch|restore|submodule)\b"""),
-        Regex("""\b(?:curl|wget)\b[^\n]*\s(?:-o|--output|-O|--output-document)\s*(?![\s-])\S+"""),
-        Regex("""\b(?:unzip|7z)\b[^\n]*\s(?:-d|--directory)\b"""),
-        Regex("""\btar\b[^\n]*(?:\s-x|--extract)"""),
-        Regex("""\b(?:python|python3|node|ruby|perl)\b[^\n]*(?:open\s*\(\s*[^\n]*['\"]w|writeFileSync|\.write\s*\()"""),
-        Regex("""\b(?:mkfifo|mknod)\b"""),
-        Regex("""\b(?:pip|pip3)\s+download\b"""),
-        Regex("""\b(?:cp|mv)\b[^\n]*\s(-t|--target-directory)\b"""),
-    )
-
     private val SYSTEM_ROOTS = listOf(
         "/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/boot",
         "/system", "/vendor", "/data", "/proc", "/sys", "/dev", "/var/lib", "/var/log", "/var/run",
@@ -47,7 +13,14 @@ object SandboxGuard {
 
     private val ABSOLUTE_PATH = Regex("""(?:^|\s|=|"|')(/(?:[^\s"'`;|&<>()]+))""")
 
-    fun isWriteCommand(command: String): Boolean = WRITE_WORDS.any { it.containsMatchIn(command) }
+    /**
+     * Read-only mode used to refuse `grep -rn "rm" ./src`, `cat mv.txt`,
+     * `which rm` and `cat a.txt 2>/dev/null` because a whole-command regex
+     * matched a write verb as data. Classify the real execution surface
+     * instead; see [com.openminis.app.tools.CommandIntent].
+     */
+    fun isWriteCommand(command: String): Boolean =
+        com.openminis.app.tools.CommandIntent.isWriteCommand(command)
 
     fun assess(mode: SandboxMode, command: String): Verdict {
         val cmd = command.trim()

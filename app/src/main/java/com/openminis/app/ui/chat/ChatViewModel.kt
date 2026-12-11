@@ -11252,6 +11252,15 @@ class ChatViewModel(
                 return ToolExecutionResult(sandbox.reason, false, toolTitle = toolTitle)
             }
 
+            // Board 04 recheck: record the command's real execution surface before
+            // the risk tier is decided. A quoted search term ("rm", "kill") must not
+            // be mistaken for a write verb; the NDJSON line carries the rule id and
+            // the wrappers that were stripped so the decision stays explainable.
+            val commandIntent = com.openminis.app.tools.CommandIntent.intentOf(command)
+            AppLogger.info(
+                com.openminis.app.tools.CommandIntent.TAG,
+                com.openminis.app.tools.CommandIntent.line(commandIntent),
+            )
             val commandRisk = com.openminis.app.tools.CommandRiskPolicy.assess(command)
             if (commandRisk.blocked) {
                 AppLogger.warning(
@@ -11290,7 +11299,17 @@ class ChatViewModel(
                     AppLogger.info(com.openminis.app.observability.SecurityNoiseRollup.TAG, report)
                 }
                 commandRisk.guidance
-            } else null
+            } else {
+                // SAFE decisions are the baseline for false-positive detection.
+                // Without them every bucket has allow=0 and any five denies look
+                // like a misclassification.
+                com.openminis.app.observability.SecurityNoiseRollup.observe(
+                    rule = "none", action = "allow", tool = "shell_execute",
+                )?.let { report ->
+                    AppLogger.info(com.openminis.app.observability.SecurityNoiseRollup.TAG, report)
+                }
+                null
+            }
 
 
             if (delaySec > 0) {
