@@ -88,6 +88,58 @@ object PrefixStability {
         return Delta(false, i, "prefix-changed")
     }
 
+    /**
+     * Attribute a prefix change to signals the caller can actually observe.
+     * A fingerprint is a hash: it cannot name the block that changed on its
+     * own. Model tier switches are expected misses and must not raise the
+     * same alarm as a stray timestamp or a changed tool set.
+     */
+    enum class DriftReason(val wire: String) {
+        FIRST_TURN("first-turn"),
+        UNCHANGED("unchanged"),
+        TOOL_SET_CHANGED("tool_set_changed"),
+        SYSTEM_TEMPLATE("system_template"),
+        MODEL_TIER_SWITCH("model_tier_switch"),
+        COMPACTION("compaction"),
+        TTL_EXPIRED("ttl_expired"),
+        BREAKPOINT_MOVED("breakpoint_moved"),
+        UNKNOWN("prefix-changed"),
+    }
+
+    fun classify(
+        previous: String?,
+        current: String?,
+        volatileInPrefix: Int,
+        toolCount: Int,
+        previousToolCount: Int,
+        modelTierChanged: Boolean = false,
+        compactionHappened: Boolean = false,
+    ): DriftReason = when {
+        previous == null -> DriftReason.FIRST_TURN
+        modelTierChanged -> DriftReason.MODEL_TIER_SWITCH
+        compactionHappened -> DriftReason.COMPACTION
+        previous == current -> DriftReason.UNCHANGED
+        toolCount != previousToolCount -> DriftReason.TOOL_SET_CHANGED
+        volatileInPrefix > 0 -> DriftReason.SYSTEM_TEMPLATE
+        else -> DriftReason.UNKNOWN
+    }
+
+    fun driftLine(
+        sequence: Int,
+        turn: Int,
+        reason: DriftReason,
+        stable: Boolean,
+        fingerprint: String,
+    ): String = buildString(180) {
+        append("{\"seq\":").append(sequence)
+        append(",\"turn\":").append(turn)
+        append(",\"event\":\"ctx-prefix-drift\"")
+        append(",\"reason\":\"").append(esc(reason.wire)).append('"')
+        append(",\"stable\":").append(stable)
+        append(",\"prefix\":\"").append(esc(fingerprint)).append('"')
+        append('}')
+    }
+
     fun line(
         sequence: Int,
         turn: Int,

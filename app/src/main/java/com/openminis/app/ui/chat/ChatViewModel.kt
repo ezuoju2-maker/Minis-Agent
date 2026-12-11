@@ -6896,6 +6896,8 @@ class ChatViewModel(
         var helperClosingNudgeSent = false
         var pendingScriptedTurn: com.openminis.app.scheduled.ScriptedToolTurn? = scriptedTurnFor(prefill)
         var lastPrefixFingerprint: String? = null
+        var lastPrefixToolCount = -1
+        var lastCacheMinTokens = -1
         val cacheHitLedger = com.openminis.app.data.context.CacheHitLedger()
         // Separate per-run books: billed vs prefill tokens, and a byte-identical
         // prefix chain across every turn of this run.
@@ -7142,6 +7144,25 @@ class ChatViewModel(
                 previousFrozenIds = lastFrozenBreakpointIds,
             )
             AppLogger.info(TAG, com.openminis.app.data.context.CacheBreakpointPolicy.line(cachePolicy))
+            val modelTierChanged = lastCacheMinTokens > 0 && lastCacheMinTokens != cacheMinTokens
+            val prefixDrift = com.openminis.app.data.context.PrefixStability.classify(
+                previous = lastPrefixFingerprint,
+                current = prefixFingerprint,
+                volatileInPrefix = volatileFragments.size,
+                toolCount = prefixTools.size,
+                previousToolCount = lastPrefixToolCount,
+                modelTierChanged = modelTierChanged,
+            )
+            AppLogger.info(
+                com.openminis.app.data.context.PrefixStability.TAG,
+                com.openminis.app.data.context.PrefixStability.driftLine(
+                    sequence = turn,
+                    turn = turn,
+                    reason = prefixDrift,
+                    stable = prefixDelta.stable,
+                    fingerprint = prefixFingerprint,
+                ),
+            )
             if (wireBreakpoints.isNotEmpty()) {
                 lastFrozenBreakpointIds = wireBreakpoints.map { it.id }.toSet()
             }
@@ -7161,6 +7182,8 @@ class ChatViewModel(
                 )
             }
             lastPrefixFingerprint = prefixFingerprint
+            lastPrefixToolCount = prefixTools.size
+            lastCacheMinTokens = cacheMinTokens
             contextFixedTokens = ContextSizeMeter.estimateFixedTokens(
                 loopSystemPrompt,
                 prefixTools,
@@ -7769,12 +7792,21 @@ class ChatViewModel(
                         ) {
                             hasAttemptedOverflowSelfHeal = true
                             noteContextOverflow(overflowErr?.detail ?: "")
+                            val beforeOverflowTokens = measureOutboundContextTokens().toLong()
                             val healed = offloadLargestPartForOverflow()
-                            if (healed) {
+                            val afterOverflowTokens = measureOutboundContextTokens().toLong()
+                            val overflowHealing = com.openminis.app.data.context.OverflowRecoveryProbe
+                                .judge(beforeOverflowTokens, afterOverflowTokens)
+                            AppLogger.info(
+                                com.openminis.app.data.context.OverflowRecoveryProbe.TAG,
+                                com.openminis.app.data.context.OverflowRecoveryProbe.line(overflowHealing),
+                            )
+                            if (healed && overflowHealing.retry) {
                                 AppLogger.warning(
                                     TAG,
                                     "[OverflowSelfHeal] GH#352 context-length 400 — offloaded the " +
-                                        "largest history part and retrying. detail=" +
+                                        "largest history part (freed=${overflowHealing.freedTokens} tokens) " +
+                                        "and retrying. detail=" +
                                         (overflowErr?.detail?.take(200) ?: ""),
                                 )
                                 turnTextSb.setLength(0)
@@ -7787,8 +7819,9 @@ class ChatViewModel(
                             }
                             AppLogger.warning(
                                 TAG,
-                                "[OverflowSelfHeal] GH#352 context-length 400 but nothing was " +
-                                    "offloadable — surfacing the original error.",
+                                "[OverflowSelfHeal] GH#352 context-length 400 but no useful shrink " +
+                                    "(healed=$healed before=$beforeOverflowTokens after=$afterOverflowTokens " +
+                                    "reason=${overflowHealing.reason}) — surfacing the original error.",
                             )
                         }
                         // 11102 = 上游这个模型没有服务路由：直接把它从列表里藏掉，避免下次再撞。

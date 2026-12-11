@@ -12,6 +12,8 @@ class ContextBoard03WiringTest {
     private val vm: String by lazy { ProductionSources.read("ui/chat/ChatViewModel.kt") }
     private val trim: String by lazy { ProductionSources.read("tools/ToolResultTrim.kt") }
     private val account: String by lazy { ProductionSources.read("data/context/ContextTokenAccount.kt") }
+    private val prefix: String by lazy { ProductionSources.read("data/context/PrefixStability.kt") }
+    private val probe: String by lazy { ProductionSources.read("data/context/OverflowRecoveryProbe.kt") }
 
     @Test
     fun `both token account branches record a usage basis`() {
@@ -28,6 +30,32 @@ class ContextBoard03WiringTest {
         assertTrue(trim.contains("tailPreservingCodePoints(out, tailChars)"))
         assertFalse("a plain UTF-16 take must not come back", trim.contains("out.take(headChars)"))
         assertFalse("a plain UTF-16 takeLast must not come back", trim.contains("out.takeLast(charCap)"))
+    }
+
+    @Test
+    fun `prefix drift attribution is emitted from the loop`() {
+        assertTrue(vm.contains("PrefixStability.classify("))
+        assertTrue(vm.contains("PrefixStability.driftLine("))
+        assertTrue(vm.contains("lastCacheMinTokens"))
+        assertTrue(vm.contains("lastPrefixToolCount"))
+        assertTrue(prefix.contains("enum class DriftReason"))
+    }
+
+    @Test
+    fun `overflow self-heal re-measures before retrying`() {
+        assertTrue(vm.contains("OverflowRecoveryProbe.judge("))
+        assertTrue(vm.contains("beforeOverflowTokens"))
+        assertTrue(vm.contains("afterOverflowTokens"))
+        assertTrue(vm.contains("healed && overflowHealing.retry"))
+        assertTrue(probe.contains("MIN_SHRINK_RATIO"))
+    }
+
+    @Test
+    fun `the drift and overflow objects stay pure JVM`() {
+        for (src in listOf(prefix, probe)) {
+            assertFalse("no Android import", src.contains("import android."))
+            assertFalse("no org.json import", src.contains("import org.json"))
+        }
     }
 
     @Test
