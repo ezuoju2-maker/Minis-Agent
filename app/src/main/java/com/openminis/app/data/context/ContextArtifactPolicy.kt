@@ -48,6 +48,9 @@ object ContextArtifactPolicy {
 
     fun digest(text: String): String = digest(text.toByteArray(Charsets.UTF_8))
 
+    /** Reused artifacts must be checked against the digest, not trusted by size. */
+    fun verify(bytes: ByteArray, digestHex: String): Boolean = digest(bytes) == digestHex
+
     /** Keep names readable but never let a tool name become a path. */
     fun safeToolName(raw: String): String {
         val cleaned = UNSAFE_NAME.replace(raw, "_").replace("..", "_")
@@ -117,13 +120,14 @@ object ContextArtifactPolicy {
     }
 
     /** One bounded NDJSON line per offload, including a dedup hit. */
-    fun line(d: Decision, dedupHit: Boolean): String = buildString(220) {
+    fun line(d: Decision, dedupHit: Boolean, reuseVerified: Boolean = true): String = buildString(240) {
         append("{\"event\":\"").append(TAG).append('"')
         append(",\"policy_version\":\"").append(POLICY_VERSION).append('"')
         append(",\"file\":\"").append(esc(d.fileName)).append('"')
         append(",\"sha256\":\"").append(d.digest).append('"')
         append(",\"bytes\":").append(d.bytes)
         append(",\"dedup_hit\":").append(dedupHit)
+        append(",\"reuse_verified\":").append(reuseVerified)
         append(",\"sidecar\":\"").append(esc(d.sidecarName)).append('"')
         append('}')
     }

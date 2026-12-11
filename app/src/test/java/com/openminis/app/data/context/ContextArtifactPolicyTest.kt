@@ -142,4 +142,26 @@ class ContextArtifactPolicyTest {
         assertFalse(hit.contains("\n"))
         assertFalse(hit.contains("\"file\":\"\""))
     }
+
+    @Test
+    fun `verify rejects same-length bytes that are not the recorded content`() {
+        // A size check alone would treat this as a reuse hit and hand back a
+        // corrupted artifact under the original content-addressed name.
+        val original = "the real tool output".toByteArray(Charsets.UTF_8)
+        val corrupted = ByteArray(original.size) { if (it == 0) 'X'.code.toByte() else original[it] }
+        assertEquals(original.size, corrupted.size)
+        val digest = ContextArtifactPolicy.digest(original)
+        assertTrue(ContextArtifactPolicy.verify(original, digest))
+        assertFalse(ContextArtifactPolicy.verify(corrupted, digest))
+    }
+
+    @Test
+    fun `the diagnostic line states whether a reuse was verified`() {
+        val d = decision("payload")
+        assertTrue(ContextArtifactPolicy.line(d, true, true).contains("\"reuse_verified\":true"))
+        val bad = ContextArtifactPolicy.line(d, false, false)
+        assertTrue(bad.contains("\"reuse_verified\":false"))
+        assertTrue(bad.contains("\"dedup_hit\":false"))
+        assertFalse(bad.contains("\n"))
+    }
 }

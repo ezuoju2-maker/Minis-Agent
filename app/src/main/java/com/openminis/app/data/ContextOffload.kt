@@ -23,23 +23,58 @@ object ContextOffload {
         return dir
     }
 
+    private data class PersistResult(
+        val dedupHit: Boolean,
+        val reuseVerified: Boolean,
+        val replacedCorrupt: Boolean,
+    )
+
     /**
      * Write one content-addressed artifact plus its sidecar. A repeated result
      * resolves to the same file name, so the bytes are not written twice. The
      * full content is always kept: a size cap here would break file_read's
      * promise that the original evidence can be recovered.
+     *
+     * A reuse is only a hit when the existing bytes still match the digest: a
+     * truncated or tampered file of the same length must never be handed back
+     * as if it were the original evidence. Both writes go through a temporary
+     * file so a killed process cannot leave a half-written artifact.
      */
     private fun persist(
         dir: File,
         decision: ContextArtifactPolicy.Decision,
         bytes: ByteArray,
-    ): Boolean {
+    ): PersistResult {
         val file = File(dir, decision.fileName)
         val meta = File(dir, decision.sidecarName)
-        val dedupHit = file.isFile && file.length() == bytes.size.toLong()
-        if (!dedupHit) file.writeBytes(bytes)
-        if (!meta.isFile) meta.writeText(decision.sidecarJson)
-        return dedupHit
+        var corruptReuse = false
+        var reuseVerified = true
+        var dedupHit = false
+        if (file.isFile && file.length() == bytes.size.toLong()) {
+            val existing = runCatching { file.readBytes() }.getOrNull()
+            if (existing != null && ContextArtifactPolicy.verify(existing, decision.digest)) {
+                dedupHit = true
+            } else {
+                corruptReuse = true
+                reuseVerified = false
+            }
+        }
+        if (!dedupHit) atomicWrite(file, bytes)
+        val sidecarValid = meta.isFile && runCatching { meta.readText() }.getOrNull()
+            ?.contains("\"sha256\":\"${decision.digest}\"") == true
+        if (!sidecarValid) {
+            atomicWrite(meta, decision.sidecarJson.toByteArray(Charsets.UTF_8))
+        }
+        return PersistResult(dedupHit, reuseVerified, corruptReuse)
+    }
+
+    private fun atomicWrite(target: File, bytes: ByteArray) {
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(target)) {
+            target.writeBytes(bytes)
+            tmp.delete()
+        }
     }
 
     fun offloadContent(
@@ -63,15 +98,25 @@ object ContextOffload {
             exitCode = exitCode,
         )
         return try {
-            val dedupHit = persist(ensureToolsDir(context, sessionId), decision, bytes)
-            AppLogger.info(
-                ContextArtifactPolicy.TAG,
-                ContextArtifactPolicy.line(decision, dedupHit),
-            )
+            val result = persist(ensureToolsDir(context, sessionId), decision, bytes)
+            reportPersist(decision, result)
             "$LINUX_OFFLOADS_DIR/tools/${decision.fileName}"
         } catch (e: Exception) {
             AppLogger.warning(TAG, "offloadContent failed: ${e.message}")
             ""
+        }
+    }
+
+    private fun reportPersist(decision: ContextArtifactPolicy.Decision, result: PersistResult) {
+        AppLogger.info(
+            ContextArtifactPolicy.TAG,
+            ContextArtifactPolicy.line(decision, result.dedupHit, result.reuseVerified),
+        )
+        if (result.replacedCorrupt) {
+            AppLogger.warning(
+                TAG,
+                "[ctx-artifact] replaced corrupt artifact ${decision.fileName}",
+            )
         }
     }
 
@@ -97,11 +142,8 @@ object ContextOffload {
             nowMs = System.currentTimeMillis(),
         )
         return try {
-            val dedupHit = persist(ensureToolsDir(context, sessionId), decision, bytes)
-            AppLogger.info(
-                ContextArtifactPolicy.TAG,
-                ContextArtifactPolicy.line(decision, dedupHit),
-            )
+            val result = persist(ensureToolsDir(context, sessionId), decision, bytes)
+            reportPersist(decision, result)
             "$LINUX_OFFLOADS_DIR/tools/${decision.fileName}"
         } catch (e: Exception) {
             AppLogger.warning(TAG, "offloadImage failed: ${e.message}")

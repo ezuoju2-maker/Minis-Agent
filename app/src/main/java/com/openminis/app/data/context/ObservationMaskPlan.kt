@@ -1,6 +1,7 @@
 package com.openminis.app.data.context
 
 import com.openminis.app.data.model.LLMMessage
+import java.security.MessageDigest
 
 /**
  * Keeps the observation-mask decision monotonic across turns.
@@ -59,40 +60,46 @@ class ObservationMaskPlan(
 
     /**
      * Export the frozen decisions so a later process can rebuild the same
-     * outbound prefix. The header carries a version; a mismatched or missing
-     * header is rejected instead of silently loading a different policy.
+     * outbound prefix. The header carries a policy version, a schema version and
+     * a checksum over every row. A restored stub replaces a tool result in the
+     * outbound request, so an edited state file is a prompt-injection surface:
+     * the whole recording is rejected if any byte of it changed.
      */
     fun exportLines(): List<String> {
-        val out = ArrayList<String>(frozen.size + 1)
-        out.add(
-            "{\"event\":\"$STATE_EVENT\",\"policy_version\":\"$STATE_VERSION\"," +
-                "\"stubs\":${frozen.size}}",
-        )
-        for ((id, text) in frozen) {
-            out.add("{\"id\":\"${esc(id)}\",\"text\":\"${esc(text)}\"}")
+        val rows = frozen.map { (id, text) ->
+            "{\"id\":\"${esc(id)}\",\"text\":\"${esc(text)}\"}"
         }
-        return out
+        val header =
+            "{\"event\":\"$STATE_EVENT\",\"policy_version\":\"$STATE_VERSION\"," +
+                "\"schema\":$STATE_SCHEMA,\"stubs\":${rows.size}," +
+                "\"checksum\":\"${checksum(rows)}\"}"
+        return listOf(header) + rows
     }
 
-    /**
-     * Restore decisions from [exportLines]. The set only grows: an id already
-     * frozen is never replaced, and a corrupted row is skipped. Returns how
-     * many stubs were adopted, or 0 when the recording is unusable.
-     */
+    /** Restore only a complete, checksum-valid recording. The set only grows. */
     fun restore(lines: Sequence<String>): Int {
-        val it = lines.iterator()
-        if (!it.hasNext()) return 0
-        val header = it.next().trim()
+        val rows = lines.map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        if (rows.isEmpty()) return 0
+        val header = rows[0]
         if (!header.contains("\"policy_version\":\"$STATE_VERSION\"")) return 0
+        if (fieldInt(header, "schema") != STATE_SCHEMA) return 0
+        val declared = fieldInt(header, "stubs") ?: return 0
+        val expected = fieldString(header, "checksum") ?: return 0
+        val body = rows.drop(1)
+        if (body.size != declared || checksum(body) != expected) return 0
+        val parsed = LinkedHashMap<String, String>()
+        for (raw in body) {
+            val id = fieldString(raw, "id") ?: return 0
+            val text = fieldString(raw, "text") ?: return 0
+            if (id.isBlank() || text.isBlank()) return 0
+            parsed[id] = text
+        }
         var added = 0
-        while (it.hasNext()) {
-            val raw = it.next().trim()
-            if (raw.isEmpty()) continue
-            val id = fieldString(raw, "id") ?: continue
-            val text = fieldString(raw, "text") ?: continue
-            if (id.isBlank() || frozen.containsKey(id)) continue
-            frozen[id] = text
-            added++
+        for ((id, text) in parsed) {
+            if (!frozen.containsKey(id)) {
+                frozen[id] = text
+                added++
+            }
         }
         return added
     }
@@ -111,7 +118,34 @@ class ObservationMaskPlan(
         const val TAG = "ctx-mask-plan"
         const val STATE_EVENT = "ctx-mask-state"
         const val STATE_VERSION = "board02-3"
+        const val STATE_SCHEMA = 2
         const val DEFAULT_BATCH_CHARS = 12_000
+
+        private val HEX = "0123456789abcdef"
+
+        /** Digest over the exported rows; also usable to verify a recording offline. */
+        fun checksum(rows: List<String>): String {
+            val md = MessageDigest.getInstance("SHA-256")
+                .digest(rows.joinToString("\n").toByteArray(Charsets.UTF_8))
+            val sb = StringBuilder(md.size * 2)
+            for (b in md) {
+                val v = b.toInt() and 0xff
+                sb.append(HEX[v ushr 4]).append(HEX[v and 0x0f])
+            }
+            return sb.toString()
+        }
+
+        private fun fieldInt(raw: String, key: String): Int? {
+            val marker = "\"$key\":"
+            val start = raw.indexOf(marker)
+            if (start < 0) return null
+            var i = start + marker.length
+            val sb = StringBuilder()
+            while (i < raw.length && (raw[i].isDigit() || raw[i] == '-')) {
+                sb.append(raw[i]); i++
+            }
+            return sb.toString().toIntOrNull()
+        }
 
         private fun esc(raw: String): String {
             val sb = StringBuilder(raw.length + 4)
