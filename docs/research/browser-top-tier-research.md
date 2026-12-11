@@ -40,9 +40,9 @@ already declares which security gaps are open; `BrowserSurfaceRouter` (added in
 this board) declares which of the three surfaces can actually do the work. A
 capability with no live backend returns `UNSUPPORTED` with a reason; a
 capability the requested backend lacks is rerouted and logged as
-`browser-route`. Cheapest first: static fetch, headless, visible WebView.
-Login-state and visibility requirements force the visible surface or fail
-honestly.
+`browser-route`. A capable requested backend stays put; a reroute uses static
+fetch, headless, then visible WebView in that order. Login-state and visibility
+requirements force the visible surface or fail honestly.
 
 ## Failure modes worth writing tests for
 

@@ -334,12 +334,12 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 ### 改动清单（已写入 `main`）
 
-1. 新增 `web/BrowserSurfaceRouter.kt`（纯 JVM）：27 项能力 × 3 后端静态矩阵、成本优先改派、登录/可见性强制可见端、运行时可用后端求交（可注入「后端全死」）、无后端能力诚实返回 `UNSUPPORTED`、单行 `browser-route` NDJSON。
+1. 新增 `web/BrowserSurfaceRouter.kt`（纯 JVM）：27 项能力 × 3 后端静态矩阵、请求后端可用则保留否则按成本顺序改派、登录/可见性强制可见端、运行时可用后端求交（可注入「后端全死」）、无后端能力诚实返回 `UNSUPPORTED`、单行 `browser-route` NDJSON。
 2. 新增 `browser/cdp/CdpInflightLedger.kt`（纯 JVM）：sent/acked/disconnect/reconcile 四态，`UNKNOWN_OUTCOME` 禁重试、迟到回包与孤儿 id 可检出、重复 id 计数、`cdp-inflight` / `cdp-reconcile` 证据行。
 3. 新增 `web/BrowserActionLedger.kt`（纯 JVM）：200 步环形账本、字段/序号/终态回放校验、`unknown` 副作用标记不可重放、`browser-ledger` 与 `browser-ledger-replay` 证据行。
 4. 生产接线：`CdpClient` 三处转换点接入在途账本并暴露 `inflightLine()` / `reconcile()`；`BrowserTabPool.execute()` 在唯一入口、派发前写一条动作账本；`LightPandaTool.screenshot` 分派前改派并返回结构化指引，不再谎报 PNG，工具描述同步修正。
 5. 修正三处「27 → 30」不一致（注释、契约证据串、工具链文档）。
-6. 新增 21 个用例：`BrowserSurfaceRouterTest` 9、`CdpInflightLedgerTest` 7、`BrowserActionLedgerTest` 5，含 81 组能力×后端表驱动、1,000 次确定性交错注入、死后端注入、4 类账本缺陷注入与 3 处源码级接线锁定。
+6. 新增 22 个用例：`BrowserSurfaceRouterTest` 10、`CdpInflightLedgerTest` 7、`BrowserActionLedgerTest` 5，含 81 组能力×后端表驱动、1,000 次确定性交错注入、死后端注入、4 类账本缺陷注入与 3 处源码级接线锁定。
 7. 文档：`docs/research/browser-top-tier-research.md`、`evals/browser-acceptance.md`、`docs/web-toolchain.md` 补「Board 06 follow-up」小节。
 
 ### 验证结果

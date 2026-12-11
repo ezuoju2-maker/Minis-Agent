@@ -220,9 +220,11 @@ decision for local HTML preview; that is a different surface.
 Prose gaps cannot be consumed by a gate. Three pure-JVM objects were added on
 top of the board-06 policy layer, each wired to a production entry point:
 
-- `BrowserSurfaceRouter` — a 27-capability × 3-surface matrix. A capability is
-  rerouted **before** dispatch, and a capability with no live backend returns
-  `UNSUPPORTED` with a reason. `LightPandaTool.screenshot` now uses it: the
+- `BrowserSurfaceRouter` — a 27-capability × 3-surface matrix. A capable
+  requested backend stays put; otherwise the capability is rerouted **before**
+  dispatch in static-fetch → headless → visible order, and a capability with no
+  live backend returns `UNSUPPORTED` with a reason.
+  `LightPandaTool.screenshot` now uses it: the
   pinned Lightpanda 1.0.6 build has no renderer, so the tool returns a
   structured reroute to `browser_use` instead of a runtime error or a claimed
   PNG. One `browser-route` NDJSON line records every decision.

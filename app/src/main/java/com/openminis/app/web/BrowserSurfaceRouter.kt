@@ -49,7 +49,7 @@ object BrowserSurfaceRouter {
     private val H = BrowserSurfaceContract.Surface.HEADLESS
     private val O = BrowserSurfaceContract.Surface.ON_DEVICE
 
-    /** Cheapest first: static fetch, headless engine, visible WebView. */
+    /** Reroute order when the requested backend cannot provide the capability. */
     private val COST_ORDER = listOf(S, H, O)
 
     /** Static capability matrix. Runtime availability is intersected by [route]. */

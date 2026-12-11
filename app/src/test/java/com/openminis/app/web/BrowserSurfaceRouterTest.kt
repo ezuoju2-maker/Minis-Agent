@@ -46,13 +46,25 @@ class BrowserSurfaceRouterTest {
     }
 
     @Test
-    fun `cheapest capable backend wins for a plain read`() {
+    fun `a capable preferred backend stays put`() {
         val d = BrowserSurfaceRouter.route(
             BrowserSurfaceRouter.Capability.READABLE_TEXT,
             BrowserSurfaceContract.Surface.ON_DEVICE,
         )
-        assertEquals(BrowserSurfaceContract.Surface.STATIC_FETCH, d.surface)
+        assertEquals(BrowserSurfaceContract.Surface.ON_DEVICE, d.surface)
+        assertFalse(d.rerouted)
+        assertEquals("preferred-capable", d.reason)
+    }
+
+    @Test
+    fun `a reroute uses the cheapest capable backend`() {
+        val d = BrowserSurfaceRouter.route(
+            BrowserSurfaceRouter.Capability.HISTORY,
+            BrowserSurfaceContract.Surface.STATIC_FETCH,
+        )
+        assertEquals(BrowserSurfaceContract.Surface.HEADLESS, d.surface)
         assertTrue(d.rerouted)
+        assertEquals("capability-unsupported-on-requested-surface", d.reason)
     }
 
     @Test

@@ -11,7 +11,7 @@ repository, not from a review of how complete the code looks.
 
 | Test | Cases | What it proves |
 |---|---:|---|
-| `BrowserSurfaceRouterTest` | 9 | 27 capabilities each have a backend; 81 capability×surface pairs produce honest reroute / unsupported decisions; screenshot never reaches the headless engine; dead-backend injection fails honestly |
+| `BrowserSurfaceRouterTest` | 10 | 27 capabilities each have a backend; 81 capability×surface pairs produce honest reroute / unsupported decisions; screenshot never reaches the headless engine; dead-backend injection fails honestly |
 | `CdpInflightLedgerTest` | 7 | unacked commands become `UNKNOWN_OUTCOME`, replay is refused, late acks and orphan ids are reported; 1,000 deterministic interleavings |
 | `BrowserActionLedgerTest` | 5 | 200-step bounded ring, replay catches 4 injected defect classes, unknown side effects are not replayable |
 | `BrowserActionPolicyTest` | 19 | all 30 actions explicitly classified, taint / handoff / sensitive-marker gate |

@@ -25,6 +25,7 @@ class BrowserActionLedgerTest {
     fun `replay catches injected order field and outcome defects`() {
         val good = BrowserActionLedger.Record(1L, "browser_use", "click", "allow", "gate", true, 1L)
         val bad = listOf(
+            good,                                      // valid seq=1 baseline
             good.copy(seq = 1L),                       // duplicate seq
             good.copy(seq = 2L, outcome = ""),         // empty outcome
             good.copy(seq = 3L, outcome = "made-up"),  // unknown outcome value
@@ -35,7 +36,7 @@ class BrowserActionLedgerTest {
         assertFalse(v.ok)
         assertEquals(4, v.violations.size)
         assertEquals(1, v.unknownOutcomes)
-        assertEquals(5, v.sideEffects)
+        assertEquals(6, v.sideEffects)
         val json = org.json.JSONObject(BrowserActionLedger.line(v))
         assertEquals(4, json.getInt("violations"))
         assertFalse(json.getBoolean("ok"))
