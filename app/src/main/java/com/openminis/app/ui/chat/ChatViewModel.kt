@@ -7057,6 +7057,10 @@ class ChatViewModel(
         // failures. Advisory first (a note the model can act on), hard stop last.
         AppLogger.info(TAG, com.openminis.app.tools.CliAssetManifest.line())
         AppLogger.info(TAG, com.openminis.app.tools.PreinstalledToolDirectory.line())
+        // Board 04 full rewalk: SHADOW gate state and per-event field completeness.
+        // Both are declarations/measurements, not claims that enforcement is on.
+        AppLogger.info(TAG, com.openminis.app.observability.ShadowRuleGate.line())
+        AppLogger.info(TAG, com.openminis.app.observability.AuditFieldGate.line())
         AppLogger.info(TAG, com.openminis.app.observability.SecurityAcceptance.line())
         AppLogger.info(TAG, com.openminis.app.sandbox.SandboxRuntimeEvidence.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
@@ -11293,6 +11297,8 @@ class ChatViewModel(
             else -> com.openminis.app.agent.approval.ApprovalMode.DENY
         }
         val resolution = approvalCoordinator.resolve(pending, mode, System.currentTimeMillis())
+        // Board 04 full rewalk: token binding / atomic claim outcome, no command text.
+        AppLogger.info(TAG_STREAM, approvalCoordinator.line())
         // 审计：谁在什么情况下放行了哪条命令。指纹而不是原文，避免把命令里的密钥写进事件流。
         com.openminis.app.observability.TraceLog.record(
             kind = "approval",
@@ -11403,6 +11409,11 @@ class ChatViewModel(
                             resultHash = sandboxExtras?.resultHash ?: "",
                             nowEpochMs = System.currentTimeMillis(),
                         )
+                        // Board 04 full rewalk: measure EVERY real chain line against the
+                        // 28-field contract before it is written. Enforcement is OFF on
+                        // purpose — the producer still emits the legacy 14-field line, so
+                        // rejecting here would drop the whole audit chain (see AuditFieldGate).
+                        com.openminis.app.observability.AuditFieldGate.record(chained.line)
                         chainFile.appendText(chained.line + "\n")
                         // Board 04: pin the head in a separate file. Throttled to
                         // one full-chain commit per 100 events to bound the cost.
