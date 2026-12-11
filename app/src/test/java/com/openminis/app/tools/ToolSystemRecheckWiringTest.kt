@@ -36,7 +36,10 @@ class ToolSystemRecheckWiringTest {
         assertTrue(tax.contains("HEAD_SCAN_CHARS = 4_000"))
         assertTrue(tax.contains("TAIL_SCAN_CHARS = 4_000"))
         assertTrue(tax.contains("val text = scanWindow(output)"))
-        assertTrue(tax.contains("\"tail_window\":"))
+        // Escape-safe: the production line is append(",\"tail_window\":"),
+        // so match the bare field names rather than a quoted literal.
+        assertTrue(tax.contains("scan_chars"))
+        assertTrue(tax.contains("tail_window"))
     }
 
     @Test
