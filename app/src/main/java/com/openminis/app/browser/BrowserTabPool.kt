@@ -478,7 +478,10 @@ class BrowserTabPool(private val context: Context) : BrowserTabPoolRegistry.Regi
             BrowserAction.LIST_TABS -> listTabs(owner)
             BrowserAction.SET_VIEWPORT -> handleSetViewport(input)
             else -> {
-                ownershipViolation(input.tabId)?.let { return it }
+                ownershipViolation(input.tabId)?.let { violation ->
+                    com.openminis.app.web.BrowserActionLedger.settle(ledgerRecord.seq, "error")
+                    return violation
+                }
                 val serialTabId = input.tabId?.takeIf { reqId ->
                     _tabs.value.any { it.id == reqId }
                 }
@@ -504,6 +507,32 @@ class BrowserTabPool(private val context: Context) : BrowserTabPoolRegistry.Regi
                         runAcquiredAction(input, implicitTab = true, owner = owner)
                     }
                 }
+            }
+        }.also { result ->
+            // Board 06 recheck: the production action path now writes the
+            // terminal outcome exactly once. A blocked action was already
+            // recorded with outcome="blocked" and has no "gate" to settle.
+            val settled = com.openminis.app.web.BrowserActionLedger.settle(
+                ledgerRecord.seq,
+                if (result.success) "ok" else "error",
+            )
+            val finalRecord = com.openminis.app.web.BrowserActionLedger.snapshot()
+                .lastOrNull { it.seq == ledgerRecord.seq } ?: ledgerRecord
+            android.util.Log.i(
+                "browser-ledger",
+                com.openminis.app.web.BrowserActionLedger.line(finalRecord),
+            )
+            android.util.Log.i(
+                "browser-ledger",
+                com.openminis.app.web.BrowserActionLedger.line(
+                    com.openminis.app.web.BrowserActionLedger.verifyTerminals(),
+                ),
+            )
+            if (!settled) {
+                android.util.Log.w(
+                    "browser-ledger",
+                    "[ledger] terminal settle skipped for seq=${ledgerRecord.seq}",
+                )
             }
         }
     }

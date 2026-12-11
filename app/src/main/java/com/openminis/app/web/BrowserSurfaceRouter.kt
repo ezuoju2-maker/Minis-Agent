@@ -43,7 +43,77 @@ object BrowserSurfaceRouter {
         TAB_MANAGEMENT,
         DOWNLOAD,
         FILE_UPLOAD,
+        /** Lightpanda >= 1.0.6 draws screenshots from its layout engine:
+         *  boxes at getBoundingClientRect positions. It IS a PNG, but it is
+         *  NOT pixel-accurate and cannot ground coordinate clicks. Splitting
+         *  this from [SCREENSHOT] avoids both lying about the capability and
+         *  disabling a real, cheap capability with a blanket "unsupported". */
+        SCREENSHOT_BOX_LAYOUT,
     }
+
+    /** Board 06 recheck: "can return a PNG" != "can be used for vision". */
+    enum class Fidelity(val wire: String) {
+        NONE("none"), BOX_LAYOUT("box_layout"), PIXEL("pixel"),
+    }
+
+    /** A fact is a measurement, a vendor statement or an inference — never a
+     *  bare boolean that looks like evidence. `probedAt == null` is honest:
+     *  this device has not been probed yet, so the router must degrade on a
+     *  runtime failure instead of treating the row as a guarantee. */
+    enum class CapabilitySource(val wire: String) {
+        PROBED("probed"),
+        VENDOR_DECLARED("vendor_declared"),
+        INFERRED_FROM_VERSION("inferred_from_version"),
+    }
+
+    enum class Disposition(val wire: String) {
+        DISPATCH("dispatch"),
+        REROUTE_BEFORE_DISPATCH("reroute_before_dispatch"),
+        UNSUPPORTED("unsupported"),
+        NEEDS_HUMAN("needs_human"),
+    }
+
+    /** The pinned engine, kept next to the facts it qualifies. */
+    const val LIGHT_PANDA_VERSION = "1.0.6"
+
+    data class CapabilityFact(
+        val capability: Capability,
+        val surface: BrowserSurfaceContract.Surface?,
+        val canReturnPng: Boolean,
+        val fidelity: Fidelity,
+        val visualGrounding: Boolean,
+        val source: CapabilitySource,
+        val engineVersion: String,
+        val probedAt: Long? = null,
+    )
+
+    /**
+     * Structured capability facts. This is deliberately NOT a "supports" bool:
+     * a VENDOR_DECLARED row orders the probe, it does not license dispatch.
+     * An injected mislabel (BOX_LAYOUT as PIXEL) is caught by
+     * `BrowserCapabilityFactsTest`, not by a tautological equality.
+     */
+    fun factFor(
+        capability: Capability,
+        surface: BrowserSurfaceContract.Surface?,
+    ): CapabilityFact {
+        val isLp = surface == H
+        val engine = if (isLp) LIGHT_PANDA_VERSION else ""
+        val (png, fidelity, visual, source) = when {
+            capability == Capability.SCREENSHOT_BOX_LAYOUT && isLp ->
+                Quad(true, Fidelity.BOX_LAYOUT, false, CapabilitySource.VENDOR_DECLARED)
+            capability == Capability.SCREENSHOT && surface == O ->
+                Quad(true, Fidelity.PIXEL, true, CapabilitySource.INFERRED_FROM_VERSION)
+            capability == Capability.PRINT_TO_PDF && surface == O ->
+                Quad(true, Fidelity.PIXEL, true, CapabilitySource.INFERRED_FROM_VERSION)
+            else ->
+                Quad(false, Fidelity.NONE, false, CapabilitySource.INFERRED_FROM_VERSION)
+        }
+        return CapabilityFact(capability, surface, png, fidelity, visual,
+            source, engine, null)
+    }
+
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
     private val S = BrowserSurfaceContract.Surface.STATIC_FETCH
     private val H = BrowserSurfaceContract.Surface.HEADLESS
@@ -74,6 +144,7 @@ object BrowserSurfaceRouter {
         Capability.EVAL_JS to setOf(H, O),
         Capability.NETWORK_INTERCEPT to setOf(H),
         Capability.SCREENSHOT to setOf(O),
+        Capability.SCREENSHOT_BOX_LAYOUT to setOf(H),
         Capability.PRINT_TO_PDF to setOf(O),
         Capability.COORDINATE_CLICK to setOf(O),
         Capability.COOKIES to setOf(O),
@@ -92,6 +163,16 @@ object BrowserSurfaceRouter {
         val reason: String,
     ) {
         val dispatched: Boolean get() = surface != null && !unsupported
+        val disposition: Disposition get() = when {
+            unsupported -> Disposition.UNSUPPORTED
+            rerouted -> Disposition.REROUTE_BEFORE_DISPATCH
+            surface != null -> Disposition.DISPATCH
+            else -> Disposition.UNSUPPORTED
+        }
+        val fact: CapabilityFact get() = BrowserSurfaceRouter.factFor(capability, surface)
+        val fidelity: Fidelity get() = fact.fidelity
+        val visualGrounding: Boolean get() = fact.visualGrounding
+        val capabilitySource: CapabilitySource get() = fact.source
     }
 
     fun capableSurfaces(capability: Capability): Set<BrowserSurfaceContract.Surface> =
@@ -131,6 +212,32 @@ object BrowserSurfaceRouter {
         }
     }
 
+    /**
+     * Board 06 recheck: choose the screenshot surface by what the task
+     * actually needs, before dispatch. A structure/layout overview does not
+     * need a pixel-accurate WebView screenshot; forcing one costs a model
+     * turn and may pop a visible browser. A vision/coordinate task must still
+     * go to the on-device surface. If the box-layout backend is down we
+     * degrade to the pixel surface rather than calling the action dangerous.
+     */
+    fun routeScreenshot(
+        needsVisualGrounding: Boolean,
+        available: Set<BrowserSurfaceContract.Surface> =
+            BrowserSurfaceContract.Surface.values().toSet(),
+    ): Decision {
+        if (needsVisualGrounding) {
+            return route(Capability.SCREENSHOT, O, available)
+        }
+        val layoutCapable = MATRIX.getValue(Capability.SCREENSHOT_BOX_LAYOUT).intersect(available)
+        if (H in layoutCapable) {
+            return Decision(
+                Capability.SCREENSHOT_BOX_LAYOUT, H, H, false, false,
+                "box-layout-screenshot-available",
+            )
+        }
+        return route(Capability.SCREENSHOT, O, available)
+    }
+
     /** Bounded summary for acceptance evidence; every capability must have a backend. */
     fun coverage(): Map<String, Int> = mapOf(
         "capabilities" to Capability.values().size,
@@ -151,6 +258,12 @@ object BrowserSurfaceRouter {
         append(",\"rerouted\":").append(d.rerouted)
         append(",\"unsupported\":").append(d.unsupported)
         append(",\"reason\":\"").append(esc(d.reason)).append('"')
+        append(",\"fidelity\":\"").append(d.fidelity.wire).append('"')
+        append(",\"visual_grounding\":").append(d.visualGrounding)
+        append(",\"capability_source\":\"").append(d.capabilitySource.wire).append('"')
+        append(",\"engine_version\":\"").append(esc(d.fact.engineVersion)).append('"')
+        append(",\"probed\":").append(d.fact.probedAt != null)
+        append(",\"disposition\":\"").append(d.disposition.wire).append('"')
         append(",\"security_boundary\":false")
         append('}')
     }

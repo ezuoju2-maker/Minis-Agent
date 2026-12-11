@@ -12,6 +12,12 @@ object LightPandaTool {
 
     const val NAME = "browser_headless"
 
+    /** The pinned build. 1.0.6 draws screenshots from the layout engine;
+     *  the old "no screenshot at all" note was factually wrong. Kept as a
+     *  constant so the tool description and the capability facts cannot drift.
+     *  See Lightpanda 1.0.6 release notes and the official layout blog post. */
+    const val LIGHT_PANDA_VERSION_NOTE = "1.0.6"
+
     fun definition(): AgentToolDefinition = AgentToolDefinition(
         name = NAME,
         description = "Drive a real headless browser (Lightpanda, CDP) inside the Linux sandbox. " +
@@ -24,7 +30,11 @@ object LightPandaTool {
             "Reading tools: `open` (navigate + readable text), `read` (more text, supports `start` paging), " +
             "`links` (list anchors with their hrefs), `html` (raw markup), `find` (keyword with context). " +
             "Interaction: `click`, `type`, `press` (keyboard), `scroll`, `wait` (selector or text appears). " +
-            "`eval` runs JavaScript; `screenshot` is rerouted to `browser_use` (no renderer in this engine). " +
+            "`eval` runs JavaScript; `screenshot` defaults to a reroute to `browser_use` for " +
+                "pixel-accurate capture (this engine has no pixel renderer). With `mode=layout` it " +
+                "returns the pinned Lightpanda " + LIGHT_PANDA_VERSION_NOTE +
+                " BOX_LAYOUT PNG — layout boxes at getBoundingClientRect positions, NOT page pixels, " +
+                "NOT usable for coordinate clicks or visual grounding. " +
             "`toolchain` installs curl/jq/html2text/base64 " +
             "helpers into the sandbox once so shell scripts can fetch and post-process pages. " +
             "`start`/`stop`/`status` control the engine. Prefer this for scraping, JS-heavy pages, and " +
@@ -42,7 +52,9 @@ object LightPandaTool {
                     "scroll: move the viewport (`scroll_y`, negative for up). " +
                     "wait: wait until `selector` exists or `text` appears (`timeout_ms`). " +
                     "eval: evaluate `expression` and return its value. " +
-                    "screenshot: unsupported on this engine, returns a reroute to browser_use. " +
+                    "screenshot: unsupported on this engine for pixel-accurate capture; " +
+                        "default reroutes to browser_use, mode=layout returns a BOX_LAYOUT PNG " +
+                        "(fidelity=box_layout, visual_grounding=false). " +
                     "toolchain: install curl/jq/html2text/base64 inside the sandbox. " +
                     "start / stop: control the engine. status: report install and connection state.",
                 enumValues = listOf(
@@ -60,11 +72,20 @@ object LightPandaTool {
             "key" to AgentToolParam("string", "action=press. Key name: Enter, Tab, Escape, ArrowDown, ArrowUp, PageDown, PageUp, Backspace, Space."),
             "scroll_y" to AgentToolParam("integer", "action=scroll. Pixels to scroll vertically; negative scrolls up (default 600)."),
             "timeout_ms" to AgentToolParam("integer", "action=wait. Maximum wait in milliseconds (default 8000, max 30000)."),
+            "mode" to AgentToolParam(
+                "string",
+                "action=screenshot. visual (default) reroutes to browser_use for a " +
+                    "pixel-accurate image; layout returns the pinned Lightpanda " +
+                    LIGHT_PANDA_VERSION_NOTE + " box-layout PNG (no pixel fidelity, " +
+                    "not usable for coordinate clicks). A layout failure is a " +
+                    "capability gap, not a dangerous command: degrade, do not retry in a loop.",
+                enumValues = listOf("visual", "layout"),
+            ),
         ),
         required = listOf("tool_title", "action"),
         propertyOrdering = listOf(
             "tool_title", "action", "url", "selector", "text", "expression",
-            "max_chars", "start", "max_links", "key", "scroll_y", "timeout_ms",
+            "max_chars", "start", "max_links", "key", "scroll_y", "timeout_ms", "mode",
         ),
     )
 
@@ -343,12 +364,21 @@ object LightPandaTool {
                 }
 
                 "screenshot" -> {
-                    // The pinned Lightpanda 1.0.6 build has no rendering pipeline:
-                    // Page.captureScreenshot is not implemented. Decide before the
-                    // call so an agent does not spend a turn on a known failure.
-                    val route = com.openminis.app.web.BrowserSurfaceRouter.route(
-                        capability = com.openminis.app.web.BrowserSurfaceRouter.Capability.SCREENSHOT,
-                        preferred = com.openminis.app.web.BrowserSurfaceContract.Surface.HEADLESS,
+                    // Board 06 recheck. The pinned Lightpanda 1.0.6 build DOES
+                    // implement Page.captureScreenshot — it draws layout boxes via
+                    // getBoundingClientRect (--png-mode reader is the old text
+                    // rendering; PDF is always reader). That is a PNG but NOT a
+                    // pixel-accurate render and NOT usable for visual grounding.
+                    // Route by what the task needs, before dispatch: vision and
+                    // coordinate tasks still go to the visible surface; a
+                    // structure overview can use the cheap box-layout image.
+                    val mode = args.optString("mode", "visual").lowercase()
+                    val route = com.openminis.app.web.BrowserSurfaceRouter.routeScreenshot(
+                        needsVisualGrounding = mode != "layout",
+                        available = setOf(
+                            com.openminis.app.web.BrowserSurfaceContract.Surface.HEADLESS,
+                            com.openminis.app.web.BrowserSurfaceContract.Surface.ON_DEVICE,
+                        ),
                     )
                     android.util.Log.i(
                         "browser-route",
@@ -358,14 +388,28 @@ object LightPandaTool {
                         return fail(
                             "Screenshots are not available on the headless engine. " +
                                 "Use browser_use with action=screenshot on " +
-                                (route.surface?.wire ?: "a supported surface") + ".",
+                                (route.surface?.wire ?: "a supported surface") +
+                                " for pixel-accurate capture.",
                         )
                     }
-                    val png = client.screenshotPng()
+                    // A BOX_LAYOUT failure is a capability gap, not a dangerous
+                    // action. Degrade with a structured hint and never spin.
+                    val png = try {
+                        client.screenshotPng()
+                    } catch (e: Exception) {
+                        return fail(
+                            "[capability-unavailable] Lightpanda " + LIGHT_PANDA_VERSION_NOTE +
+                                " box-layout screenshot failed on this device " +
+                                "(${e.javaClass.simpleName}). Use browser_use action=screenshot " +
+                                "for a pixel-accurate image; do not retry the same call repeatedly.",
+                        )
+                    }
                     val href = runCatching { client.evaluateString("location.href") }.getOrDefault("")
-                    val kb = png.size / 1024
                     ToolExecutionResult(
-                        "Captured ${humanSize(png.size)} PNG (${kb} KB) at $href",
+                        "BOX_LAYOUT PNG (${humanSize(png.size)}) at $href — " +
+                            "fidelity=box_layout, visual_grounding=false, " +
+                            "artifact_kind=BOX_LAYOUT_PNG. This is a layout-box image, not " +
+                            "page pixels: do not use it for coordinate clicks or visual grounding.",
                         true,
                         imageData = png,
                         imageMimeType = "image/png",

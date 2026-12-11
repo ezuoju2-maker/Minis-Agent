@@ -36,6 +36,10 @@ class CdpClient(private val wsUrl: String) {
     @Volatile
     private var session: String? = null
 
+    /** Last single-command unknown (timeout / rejected send), for the audit line. */
+    @Volatile
+    private var lastUnknown: CdpInflightLedger.Unknown? = null
+
     @Volatile
     private var opened = CompletableDeferred<Boolean>()
 
@@ -49,7 +53,9 @@ class CdpClient(private val wsUrl: String) {
             val id = obj.optInt("id", -1)
             if (id >= 0) {
                 ledger.acked(id)
-                pending.remove(id)?.complete(obj)
+                val waiting = pending.remove(id)
+                if (waiting == null) ledger.lateAck(id)
+                waiting?.complete(obj)
             }
         }
 
@@ -116,11 +122,19 @@ class CdpClient(private val wsUrl: String) {
         pending[id] = deferred
         try {
             if (!ws.send(CdpCodec.encodeCall(id, method, params, sessionId))) {
+                lastUnknown = ledger.unknown(id, "send-rejected")
                 throw IOException("CDP rejected $method")
             }
             ledger.sent(id, method)
             val response = withTimeoutOrNull(timeoutMs) { deferred.await() }
-                ?: throw IOException("CDP $method timed out after ${timeoutMs}ms")
+                ?: run {
+                    // Board 06 recheck: a timeout is NOT "never sent". The
+                    // command may already have navigated or clicked; move the
+                    // record into UNKNOWN_OUTCOME instead of just dropping the
+                    // future and leaving it retryable.
+                    lastUnknown = ledger.unknown(id, "timeout")
+                    throw IOException("CDP $method timed out after ${timeoutMs}ms")
+                }
             return CdpCodec.resultOf(response.toString())
         } finally {
             pending.remove(id)
@@ -168,8 +182,17 @@ class CdpClient(private val wsUrl: String) {
         drain("CDP closed by client")
     }
 
-    /** Evidence for the last disconnect; the listed commands must not be replayed. */
-    fun inflightLine(): String = ledger.lastDisconnect()?.let { ledger.line(it) } ?: ""
+    /** Evidence for the last disconnect OR single-command unknown; neither
+     *  may be replayed. A disconnect wins because it is the wider event. */
+    fun inflightLine(): String {
+        val d = ledger.lastDisconnect()?.let { ledger.line(it) }
+        if (d != null) return d
+        return lastUnknown?.let { ledger.line(it) } ?: ""
+    }
+
+    /** Whether a fresh send is permitted. Effectful methods are never resent. */
+    fun mayResend(id: Int, effectful: Boolean): Boolean =
+        ledger.mayResend(id, effectful)
 
     /** Post-reconnect divergence report against the server's command ids. */
     fun reconcile(remoteIds: Set<Int>): String = ledger.line(ledger.reconcile(remoteIds))

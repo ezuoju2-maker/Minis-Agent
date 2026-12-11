@@ -26,20 +26,45 @@ class CdpInflightLedger(private val clock: () -> Long = { System.currentTimeMill
         val unknownCount: Int get() = unknownIds.size
     }
 
+    /** A single command whose result became unknown WITHOUT a disconnect:
+     *  a timeout or a rejected send. Board 06 recheck: the old client only
+     *  removed the pending future, leaving the ledger at SENT and therefore
+     *  "retryable" even though a navigate/click may already have happened. */
+    data class Unknown(val reason: String, val ids: List<Int>, val at: Long) {
+        val unknownCount: Int get() = ids.size
+    }
+
     data class Reconciliation(
         val lateAcks: Int,
         val orphanIds: List<Int>,
         val unknownIds: List<Int>,
         val duplicateIds: Int,
+        val timedOutUnknown: Int = 0,
+        val shadowedInFlight: Int = 0,
+        val untrackedUnknown: Int = 0,
     )
 
     private val lock = Any()
     private val entries = LinkedHashMap<Int, Entry>()
+    private val shadowed = ArrayList<Entry>()
     private var duplicateIds = 0
+    private var timedOutUnknown = 0
+    private var untrackedUnknown = 0
     private var lastDisconnect: Disconnect? = null
 
     fun sent(id: Int, method: String): Unit = synchronized(lock) {
-        if (entries.containsKey(id)) duplicateIds++
+        val old = entries[id]
+        if (old != null) {
+            duplicateIds++
+            // Reusing an id while the first command is still in flight used to
+            // silently overwrite it: the first command could have taken effect
+            // and would never appear in the unknown set. Keep it as a shadow
+            // entry so `reconcile` can detect the fault.
+            if (old.state == State.SENT) {
+                shadowed.add(old.copy(state = State.UNKNOWN_OUTCOME,
+                    note = "id-reused-while-inflight"))
+            }
+        }
         entries[id] = Entry(id, method.take(64), clock(), State.SENT)
     }
 
@@ -68,8 +93,45 @@ class CdpInflightLedger(private val clock: () -> Long = { System.currentTimeMill
         Disconnect(reason.take(120), unknown, clock()).also { lastDisconnect = it }
     }
 
+    /**
+     * Legacy state check: "is this id free of an unknown outcome?". It is NOT
+     * a send permission — use [mayResend] for that. Kept so the existing
+     * interleaving contract stays authoritative.
+     */
     fun mayRetry(id: Int): Boolean = synchronized(lock) {
         entries[id]?.state != State.UNKNOWN_OUTCOME
+    }
+
+    /** Send permission. An effectful command is never resendable, whether it
+     *  was acked, timed out, or never entered the ledger at all. */
+    fun mayResend(id: Int, effectful: Boolean): Boolean = synchronized(lock) {
+        if (effectful) return false
+        val e = entries[id]
+        e == null || e.state == State.ACKED
+    }
+
+    /** Mark one command's result UNKNOWN without a transport disconnect. */
+    fun unknown(id: Int, reason: String): Unknown = synchronized(lock) {
+        val e = entries[id]
+        if (e == null) {
+            untrackedUnknown++
+            entries[id] = Entry(id, "<untracked>", clock(),
+                State.UNKNOWN_OUTCOME, "untracked-" + reason.take(64))
+        } else if (e.state == State.SENT) {
+            entries[id] = e.copy(state = State.UNKNOWN_OUTCOME, note = reason.take(64))
+            if (reason == "timeout") timedOutUnknown++
+        }
+        Unknown(reason.take(120), listOf(id), clock())
+    }
+
+    /** A reply that arrived after its future was already removed (timeout or
+     *  drain). It proves the command reached the peer, not that it is safe to
+     *  replay. Record the divergence for the post-reconnect report. */
+    fun lateAck(id: Int): Boolean = synchronized(lock) {
+        val e = entries[id] ?: return false
+        if (e.state != State.UNKNOWN_OUTCOME) return false
+        entries[id] = e.copy(note = "late-ack-after-disconnect")
+        true
     }
 
     fun lastDisconnect(): Disconnect? = synchronized(lock) { lastDisconnect }
@@ -82,7 +144,8 @@ class CdpInflightLedger(private val clock: () -> Long = { System.currentTimeMill
         val late = entries.values.count { it.note == "late-ack-after-disconnect" }
         val orphans = remoteIds.filter { !entries.containsKey(it) }.sorted()
         val unknown = entries.filter { it.value.state == State.UNKNOWN_OUTCOME }.map { it.key }
-        Reconciliation(late, orphans, unknown, duplicateIds)
+        Reconciliation(late, orphans, unknown, duplicateIds,
+            timedOutUnknown, shadowed.size, untrackedUnknown)
     }
 
     fun snapshot(): List<Entry> = synchronized(lock) { entries.values.toList() }
@@ -104,6 +167,19 @@ class CdpInflightLedger(private val clock: () -> Long = { System.currentTimeMill
         append(",\"orphans\":").append(r.orphanIds.size)
         append(",\"unknown_outcome\":").append(r.unknownIds.size)
         append(",\"duplicate_ids\":").append(r.duplicateIds)
+        append(",\"timed_out_unknown\":").append(r.timedOutUnknown)
+        append(",\"shadowed_in_flight\":").append(r.shadowedInFlight)
+        append(",\"untracked_unknown\":").append(r.untrackedUnknown)
+        append(",\"replay_allowed\":false")
+        append('}')
+    }
+
+    /** One redacted NDJSON line for a timeout/send-rejection unknown. */
+    fun line(u: Unknown): String = buildString(180) {
+        append("{\"event\":\"cdp-unknown\"")
+        append(",\"reason\":\"").append(esc(u.reason)).append('"')
+        append(",\"unknown_outcome\":").append(u.unknownCount)
+        append(",\"at\":").append(u.at)
         append(",\"replay_allowed\":false")
         append('}')
     }
