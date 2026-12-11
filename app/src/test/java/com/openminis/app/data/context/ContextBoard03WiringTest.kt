@@ -43,7 +43,8 @@ class ContextBoard03WiringTest {
 
     @Test
     fun `overflow self-heal re-measures before retrying`() {
-        assertTrue(vm.contains("OverflowRecoveryProbe.judge("))
+        assertTrue(vm.contains("com.openminis.app.data.context.OverflowRecoveryProbe"))
+        assertTrue(vm.contains(".judge(beforeOverflowTokens, afterOverflowTokens)"))
         assertTrue(vm.contains("beforeOverflowTokens"))
         assertTrue(vm.contains("afterOverflowTokens"))
         assertTrue(vm.contains("healed && overflowHealing.retry"))
