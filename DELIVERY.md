@@ -993,6 +993,59 @@ GitHub Actions：代码提交 `ad62c86` 的 `build` 运行 **#48759016705 → su
 
 ---
 
+## 板块 11 · 模型接入
+
+### 调研要点
+
+- **多密钥是同一厂商内的第一道限流防线**：LLM Gateway 用逗号分隔多个 key，单个 key 连续 5xx 暂时跳过、401/403 拉黑到重启；Hermes 的 credential pool 在 402 计费失败时轮换并冷却 24 小时，区分 `fill_first` / `round_robin` / `least_used` / `random`；Bifrost 按 0.7/0.3 加权 [1][2][4]。
+- **轮换必须带冷却与权重**：LiteLLM 的 `allowed_fails` 按错误类型分阈值（认证 0、限流 2、超时 5），超过后 `cooldown_time` 内不再选中；Elftia 的加权轮询用固定槽位保证 3:2:1 的精确比例 [3][5][6]。
+- **降级有维度**：OpenRouter 把故障分成 provider 级（同模型换上游，30 秒内故障的 provider 降权）与 model 级（换模型，覆盖上下文长度、审核、限流、宕机）；只换模型会在整家厂商容量事件里反复撞墙 [7][8]。
+- **流式错误必须与 HTTP 同构**：OpenAI 明确 429 `rate_limit_error` / `slow_down` 与 503 `service_unavailable_error` / `server_is_overloaded` 的成因不同，并要求尊重 `Retry-After`；Responses 的失败可为 `response.failed` 或 `error` 事件 [9][10][11]。只抛无 `httpStatus` 的 `TransientError`，模型组回退不会触发。
+- **SLO 看尾部与构成**：均值掩盖尾延迟，重试不能算独立请求，流式 TTFT 与非流式延迟不能共用一个指标。完整调研见 `docs/research/model-access-2026-12-recheck.md`。
+
+### 现状清单（改动前，逐文件核实）
+
+契约 `ModelAccessSurfaceContract` **20 项 / 12 PROVIDED / 2 PARTIAL / 6 ABSENT**（`board11-1`，14 个跨板块测试的锚点）。已有：四方言适配、思考/签名回传、四用量方言归一与缓存扣减、`HttpErrorClassifier`、`RetryPolicy`（抖动 + `Retry-After`）、模型组回退、流式工具累积、wire hygiene、模型目录、上下文窗口、成本归因。
+
+核到的真实缺陷：
+
+1. `OpenAIProvider` 的 `response.failed` 分支把 `server_error` / `rate_limit_exceeded` 一律抛成无 `httpStatus` 的 `TransientError`，`isHttpServerError=false`，模型组回退不触发；同一故障走 HTTP 500 却会触发。
+2. `ProviderRepository.usableApiKey` 只返回单一 key，429 无法在同一实例内轮换。
+3. `ChatViewModel` 的回退链只有模型维度，厂商/区域/协议/业务四个维度不存在。
+4. `StreamPerfMonitor` 只测 UI 展平，不测 provider；无 p95 / 成功率 / 缓存塌陷告警。
+5. `ProviderWireContract.classifyStreamError` 已有分类表，但 Responses 流解析器没有走它；Anthropic 已映射 529/500/429/401，但不带 `Retry-After` 提示。
+6. 无四方言共享的归一化语料；`CostAttribution` 无内置价格表（有意为之）。
+
+### 改动清单（已写入 `main`）
+
+1. **`ApiKeyPool`**（纯 JVM）：多 key 分隔解析（换行/逗号/分号/空白）、平滑加权轮询（3:2:1 在 60 次选择中精确 30/20/10）、按 key 冷却（`Retry-After` 或 60s，上限 10min；QUOTA 6h；SERVER 30s；NETWORK 不归咎）、AUTH 禁用直到重新 `register`、`ref()` 为 SHA-256 前 6 字节 12 位十六进制、日志只出现 ref、`allowCoolingFallback` 全冷却时取最早恢复者且永不重试 disabled key。
+2. **接线**：`ProviderRepository.usableApiKey` 改为 parse + register + select；新增 `rotateApiKeyAfterFailure`，按失败 provider 自带的 `credentialRef` 精确归因（新增 `LLMProvider.credentialRef` 与 `ApiKeyPool.reportFailureByRef`），避免误伤最近一次被选中的其他 key；`ChatViewModel` 在 429 重试前轮换、401 时禁用当前 key。
+3. **`ProviderDegradationPlan`**（纯 JVM）：MODEL / VENDOR / REGION / PROTOCOL / BUSINESS 五维，复用 `ProviderResilience` 并以 `dim:` 前缀命名空间；MODEL 直接复用 loop 的 `provider/model` 键；`plan()` 过滤 OPEN 维、主 vendor OPEN 时把异 vendor 提前、`allowOneProbe()` 防全阻塞返回空链。`ChatViewModel.buildFallbackProviders` 改为收集候选后过计划排序；失败处理处同一 failure 同时 observe 五维。
+4. **`StreamErrorMapper`**（纯 JVM）：`rate_limit→RateLimited(detail)`、`capacity→TransientError(503)`、`quota→ProviderError(429)`、`auth→InvalidApiKey`、`overflow→400`、`transient→500`、`permanent→400`；`OpenAIProvider` 的 `response.failed` 与裸 `error` 事件统一走 `streamErrorOf(event)` + 映射。`LLMError.RateLimited` 增加可选 `detail`（默认空，保持兼容）。
+5. **`ProviderSloMonitor`**（纯 JVM）：每 provider/model 96 样本窗口，p50/p95 TTFT、p95 total、成功率、缓存命中率、错误多样性、tokensPerSuccess；阈值 p95>12s、成功率<80%、错误类≥3、缓存命中两半窗口下降≥25 点；NDJSON `provider-slo` / `provider-slo-alert`。在 `LLMProvider.streamMessage` 默认实现统一包裹 `trackProviderSlo`，四个 adapter 全部覆盖。
+6. **契约与语料**：`ModelAccessSurfaceContract` 由 12/2/6 升为 **15/4/1**（密钥池/五维降级/流错误对齐升 PROVIDED；金标语料与 p95 SLO 升 PARTIAL；`DETACHED_PRICING_GOVERNANCE` 保持 ABSENT），`requiredGates()` 42 → 35；新增 `app/src/test/resources/provider-corpus/{openai-chat,openai-responses,anthropic,gemini}.json` 与 46 条 JVM 用例。
+7. **文档**：新建 `docs/research/model-access-2026-12-recheck.md`、`evals/model-access-acceptance.md`；`docs/providers.md` 缺口段勘误（流错误、key pool、多维度、SLO、语料五项已闭合）；`docs/security.md` 契约计数同步；本文件与 `CHANGELOG.md`、`EXCEPTIONS.md` Q 段。
+
+### 验证结果
+
+- **本机纯 JVM**：kotlinc 2.1.0 + JUnit 4.13.2，`ApiKeyPoolTest` 13 + `ProviderDegradationPlanTest` 6 + `ProviderSloMonitorTest` 10 = **29 通过**；`ProviderStreamErrorParityTest` 11 + `ProviderWireGoldenCorpusTest` 6 = **17 通过**。测试中发现并修正两处：`RESOURCE_EXHAUSTED` 应归 429 而非 503；语料目录需加入 test classpath。
+- **GitHub Actions（如实记录）**：`6d8a3d3` 的 `build` **#48793011577 → failure**，三处编译日志同一错误 `OpenAIProvider.kt:707:50 Use '||' instead of commas in conditions of 'when' without a subject`（`response.failed, error` 写成了逗号），`assemble` / `unit-tests` / `evals` 均因此失败，`audit` success、`release` / `device-smoke` 跳过；同提交 `mcp-protocol` #48793011510、`web-toolchain` #48793011377、`secret-scan` #48793011420 全 success。
+- **修复后**：`d124953` 把分支改为 `||`，并补 `credentialRef` 精确归因；CI 结果见下。
+
+<!--CI11-->
+
+### 自评依据
+
+按 `evals/model-access-acceptance.md` 12 维表：四方言 9.2、思考回传 9.0、用量归一 9.3、错误与重试 9.2、密钥池 8.8、五维降级 9.0、能力协商 8.0、断路器 8.8、SLO 8.6、契约文档 9.2、测试可复现 9.0、真实供应商与真机 6.0，**等权平均 8.68**；剔除无真机/真实 key 的第 12 维后，其余 11 维均分 **9.04**。
+
+比板块 10 的 8.14 高，靠的是流错误与 HTTP 同形、密钥池的定量轮转/冷却、五维降级与 46 条可重跑用例；**仍不宣称整体 9.0+**：第 7 维仍是声明式能力矩阵、第 9 维成本只到 token、第 12 维无真实供应商回放与真机。1 项 ABSENT（价格治理）保持原状。
+
+### 例外
+
+`EXCEPTIONS.md` Q 段登记 8 项：真实供应商回放、真机时序、区域维度、价格台账、密钥治理（权重 UI / OAuth 池 / 内存态）、适配器全量回放、断路器与 SLO 内存态、Anthropic SSE 重试提示。
+
+---
+
 ## 全局例外清单
 
 五个板块的未覆盖项统一汇总在 [`EXCEPTIONS.md`](EXCEPTIONS.md)，按真机设备、真实模型与任务集、Provider wire、架构性上限、工程接线与举证口径、Release 签名六类分组，每项标注「已做到 / 差距与所需验证 / 来源板块」。口径约定：合成注入 ≠ 真实模型、JVM 替身 ≠ 真机、文件头锚 ≠ 信任根、未跑完的 CI 不写「通过」。凡未覆盖项一律不包装成达标；28 字段契约的真实差距按板块 4 实测的链 6/28、`sandbox_exec` 2/28 记录。

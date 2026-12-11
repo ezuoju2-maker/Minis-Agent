@@ -237,10 +237,10 @@ class ModelAccessWiringTest {
             "## Thinking / reasoning passback", "## Prompt caching and usage",
             "## HTTP error taxonomy", "## Known gaps",
             "## Model access contract (board 11)",
-            "20 capabilities: 12 PROVIDED / 2 PARTIAL",
-            "UNKNOWN is never coerced to TRUE", "42\ncompensating controls",
+            "20 capabilities: 15 PROVIDED / 4 PARTIAL",
+            "UNKNOWN is never coerced to TRUE", "35 compensating controls",
             "providerReason", "double_count_risk", "HALF_OPEN",
-            "No real-device validation (board 11)",
+            "No real-provider or real-device validation (board 11)",
         )) {
             assertTrue("docs/providers.md missing $marker", s.contains(marker))
         }

@@ -275,7 +275,7 @@ class AccountWiringTest {
             File("docs/providers.md")).firstOrNull { it.isFile } ?: return
         val s = doc.readText()
         assertTrue(s.contains("## Model access contract (board 11)"))
-        assertTrue(s.contains("20 capabilities: 12 PROVIDED / 2 PARTIAL"))
+        assertTrue(s.contains("20 capabilities: 15 PROVIDED / 4 PARTIAL"))
     }
 
     @Test fun `the security docs keep every original section and add board 12`() {

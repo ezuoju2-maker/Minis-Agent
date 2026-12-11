@@ -85,7 +85,7 @@ class ProviderStreamErrorParityTest {
 
     @Test fun `the Responses stream is wired to the mapper`() {
         val src = ProductionSources.read("provider/openai/OpenAIProvider.kt")
-        assertTrue(src.contains("type == \"response.failed\", type == \"error\""))
+        assertTrue(src.contains("type == \"response.failed\" || type == \"error\""))
         assertTrue(src.contains("StreamErrorMapper"))
         assertFalse(src.contains("if (code == \"server_error\""))
         assertTrue(src.contains("streamErrorOf(event)"))
