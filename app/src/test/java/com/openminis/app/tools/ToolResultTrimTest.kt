@@ -119,6 +119,46 @@ class ToolResultTrimTest {
         assertTrue(notice.contains("sed -n"))
     }
 
+    private fun hasIsolatedSurrogate(s: String): Boolean {
+        for (i in s.indices) {
+            val ch = s[i]
+            if (java.lang.Character.isHighSurrogate(ch) &&
+                (i + 1 >= s.length || !java.lang.Character.isLowSurrogate(s[i + 1]))
+            ) return true
+            if (java.lang.Character.isLowSurrogate(ch) &&
+                (i == 0 || !java.lang.Character.isHighSurrogate(s[i - 1]))
+            ) return true
+        }
+        return false
+    }
+
+    @Test
+    fun `a naive UTF-16 cut really would split the pair`() {
+        val s = "AB\uD83D\uDE00CD"
+        assertTrue("fixture must be able to fail", hasIsolatedSurrogate(s.take(3)))
+        assertTrue("fixture must be able to fail", hasIsolatedSurrogate(s.takeLast(3)))
+    }
+
+    @Test
+    fun `head and tail cuts move to a code point boundary`() {
+        val s = "AB\uD83D\uDE00CD"
+        assertEquals("AB", ToolResultTrim.headPreservingCodePoints(s, 3))
+        assertEquals("AB\uD83D\uDE00", ToolResultTrim.headPreservingCodePoints(s, 4))
+        assertEquals("\uD83D\uDE00CD", ToolResultTrim.tailPreservingCodePoints(s, 3))
+        assertEquals("CD", ToolResultTrim.tailPreservingCodePoints(s, 2))
+    }
+
+    @Test
+    fun `an emoji-heavy payload never emits an isolated surrogate at any cap`() {
+        val emoji = "\uD83D\uDE00"
+        val body = "START" + emoji.repeat(4_000) + "END"
+        for (cap in 100..600) {
+            val out = ToolResultTrim.trim(body, maxLines = 10, maxChars = cap).text
+            assertFalse("cap=$cap split a surrogate pair", hasIsolatedSurrogate(out))
+            assertTrue("cap=$cap blew the character cap", out.length <= cap + 1)
+        }
+    }
+
     @Test
     fun `spill notice is omitted when saving failed`() {
         val lines = (1..400).joinToString("\n") { "row " + it }

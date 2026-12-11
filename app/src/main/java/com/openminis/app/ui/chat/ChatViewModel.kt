@@ -8410,6 +8410,11 @@ class ChatViewModel(
                         stopReason = loopState.terminal?.let { "${it.priority.wire}:${it.detail}" },
                     ),
                 )
+                val usageReportedBeforeExit = lastUsage != null && (
+                    (lastUsage?.inputTokens ?: 0) > 0 || (lastUsage?.outputTokens ?: 0) > 0 ||
+                        (lastUsage?.cacheReadInputTokens ?: 0) > 0 ||
+                        (lastUsage?.cacheCreationInputTokens ?: 0) > 0
+                )
                 AppLogger.info(
                 com.openminis.app.data.context.ContextTokenAccount.TAG,
                 tokenAccount.line(
@@ -8420,6 +8425,12 @@ class ChatViewModel(
                         cacheRead = (lastUsage?.cacheReadInputTokens ?: 0).toLong(),
                         cacheWrite = (lastUsage?.cacheCreationInputTokens ?: 0).toLong(),
                         contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
+                        usageBasis = if (usageReportedBeforeExit) {
+                            com.openminis.app.data.context.ContextTokenAccount.UsageBasis.REPORTED
+                        } else {
+                            com.openminis.app.data.context.ContextTokenAccount.UsageBasis.MISSING
+                        },
+                        estimatedInputTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
                     ),
                 ),
             )
@@ -8929,6 +8940,11 @@ class ChatViewModel(
                 ),
             )
 
+            val usageReportedAfterTools = lastUsage != null && (
+                (lastUsage?.inputTokens ?: 0) > 0 || (lastUsage?.outputTokens ?: 0) > 0 ||
+                    (lastUsage?.cacheReadInputTokens ?: 0) > 0 ||
+                    (lastUsage?.cacheCreationInputTokens ?: 0) > 0
+            )
             AppLogger.info(
                 com.openminis.app.data.context.ContextTokenAccount.TAG,
                 tokenAccount.line(
@@ -8939,6 +8955,12 @@ class ChatViewModel(
                         cacheRead = (lastUsage?.cacheReadInputTokens ?: 0).toLong(),
                         cacheWrite = (lastUsage?.cacheCreationInputTokens ?: 0).toLong(),
                         contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
+                        usageBasis = if (usageReportedAfterTools) {
+                            com.openminis.app.data.context.ContextTokenAccount.UsageBasis.REPORTED
+                        } else {
+                            com.openminis.app.data.context.ContextTokenAccount.UsageBasis.MISSING
+                        },
+                        estimatedInputTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
                     ),
                 ),
             )

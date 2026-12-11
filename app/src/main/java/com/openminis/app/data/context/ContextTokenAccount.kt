@@ -14,9 +14,23 @@ package com.openminis.app.data.context
  */
 class ContextTokenAccount {
 
+    /** Why this turn's numbers exist at all. Absent usage is not a zero-cost turn. */
+    enum class UsageBasis(val wire: String) {
+        REPORTED("reported"),
+        NORMALIZED_FALLBACK("normalized-fallback"),
+        ESTIMATED("estimated"),
+        MISSING("missing");
+
+        companion object {
+            fun fromWire(raw: String?): UsageBasis =
+                values().firstOrNull { it.wire == raw } ?: REPORTED
+        }
+    }
+
     companion object {
         const val TAG = "ctx-token-account"
         const val POLICY_VERSION = "board02-1"
+        const val CONSERVATIVE_AFTER_MISSING = 2
         /** Only these three field groups may differ between two replays. */
         val DIFFABLE_GROUPS = listOf("context_messages", "compaction", "token_accounting")
     }
@@ -31,6 +45,11 @@ class ContextTokenAccount {
         val toolResultTokens: Long,
         val offloadSavedTokens: Long,
         val contextTokens: Long,
+        val usageBasis: UsageBasis = UsageBasis.REPORTED,
+        val estimatedInputTokens: Long = 0L,
+        val estimateError: Long = 0L,
+        val usageMissingStreak: Int = 0,
+        val conservative: Boolean = false,
     ) {
         /** Billed: everything the provider counts, cache reads included. */
         val billed: Long get() = input + output + cacheRead + cacheWrite + compactionCost
@@ -49,6 +68,14 @@ class ContextTokenAccount {
     )
 
     private val entries = ArrayList<Entry>()
+    private var consecutiveMissing = 0
+    private var conservativeMode = false
+
+    /** A tripped circuit stays tripped until the caller explicitly clears it. */
+    fun resetConservative() {
+        conservativeMode = false
+        consecutiveMissing = 0
+    }
 
     fun record(
         turn: Int,
@@ -60,12 +87,25 @@ class ContextTokenAccount {
         toolResultTokens: Long = 0L,
         offloadSavedTokens: Long = 0L,
         contextTokens: Long = 0L,
+        usageBasis: UsageBasis = UsageBasis.REPORTED,
+        estimatedInputTokens: Long = 0L,
     ): Entry {
+        if (usageBasis == UsageBasis.MISSING) {
+            consecutiveMissing++
+            if (consecutiveMissing >= CONSERVATIVE_AFTER_MISSING) conservativeMode = true
+        } else {
+            consecutiveMissing = 0
+        }
+        val reportedInput = input.coerceAtLeast(0)
+        val estimate = estimatedInputTokens.coerceAtLeast(0)
+        val error = if (usageBasis == UsageBasis.REPORTED && estimate > 0) estimate - reportedInput else 0L
         val e = Entry(
-            turn, input.coerceAtLeast(0), output.coerceAtLeast(0),
+            turn, reportedInput, output.coerceAtLeast(0),
             cacheRead.coerceAtLeast(0), cacheWrite.coerceAtLeast(0),
             compactionCost.coerceAtLeast(0), toolResultTokens.coerceAtLeast(0),
             offloadSavedTokens.coerceAtLeast(0), contextTokens.coerceAtLeast(0),
+            usageBasis, if (usageBasis == UsageBasis.MISSING) estimate else 0L,
+            error, consecutiveMissing, conservativeMode,
         )
         entries.add(e)
         return e
@@ -103,6 +143,11 @@ class ContextTokenAccount {
         append(",\"context_tokens\":").append(e.contextTokens)
         append(",\"billed\":").append(e.billed)
         append(",\"prefill\":").append(e.prefill)
+        append(",\"usage_basis\":\"").append(e.usageBasis.wire).append('"')
+        append(",\"estimated_input\":").append(e.estimatedInputTokens)
+        append(",\"estimate_error\":").append(e.estimateError)
+        append(",\"usage_missing_streak\":").append(e.usageMissingStreak)
+        append(",\"conservative\":").append(e.conservative)
         append('}')
     }
 
@@ -120,6 +165,9 @@ class ContextTokenAccount {
             entries.add(e)
             loaded++
         }
+        val last = entries.lastOrNull()
+        consecutiveMissing = last?.usageMissingStreak ?: 0
+        conservativeMode = last?.conservative ?: false
         return loaded
     }
 
@@ -145,12 +193,21 @@ class ContextTokenAccount {
             if (x.toolResultTokens != y.toolResultTokens) out.add("turn[$i].context_messages")
             if (x.offloadSavedTokens != y.offloadSavedTokens) out.add("turn[$i].context_messages")
             if (x.contextTokens != y.contextTokens) out.add("turn[$i].context_messages")
+            if (x.usageBasis != y.usageBasis) out.add("turn[$i].usage_basis")
         }
         return out.distinct()
     }
 
     private fun parseLine(raw: String): Entry? {
         // Hand-rolled: production sources must not depend on org.json.
+        fun textField(key: String): String? {
+            val needle = "\"$key\":\""
+            val at = raw.indexOf(needle)
+            if (at < 0) return null
+            val start = at + needle.length
+            val end = raw.indexOf('"', start)
+            return if (end < 0) null else raw.substring(start, end)
+        }
         fun field(key: String): Long? {
             val needle = "\"$key\":"
             val at = raw.indexOf(needle) + needle.length
@@ -169,6 +226,11 @@ class ContextTokenAccount {
             toolResultTokens = field("tool_result_tokens") ?: return null,
             offloadSavedTokens = field("offload_saved_tokens") ?: return null,
             contextTokens = field("context_tokens") ?: return null,
+            usageBasis = UsageBasis.fromWire(textField("usage_basis")),
+            estimatedInputTokens = field("estimated_input") ?: 0L,
+            estimateError = field("estimate_error") ?: 0L,
+            usageMissingStreak = field("usage_missing_streak")?.toInt() ?: 0,
+            conservative = raw.contains("\"conservative\":true"),
         )
     }
 }

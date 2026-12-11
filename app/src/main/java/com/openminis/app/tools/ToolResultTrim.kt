@@ -90,13 +90,15 @@ object ToolResultTrim {
             val keep = charCap - marker.length - 2
             if (keep < 64) {
                 charsDropped = out.length - charCap
-                out = out.takeLast(charCap)
+                out = tailPreservingCodePoints(out, (charCap - 1).coerceAtLeast(1))
             } else {
                 val headChars = (keep * 2) / 5
                 val tailChars = keep - headChars
                 val removedChars = out.length - headChars - tailChars
                 charsDropped = removedChars
-                out = out.take(headChars) + "\n" + omittedCharsMarker(removedChars) + "\n" + out.takeLast(tailChars)
+                out = headPreservingCodePoints(out, headChars) + "\n" +
+                    omittedCharsMarker(removedChars) + "\n" +
+                    tailPreservingCodePoints(out, tailChars)
             }
         }
         val keptCount = head.size + important.size + tail.size
@@ -148,4 +150,32 @@ object ToolResultTrim {
     private fun omittedMarker(lines: Int): String = "\u2026 [" + lines + " lines omitted] \u2026"
 
     private fun omittedCharsMarker(chars: Int): String = "\u2026 [" + chars + " chars omitted] \u2026"
+
+    /**
+     * Kotlin String indices are UTF-16 units. A plain take(n) can end between a
+     * high and a low surrogate, leaving a lone half of an emoji in the request
+     * body. Providers then see a replacement character or reject the JSON. Both
+     * cuts move by at most one unit so the pair stays intact.
+     */
+    fun headPreservingCodePoints(text: String, n: Int): String {
+        val limit = n.coerceIn(0, text.length)
+        if (limit <= 0) return ""
+        var end = limit
+        if (end < text.length &&
+            java.lang.Character.isHighSurrogate(text[end - 1]) &&
+            java.lang.Character.isLowSurrogate(text[end])
+        ) end--
+        return text.substring(0, end)
+    }
+
+    fun tailPreservingCodePoints(text: String, n: Int): String {
+        val limit = n.coerceIn(0, text.length)
+        if (limit <= 0) return ""
+        var start = text.length - limit
+        if (start > 0 &&
+            java.lang.Character.isLowSurrogate(text[start]) &&
+            java.lang.Character.isHighSurrogate(text[start - 1])
+        ) start--
+        return text.substring(start)
+    }
 }
