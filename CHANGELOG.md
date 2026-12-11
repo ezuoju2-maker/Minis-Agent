@@ -3,6 +3,36 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 2.2.23 (versionCode 254)
+
+- **Shell 工具链（重要修复）**：bashism 检测把 heredoc 起始的正则 `<<-?\s*["']?(\w+)["']?`
+  直接套在任意 `<<word` 上，于是算术左移（`total=$(( count << 2 ))`）、here-string
+  （`cat <<<word`），乃至引号里、注释里、反引号里的 `<<` 都被当成 heredoc 开头，
+  导致其后整段脚本被当作 heredoc 正文跳过扫描。含这些写法的脚本因此漏掉 bash 专用语法的
+  检测，`needsBash` 为 false，命令被交给 busybox sh 执行，失败或静默产生错误结果。
+  现在 `<<` 只有在引号外、算术展开外、注释外、且不属于 `<<<` 时才识别为 heredoc；
+  扫描熔断也从 fail-open 改为 fail-closed（请求 bash，而不是放行给 sh）。
+- **测试盲区**：`BashismDetectorTest` 过去从外部 monorepo 的 `shared/bashism` 读取测试向量，
+  本仓库单独检出时该目录不存在，6 个测试在 CI 中全部被跳过，上述缺陷因而从未被测到。
+  现在改为读取本仓库自带的资产，并补齐算术左移、here-string、引号/注释/反引号内 `<<`、
+  嵌套算术、多个 heredoc 等回归用例——12 个测试全部实际执行。
+- **发布**：去掉每次 push 到 `main` 自动覆盖 `latest-build` 预发版的工作流步骤，发布页只保留
+  一个正式安装包；tag 触发的签名 release 流程不变。
+- **清理**：删除随 APK 一起打包的 `lib/minis/__pycache__/evade.cpython-312.pyc` 字节码缓存
+  （`.gitignore` 早已忽略该模式）。
+
+## 2.2.22 (versionCode 253)
+
+- 五个板块（Agent 主循环、上下文工程、工具系统、审计与安全边界、沙盒与 Linux 运行时）
+  完成逐块复核与补强，未覆盖项统一汇总进 `EXCEPTIONS.md`，按真机设备、真实模型与任务集、
+  Provider wire、架构性上限、工程接线与举证口径、Release 签名六类登记，口径明确区分
+  「合成注入 ≠ 真实模型」「JVM 替身 ≠ 真机」「文件头锚 ≠ 信任根」。
+- **交付口径**：滚动 debug 构建随 `main` 的 push 更新；正式签名 release 因未注入
+  `MINIS_STORE_*` secrets 不予打 tag，`v2.2.22` 为 debug 签名体验版，不冒充签名正式版。
+- 最终验证基线：CI `build` 运行 `48574162164`（success），`assemble`、`unit-tests`（全量）、
+  `evals`、`audit`、`device-smoke` 全部通过；`secret-scan` / `mcp-protocol` / `web-toolchain`
+  独立工作流通过。
+
 ## 2.2.21 (versionCode 252)
 
 - **沙盒（重要修复）**：rootfs 解压把所有绝对路径符号链接当成越界攻击拒绝，Ubuntu 镜像里的
