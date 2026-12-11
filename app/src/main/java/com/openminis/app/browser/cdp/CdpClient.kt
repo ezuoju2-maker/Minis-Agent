@@ -25,6 +25,8 @@ class CdpClient(private val wsUrl: String) {
         .build()
 
     private val nextId = AtomicInteger(1)
+    /** Board 6 recheck: a reconnect creates a new id epoch. */
+    private val epoch = AtomicInteger(0)
     val ledger = CdpInflightLedger()
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
     private val connectLock = Mutex()
@@ -82,6 +84,7 @@ class CdpClient(private val wsUrl: String) {
         socket = null
         session = null
         opened = CompletableDeferred()
+        epoch.incrementAndGet()
         val ws = http.newWebSocket(Request.Builder().url(wsUrl).build(), listener)
         socket = ws
         val ok = withTimeoutOrNull(10_000) { opened.await() } ?: false
@@ -190,9 +193,27 @@ class CdpClient(private val wsUrl: String) {
         return lastUnknown?.let { ledger.line(it) } ?: ""
     }
 
-    /** Whether a fresh send is permitted. Effectful methods are never resent. */
+    /** Whether a fresh send is permitted. Effectful methods are never resent;
+     *  UNKNOWN_OUTCOME is never replayed and a `Target.closeTarget.success`
+     *  reply is not proof that an in-flight action terminated. The ledger
+     *  remains the authoritative state check. */
     fun mayResend(id: Int, effectful: Boolean): Boolean =
-        ledger.mayResend(id, effectful)
+        decideResend(id, effectful)
+
+    private fun decideResend(id: Int, effectful: Boolean): Boolean {
+        val ledgerAllows = ledger.mayResend(id, effectful)
+        return CdpRetryPolicy.decide(
+            effect = if (effectful) CdpRetryPolicy.Effect.DESTRUCTIVE
+            else CdpRetryPolicy.Effect.READ_ONLY,
+            ledgerAllows = ledgerAllows,
+            unknownOutcome = !ledger.mayRetry(id),
+        ).allowed && ledgerAllows
+    }
+
+    /** Audit-safe identity for one in-flight CDP command. In flat mode each
+     *  session has its own id space, and a reconnect may reuse old ids. */
+    fun inflightKey(id: Int, sessionId: String? = null): String =
+        CdpSessionScope.key(epoch.get(), sessionId, id).wire()
 
     /** Post-reconnect divergence report against the server's command ids. */
     fun reconcile(remoteIds: Set<Int>): String = ledger.line(ledger.reconcile(remoteIds))
