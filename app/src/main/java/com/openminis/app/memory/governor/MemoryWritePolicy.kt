@@ -113,6 +113,7 @@ object MemoryWritePolicy {
         if (s.isEmpty() || s.length > MAX_NAMESPACE_CP) return null
         if (s.contains("..") || s.contains("/") || s.contains("\\")) return null
         if (!Regex("""^[a-z0-9_.:-]+$""").matches(s)) return null
+        if (s.count { it == ':' } != 1) return null
         val parts = s.split(':', limit = 2)
         if (parts.size != 2 || parts[0].isEmpty() || parts[1].isEmpty()) return null
         return s
