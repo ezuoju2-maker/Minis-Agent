@@ -46,10 +46,13 @@ import com.openminis.app.R
 import com.openminis.app.data.repository.ChatRepository
 import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
+import com.openminis.app.data.model.ModelEntry
+import com.openminis.app.data.model.ProviderInstance
 import com.openminis.app.provider.DsmlLeak
 import com.openminis.app.provider.ImageBudget
 import com.openminis.app.provider.LLMProvider
 import com.openminis.app.provider.ProviderFactory
+import com.openminis.app.provider.contract.ProviderDegradationPlan
 import com.openminis.app.provider.catalogMaxThinkingLevel
 import com.openminis.app.provider.withIdleTimeout
 import com.openminis.app.provider.effectiveMaxThinkingLevel
@@ -4220,12 +4223,67 @@ class ChatViewModel(
     }
 
     /**
+     * Board 11: key-level rotation. `current` is passed explicitly because the
+     * streaming loop shadows the property with a local var; reading the
+     * property here would act on a stale provider. Only acts when the active
+     * entry really is the model that just failed.
+     */
+    private fun rotateProviderKey(
+        current: LLMProvider,
+        failure: com.openminis.app.provider.contract.ApiKeyPool.Failure,
+        retryAfterMs: Long?,
+    ): LLMProvider? {
+        val (instance, entry) = activeInstanceAndEntry(current) ?: return null
+        val next = providerRepository.rotateApiKeyAfterFailure(instance, failure, retryAfterMs)
+            ?: return null
+        val rebuilt = ProviderFactory.create(
+            instance, next, entry.model, context,
+            sessionId = activeSessionId, overrides = entry.overrides,
+        )
+        AppLogger.info(
+            TAG,
+            com.openminis.app.provider.contract.ApiKeyPool.line(
+                com.openminis.app.provider.contract.ApiKeyPool.snapshot(instance.id),
+            ),
+        )
+        return rebuilt
+    }
+
+    /** The instance behind the model that is currently talking, when they still match. */
+    private fun activeInstanceAndEntry(current: LLMProvider): Pair<ProviderInstance, ModelEntry>? {
+        val entryId = _activeEntryId.value ?: return null
+        val config = providerRepository.config.value
+        val entry = config.modelEntries.find { it.id == entryId } ?: return null
+        if (current.model.id != entry.model.id) return null
+        val instance = config.instances.find { it.id == entry.providerInstanceId } ?: return null
+        return instance to entry
+    }
+
+    private fun regionKeyOf(instance: ProviderInstance): String {
+        val base = instance.customBaseURL?.trim().orEmpty()
+        if (base.isEmpty()) return "default"
+        return runCatching {
+            java.net.URI(if (base.contains("://")) base else "https://$base").host
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "custom"
+    }
+
+    private fun protocolKeyOf(instance: ProviderInstance): String = when (instance.providerType) {
+        com.openminis.app.data.model.ProviderType.anthropic -> "anthropic"
+        com.openminis.app.data.model.ProviderType.gemini -> "gemini"
+        else -> if (instance.useResponsesAPI) "responses" else "chat"
+    }
+
+    /**
      * Board 11: a fallback candidate must be able to serve THIS request.
      * `ProviderWireContract.preflight()` refuses a model that explicitly
      * declared it cannot (e.g. a text-only model for a screenshot-bearing
      * turn), and warns — without silently assuming — when the capability is
      * UNKNOWN. The default shape only asserts tools, which every agent turn
      * needs; callers may pass the real shape.
+     *
+     * The final order also passes through `ProviderDegradationPlan`: a model,
+     * vendor, region, protocol or business route whose breaker is open is not
+     * retried in this pass.
      */
     private fun buildFallbackProviders(
         primaryProvider: LLMProvider,
@@ -4242,7 +4300,7 @@ class ChatViewModel(
             ?: members.indexOfFirst { entryId ->
                 config.modelEntries.find { it.id == entryId }?.model?.id == primaryProvider.model.id
             }
-        val result = mutableListOf<FallbackCandidate>()
+        val result = mutableListOf<Pair<FallbackCandidate, com.openminis.app.provider.contract.ProviderDegradationPlan.Candidate>>()
         for (offset in 1 until members.size) {
             val idx = if (currentIdx >= 0) (currentIdx + offset) % members.size else offset
             val entryId = members[idx]
@@ -4290,9 +4348,28 @@ class ChatViewModel(
             )
             AppLogger.info(TAG, accountGuard.admissionLine(quotaAdmission))
             if (!quotaAdmission.admitted) continue
-            result.add(FallbackCandidate(provider = p, entryId = entry.id))
+            result.add(FallbackCandidate(provider = p, entryId = entry.id) to
+                com.openminis.app.provider.contract.ProviderDegradationPlan.Candidate(
+                    id = entry.id,
+                    modelKey = entry.model.provider + "/" + entry.model.id,
+                    vendorKey = entry.model.provider,
+                    regionKey = regionKeyOf(instance),
+                    protocolKey = protocolKeyOf(instance),
+                    businessKey = instance.providerType.name,
+                ))
         }
-        return result
+        // Board 11: a vendor / region / protocol / business breaker that is
+        // open must not receive the same fallback pass. The plan only filters
+        // and, while the primary vendor is open, puts another vendor first;
+        // a healthy group order is never reordered.
+        val degradation = com.openminis.app.provider.contract.ProviderDegradationPlan
+        val plan = degradation.allowOneProbe(
+            degradation.plan(result.map { it.second }, primaryProvider.model.provider),
+            result.map { it.second },
+        )
+        AppLogger.info(TAG, degradation.line(plan))
+        val byId = result.associateBy { it.second.id }
+        return plan.ordered.mapNotNull { byId[it.id]?.first }
     }
 
     private fun providerIdentity(entryId: String?): ProviderAvailability.Identity? {
@@ -7778,6 +7855,13 @@ class ChatViewModel(
                             lastFlushedLen = 0
                             lastFileToolInputMs = 0L
                             lastOtherToolInputMs = 0L
+                            if (isRateLimit) {
+                                rotateProviderKey(
+                                    currentProvider,
+                                    com.openminis.app.provider.contract.ApiKeyPool.Failure.RATE_LIMIT,
+                                    (actual as? LLMError)?.retryAfterHintMs,
+                                )?.let { currentProvider = it }
+                            }
                             continue
                         }
                         _autoRetryAttempt.value = 0
@@ -7867,6 +7951,37 @@ class ChatViewModel(
                             retryAfterMs = (actual as? LLMError)?.retryAfterHintMs,
                         )
                         AppLogger.info(TAG, resilience.line(observed))
+                        // The same failure is also a fact about the vendor,
+                        // endpoint region, wire protocol and business route.
+                        // Recording all five dimensions is what lets a later
+                        // fallback pass avoid a saturated vendor instead of
+                        // walking into it model by model.
+                        activeInstanceAndEntry(currentProvider)?.let { (inst, _) ->
+                            val hint = (actual as? LLMError)?.retryAfterHintMs
+                            val vendor = currentProvider.model.provider
+                            ProviderDegradationPlan.observe(
+                                ProviderDegradationPlan.Dimension.VENDOR, vendor, failureOutcome, hint,
+                            )
+                            ProviderDegradationPlan.observe(
+                                ProviderDegradationPlan.Dimension.PROTOCOL, protocolKeyOf(inst), failureOutcome, hint,
+                            )
+                            ProviderDegradationPlan.observe(
+                                ProviderDegradationPlan.Dimension.REGION, regionKeyOf(inst), failureOutcome, hint,
+                            )
+                            ProviderDegradationPlan.observe(
+                                ProviderDegradationPlan.Dimension.BUSINESS, inst.providerType.name, failureOutcome, hint,
+                            )
+                        }
+                        // A 401 disables this key in the pool so the next
+                        // attempt (or the next turn) picks another one instead
+                        // of replaying a credential the server rejected.
+                        if (actual is LLMError.InvalidApiKey) {
+                            rotateProviderKey(
+                                currentProvider,
+                                com.openminis.app.provider.contract.ApiKeyPool.Failure.AUTH,
+                                null,
+                            )?.let { currentProvider = it }
+                        }
                         val breaker = resilience.decide(providerKey)
                         AppLogger.info(TAG, resilience.line(breaker))
                         val shouldFallback = !isDirectEntryOverflow && (isRateLimit || is5xx || isFallbackableError ||

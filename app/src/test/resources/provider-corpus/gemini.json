@@ -1,0 +1,19 @@
+{
+  "wire": "GEMINI",
+  "source": "candidates[0].finishReason + usageMetadata",
+  "usage": {
+    "promptTokenCount": 120,
+    "cachedContentTokenCount": 20,
+    "candidatesTokenCount": 40,
+    "thoughtsTokenCount": 10
+  },
+  "expected": {
+    "input": 100,
+    "output": 50,
+    "cache_read": 20,
+    "cache_write": null,
+    "reasoning": 10,
+    "context": 120
+  },
+  "finish": { "provider": "STOP", "path": "candidates[0].finishReason", "normalized": "STOP" }
+}

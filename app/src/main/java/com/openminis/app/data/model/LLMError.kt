@@ -9,7 +9,8 @@ sealed class LLMError(message: String, cause: Throwable? = null) : Exception(mes
         val retryAfterMs: Long? = null,
     ) : LLMError("Provider error: $detail")
     class DecodingError(cause: Throwable) : LLMError("Decoding error: ${cause.message}", cause)
-    class RateLimited(val retryAfterMs: Long? = null) : LLMError("Rate limited — please try again later")
+    class RateLimited(val retryAfterMs: Long? = null, val detail: String = "") :
+        LLMError(if (detail.isBlank()) "Rate limited — please try again later" else "Rate limited: $detail")
     class TransientError(
         val detail: String,
         val httpStatus: Int? = null,

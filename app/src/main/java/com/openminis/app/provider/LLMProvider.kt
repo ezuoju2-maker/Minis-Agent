@@ -6,7 +6,9 @@ import com.openminis.app.data.model.LLMMessage
 import com.openminis.app.data.model.LLMModel
 import com.openminis.app.data.model.LLMResponse
 import com.openminis.app.data.model.LLMStreamChunk
+import com.openminis.app.data.model.LLMUsage
 import com.openminis.app.data.model.ThinkingLevel
+import com.openminis.app.provider.contract.ProviderSloMonitor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -49,7 +51,7 @@ interface LLMProvider {
     ): Flow<LLMStreamChunk> = streamMessageClamped(
         messages, systemPrompt, maxTokens, temperature, imageParts, tools,
         clampThinkingLevel(thinkingLevel),
-    )
+    ).trackProviderSlo(name, model.id)
 
     suspend fun sendMessageClamped(
         messages: List<LLMMessage>,
@@ -106,8 +108,7 @@ fun Flow<LLMStreamChunk>.failOnSilentEmptyCompletion(providerName: String): Flow
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
-fun <T> Flow<T>.withIdleTimeout(
-    idleMs: Long,
+fun <T> Flow<T>.withIdleTimeout(    idleMs: Long,
     onTimeout: (Long) -> Unit,
 ): Flow<T> = flow {
     coroutineScope {
@@ -127,4 +128,67 @@ fun <T> Flow<T>.withIdleTimeout(
             emit(result.getOrThrow())
         }
     }
+}
+
+/**
+ * Every provider stream funnels through here, so the SLO window sees all
+ * adapters without each adapter knowing about it. TTFT is the first
+ * content-bearing chunk, not the first SSE byte: keep-alive frames are not
+ * tokens and must not make a hung endpoint look fast.
+ */
+private fun Flow<LLMStreamChunk>.trackProviderSlo(
+    providerId: String,
+    modelId: String,
+): Flow<LLMStreamChunk> = flow {
+    val startNs = System.nanoTime()
+    var firstContentNs = 0L
+    var usage: LLMUsage? = null
+    var sawFinish = false
+    try {
+        collect { chunk ->
+            if (firstContentNs == 0L && chunk.isContentBearing()) {
+                firstContentNs = System.nanoTime()
+            }
+            when (chunk) {
+                is LLMStreamChunk.Usage -> usage = chunk.usage
+                is LLMStreamChunk.Finished -> sawFinish = true
+                else -> {}
+            }
+            emit(chunk)
+        }
+        val endNs = System.nanoTime()
+        ProviderSloMonitor.record(
+            providerId = "$providerId/$modelId",
+            ttftMs = ((if (firstContentNs == 0L) endNs else firstContentNs) - startNs) / 1_000_000,
+            totalMs = (endNs - startNs) / 1_000_000,
+            success = sawFinish,
+            inputTokens = usage?.inputTokens ?: 0,
+            outputTokens = usage?.outputTokens ?: 0,
+            cachedInputTokens = usage?.cacheReadInputTokens ?: 0,
+        )
+    } catch (t: Throwable) {
+        val endNs = System.nanoTime()
+        ProviderSloMonitor.record(
+            providerId = "$providerId/$modelId",
+            ttftMs = ((if (firstContentNs == 0L) endNs else firstContentNs) - startNs) / 1_000_000,
+            totalMs = (endNs - startNs) / 1_000_000,
+            success = false,
+            inputTokens = usage?.inputTokens ?: 0,
+            outputTokens = usage?.outputTokens ?: 0,
+            cachedInputTokens = usage?.cacheReadInputTokens ?: 0,
+            errorClass = t.javaClass.simpleName,
+        )
+        throw t
+    }
+}
+
+private fun LLMStreamChunk.isContentBearing(): Boolean = when (this) {
+    is LLMStreamChunk.Text -> text.isNotEmpty()
+    is LLMStreamChunk.ThinkingDelta -> text.isNotEmpty()
+    is LLMStreamChunk.ReasoningContent -> content.isNotEmpty()
+    is LLMStreamChunk.ToolUseStart,
+    is LLMStreamChunk.ToolInputDelta,
+    is LLMStreamChunk.ToolCallComplete,
+    is LLMStreamChunk.MediaAttachment -> true
+    else -> false
 }

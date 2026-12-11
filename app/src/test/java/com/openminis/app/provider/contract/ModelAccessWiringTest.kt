@@ -15,12 +15,12 @@ class ModelAccessWiringTest {
 
     // ---- capability contract ------------------------------------------------
 
-    @Test fun `there are 20 capabilities with 12 provided 2 partial and 6 absent`() {
+    @Test fun `there are 20 capabilities with 15 provided 4 partial and 1 absent`() {
         val (p, part, a) = M.counts()
         assertEquals(20, M.GAPS.size)
-        assertEquals(12, p)
-        assertEquals(2, part)
-        assertEquals(6, a)
+        assertEquals(15, p)
+        assertEquals(4, part)
+        assertEquals(1, a)
         assertEquals(20, p + part + a)
     }
 
@@ -59,15 +59,17 @@ class ModelAccessWiringTest {
         assertEquals(S.PARTIAL, M.status(G.PROVIDER_RESILIENCE_FAILOVER))
     }
 
-    @Test fun `the six structural gaps stay absent`() {
+    @Test fun `the recheck closes five gaps and leaves pricing absent`() {
         for (g in listOf(
-            G.API_KEY_POOL_ROTATION, G.MULTI_DIMENSION_FALLBACK,
-            G.WIRE_LEVEL_GOLDEN_CORPUS, G.PER_PROVIDER_P95_SLO_ALERTING,
-            G.DETACHED_PRICING_GOVERNANCE, G.STREAM_ERROR_FULL_PARITY,
+            G.API_KEY_POOL_ROTATION, G.MULTI_DIMENSION_FALLBACK, G.STREAM_ERROR_FULL_PARITY,
         )) {
-            assertEquals("$g", S.ABSENT, M.status(g))
+            assertEquals("$g", S.PROVIDED, M.status(g))
         }
-        assertEquals(6, M.absent().size)
+        for (g in listOf(G.WIRE_LEVEL_GOLDEN_CORPUS, G.PER_PROVIDER_P95_SLO_ALERTING)) {
+            assertEquals("$g", S.PARTIAL, M.status(g))
+        }
+        assertEquals(S.ABSENT, M.status(G.DETACHED_PRICING_GOVERNANCE))
+        assertEquals(1, M.absent().size)
     }
 
     @Test fun `preflight evidence admits it is still declarative`() {
@@ -83,31 +85,33 @@ class ModelAccessWiringTest {
         val f = M.BY_GAP.getValue(G.PROVIDER_RESILIENCE_FAILOVER)
         assertTrue(f.evidence.contains("HALF_OPEN"))
         assertTrue(f.evidence.contains("correlated"))
-        assertTrue(f.residual.contains("no key pool"))
         assertTrue(f.residual.contains("in memory"))
+        assertTrue(f.residual.contains("no external recovery anchor"))
         assertTrue(f.evidence.contains("FAIL_FAST"))
     }
 
-    @Test fun `three ABSENT rows are the repo own Known gaps`() {
+    @Test fun `the remaining gaps keep their evidence honest`() {
         assertTrue(M.BY_GAP.getValue(G.WIRE_LEVEL_GOLDEN_CORPUS).evidence
-            .contains("No wire-level golden corpus"))
+            .contains("four-dialect corpus"))
         assertTrue(M.BY_GAP.getValue(G.STREAM_ERROR_FULL_PARITY).evidence
             .contains("response.failed"))
         assertTrue(M.BY_GAP.getValue(G.STREAM_ERROR_FULL_PARITY).residual
-            .contains("does NOT rewire the SSE parsers"))
+            .contains("cannot invent one"))
         assertTrue(M.BY_GAP.getValue(G.DETACHED_PRICING_GOVERNANCE).evidence
             .contains("a stale dollar figure is worse than no figure"))
     }
 
-    @Test fun `the key pool gap is a repo wide zero hit`() {
+    @Test fun `the key pool has a selector and a health record`() {
         val f = M.BY_GAP.getValue(G.API_KEY_POOL_ROTATION)
-        assertTrue(f.evidence.contains("0 hits"))
-        assertTrue(f.residual.contains("llm-keyrot"))
+        assertTrue(f.evidence.contains("ApiKeyPool"))
+        assertTrue(f.evidence.contains("weighted round-robin"))
+        assertTrue(f.residual.contains("weights have no UI"))
     }
 
-    @Test fun `the five dimension gap names every missing dimension`() {
+    @Test fun `the degradation plan names all five dimensions`() {
         val f = M.BY_GAP.getValue(G.MULTI_DIMENSION_FALLBACK)
-        assertTrue(f.evidence.contains("vendor-, region-, protocol- or business-level"))
+        assertTrue(f.evidence.contains("MODEL / VENDOR / REGION / PROTOCOL / BUSINESS"))
+        assertTrue(f.residual.contains("geo-routing"))
     }
 
     @Test fun `required gates are derived from the missing capabilities`() {
@@ -123,15 +127,13 @@ class ModelAccessWiringTest {
             "provider_circuit_breaker", "three_state_breaker",
             "correlated_failure_detection", "fail_fast", "cooldown_respects_retry_after",
             "half_open_probe", "reapprove_path", "resilience_audit_line",
-            "key_pool_gap", "five_dimension_fallback_gap", "wire_golden_corpus_gap",
-            "p95_slo_gap", "cost_per_success_gap", "cache_hit_alert_gap",
-            "error_diversity_alert_gap", "detached_pricing_gap", "governance_anchor_gap",
-            "stream_error_parity_gap", "classify_stream_error", "in_memory_breaker_gap",
+            "wire_golden_corpus_gap", "cost_per_success_gap",
+            "detached_pricing_gap", "governance_anchor_gap", "in_memory_breaker_gap",
         )) {
             assertTrue("missing derived gate $g", gates.contains(g))
         }
         assertEquals(gates.size, gates.toSet().size)
-        assertEquals(42, gates.size)
+        assertEquals(35, gates.size)
     }
 
     @Test fun `the contract line is parseable NDJSON and never claims a boundary`() {
@@ -144,12 +146,12 @@ class ModelAccessWiringTest {
         assertEquals(3, j.getInt("max_retries"))
         assertEquals(128_000, j.getInt("context_window_fallback"))
         assertEquals(20, j.getInt("capabilities"))
-        assertEquals(12, j.getInt("provided"))
-        assertEquals(2, j.getInt("partial"))
-        assertEquals(6, j.getInt("absent"))
-        assertEquals(42, j.getInt("required_gates"))
+        assertEquals(15, j.getInt("provided"))
+        assertEquals(4, j.getInt("partial"))
+        assertEquals(1, j.getInt("absent"))
+        assertEquals(35, j.getInt("required_gates"))
         assertFalse(j.getBoolean("security_boundary"))
-        assertTrue(j.getString("absent_names").contains("api_key_pool_rotation"))
+        assertTrue(j.getString("absent_names").contains("detached_pricing_governance"))
         assertFalse(j.toString().contains("\n"))
     }
 

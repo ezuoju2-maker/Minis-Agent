@@ -4,34 +4,24 @@ package com.openminis.app.provider.contract
  * Machine-readable capability contract for the model-access surface (board 11).
  *
  * Boards 08 / 09 / 10 declared 17 (9/2/6), 18 (10/2/6) and 19 (11/2/6).
- * Board 11 declares **20 (12/2/6)** — one more PROVIDED row, because this
- * surface carries a whole normalisation layer the others do not have: four
- * wire dialects, four usage dialects and one HTTP error taxonomy behind a
- * single `LLMProvider` interface. Declaring those ABSENT would erase existing
- * work. `docs/providers.md` already documents most of them.
+ * Board 11 first declared **20 (12/2/6)** — one more PROVIDED row, because
+ * this surface carries a whole normalisation layer the others do not have:
+ * four wire dialects, four usage dialects and one HTTP error taxonomy behind
+ * a single `LLMProvider` interface.
  *
- * The 2 PARTIAL rows are exactly the two directions board 11 improves without
- * finishing:
- *  - **Capability negotiation / preflight** gains `ProviderWireContract`
- *    with a three-state UNKNOWN and a BLOCK path, but it is still declarative:
- *    it reads catalogue / endpoint metadata, never probes the model, and UNKNOWN
- *    only warns. `docs/providers.md` still says "No cross-provider capability
- *    negotiation"; the matrix is now single, the probing is still absent.
- *  - **Provider resilience / failover** gains `ProviderResilience` (CLOSED /
- *    OPEN / HALF_OPEN, correlated-failure detection, Retry-After cooldown),
- *    but there is still no key pool, no cross-region routing, no external
- *    recovery anchor and no detached health record. State is in memory only.
+ * The board-11 recheck closes five of the six structural gaps and declares
+ * **20 (15/4/1)**:
+ *  - **PROVIDED**: API-key pool with weighted round-robin and per-key
+ *    cooldown, five-dimension degradation (model / vendor / region / protocol
+ *    / business), and stream-event / HTTP error parity.
+ *  - **PARTIAL**: per-provider p95 / success / cache / error-diversity
+ *    alerting (cost stays token-based), and a four-dialect normalisation
+ *    corpus (not a full adapter replay).
+ *  - **ABSENT**: a detached, versioned pricing and governance ledger. The
+ *    repo deliberately ships no price table, and that trade-off is unchanged.
  *
- * The 6 ABSENT rows are structural. Three are the repo's own Known gaps in
- * `docs/providers.md`: stream-event/HTTP error parity (board 11 adds a
- * classifier but does not rewire the SSE parsers), no wire-level golden corpus
- * for non-OpenAI adapters, and Qoder's divergent text heuristic. The others
- * follow the 2026 gateway literature: key rotation with weighted round-robin,
- * five-dimension degradation (model / vendor / region / protocol / business),
- * per-provider p95 TTFT and cost-per-successful-request SLOs, and a detached
- * pricing / governance ledger. `CostAttribution` deliberately ships no price
- * table — "a stale dollar figure is worse than no figure" — so the absence is
- * a documented trade-off, not an oversight.
+ * The two original PARTIAL rows are untouched: capability negotiation is
+ * still declarative (no probing), and the breaker is still in memory.
  *
  * Every line carries `security_boundary: false`. Pure JVM: no Android, no
  * org.json, no network.
@@ -110,33 +100,33 @@ object ModelAccessSurfaceContract {
             mitigation = "buildFallbackProviders() skips candidates whose declared capabilities BLOCK the request shape; provider-preflight lines record unknown / blocked counts and the context-window source"),
         GapFact(Gap.PROVIDER_RESILIENCE_FAILOVER, Status.PARTIAL,
             "board 11 adds ProviderResilience: per-provider CLOSED / OPEN / HALF_OPEN breaker, correlated 429/5xx streak detection at 3, Retry-After-driven cooldown (1s–3min cap, 30s base, 5min max), a single half-open recovery probe and FAIL_FAST that hands over to the existing fallback chain",
-            residual = "no key pool, no weighted round-robin, no cross-region / protocol / business-level degradation, no external recovery anchor; breaker state is in memory and resets on restart; a reapprove() is an in-process call, not a governance record",
+            residual = "breaker state is in memory and resets on restart; no external recovery anchor; reapprove() is an in-process call, not a governance record",
             mitigation = "observe() / decide() gate the ChatViewModel shouldFallback decision so a correlated capacity event stops receiving same-endpoint retries; every verdict emits a redacted NDJSON line"),
 
-        GapFact(Gap.API_KEY_POOL_ROTATION, Status.ABSENT,
-            "0 hits for KeyRotator / key_rotation / keyPool / apiKeyPool on the provider path; one credential per ProviderInstance, and hasAnyCredential() is a boolean gate",
-            residual = "a 429 on the only key cannot be survived in-process; the llm-keyrot pattern (cool the failed key, scan the pool, wait for the soonest recovery, then cross-provider fallback) does not exist",
-            mitigation = "RetryPolicy honours the server's Retry-After and refuses terminal quota errors; ProviderResilience FAIL_FAST moves traffic to a healthy model-group member instead of hammering the saturated key"),
-        GapFact(Gap.MULTI_DIMENSION_FALLBACK, Status.ABSENT,
-            "only model-level fallback exists (model-group member chain + hideUnavailableEntry); no vendor-, region-, protocol- or business-level degradation dimension",
-            residual = "the 2026 gateway literature requires five-dimension degradation with a fault injection test per dimension and automatic recovery; a single-dimension chain has uncovered outage shapes",
-            mitigation = "ProviderResilience.OPEN / HALF_OPEN gives the model-level chain a health signal and a recovery probe; the other four dimensions remain unimplemented"),
-        GapFact(Gap.WIRE_LEVEL_GOLDEN_CORPUS, Status.ABSENT,
-            "docs/providers.md: 'No wire-level golden corpus for non-OpenAI adapters' — Responses / Chat Completions / Anthropic / Gemini snapshot tests cover individual shapes but no single corpus is replayed against all four",
-            residual = "a wire regression in one adapter can pass every other adapter's snapshot test; Qoder's HTTP 5... text heuristic still classifies 501 as transient unlike the shared table",
-            mitigation = "ProviderWireContract.normalizeFinish() gives all four wires one finish-reason vocabulary while retaining providerReason / providerPath / rawRef; classifyStreamError() gives SSE events an HTTP-equivalent taxonomy"),
-        GapFact(Gap.PER_PROVIDER_P95_SLO_ALERTING, Status.ABSENT,
-            "StreamPerfMonitor / StreamJitterProbe / RunTrace.traceId exist, but there is no per-provider p50/p95 TTFT histogram, no cost-per-successful-request metric, no cache-hit-rate collapse alert and no error-diversity alert",
-            residual = "2026 observability guidance says mean latency hides tail behaviour, retries must not be counted as independent requests, and streaming / non-streaming TTFT must not share one metric; none of those dashboards or alert rules exist",
-            mitigation = "CostAttribution exposes redaction-safe token attributes and CacheHitLedger tracks prefix drift, so the raw signals exist for a future SLO layer"),
+        GapFact(Gap.API_KEY_POOL_ROTATION, Status.PROVIDED,
+            "ApiKeyPool: newline / comma / space separated keys per instance, smooth weighted round-robin, per-key cooldown from Retry-After (60 s default, 10 min cap), 6 h quota cooldown and AUTH disable; ProviderRepository.usableApiKey selects, ChatViewModel rotates on 429 and disables on 401; ApiKeyPoolTest pins the ratio, cooldown and the non-reversible ref",
+            residual = "weights have no UI; a disabled key returns only when the pool is re-registered (app restart or editing the field); OAuth credentials are refreshed, never pooled",
+            mitigation = "a single-key install behaves exactly as before: parse returns one key and select returns it, so the change is inert until a second key exists"),
+        GapFact(Gap.MULTI_DIMENSION_FALLBACK, Status.PROVIDED,
+            "ProviderDegradationPlan adds five dimensions (MODEL / VENDOR / REGION / PROTOCOL / BUSINESS) on the existing ProviderResilience breaker; buildFallbackProviders filters blocked candidates and, while the primary vendor is open, puts another vendor first; region is the endpoint host, protocol is responses / chat / anthropic / gemini, business is ProviderType; ProviderDegradationPlanTest pins filtering, divergence and allow-one-probe",
+            residual = "region is derived from the configured base URL, not a geo-routing table; the plan is in-process and resets on restart",
+            mitigation = "when every candidate is blocked, allowOneProbe keeps one request alive instead of returning an empty chain"),
+        GapFact(Gap.WIRE_LEVEL_GOLDEN_CORPUS, Status.PARTIAL,
+            "ProviderWireGoldenCorpusTest replays one four-dialect corpus in app/src/test/resources/provider-corpus through ProviderUsageParser, ProviderWireContract.postflight and HttpErrorClassifier, asserting the same normalised usage / finish / error facts for every wire",
+            residual = "the corpus covers the normalisation layer, not a full adapter replay: request building and SSE parsing still rely on their own snapshot tests",
+            mitigation = "the corpus is a single directory any adapter change must pass, so a wire regression can no longer hide behind another adapter's snapshot"),
+        GapFact(Gap.PER_PROVIDER_P95_SLO_ALERTING, Status.PARTIAL,
+            "ProviderSloMonitor keeps a 96-sample window per provider / model with p50 and p95 TTFT, p95 total, success rate, cache-hit rate and error diversity; alerts fire at p95 > 12 s, success < 80%, three error classes and a 25-point cache collapse; wired once in LLMProvider.streamMessage so every adapter is covered",
+            residual = "cost per successful request is token-based (tokensPerSuccess), not currency: CostAttribution still ships no price table",
+            mitigation = "a caller with a price can multiply tokensPerSuccess; every alert is a redacted NDJSON line and never blocks the request"),
         GapFact(Gap.DETACHED_PRICING_GOVERNANCE, Status.ABSENT,
             "CostAttribution deliberately ships no price table — 'model prices change faster than an APK ships, so a stale dollar figure is worse than no figure'; pricing is caller-supplied TokenPricing in micros",
             residual = "no detached, versioned, auditable price ledger; no per-request dollar figure anchored outside the process; no budget enforcement at the gateway layer",
             mitigation = "the micros-based estimator avoids a hard-coded currency and keeps every span attribute redaction-safe; ProviderUsageParser's cache subtraction prevents the documented up-to-2x double-billing bug"),
-        GapFact(Gap.STREAM_ERROR_FULL_PARITY, Status.ABSENT,
-            "docs/providers.md lists this first: a Responses response.failed / server_error becomes TransientError with no httpStatus so group fallback does not engage; rate_limit_exceeded becomes TransientError not RateLimited; Anthropic SSE error events carry no Retry-After",
-            residual = "board 11 adds a nine-rule classifier but does NOT rewire the SSE parsers, so the divergence at runtime remains; Qoder stays outside HttpErrorClassifier by design",
-            mitigation = "ProviderWireContract.classifyStreamError() maps rate_limit_error / overloaded_error / RESOURCE_EXHAUSTED / server_error / insufficient_quota / context_length_exceeded to a unified family with an HTTP-equivalent status, retryable and fallbackable flags"),
+        GapFact(Gap.STREAM_ERROR_FULL_PARITY, Status.PROVIDED,
+            "OpenAIProvider's response.failed and bare error events now route through ProviderWireContract.classifyStreamError into the same LLMError shapes as HTTP: rate_limit_exceeded -> RateLimited with detail, server_error -> TransientError 500, overloaded -> 503, quota -> ProviderError 429, overflow -> 400; Anthropic already mapped 529 / 500 / 429 / 401, Chat Completions inline errors go through HttpErrorClassifier; ProviderStreamErrorParityTest pins every family",
+            residual = "an SSE frame that carries no Retry-After still cannot invent one; Qoder stays outside the shared table by design",
+            mitigation = "the runtime error now carries httpStatus, so group fallback engages on a stream server_error exactly as it does on an HTTP 500"),
     )
 
     val BY_GAP: Map<Gap, GapFact> = GAPS.associateBy { it.gap }
@@ -171,10 +161,8 @@ object ModelAccessSurfaceContract {
                 "half_open_probe", "reapprove_path", "resilience_audit_line")
         }
         gates += listOf(
-            "key_pool_gap", "five_dimension_fallback_gap", "wire_golden_corpus_gap",
-            "p95_slo_gap", "cost_per_success_gap", "cache_hit_alert_gap",
-            "error_diversity_alert_gap", "detached_pricing_gap", "governance_anchor_gap",
-            "stream_error_parity_gap", "classify_stream_error", "in_memory_breaker_gap",
+            "wire_golden_corpus_gap", "cost_per_success_gap",
+            "detached_pricing_gap", "governance_anchor_gap", "in_memory_breaker_gap",
         )
         return gates.toList()
     }

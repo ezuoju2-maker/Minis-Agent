@@ -1,0 +1,19 @@
+{
+  "wire": "CHAT_COMPLETIONS",
+  "source": "POST /v1/chat/completions response.usage + choices[0].finish_reason",
+  "usage": {
+    "prompt_tokens": 120,
+    "completion_tokens": 50,
+    "prompt_tokens_details": { "cached_tokens": 20 },
+    "completion_tokens_details": { "reasoning_tokens": 10 }
+  },
+  "expected": {
+    "input": 100,
+    "output": 50,
+    "cache_read": 20,
+    "cache_write": null,
+    "reasoning": 10,
+    "context": 120
+  },
+  "finish": { "provider": "tool_calls", "path": "choices[0].finish_reason", "normalized": "TOOL_CALLS" }
+}

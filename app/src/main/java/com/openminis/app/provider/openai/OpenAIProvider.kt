@@ -704,21 +704,19 @@ class OpenAIProvider private constructor(
                                 send(LLMStreamChunk.ToolCallComplete(combined, acc.name, args))
                             }
                         }
-                        type == "response.failed" -> {
-                            val resp = event.optJSONObject("response")
-                            val err = resp?.optJSONObject("error")
-                            val code = err?.optString("code")?.takeIf { it.isNotEmpty() } ?: "unknown"
-                            val message = err?.optString("message")?.takeIf { it.isNotEmpty() }
-                                ?: "response.failed with no error detail"
+                        type == "response.failed", type == "error" -> {
+                            val err = streamErrorOf(event)
                             com.openminis.app.logging.AppLogger.error(
                                 "OpenAIProvider",
-                                "Responses API response.failed — code=$code message=$message"
+                                "Responses API $type — code=${err.first} message=${err.second}"
                             )
-                            if (code == "server_error" || code == "rate_limit_exceeded") {
-                                throw LLMError.TransientError("[$code] $message")
-                            }
-                            val status = if (code == "context_length_exceeded") 400 else null
-                            throw LLMError.ProviderError("[$code] $message", httpStatus = status)
+                            // Board 11: a stream-event failure must produce the
+                            // same LLMError shape as the equivalent HTTP status.
+                            // A bare TransientError with no httpStatus was why a
+                            // response.failed/server_error never engaged group
+                            // fallback while an HTTP 500 did.
+                            throw com.openminis.app.provider.StreamErrorMapper
+                                .toError(err.first, err.second)
                         }
                         type == "response.incomplete" -> {
                             val reason = event.optJSONObject("response")
@@ -2352,6 +2350,30 @@ class OpenAIProvider private constructor(
             wire = HttpErrorClassifier.Wire.OPENAI,
             detail = httpErrorMessage(statusCode, body),
         )
+
+    /**
+     * Responses emits two shapes for a failed turn: `response.failed` with
+     * `response.error{code,message}`, and a bare `error` event with top-level
+     * `code` / `message`. Both carry the same vendor code, so read them once.
+     */
+    private fun streamErrorOf(event: JSONObject): Pair<String, String> {
+        val nested = event.optJSONObject("response")?.optJSONObject("error")
+            ?: event.optJSONObject("error")
+        val code = nested?.optString("code", "")?.takeIf { it.isNotEmpty() }
+            ?: nested?.optString("type", "")?.takeIf { it.isNotEmpty() }
+            ?: event.optString("code", "").takeIf { it.isNotEmpty() }
+            ?: "unknown"
+        val message = nested?.optString("message", "")?.takeIf { it.isNotEmpty() }
+            ?: event.optString("message", "")?.takeIf { it.isNotEmpty() }
+            ?: "stream error event with no detail"
+        return code to message
+    }
+
+    /**
+     * Board 11 parity: an SSE failure becomes the same LLMError a matching
+     * HTTP status would produce. The mapping lives in StreamErrorMapper so the
+     * anchor test can pin it without an HTTP server.
+     */
 
 
     private fun mapError(error: Throwable): LLMError {

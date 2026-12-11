@@ -2085,8 +2085,39 @@ class ProviderRepository(private val context: Context) {
         return encryptedPrefs.getString("apikey_$instanceId", null)
     }
 
-    fun usableApiKey(instance: ProviderInstance): String? =
-        loadApiKey(instance.id) ?: if (instance.allowsEmptyAPIKey) "" else null
+    fun usableApiKey(instance: ProviderInstance): String? {
+        val raw = loadApiKey(instance.id) ?: return if (instance.allowsEmptyAPIKey) "" else null
+        if (instance.credentialType != ProviderCredential.apiKey) return raw
+        val keys = com.openminis.app.provider.contract.ApiKeyPool.parse(raw)
+        if (keys.size <= 1) return raw
+        com.openminis.app.provider.contract.ApiKeyPool.register(instance.id, keys)
+        return com.openminis.app.provider.contract.ApiKeyPool
+            .select(instance.id, allowCoolingFallback = true)
+            ?: keys.first()
+    }
+
+    /**
+     * Board 11: take the current key out of rotation after a key-level
+     * failure and return the next healthy one. Null means the instance has a
+     * single key or every key is cooling — the caller keeps the existing
+     * provider and lets the model-group fallback do its job.
+     *
+     * Only API-key credentials are pooled. An OAuth token is refreshed, not
+     * rotated; treating a 401 on an OAuth wire as "try the next key" would
+     * mask a re-login requirement.
+     */
+    fun rotateApiKeyAfterFailure(
+        instance: ProviderInstance,
+        failure: com.openminis.app.provider.contract.ApiKeyPool.Failure,
+        retryAfterMs: Long?,
+    ): String? {
+        if (instance.credentialType != ProviderCredential.apiKey) return null
+        val keys = com.openminis.app.provider.contract.ApiKeyPool.parse(loadApiKey(instance.id))
+        if (keys.size < 2) return null
+        com.openminis.app.provider.contract.ApiKeyPool.register(instance.id, keys)
+        com.openminis.app.provider.contract.ApiKeyPool.reportLastFailure(instance.id, failure, retryAfterMs)
+        return com.openminis.app.provider.contract.ApiKeyPool.select(instance.id)
+    }
 
     suspend fun requestCredential(instance: ProviderInstance): String? {
         var apiKey = usableApiKey(instance) ?: if (hasAnyCredential(instance)) "" else return null

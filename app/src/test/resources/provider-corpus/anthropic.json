@@ -1,0 +1,19 @@
+{
+  "wire": "ANTHROPIC",
+  "source": "message_delta.usage + message_delta.delta.stop_reason",
+  "usage": {
+    "input_tokens": 100,
+    "cache_creation_input_tokens": 30,
+    "cache_read_input_tokens": 20,
+    "output_tokens": 50
+  },
+  "expected": {
+    "input": 100,
+    "output": 50,
+    "cache_read": 20,
+    "cache_write": 30,
+    "reasoning": null,
+    "context": 100
+  },
+  "finish": { "provider": "end_turn", "path": "delta.stop_reason", "normalized": "STOP" }
+}

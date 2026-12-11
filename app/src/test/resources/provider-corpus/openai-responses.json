@@ -1,0 +1,19 @@
+{
+  "wire": "RESPONSES",
+  "source": "response.completed response.usage + status/incomplete_details",
+  "usage": {
+    "input_tokens": 120,
+    "output_tokens": 50,
+    "input_tokens_details": { "cached_tokens": 20 },
+    "output_tokens_details": { "reasoning_tokens": 10 }
+  },
+  "expected": {
+    "input": 100,
+    "output": 50,
+    "cache_read": 20,
+    "cache_write": null,
+    "reasoning": 10,
+    "context": 120
+  },
+  "finish": { "provider": "max_output_tokens", "path": "response.incomplete_details.reason", "normalized": "LENGTH" }
+}
