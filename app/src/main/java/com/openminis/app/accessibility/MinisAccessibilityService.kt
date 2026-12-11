@@ -1,15 +1,19 @@
 package com.openminis.app.accessibility
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.accessibilityservice.GestureDescription
 import android.graphics.Bitmap
 import android.graphics.ColorSpace
 import android.graphics.Path
+import android.graphics.Rect
 import android.hardware.HardwareBuffer
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -17,10 +21,14 @@ import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.annotation.RequiresApi
+import com.openminis.app.devicecontrol.A11yHealthMonitor
+import com.openminis.app.devicecontrol.NodeRef
+import com.openminis.app.devicecontrol.TreeFingerprint
 import com.openminis.app.logging.AppLogger
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.TimeUnit
 
 class MinisAccessibilityService : AccessibilityService() {
@@ -49,6 +57,8 @@ class MinisAccessibilityService : AccessibilityService() {
 
     val nodeRegistry: NodeRegistry = NodeRegistry()
 
+    private val uiChangeSeq = AtomicLong(0)
+
     override fun onCreate() {
         super.onCreate()
         _instance = this
@@ -59,6 +69,7 @@ class MinisAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         _instance = this
         AppLogger.info(TAG, "service connected (manufacturer=${android.os.Build.MANUFACTURER})")
+        A11yHealthMonitor.onServiceConnected()
         try {
             AccessibilityRecoveryManager.markGranted(this)
             AccessibilityRecoveryManager.refreshRevokedState(this)
@@ -76,6 +87,7 @@ class MinisAccessibilityService : AccessibilityService() {
             text = event.text?.joinToString(" ") { it?.toString() ?: "" }?.takeIf { it.isNotBlank() },
             timestamp = System.currentTimeMillis(),
         )
+        uiChangeSeq.incrementAndGet()
         eventRing.offer(rec)
         while (eventRing.size > EVENT_RING_CAP) eventRing.poll()
         for (listener in eventListeners) {
@@ -84,16 +96,96 @@ class MinisAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
+        A11yHealthMonitor.onTransientUnbind()
         AppLogger.info(TAG, "service interrupted")
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        A11yHealthMonitor.onTransientUnbind()
+        return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        A11yHealthMonitor.onServiceLost()
         if (_instance === this) _instance = null
         eventRing.clear()
         nodeRegistry.clear()
         eventListeners.clear()
         AppLogger.info(TAG, "service destroyed")
+    }
+
+    fun uiChangeSequence(): Long = uiChangeSeq.get()
+
+    /** A locked or sleeping device must not collect "successful" fake gestures. */
+    fun isDeviceInteractive(): Boolean {
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+            val awake = pm?.isInteractive ?: true
+            val locked = km?.isKeyguardLocked ?: false
+            awake && !locked
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    /** Every window, including the IME: the observation half of the forest. */
+    fun windowForest(): List<Map<String, Any?>> {
+        val out = ArrayList<Map<String, Any?>>()
+        try {
+            for (w in windows ?: emptyList()) {
+                out.add(mapOf(
+                    "windowId" to w.id,
+                    "type" to w.type,
+                    "focused" to w.isFocused,
+                    "active" to w.isActive,
+                    "layer" to w.layer,
+                ))
+            }
+        } catch (_: Throwable) {}
+        return out
+    }
+
+    fun treeFingerprint(): String {
+        val refs = ArrayList<NodeRef>(256)
+        for (root in rootNodes()) collectRefs(root, 0, 12, 0, refs, 256)
+        return TreeFingerprint.of(refs)
+    }
+
+    private fun collectRefs(
+        node: AccessibilityNodeInfo?,
+        depth: Int,
+        maxDepth: Int,
+        ordinal: Int,
+        out: MutableList<NodeRef>,
+        cap: Int,
+    ) {
+        if (node == null || depth > maxDepth || out.size >= cap) return
+        val rect = Rect()
+        node.getBoundsInScreen(rect)
+        var flags = 0
+        if (node.isClickable) flags = flags or 1
+        if (node.isScrollable) flags = flags or 2
+        if (node.isEditable) flags = flags or 4
+        if (node.isCheckable && node.isChecked) flags = flags or 8
+        out.add(
+            NodeRef(
+                windowType = "window-${node.windowId}",
+                windowId = node.windowId,
+                pkg = node.packageName?.toString().orEmpty(),
+                className = node.className?.toString().orEmpty(),
+                resourceId = node.viewIdResourceName.orEmpty(),
+                label = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty(),
+                structurePath = "$depth/$ordinal",
+                siblingOrdinal = ordinal,
+                bounds = "${rect.left},${rect.top},${rect.right},${rect.bottom}",
+                flags = flags,
+            ),
+        )
+        for (i in 0 until node.childCount) {
+            collectRefs(node.getChild(i), depth + 1, maxDepth, i, out, cap)
+        }
     }
 
     fun snapshotEvents(): List<RecordedEvent> = eventRing.toList()
@@ -159,6 +251,7 @@ class MinisAccessibilityService : AccessibilityService() {
     }
 
     fun dispatchSimpleGesture(path: Path, startTime: Long, durationMs: Long, timeoutMs: Long = 5000): Boolean {
+        if (!isDeviceInteractive()) return false
         val stroke = GestureDescription.StrokeDescription(path, startTime, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         val done = java.util.concurrent.CountDownLatch(1)
@@ -209,6 +302,9 @@ class MinisAccessibilityService : AccessibilityService() {
 
     @RequiresApi(Build.VERSION_CODES.R)
     fun captureScreenshot(displayId: Int = Display.DEFAULT_DISPLAY, timeoutMs: Long = 5_000): ShotResult {
+        if (!isDeviceInteractive()) {
+            return ShotResult(null, "DEVICE_NOT_INTERACTIVE", "the device is locked or asleep")
+        }
         val done = CountDownLatch(1)
         val resultRef = java.util.concurrent.atomic.AtomicReference(
             ShotResult(null, "TIMEOUT", "takeScreenshot timed out")

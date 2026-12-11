@@ -630,6 +630,96 @@ GitHub Actions（Kotlin 编译、全量 JVM 单测、evals、audit、device-smok
 
 ---
 
+## 板块 7 · 设备控制
+
+### 调研要点
+
+- 「像人一样操控」的本质是把无障碍树当作可执行的结构化动作面：`performAction(ACTION_CLICK / ACTION_SET_TEXT / ACTION_SCROLL_*)`
+  优先，`dispatchGesture` 兜手势，`takeScreenshot` 只兜无语义界面。MobileAgentBench 用 hit-test 论证坐标路线的上限：
+  按钮可触摸区常大于可见边界，命中判定只有 Android UI 系统本身算得准；视图层级的 AutoDroid（GPT-3.5，27%）在该基准上
+  不低于纯视觉的 MobileAgent（GPT-4V，26%）。来源：Android 官方 AccessibilityNodeInfo / AccessibilityService 文档、
+  MobileAgentBench arXiv 2406.08184、AutoDroid 仓库与论文。
+- 可直接移植的端侧机制：AndroidWorld Accessibility Forwarder 的多窗口 Forest + 跨帧 uniqueId + 100ms 后台采样；
+  DroidRun Portal 的交互元素索引缓存、ContentProvider 本地通道与自定义 IME；uiautomator2 的等待/重试/会话监控；
+  AndroidReality 的四类扰动失败信号（stuck loop、silent failure、interference、goal drift）；MobileAgentBench 的
+  事件+终态双信号判定。AutoDroid / DroidRun / Appium 的主机 adb 通道不满足「免 root、无电脑、无云端执行」约束，只取端侧机制。
+- PRoot 内的 Ubuntu 进程拿不到 AccessibilityService 的 Binder 句柄，主进程 Kotlin 层必须是唯一执行权威；
+  Android 13 侧载应用的「受限设置」会静默屏蔽无障碍开关，是开箱失败率最高的单点，必须做引导而非异常栈。
+- 反面清单：在 `onAccessibilityEvent` 同步遍历整树导致 ANR、对非幂等动作自动重试、只取 active window 看不见权限弹窗、
+  锁屏/FLAG_SECURE 下继续注入产生假成功、把 UI 树原文不加隔离拼进模型提示。完整 11 章、12 维标尺、E1–E14 真机例外及
+  20 条可核查来源见 `docs/research/device-control-top-tier-research.md`，基准数据见 `docs/research/device-control-benchmarks.csv`。
+
+### 现状清单（改动前，读源码核实）
+
+已有并写入 `main`：`MinisAccessibilityService`（317 行，多窗口 `rootNodes()`、事件环、`dispatchSimpleGesture`、
+`captureScreenshot`、`setNodeText` 两级输入、`tapClickable` 向上找可点父节点、`pressEnter`）；`NodeRegistry`（id + refresh +
+按 class/label/位置 relocate）；`ScreenTreeDiff`；`RestrictedSettingsManager` 与 `AccessibilityRecoveryManager`（授权修复）；
+`AccessibilityOffloadHandler`（1,354 行，ui/tap/input/scroll/gesture/wait/event/dialog/extract/service 十组 CLI）；
+`minis_accessibility_service.xml` 已声明 `canPerformGestures` / `canRetrieveWindowContent` / `flagRetrieveInteractiveWindows` /
+`flagReportViewIds`；`DeviceActionPolicy` / `DeviceIntentPolicy` / `DeviceCapabilityContract` 已有 21 条 offload 命令的动作级闸门。
+
+逐文件核实出的问题：
+
+1. `RestrictedSettingsManager.isRestricted()` 以 `UPSIDE_DOWN_CAKE`（API 34）为门槛，而用户基线 Android 13（API 33）正是
+   引入受限设置的版本；侧载安装开箱失败时无法给出正确引导。
+2. `svcOrThrow()` 只看 `getInstance() != null`；服务被系统标记 crashed、未走 `onDestroy` 时仍可能非空。无连接态状态机、
+   无心跳、无执行冻结、无 ContentObserver / 短暂解绑区分。
+3. `finishWithCheck` 用 800ms 固定 sleep + 只哈希根节点 text/childCount/windowId 的粗指纹判定「界面是否变化」；
+   `waitStable` 用固定 200ms 轮询同一粗指纹，没有事件驱动、稳定窗口与结构化失败码。
+4. `ui dump` 把节点文本原样输出（密码/验证码/卡号可能进入模型上下文）；`tap xy` 直接注入坐标，无命中节点复核；
+   动作结果只有 ok/error 两种，无前后指纹、无失败码、无动作账本与回放。
+5. 无终态判定：完成与否由模型自报，MobileAgentBench 记录的 False Finish / Over Execution 无对应设备层对策。
+6. 锁屏 / 息屏 / FLAG_SECURE 未在执行前检查；截图与手势在非交互态仍可能返回「成功」。
+
+### 改动清单（已写入 `main`）
+
+1. 调研报告与基准数据落库：`docs/research/device-control-top-tier-research.md`、`docs/research/device-control-benchmarks.csv`。
+2. 新增纯 JVM 设备控制内核 `devicecontrol/`（10 个对象，均不 import Android）：`NodeRef` 复合键 + `TreeFingerprint`
+   全树指纹（时钟/计数归一化）、`InteractiveIndex` 帧内 index 契约、`A11yHealthMonitor` 四态健康机与冻结、
+   `WaitPolicy` 事件驱动稳定窗 + 四类失败信号、`ObservationSanitizer` 隐藏节点过滤与密码/OTP/卡号脱敏、
+   `GoalVerifier` 终态 DSL、`ActionJournal` 环形账本与 before-fingerprint 回放、`UiActionRisk` 三档动作闸门、
+   `ActionOutcome` 十类结构化结果码、`DeviceControlRubric` 12 维可执行评分标尺。
+3. 修正 `RestrictedSettingsManager`：门槛改为 `Build.VERSION_CODES.TIRAMISU`（API 33），新增最小 SDK 常量与单测锁定。
+4. `minis_accessibility_service.xml`：补齐点击/焦点/滚动/文本变化等事件类型，`notificationTimeout` 250 → 100。
+5. `MinisAccessibilityService`：接入健康回调（connected / lost / transient unbind / settings change）、新增
+   `uiChangeSequence()` / `isDeviceInteractive()` / `windowForest()`（含 IME 的多窗口观察）/ `treeFingerprint()`
+   与有上限的 `collectRefs()`；`captureScreenshot` 与 `dispatchSimpleGesture` 在非交互态直接拒绝。
+6. `AccessibilityOffloadHandler` 接线：唯一入口加健康闸门；`ui screen` 输出 `frameId` + `index` + 全树指纹并发布索引，
+   `ui dump` 文本脱敏；`tap xy` 加坐标命中复核、风险闸门与视觉兜底标记；`finishWithCheck` 改为稳定窗 + 结构化
+   `ActionOutcome` + 动作账本；`waitStable` 改为事件序列 + 稳定帧 + 分级超时；`service status` 报健康与账本状态；
+   新增 `goal verify` 与 `journal status|export|replay` 两个 CLI 分组。
+7. 新增 23 个内核用例、5 条源码级接线锁定、1 条最小 SDK 锁定；新增 `docs/device-control.md`、
+   `evals/device-control-acceptance.md`；`DELIVERY.md` / `EXCEPTIONS.md` / `CHANGELOG.md` 同步。
+
+### 验证结果
+
+本地（改动后执行，无 Android 工具链）：`check_kt.py` 对 14 个改动/新增 Kotlin 文件去字符串与注释后
+`{}` / `()` / `[]` 净差值全部为 0、无尾随空白、纯 JVM 对象无 `import android.`；
+`minis_accessibility_service.xml` 用 XML 解析器校验通过；`python3 scripts/audit-sources.py --strict` 与其余门禁由
+`main` 的 CI `audit` job 跑全仓，结果以运行记录为准。
+
+GitHub Actions（`assemble` / `unit-tests` / `evals` / `audit` / `device-smoke` 及独立工作流）：
+**代码提交与运行号待回填**，以 `main` 对应提交的 `build` 运行结论为准。未跑完的 CI 不写「通过」。
+
+### 自评依据
+
+按 `evals/device-control-acceptance.md` 的 12 维加权表（无自动化证据封顶 7.0）逐项对照 AndroidWorld Forwarder /
+DroidRun Portal / AutoDroid / uiautomator2 / MobileAgentBench / AndroidReality：树覆盖 7.0、节点标识 9.2、语义动作
+7.0、文本输入 6.5、等待幂等 9.0、失败恢复 9.0、终态判定 9.0、服务自愈 7.0、视觉兜底 7.0、安全审批 8.5、
+可观测回放 9.2、兼容性能 6.5，**加权总分 7.95**。
+
+按「无法举证不算达标」的既有纪律，**整体不宣称达到 9.0+ 顶尖门槛**：六个只靠代码与自动化用例即可闭环的维度
+（节点标识、等待、失败恢复、终态、安全、可观测）平均 **9.07**，达到 9.0+；其余六维被真机测量口径封顶，
+差距逐条登记 `EXCEPTIONS.md` M 段。与本仓库板块 1–6 的评分纪律一致，不把 JVM 替身写成真机成绩。
+
+### 例外
+
+`DeviceCapabilityContract` 的既有 9 项 ABSENT 未改写，本轮只在其之上新增 UI 动作级闸门；自定义 IME、
+审批确认 UI、ROM 保活实测、FLAG_SECURE / 安全键盘真机行为、语义动作占比与长任务 ANR 数据仍属未覆盖项，
+不包装成达标。其余见全局例外清单 M 段。
+
+---
+
 ## 全局例外清单
 
 五个板块的未覆盖项统一汇总在 [`EXCEPTIONS.md`](EXCEPTIONS.md)，按真机设备、真实模型与任务集、Provider wire、架构性上限、工程接线与举证口径、Release 签名六类分组，每项标注「已做到 / 差距与所需验证 / 来源板块」。口径约定：合成注入 ≠ 真实模型、JVM 替身 ≠ 真机、文件头锚 ≠ 信任根、未跑完的 CI 不写「通过」。凡未覆盖项一律不包装成达标；28 字段契约的真实差距按板块 4 实测的链 6/28、`sandbox_exec` 2/28 记录。

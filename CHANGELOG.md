@@ -3,6 +3,16 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 7 · device control)
+
+- **设备控制**：`android-a11y-cli` 现在以无障碍语义动作为主，新增节点复合键与全树指纹、帧内交互元素索引、
+  服务健康监控与执行冻结、事件驱动稳定等待、终态判定 DSL、动作账本与 before-fingerprint 回放、
+  UI 观察脱敏、动作级风险闸门；新增 `goal verify` 与 `journal status|export|replay` 两个命令组。
+- **Android 13**：修正受限设置检测门槛（API 34 → API 33），侧载安装首次启用无障碍时能给出正确引导。
+- **安全**：锁屏/息屏拒绝截图与手势；坐标点击前做命中节点复核；危险标签动作在无人工确认通道时 fail-closed。
+- **文档**：新增 `docs/research/device-control-top-tier-research.md`、`docs/device-control.md`、
+  `evals/device-control-acceptance.md`；未覆盖项登记到 `EXCEPTIONS.md` M 段。
+
 ## 2.2.23 (versionCode 254)
 
 - **Shell 工具链（重要修复）**：bashism 检测把 heredoc 起始的正则 `<<-?\s*["']?(\w+)["']?`

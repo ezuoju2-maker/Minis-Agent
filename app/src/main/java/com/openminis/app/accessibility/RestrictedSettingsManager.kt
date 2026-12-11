@@ -10,12 +10,15 @@ object RestrictedSettingsManager {
 
     private const val TAG = "RestrictedSettings"
 
+    /** Android 13 introduced the restricted-settings gate for side-loaded APKs. */
+    internal val MIN_RESTRICTED_SDK: Int = Build.VERSION_CODES.TIRAMISU
+
     @Volatile
     private var cleared = false
 
     fun isRestricted(context: Context): Boolean {
         if (cleared) return false
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return false
+        if (Build.VERSION.SDK_INT < MIN_RESTRICTED_SDK) return false
         return try {
             val source = context.packageManager
                 .getInstallSourceInfo(context.packageName)

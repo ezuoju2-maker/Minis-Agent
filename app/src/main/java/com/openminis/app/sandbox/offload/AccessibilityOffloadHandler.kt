@@ -9,6 +9,17 @@ import android.os.Build
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import com.openminis.app.accessibility.AccessibilityRecoveryManager
+import com.openminis.app.devicecontrol.A11yHealthMonitor
+import com.openminis.app.devicecontrol.ActionCode
+import com.openminis.app.devicecontrol.ActionJournal
+import com.openminis.app.devicecontrol.ActionOutcome
+import com.openminis.app.devicecontrol.GoalVerifier
+import com.openminis.app.devicecontrol.InteractiveIndex
+import com.openminis.app.devicecontrol.NodeRef
+import com.openminis.app.devicecontrol.ObservationSanitizer
+import com.openminis.app.devicecontrol.TreeFingerprint
+import com.openminis.app.devicecontrol.UiActionRisk
+import com.openminis.app.devicecontrol.WaitPolicy
 import com.openminis.app.accessibility.MinisAccessibilityService
 import com.openminis.app.accessibility.NodeRegistry
 import com.openminis.app.accessibility.RestrictedSettingsManager
@@ -30,6 +41,18 @@ class AccessibilityOffloadHandler(private val context: Context) : NativeOffloadH
         private const val VAR_MINIS_ATTACHMENTS = "/var/minis/attachments"
         private const val A11Y_SHOT_SUBDIR = "screenshots"
 
+        private val journal = ActionJournal()
+        private val interactiveIndex = InteractiveIndex()
+        private const val GOAL_HELP = """goal verify <spec> [--steps n]
+
+  Conditions are joined with |, e.g. "text=已保存|pkg=com.example|maxSteps=20".
+  The device layer decides DONE / CONTINUE / FAILED, not the model.
+"""
+        private const val JOURNAL_HELP = """journal status | export | replay <fp,fp,...>
+
+  Replay checks the before-fingerprint of every recorded action.
+"""
+
         private const val TOP_HELP = """android-a11y-cli — UI-layer automation via Android AccessibilityService.
 
 Usage:
@@ -46,6 +69,8 @@ Groups:
   notify    watch | once
   dialog    detect | dismiss
   extract   text | list | form
+  goal      verify <text=..|pkg=..>
+  journal   status | export | replay
   service   status | ping
 
 Output: JSON envelope { ok, data | error: { code, message } }.
@@ -136,6 +161,18 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
                 )
             }
         }
+        if (sub != "service" && sub != "--version") {
+            val svc = MinisAccessibilityService.getInstance()
+            val health = A11yHealthMonitor.evaluate(
+                connected = svc != null,
+                enabledInSettings = AccessibilityRecoveryManager.isOurServiceEnabled(context),
+                restricted = RestrictedSettingsManager.isRestricted(context),
+                interactive = svc?.isDeviceInteractive() ?: true,
+            )
+            if (!health.mayExecute) {
+                return err(args, health.code, health.message, exit = 77)
+            }
+        }
         com.openminis.app.service.SessionActivityTracker.updateToolStatus(
             statusForSubAction(sub, args.positional.getOrNull(1), args),
         )
@@ -157,6 +194,8 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
                 "dialog"    -> dialogSub(args)
                 "extract"   -> extractSub(args)
                 "service"   -> serviceSub(args)
+                "goal"      -> goalSub(args)
+                "journal"   -> journalSub(args)
                 "--version" -> NativeOffloadResult(0, "android-a11y-cli 0.1\n")
                 else        -> NativeOffloadResult(2, "$TOOL: unknown subcommand '$sub'\n$TOP_HELP")
             }
@@ -184,6 +223,9 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
                     })
                     .put("androidVersion", android.os.Build.VERSION.SDK_INT)
                     .put("restrictedSettings", RestrictedSettingsManager.isRestricted(context))
+                    .put("healthState", A11yHealthMonitor.verdict().state.name.lowercase())
+                    .put("healthLine", A11yHealthMonitor.snapshot())
+                    .put("journalRecords", journal.size())
                 ok(args, data)
             }
             "ping" -> {
@@ -227,19 +269,23 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
         val svc = svcOrThrow()
         val limit = args.getInt("limit") ?: 80
         val arr = JSONArray()
+        val refs = ArrayList<NodeRef>()
         var pkg = ""
         var focusedId: String? = null
         for (root in svc.rootNodes()) {
             if (pkg.isEmpty()) pkg = root.packageName?.toString().orEmpty()
             val focused = runCatching { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }.getOrNull()
             if (focused != null) focusedId = svc.nodeRegistry.put(focused)
-            collectInteractive(svc.nodeRegistry, root, 0, 30, limit, arr)
+            collectInteractive(svc.nodeRegistry, root, 0, 30, limit, arr, refs)
             if (arr.length() >= limit) break
         }
+        val frameId = interactiveIndex.publish(refs)
         return ok(
             args,
             JSONObject()
                 .put("package", pkg)
+                .put("frameId", frameId)
+                .put("treeFingerprint", TreeFingerprint.of(refs))
                 .put("focus", focusedId ?: JSONObject.NULL)
                 .put("count", arr.length())
                 .put("nodes", arr),
@@ -253,6 +299,7 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
         maxDepth: Int,
         limit: Int,
         out: JSONArray,
+        refs: MutableList<NodeRef>,
     ) {
         if (node == null || depth > maxDepth || out.length() >= limit) return
         val text = node.text?.toString().orEmpty()
@@ -263,10 +310,27 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
         if (node.isVisibleToUser && (interesting || labelled) && (text.length + desc.length) <= 200) {
             val rect = Rect(); node.getBoundsInScreen(rect)
             if (rect.width() > 0 && rect.height() > 0) {
+                val index = out.length()
+                val label = if (labelled) (text.ifEmpty { desc }).take(120) else ""
+                refs.add(
+                    NodeRef(
+                        windowType = "window-${node.windowId}",
+                        windowId = node.windowId,
+                        pkg = node.packageName?.toString().orEmpty(),
+                        className = node.className?.toString().orEmpty(),
+                        resourceId = node.viewIdResourceName.orEmpty(),
+                        label = label,
+                        structurePath = "$depth/$index",
+                        siblingOrdinal = index,
+                        bounds = "${rect.left},${rect.top},${rect.right},${rect.bottom}",
+                        flags = if (node.isClickable) 1 else 0,
+                    ),
+                )
                 out.put(
                     JSONObject()
                         .put("id", registry.put(node))
-                        .put("label", if (labelled) (text.ifEmpty { desc }).take(120) else "")
+                        .put("index", index)
+                        .put("label", ObservationSanitizer.redact(label, node.isPassword))
                         .put("cls", (node.className?.toString() ?: "").substringAfterLast('.'))
                         .put("x", rect.centerX())
                         .put("y", rect.centerY())
@@ -278,7 +342,7 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
             }
         }
         for (i in 0 until node.childCount) {
-            collectInteractive(registry, node.getChild(i), depth + 1, maxDepth, limit, out)
+            collectInteractive(registry, node.getChild(i), depth + 1, maxDepth, limit, out, refs)
         }
     }
 
@@ -352,8 +416,9 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
     private fun nodeToJson(registry: NodeRegistry, n: AccessibilityNodeInfo, depth: Int, compact: Boolean): JSONObject {
         val id = registry.put(n)
         val rect = Rect(); n.getBoundsInScreen(rect)
-        val text = n.text?.toString()
-        val desc = n.contentDescription?.toString()
+        val password = n.isPassword
+        val text = n.text?.toString()?.let { ObservationSanitizer.redact(it, password) }
+        val desc = n.contentDescription?.toString()?.let { ObservationSanitizer.redact(it, password) }
         val obj = JSONObject().put("nodeId", id)
         if (compact) {
             if (!text.isNullOrEmpty()) obj.put("text", text)
@@ -550,25 +615,63 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
     private fun resolveNode(svc: MinisAccessibilityService, id: String): AccessibilityNodeInfo? =
         svc.nodeRegistry.get(id) ?: svc.nodeRegistry.relocate(id, svc.rootNodes())
 
-    /** Act, then look at whether the screen actually moved. */
+    /** Act, then wait for the screen to settle instead of trusting performAction. */
     private fun finishWithCheck(
         svc: MinisAccessibilityService,
-        before: Int,
+        before: String,
         args: OffloadArgs,
         data: JSONObject,
     ): NativeOffloadResult {
+        val action = args.positional.getOrNull(1) ?: "tap"
+        val started = System.nanoTime()
+        var lastSig = before
+        var stableFrames = 0
         var changed = false
-        val deadline = System.currentTimeMillis() + 800
+        val deadline = System.currentTimeMillis() + 1_500L
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(120)
-            if (treeSignature(svc) != before) {
+            val sig = treeSignature(svc)
+            if (sig != lastSig) {
+                lastSig = sig
                 changed = true
-                break
+                stableFrames = 0
+            } else if (changed) {
+                stableFrames++
             }
+            if (changed && stableFrames >= 2) break
         }
-        data.put("uiChanged", changed)
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+        val decision = WaitPolicy.settle(
+            action = action,
+            eventArrived = changed,
+            sameFingerprintFrames = stableFrames,
+            fingerprintChanged = changed,
+            waitedMs = elapsedMs,
+        )
+        val outcome = if (decision.settled) {
+            ActionOutcome.settled(action, before, lastSig, elapsedMs)
+        } else {
+            ActionOutcome.failed(ActionCode.TIMEOUT_UNSTABLE, action, before, elapsedMs)
+        }
+        val record = journal.record(
+            taskId = "a11y",
+            action = action,
+            targetRef = data.optString("nodeId", data.optString("text", data.optString("resourceId", ""))),
+            risk = "write",
+            beforeFingerprint = before,
+            code = outcome.code,
+            elapsedMs = elapsedMs,
+        )
+        data.put("actionCode", outcome.code.wire)
+            .put("beforeFingerprint", before)
+            .put("afterFingerprint", lastSig)
+            .put("uiChanged", changed)
+            .put("waitPhase", decision.phase.name.lowercase())
+            .put("recovery", decision.recovery.name.lowercase())
+            .put("journalSeq", record.seq)
+            .put("outcomeLine", outcome.line())
         if (!changed) {
-            data.put("hint", "no visible change within 800ms - re-run `ui screen` to see where the action landed")
+            data.put("hint", "no visible change within 1500ms - re-run `ui screen` to see where the action landed")
         }
         return ok(args, data)
     }
@@ -614,6 +717,17 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
     }
 
     private fun tapXYRaw(svc: MinisAccessibilityService, x: Int, y: Int, args: OffloadArgs): NativeOffloadResult {
+        val hit = hitTest(svc, x, y)
+        val label = hit?.optString("label", "").orEmpty()
+        val risk = UiActionRisk.decide("tap", label, "", tainted = false, userConfirmed = false)
+        if (!risk.allowed) {
+            return err(
+                args,
+                "DENIED_BY_POLICY",
+                "UI action needs a human confirmation (${risk.rule}); " +
+                    "use a semantic tap on the intended control instead of raw coordinates",
+            )
+        }
         val duration = args.getLong("duration") ?: if (args.hasFlag("long")) 1000L else 50L
         val path = Path().apply {
             moveTo(x.toFloat(), y.toFloat())
@@ -624,8 +738,28 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
             Thread.sleep(80)
             svc.dispatchSimpleGesture(path, 0L, duration)
         }
-        return if (gestureOk) ok(args, JSONObject().put("x", x).put("y", y).put("action", "tap"))
-        else err(args, "GESTURE_FAILED", "dispatchGesture returned cancelled / timed out")
+        if (!gestureOk) {
+            return err(args, "GESTURE_FAILED", "dispatchGesture returned cancelled / timed out")
+        }
+        val record = journal.record(
+            taskId = "a11y",
+            action = "tap-xy",
+            targetRef = "$x,$y",
+            risk = risk.tier.name.lowercase(),
+            beforeFingerprint = svc.treeFingerprint(),
+            code = ActionCode.OK,
+            elapsedMs = duration,
+        )
+        return ok(
+            args,
+            JSONObject()
+                .put("x", x).put("y", y).put("action", "tap")
+                .put("hitVerified", hit != null)
+                .put("hit", hit ?: JSONObject.NULL)
+                .put("visualFallback", hit == null)
+                .put("risk", risk.tier.name.lowercase())
+                .put("journalSeq", record.seq),
+        )
     }
 
     private fun tapText(args: OffloadArgs): NativeOffloadResult {
@@ -1006,36 +1140,66 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
 
     private fun waitStable(args: OffloadArgs): NativeOffloadResult {
         val svc = svcOrThrow()
-        val interval = args.getLong("interval") ?: 200L
+        val interval = args.getLong("interval") ?: 120L
         val stableDuration = args.getLong("duration") ?: 500L
         val timeout = args.getLong("timeout") ?: 8000L
         val start = System.currentTimeMillis()
         val deadline = start + timeout
+        val budget = WaitPolicy.Budget(
+            eventTimeoutMs = timeout,
+            pageTimeoutMs = timeout,
+            coldStartTimeoutMs = timeout,
+        )
         var lastSig = treeSignature(svc)
-        var stableSince = System.currentTimeMillis()
+        var lastSeq = svc.uiChangeSequence()
+        var stableSince = start
+        var sameFrames = 0
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(interval)
+            val now = System.currentTimeMillis()
             val sig = treeSignature(svc)
-            if (sig != lastSig) { lastSig = sig; stableSince = System.currentTimeMillis() }
-            else if (System.currentTimeMillis() - stableSince >= stableDuration) {
-                return ok(args, JSONObject().put("stable", true).put("waitedMs", System.currentTimeMillis() - start))
+            val seq = svc.uiChangeSequence()
+            if (sig != lastSig || seq != lastSeq) {
+                lastSig = sig
+                lastSeq = seq
+                stableSince = now
+                sameFrames = 0
+            } else {
+                sameFrames++
+            }
+            val decision = WaitPolicy.settle(
+                action = "wait",
+                eventArrived = sameFrames >= 1,
+                sameFingerprintFrames = sameFrames,
+                fingerprintChanged = false,
+                waitedMs = now - start,
+                budget = budget,
+            )
+            if (decision.settled && now - stableSince >= stableDuration) {
+                return ok(
+                    args,
+                    JSONObject()
+                        .put("stable", true)
+                        .put("waitedMs", now - start)
+                        .put("stableFrames", sameFrames)
+                        .put("waitPhase", decision.phase.name.lowercase()),
+                )
+            }
+            if (decision.failed) {
+                return ok(
+                    args,
+                    JSONObject()
+                        .put("stable", false)
+                        .put("timedOut", true)
+                        .put("code", decision.code.wire)
+                        .put("recovery", decision.recovery.name.lowercase()),
+                )
             }
         }
         return ok(args, JSONObject().put("stable", false).put("timedOut", true))
     }
 
-    private fun treeSignature(svc: MinisAccessibilityService): Int {
-        var h = 0
-        for (root in svc.rootNodes()) {
-            h = h * 31 + (root.text?.hashCode() ?: 0)
-            h = h * 31 + root.childCount
-            h = h * 31 + root.windowId
-        }
-        val (pkg, cls) = svc.foregroundPackage()
-        h = h * 31 + (pkg?.hashCode() ?: 0)
-        h = h * 31 + (cls?.hashCode() ?: 0)
-        return h
-    }
+    private fun treeSignature(svc: MinisAccessibilityService): String = svc.treeFingerprint()
 
     private fun waitActivity(args: OffloadArgs): NativeOffloadResult {
         val svc = svcOrThrow()
@@ -1293,6 +1457,125 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
     }
 
 
+    private fun goalSub(args: OffloadArgs): NativeOffloadResult {
+        return when (args.positional.getOrNull(1)) {
+            null -> NativeOffloadResult(2, GOAL_HELP)
+            "verify" -> {
+                val spec = args.positional.getOrNull(2)
+                    ?: return NativeOffloadResult(2, GOAL_HELP)
+                val svc = svcOrThrow()
+                val expectations = GoalVerifier.parse(spec)
+                if (expectations.isEmpty()) {
+                    return err(args, "INVALID_ARGS", "goal spec parsed to zero conditions")
+                }
+                val text = StringBuilder()
+                val nodes = JSONArray()
+                for (root in svc.rootNodes()) collectVisibleText(root, 30, 0, nodes, text, " ")
+                val keys = LinkedHashSet<String>()
+                for (root in svc.rootNodes()) collectKeys(root, 0, 30, keys)
+                val checked = keys.filter { it.startsWith("checked:") }
+                    .map { it.removePrefix("checked:") }.toSet()
+                val (pkg, act) = svc.foregroundPackage()
+                val steps = args.getInt("steps") ?: 0
+                val result = GoalVerifier.verify(
+                    expectations, text.toString(), keys, checked,
+                    pkg.orEmpty(), act.orEmpty(), steps,
+                )
+                ok(
+                    args,
+                    JSONObject()
+                        .put("terminal", result.terminal.name.lowercase())
+                        .put("reason", result.reason)
+                        .put("matched", result.matched)
+                        .put("required", result.required)
+                        .put("spec", spec),
+                )
+            }
+            else -> NativeOffloadResult(2, "$TOOL goal: unknown action\n$GOAL_HELP")
+        }
+    }
+
+    private fun journalSub(args: OffloadArgs): NativeOffloadResult {
+        return when (args.positional.getOrNull(1)) {
+            null -> NativeOffloadResult(2, JOURNAL_HELP)
+            "status" -> ok(
+                args,
+                JSONObject()
+                    .put("records", journal.size())
+                    .put("terminals", journal.verifyTerminals())
+                    .put("health", A11yHealthMonitor.snapshot()),
+            )
+            "export" -> ok(args, JSONObject().put("lines", JSONArray(journal.export())))
+            "replay" -> {
+                val spec = args.positional.getOrNull(2)
+                    ?: return NativeOffloadResult(2, JOURNAL_HELP)
+                val observed = spec.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                val replay = journal.replay(observed)
+                ok(
+                    args,
+                    JSONObject()
+                        .put("checked", replay.checked)
+                        .put("mismatchAt", replay.mismatchAt)
+                        .put("deterministic", replay.deterministic),
+                )
+            }
+            else -> NativeOffloadResult(2, "$TOOL journal: unknown action\n$JOURNAL_HELP")
+        }
+    }
+
+    private fun collectKeys(
+        node: AccessibilityNodeInfo?,
+        depth: Int,
+        maxDepth: Int,
+        out: MutableSet<String>,
+    ) {
+        if (node == null || depth > maxDepth) return
+        node.viewIdResourceName?.let { out.add(it) }
+        val label = node.text?.toString()
+        if (!label.isNullOrEmpty()) out.add(ObservationSanitizer.redact(label, node.isPassword))
+        if (node.isCheckable && node.isChecked) {
+            node.viewIdResourceName?.let { out.add("checked:$it") }
+        }
+        for (i in 0 until node.childCount) {
+            collectKeys(node.getChild(i), depth + 1, maxDepth, out)
+        }
+    }
+
+    /** A raw coordinate must still land on a real interactive node. */
+    private fun hitTest(svc: MinisAccessibilityService, x: Int, y: Int): JSONObject? {
+        val rect = Rect()
+        for (root in svc.rootNodes()) {
+            val hit = hitTestNode(root, x, y, 0, 20, rect)
+            if (hit != null) return hit
+        }
+        return null
+    }
+
+    private fun hitTestNode(
+        node: AccessibilityNodeInfo?,
+        x: Int,
+        y: Int,
+        depth: Int,
+        maxDepth: Int,
+        rect: Rect,
+    ): JSONObject? {
+        if (node == null || depth > maxDepth) return null
+        node.getBoundsInScreen(rect)
+        val inside = x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom
+        if (inside && (node.isClickable || node.isLongClickable || node.isEditable)) {
+            val raw = (node.text?.toString() ?: node.contentDescription?.toString()).orEmpty()
+            return JSONObject()
+                .put("label", ObservationSanitizer.redact(raw, node.isPassword))
+                .put("clickable", node.isClickable)
+                .put("bounds", "${rect.left},${rect.top},${rect.right},${rect.bottom}")
+        }
+        for (i in 0 until node.childCount) {
+            val child = hitTestNode(node.getChild(i), x, y, depth + 1, maxDepth, rect)
+            if (child != null) return child
+        }
+        return null
+    }
+
     private class NotRunning(msg: String) : RuntimeException(msg)
 
     private fun svcOrThrow(): MinisAccessibilityService =
@@ -1346,6 +1629,8 @@ First-run: enable "Minis" under Settings → Accessibility, then `service ping`.
             "dialog"   -> "a11y_cli: dialog $v"
             "extract"  -> "a11y_cli: extracting ${v.ifBlank { "text" }}"
             "service"  -> "a11y_cli: service $v"
+            "goal"     -> "a11y_cli: verifying goal"
+            "journal"  -> "a11y_cli: journal $v"
             else       -> "Running: a11y_cli $sub"
         }
     }

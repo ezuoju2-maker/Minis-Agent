@@ -171,3 +171,22 @@
 | 每会话 workspace/tmp 隔离文件锁、日志滚动与重放器 | `SessionMounts` / `SandboxAuditLine` / `SandboxRuntimeEvidence` 已有 | 缺 FileChannel.lock 串行化、4 MiB×8 滚动与 `LOG_ROTATE_DROP`、`replay --call_id` 只重放判定 | P1-9 / P2-4 / P2-5 |
 | 28 字段 wide event / 6 个声明级 token / R-25 CI 外置注入 | 沿用第 9.6 节 | 沿用第 9.6 节，未在本轮改动 | 沿用第 9.6 节 |
 | 本轮四处修复的真机侧 | 纯 JVM 语料 + 源码接线锁定 + Actions 全绿 | 包装超时、warm 有界累积、UNKNOWN 回灌、尾部 UTF-8 均未在真机长输出 / 真实模型任务集上验证 | 沿用 A 类 |
+
+## M. 板块 7 · 设备控制（2026-12-11 新增）
+
+| 编号 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| E1 PRoot↔主进程桥时延 | 主进程为唯一执行权威，Kotlin 层直接调用，不经 shell 注入 | 无 Android 13 真机 PRoot 往返 P99 / 背压 / 丢序数据 | 真机 |
+| E2 省电清理后自愈 | 心跳超时、Settings 值变化、短暂解绑区分、掉线冻结队列 | 小米/OPPO/vivo/华为各 1 台验证 ≤20s 检出并挂起 | 真机 + ROM |
+| E3 受限设置引导 | API 33 门槛修正、引导文案、Shizuku 修复路径 | 侧载 APK 真机验证引导后开关可开且不掉 | 真机 |
+| E4 手势取消与长按 | `GestureResultCallback` 结算、非交互态拒执 | 3 个 ROM + 不同刷新率下的取消率/误触率分布 | 真机 |
+| E5 分屏/折叠屏坐标 | `windowForest()` 含窗口 layer，坐标命中复核带节点 bounds | 分屏与折叠机验证 windowId 绑定无越界点击 | 真机 |
+| E6 锁屏/来电/通知打断 | `isDeviceInteractive()` 拒绝截图与手势 | 真机拨测验证所有 cancel 被结算、无假成功 | 真机 |
+| E7 安全键盘与密码框 | 密码/OTP/卡号脱敏、两级文本输入、安全输入转人工 | 银行/支付类 App 真机验证三级失败后不误触 | 真机 |
+| E8 FLAG_SECURE 与 WebView | 观察净化、无语义时坐标+视觉兜底、命中复核 | 金融 App 真机验证正确识别并终止、不截图 | 真机 |
+| E9 自定义 IME | `ACTION_SET_TEXT` → 剪贴板 `ACTION_PASTE`，二级链 | 未实现自有 IME；安全键盘覆盖率需真机启用后测 | P1 未落地 |
+| E10 权限弹窗包名覆盖 | 多窗口观察、dialog detect/dismiss、系统包可识别 | Android 13/14/15 真机验证未知弹窗一律暂停 | 真机 |
+| E11 长任务 ANR / 内存 | 采样有节点上限 256 / 深度 12、后台线程、事件回调只置序号 | 低端机 200 步任务无 ANR、采样 P99<50ms、PSS 曲线 | 真机 |
+| E12 语义动作占比 ≥90% | 语义动作优先、坐标仅兜底并输出 `visualFallback` | 无 50 任务 ×3 遍真机分布数据 | 真机 + 任务集 |
+| E13 审批确认 UI | `UiActionRisk` 三档 + fail-closed `DENIED_BY_POLICY` | DANGEROUS 动作目前无 in-app 人工确认通道；需 Compose 审批页 + TalkBack 验证 | P1 未落地 |
+| E14 回放与终态的真实性 | 账本 before-fingerprint 回放、GoalVerifier DSL、23 个 JVM 用例 | 均为 JVM 替身；无真实 AccessibilityService、真实模型与扰动任务集 | 合成注入 ≠ 真机 |
