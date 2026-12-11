@@ -151,14 +151,16 @@ the capability contract calls it PARTIAL.
 
 ## Capability contract
 
-`MemorySurfaceContract` declares **19 capabilities: 11 provided, 2 partial,
+`MemorySurfaceContract` declares **20 capabilities: 11 provided, 3 partial,
 6 absent**, in the same PROVIDED / PARTIAL / ABSENT vocabulary as boards 05–09.
+The 2026-12-11 recheck adds `NAMESPACE_ISOLATION_AND_IDEMPOTENT_WRITE` as a
+PARTIAL row; it is not PROVIDED because the store is still global and shared.
 Board 09 declared 18 (10/2/6); the extra row is `GOLDEN_EVAL` — this surface
 has a golden-set recall/MRR evaluator that MCP and skills do not.
 `requiredGates()` derives 11 + compensating controls from the missing set
 alone. Every line carries `security_boundary: false`.
 
-The 6 ABSENT rows: **no semantic embedding recall** (already a documented
+The 6 ABSENT rows (unchanged by the recheck): **no semantic embedding recall** (already a documented
 on-device trade-off), **no temporal reasoning** (timestamps drive decay and
 file names, never arithmetic), **no abstention** (nothing tells the model a
 weak lexical hit is insufficient, so it can confabulate), **no consolidation
@@ -213,3 +215,73 @@ reset on restart).
   kotlinc / gradle / Android SDK in this workspace. The two new Kotlin files
   were checked for delimiter balance, pure-JVM dependencies and semantics
   only. Final CI (`android.yml`, `mcp-protocol.yml`) owns the real build.
+
+
+## Board 10 recheck: a host-side write / recall policy, not a bigger store (2026-12-11)
+
+Board 10 above closed the injection / pin / knowledge-update gaps. The recheck
+addressed the layer that was still missing between "a persistent file" and "a
+line in the system prompt": the store is **global**. `GLOBAL.md`, the daily
+`YYYY-MM-DD.md` logs and `facts.jsonl` are shared by every session;
+`sourceSessionId` is in-band provenance only; `memory_write` appends an entry
+with no idempotency key; and `getMemory` scans the whole directory, then
+silently truncates at 30 KB / 500 lines with a note. LangGraph's Store
+namespace tuple, mem0's additive entity-scoped pipeline and the OWASP
+"quarantine before commit" rule all point at the same missing decisions.
+
+`memory/governor/MemoryWritePolicy.kt` (pure JVM) is the new policy layer:
+
+- **Write-before decision.** `decide()` is one deterministic function over
+  (namespace, host-assigned Source / trust grade, idempotency key, capacity,
+  budget, approval). Untrusted / web / tool-derived sources are QUARANTINED;
+  a malformed namespace, missing key, over-capacity body or over-budget body
+  is DENIED — never truncated. `user:profile` writes need explicit approval.
+  The grade is assigned by the host, so a poisoned body cannot self-declare
+  importance.
+- **Idempotency ledger.** Same `(namespace, key)` + same body → `DUPLICATE`
+  with the original id and no new row; same key with a different body →
+  `CONFLICT` with a new version and a conflict count. `revoke()` is a
+  tombstone, never a physical delete, and a revoked key cannot be reused.
+- **Recall-before predicate.** `admit()` requires an explicit namespace predicate (a namespace tuple);
+  `recall()` filters trust=0 and revoked ids, then spends a hard code-point
+  budget. Over budget returns `budget-exceeded` with an **empty published
+  list** instead of half a fact. A `user:profile` read from another session
+  needs explicit approval.
+- **Wiring.** `MemoryRepository.writeMemory()` calls `decide()` before touching
+  disk; `getMemory()` builds a `recall()` decision and filters candidates by
+  `admit()` before ranking. Default inputs (`legacy:global` + a graded origin)
+  always admit a body that already passed `MemoryIngressGuard` and the
+  `TaintLedger` link, so every existing recall / ingress / evolution contract
+  keeps its exact output. Two `memory-*-policy` NDJSON lines record verdicts,
+  never memory bodies.
+
+The structure was deliberately **not** rebuilt. Splitting the global store
+into per-session physical partitions would change the on-disk format, the
+backup/restore shape and a dozen pinned contracts for no measurable gain
+without real-device data. The recheck adds one orthogonal layer (the A + C
+lightweight option from the research report) with two real decision points,
+which is the smallest change that makes the trust decision auditable.
+`MemorySurfaceContract.POLICY_VERSION` stays `board10-1` — it is the
+repository-wide anchor locked by 18 cross-board wiring tests; the new layer
+carries its own `board10-2`.
+
+Evidence: `MemoryWritePolicyTest` (20 pure-JVM cases: namespace tuples, origin
+grades, idempotent replay, conflict versioning, tombstone revocation,
+budget rejection, 1,000 alternating namespace recalls with 0 leakage, 36-cell
+N×M matrix, NDJSON hygiene), `MemoryWritePolicyWiringTest` (6 source-level
+locks), and the updated `MemorySurfaceContractTest` / `MemoryEvolutionWiringTest`
+(20 / 11 / 3 / 6, `partial_names`). Full research:
+`docs/research/memory-2026-12-recheck.md`; scoring:
+`evals/memory-acceptance.md`; six-step brief: `DELIVERY.md` board 10.
+
+### What this does NOT close
+
+- The store is **not partitioned**: a foreign namespace is rejected by the
+  policy predicate, not by the filesystem or the SQLite schema.
+- The recall path still uses the existing "output truncated at …" notes; the
+  hard `budget-exceeded` rejection is implemented and tested in the policy
+  layer, not yet returned as a handle from `getMemory`.
+- `idemKey` on the write path is `daily:<file>:<timestamp>`; a `DUPLICATE`
+  verdict is recorded but does not suppress the disk append (behaviour parity).
+- No `AuditChain` wiring, no detached provenance, no semantic embedding, no
+  consolidation, no real-device measurement. `security_boundary: false`.

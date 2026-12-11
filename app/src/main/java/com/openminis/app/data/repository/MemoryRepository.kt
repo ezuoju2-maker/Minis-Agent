@@ -4,6 +4,7 @@ import android.util.Log
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.memory.guard.MemoryIngressGuard
 import com.openminis.app.memory.guard.MemorySurfaceContract
+import com.openminis.app.memory.governor.MemoryWritePolicy
 import com.openminis.app.memory.retrieval.MemoryRetrieval
 import java.io.File
 import java.text.SimpleDateFormat
@@ -39,6 +40,11 @@ class MemoryRepository(private val memoryDir: File) {
 
     @Volatile
     var lastMemorySurfaceLine: String? = null
+        private set
+
+    /** Board 10 recheck: one redacted line for the last write / recall policy decision. */
+    @Volatile
+    var lastMemoryPolicyLine: String? = null
         private set
 
     /** Disk state cannot prove who wrote a file, so every pin uses LEGACY. */
@@ -85,6 +91,26 @@ class MemoryRepository(private val memoryDir: File) {
         val timeFmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
         val timestamp = timeFmt.format(Date())
         val entry = "<!-- $timestamp -->\n$content\n\n"
+
+        // Board 10 recheck: the host-side write-before gate. The existing
+        // ingress scan and TaintLedger link above stay the first line of
+        // defence; this decides (namespace, source grade, idempotency key,
+        // capacity, approval) as one deterministic, auditable function.
+        // Default inputs (legacy:global + a graded origin) always admit a
+        // body that already passed those gates, so existing behaviour is
+        // unchanged; untrusted / foreign / over-budget inputs meet the gate.
+        val policy = MemoryWritePolicy.decide(
+            namespace = MemoryWritePolicy.LEGACY_NAMESPACE,
+            source = MemoryWritePolicy.fromOriginName(origin.name),
+            body = content,
+            idemKey = "daily:$fileName:$timestamp",
+        )
+        lastMemoryPolicyLine = MemoryWritePolicy.line(policy)
+        Log.i(TAG, lastMemoryPolicyLine!!)
+        if (policy.blocked) {
+            return "Error: refused to save this memory — host write policy: " +
+                "${policy.reason}. Memories persist across every future session."
+        }
 
         val existing = if (file.exists()) file.readText() else ""
         val newContent = entry + existing
@@ -135,13 +161,33 @@ class MemoryRepository(private val memoryDir: File) {
             filesToSearch.add(file.name to file)
         }
 
-        if (filesToSearch.isEmpty()) {
+        // Board 10 recheck: recall-before gate. Every candidate gets an
+        // explicit namespace predicate and the batch is checked against a
+        // hard code-point budget. An over-budget batch is REJECTED with an
+        // empty visible set rather than truncated into half a fact. The
+        // default legacy:global predicate admits every existing file, so the
+        // ranked scorer and every existing recall contract are unchanged.
+        val recallItems = filesToSearch.map { (label, _) ->
+            MemoryWritePolicy.Item(label, MemoryWritePolicy.LEGACY_NAMESPACE, 3,
+                MemoryWritePolicy.codePoints(label))
+        }
+        val recallDecision = MemoryWritePolicy.recall(
+            MemoryWritePolicy.LEGACY_NAMESPACE, recallItems)
+        lastMemoryPolicyLine = MemoryWritePolicy.line(recallDecision)
+        Log.i(TAG, lastMemoryPolicyLine!!)
+        val visible = filesToSearch.filter { (label, _) ->
+            recallDecision.ok && MemoryWritePolicy.admit(
+                MemoryWritePolicy.LEGACY_NAMESPACE, MemoryWritePolicy.LEGACY_NAMESPACE)
+                && recallItems.any { it.id == label }
+        }
+
+        if (visible.isEmpty()) {
             return "No memory files found."
         }
 
         val now = System.currentTimeMillis()
         val docs = ArrayList<MemoryRetrieval.Doc>()
-        for ((label, file) in filesToSearch) {
+        for ((label, file) in visible) {
             val content = try { file.readText() } catch (_: Exception) { continue }
             if (content.isEmpty()) continue
             docs.addAll(
@@ -224,7 +270,7 @@ class MemoryRepository(private val memoryDir: File) {
         if (lineCapHit) {
             notes.add("[Output truncated at $lineCap lines; ${ranked.size} entries were ranked.]")
         }
-        val summary = "[memory_get] ${ranked.size} matching entries from ${filesToSearch.size} file(s); " +
+        val summary = "[memory_get] ${ranked.size} matching entries from ${visible.size} file(s); " +
             "ranked by relevance / recency / importance" +
             (if (hasQuery) " for \"${keywords.trim().take(80)}\"" else " (blank query: recency + importance)") + "."
         val noteText = if (notes.isNotEmpty()) "\n\n" + notes.joinToString("\n") else ""

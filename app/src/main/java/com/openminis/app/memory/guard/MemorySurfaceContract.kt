@@ -4,9 +4,13 @@ package com.openminis.app.memory.guard
  * Machine-readable capability contract for the memory surface (board 10).
  *
  * Boards 05–09 used the same PROVIDED / PARTIAL / ABSENT vocabulary. Board 09
- * declared 18 (10/2/6); board 10 declares **19 (11/2/6)** — one more PROVIDED
- * row, because this repository ships a recall-evaluation layer that the MCP
- * and skill surfaces do not have: `MemoryRetrieval.evaluate()` computes
+ * declared 18 (10/2/6); board 10 declares **20 (11/3/6)** after the
+ * 2026-12-11 recheck, which adds `NAMESPACE_ISOLATION_AND_IDEMPOTENT_WRITE` as
+ * a PARTIAL row. It is not PROVIDED: the store is still a single global
+ * `/var/minis/memory/` directory and a global `facts.jsonl`; the predicate,
+ * idempotency key and budget live in a host-side policy layer, not in a
+ * physically partitioned store. The original 19th row is the PROVIDED
+ * recall-evaluation layer that the MCP and skill surfaces do not have: `MemoryRetrieval.evaluate()` computes
  * recall@k and MRR over a golden set, and `EvalGoldenBehaviorTest` pins top-1
  * on a fixed corpus. Declaring it ABSENT would erase existing work.
  *
@@ -66,6 +70,7 @@ object MemorySurfaceContract {
         CONTEXT_COMPACTION,
         MEMORY_POISONING_DEFENSE,
         KNOWLEDGE_UPDATE_RESOLUTION,
+        NAMESPACE_ISOLATION_AND_IDEMPOTENT_WRITE,
         SEMANTIC_EMBEDDING_RECALL,
         TEMPORAL_REASONING,
         ABSTENTION,
@@ -115,6 +120,11 @@ object MemorySurfaceContract {
             residual = "the decision is still rule-based (explicit flag + confidence + time), not semantic contradiction detection; no LLM judges whether 'I got a new hybrid bike' supersedes an earlier count; LongMemEval knowledge-update and temporal-reasoning cases remain unmeasured",
             mitigation = "priorValues plus sourceSessionId give a citation back to the originating session, which docs/context-engineering.md had explicitly listed as missing"),
 
+        GapFact(Gap.NAMESPACE_ISOLATION_AND_IDEMPOTENT_WRITE, Status.PARTIAL,
+            "board 10 recheck adds MemoryWritePolicy: explicit namespace tuples, a host-assigned Source/trust grade, a (namespace, idem-key) ledger with DUPLICATE / CONFLICT / tombstone revocation, a hard code-point budget that REJECTS an over-budget batch, and write-before / recall-before gates wired into MemoryRepository",
+            residual = "the store itself is not partitioned: GLOBAL.md, the daily logs and facts.jsonl are still shared by every session, sourceSessionId is in-band provenance only, and the recall path still uses the existing truncation notes rather than returning a handle",
+            mitigation = "MemoryWritePolicy.decide() is the write-before enforcement point and MemoryWritePolicy.admit()/recall() the recall-before predicate; three redacted NDJSON lines record verdicts, never memory bodies; security_boundary: false"),
+
         GapFact(Gap.SEMANTIC_EMBEDDING_RECALL, Status.ABSENT,
             "0 embedding models and 0 cross-encoder rerankers; HybridMemoryIndex's vector leg is a signed FNV hashing signature over the same tokens, explicitly NOT a semantic embedding",
             residual = "'remote work' will never match 'distributed workforce'; a lexical miss cannot be rescued by a synonym; docs/context-engineering.md already records this as a deliberate on-device cost/latency trade-off",
@@ -147,6 +157,8 @@ object MemorySurfaceContract {
 
     fun absent(): List<Gap> = GAPS.filter { it.status == Status.ABSENT }.map { it.gap }
 
+    fun partial(): List<Gap> = GAPS.filter { it.status == Status.PARTIAL }.map { it.gap }
+
     fun counts(): Triple<Int, Int, Int> = Triple(
         GAPS.count { it.status == Status.PROVIDED },
         GAPS.count { it.status == Status.PARTIAL },
@@ -169,6 +181,10 @@ object MemorySurfaceContract {
         if (status(Gap.KNOWLEDGE_UPDATE_RESOLUTION) != Status.PROVIDED) {
             gates += listOf("explicit_supersede", "revision_counter", "prior_values_history",
                 "conflict_resolution_rules", "session_citation")
+        }
+        if (status(Gap.NAMESPACE_ISOLATION_AND_IDEMPOTENT_WRITE) != Status.PROVIDED) {
+            gates += listOf("namespace_predicate", "idempotency_key",
+                "write_policy_decision", "recall_budget_gate", "tombstone_revocation")
         }
         if (status(Gap.SEMANTIC_EMBEDDING_RECALL) == Status.ABSENT) {
             gates += listOf("semantic_gap", "lexical_fallback", "rrf_fusion", "golden_regression")
@@ -203,6 +219,8 @@ object MemorySurfaceContract {
         append(",\"absent\":").append(absent)
         append(",\"absent_names\":\"")
             .append(esc(absent().joinToString(",") { it.name.lowercase() })).append('"')
+        append(",\"partial_names\":\"")
+            .append(esc(partial().joinToString(",") { it.name.lowercase() })).append('"')
         append(",\"required_gates\":").append(gates.size)
         append(",\"gates\":\"").append(esc(gates.joinToString(","))).append('"')
         append(",\"security_boundary\":false")

@@ -9,13 +9,13 @@ import java.io.File
 
 class MemorySurfaceContractTest {
 
-    @Test fun `there are 19 capabilities with 11 provided 2 partial and 6 absent`() {
+    @Test fun `there are 20 capabilities with 11 provided 3 partial and 6 absent`() {
         val (p, part, a) = MemorySurfaceContract.counts()
-        assertEquals(19, MemorySurfaceContract.GAPS.size)
+        assertEquals(20, MemorySurfaceContract.GAPS.size)
         assertEquals(11, p)
-        assertEquals(2, part)
+        assertEquals(3, part)
         assertEquals(6, a)
-        assertEquals(19, p + part + a)
+        assertEquals(20, p + part + a)
     }
 
     @Test fun `every gap has exactly one fact with evidence`() {
@@ -53,11 +53,16 @@ class MemorySurfaceContractTest {
         }
     }
 
-    @Test fun `the two improved but unfinished capabilities are partial`() {
-        assertEquals(MemorySurfaceContract.Status.PARTIAL,
-            MemorySurfaceContract.status(MemorySurfaceContract.Gap.MEMORY_POISONING_DEFENSE))
-        assertEquals(MemorySurfaceContract.Status.PARTIAL,
-            MemorySurfaceContract.status(MemorySurfaceContract.Gap.KNOWLEDGE_UPDATE_RESOLUTION))
+    @Test fun `the three improved but unfinished capabilities are partial`() {
+        for (g in listOf(
+            MemorySurfaceContract.Gap.MEMORY_POISONING_DEFENSE,
+            MemorySurfaceContract.Gap.KNOWLEDGE_UPDATE_RESOLUTION,
+            MemorySurfaceContract.Gap.NAMESPACE_ISOLATION_AND_IDEMPOTENT_WRITE,
+        )) {
+            assertEquals("$g", MemorySurfaceContract.Status.PARTIAL,
+                MemorySurfaceContract.status(g))
+        }
+        assertEquals(3, MemorySurfaceContract.partial().size)
     }
 
     @Test fun `the six structural gaps stay absent`() {
@@ -72,6 +77,7 @@ class MemorySurfaceContractTest {
             assertEquals("$g", MemorySurfaceContract.Status.ABSENT, MemorySurfaceContract.status(g))
         }
         assertEquals(6, MemorySurfaceContract.absent().size)
+        assertEquals(3, MemorySurfaceContract.partial().size)
     }
 
     @Test fun `the poisoning fact admits regex is not a boundary`() {
@@ -135,6 +141,8 @@ class MemorySurfaceContractTest {
             "consolidation_gap", "adaptive_forgetting_gap", "injection_budget",
             "graph_memory_gap", "audit_chain_gap", "governance_anchor_gap",
             "detached_signature_gap",
+            "namespace_predicate", "idempotency_key", "write_policy_decision",
+            "recall_budget_gate", "tombstone_revocation",
         )) {
             assertTrue("missing derived gate $g", gates.contains(g))
         }
@@ -151,10 +159,11 @@ class MemorySurfaceContractTest {
         assertEquals(200, j.getInt("inject_line_cap"))
         assertEquals(30, j.getInt("lookback_days"))
         assertEquals(3, j.getInt("recent_files"))
-        assertEquals(19, j.getInt("capabilities"))
+        assertEquals(20, j.getInt("capabilities"))
         assertEquals(11, j.getInt("provided"))
-        assertEquals(2, j.getInt("partial"))
+        assertEquals(3, j.getInt("partial"))
         assertEquals(6, j.getInt("absent"))
+        assertTrue(j.getString("partial_names").contains("namespace_isolation_and_idempotent_write"))
         assertFalse(j.getBoolean("security_boundary"))
         assertTrue(j.getString("absent_names").contains("temporal_reasoning"))
         assertTrue(j.getString("absent_names").contains("abstention"))
@@ -212,7 +221,8 @@ class MemorySurfaceContractTest {
             "# Memory", "## What already existed",
             "## Three gaps and the additive controls (board 10)",
             "## Capability contract", "## Verification", "## Known gaps",
-            "11 provided, 2 partial,\n6 absent", "security_boundary: false",
+            "11 provided, 3 partial,\n6 absent", "security_boundary: false",
+            "## Board 10 recheck", "MemoryWritePolicy", "namespace predicate",
             "U+E0000", "MINJA", "LongMemEval", "16 pattern families",
             "MemoryIngressGuard", "MemorySurfaceContract", "admittedBody()",
             "FNV-1a 64 + SHA-256", "CONTENT_CHANGED", "BOUNDARY_NOTICE",

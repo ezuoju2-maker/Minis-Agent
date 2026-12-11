@@ -179,9 +179,9 @@ class MemoryEvolutionWiringTest {
         repo.loadGlobalMemoryFragment()
         val j = org.json.JSONObject(repo.lastMemorySurfaceLine!!)
         assertEquals("memory-surface", j.getString("event"))
-        assertEquals(19, j.getInt("capabilities"))
+        assertEquals(20, j.getInt("capabilities"))
         assertEquals(11, j.getInt("provided"))
-        assertEquals(2, j.getInt("partial"))
+        assertEquals(3, j.getInt("partial"))
         assertEquals(6, j.getInt("absent"))
         assertFalse(j.getBoolean("security_boundary"))
     }
