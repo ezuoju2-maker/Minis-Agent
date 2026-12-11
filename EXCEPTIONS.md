@@ -266,3 +266,20 @@
 | Anthropic 重试提示 | SSE 错误族与 HTTP 已同构 | Anthropic SSE `error` 事件仍不携带 `Retry-After` 提示，重试只按客户端退避；需解析事件内的 retry 字段（若供应商提供） | 10 |
 
 板块 11 的 12 维自评 **8.68**（剔除无真机/真实 key 的第 12 维后，其余 11 维均分 **9.04**），按证据纪律不宣称整体 9.0+；评分表见 `evals/model-access-acceptance.md`，调研见 `docs/research/model-access-2026-12-recheck.md`，六步简报见 `DELIVERY.md` 板块 11。`ModelAccessSurfaceContract` 的 1 项 ABSENT（价格治理）保持原状，密钥池与五维降级不包装成跨进程健康账本。
+
+---
+
+## R. 板块 1 · Agent 主循环全量重走（2026-12-11 新增）
+
+板块 1 本轮自评 9.03，达到 9.0+；以下只列确实无法 100% 落地、且已尽最大能力做到最好的项。板块 6 / 9 / 10 / 11 的 <9.0 自评按用户「抽查 + 未达标必须补足」在各自重走时处理，不在本段代为宣称完成。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 跨进程恢复与幂等 checkpoint | `CheckpointLedger` / `DeadlineBudget` 已真实接入主循环，随每次状态迁移写阶段台账，正常与异常两路径都输出 `loop-checkpoint` / `loop-deadline`；`LoopEffectLog` 的 UNKNOWN 不重放 | 两个账本都是**进程内内存态**，进程被 LMK 杀死后不落盘、不做跨进程恢复；`resumeSummary()` 只在本 run 内可用。需 Room/DataStore 持久化 + 真机反复杀进程注入，恢复后校验状态/预算/effect/回放四项一致 | D07 封顶 8.8 的原因 |
+| tool_use / tool_result 配对修复 | `ToolPairIntegrity.inspect()` 出站前检查并告警；`stoppedBeforeStart()` 给未启动工具写 NOT_STARTED 结果；`emitAbortedArtifacts()` 记录未决 effect | 取消 / 流式中断时**不在 `agentHistory` 合成 tool_result**，已启动但结果未知的调用没有 OUTCOME_UNKNOWN 的配对修复。需真实 provider 回放 + 取消/断流注入，验证下一轮请求不会因缺 tool_result 报 400 | 配对闭环未做完 |
+| 真机 LMK / Doze / 热节流 / 低 RAM | `EnvironmentCheck` 静态自检、API 33 模拟器冒烟、代码层用单调钟与 `NonCancellable` 收尾防护 | 无 2 GB 真机三档记录、无 300 次 LMK 断电、无 PRoot 孤儿进程实测。需 Android 13 真机 + 内存注入 + 多 ROM | 沿用 A 类 |
+| 并发度与写冲突矩阵 | `MAX_CONCURRENT_TOOLS = 10` + `Semaphore` + `TargetWriteLease` 整批前驱；100,000 次 JVM 并发线性一致性 0 违规 | 10 高于端侧常见 2–4，无真机压测数据前不擅自调小；读写冲突矩阵未跑。需真机多会话交错注入 + 线性一致性检查 | 沿用 A 类 / D12 8.8 |
+| 真实模型任务集与 token A/B | 30 个固定种子回放轨迹、13 条摘要用例、6 条接线锁定、Actions 全量单测 | 无真实 provider 的 40% token 节省 A/B、成功率 / p50 / p95、3 次重跑方差；30 样本状态转移 diff 未与真实长任务比对。需固定任务集 + 两组对照 ×3 | 沿用 B 类 |
+| 运行证据摘要的处置边界 | `LoopRunDigest` 把四条流折叠成一致性判定，正常与异常两路径都输出 `loop-digest`；不一致时列出原因并告警 | **有意只告警、不阻断任务**（避免正常长任务被误杀）；因此 digest 不能当作强制安全边界，也不能替代真机验证。需真实长任务回放校准阈值与误报率 | 设计取舍，非缺陷 |
+
+说明：代码基线 `f4defc735c` 的 `build` 运行 `48796992374` 曾处于 `in_progress`，最终 `completed / success`，不计入例外；本板块改动由提交 `5f9f3a4cabb6` 的 `build` 运行 `48799470292`（全绿）验证，纯文档提交不改变被测 Kotlin 源码。

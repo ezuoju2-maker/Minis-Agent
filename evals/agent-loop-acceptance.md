@@ -197,3 +197,72 @@ B 级（Manus 上下文实践、Codex CLI 审批细节、Claude Code 内部压�
 
 沿用第 8.3 节的 14 维 126.1 / 等权平均 **9.01**，本轮不重新抬高总分；「可观测」维度的举证由「有 NDJSON」升级为「一行含相位与封存停止原因、可独立重放」。残留仍为：真机 LMK / Doze / 热节流、读写冲突矩阵、token 节省 A/B、真实模型任务集；`CheckpointLedger` 生产接线、并发度 10 与端侧建议值 2 的取舍列为观察项。均未宣称通过。
 
+---
+
+## 10. 全量重走（2026-12-11，覆盖上文结论）
+
+用户要求「从板块 1 全部重走」「抽查 + 未达标必须补足」「不用管当前 CI，从第一板块按照要求来」。本节按该口径重新核实，结论覆盖第 1–9 节的旧表述；旧章节保留作历史记录，其「复核闭环 / 闭环完成」不再作为本轮结论。调研见 `docs/research/agent-loop-2026-12-full-recheck.md`。
+
+### 10.1 抽查结论（读 `main` 源码，不沿用旧简报）
+
+| 抽查项 | 源码 | 核实结果 |
+|---|---|---|
+| 取消是否传播 | `ChatViewModel.kt:6735/6738`、`9296/9302` | 属实：`CancellationException` 显式重抛，`Throwable` 记录后重抛，不吞 |
+| 全部退出是否封存终态 | `ChatViewModel.kt:9250`、`6794` | 属实：正常与异常两路径共用 `stopPriorityFor()` + `recordLoopState()` |
+| 回放校验是否生产接线 | `ChatViewModel.kt:6810/9260` | 属实：两路径都调用 `LoopReplayVerifier.verify()` |
+| 每轮轨迹是否含相位与停止原因 | `LoopTrace.kt:21-22` | 属实：`phase` / `stop_reason` 两列 |
+| 「P0 项均已落地」是否准确 | 全仓生产源码引用计数 | **不实**：`CheckpointLedger` 0 次、`DeadlineBudget` 0 次，只被 `app/src/test` 引用。旧简报 2026-12-10 已撤回把它们当运行时证据的表述，但此后未接线 |
+| 工具配对是否闭环 | `ChatViewModel.kt:3120`、`stoppedBeforeStart():11072` | **不完整**：`ToolPairIntegrity.inspect()` 只告警；取消/异常收尾只写日志，不为未决 tool_use 合成 tool_result；`stoppedBeforeStart()` 只覆盖「未启动」 |
+| 四条证据流是否有一致性判定 | 全仓 | **缺**：loop-state / loop-effect / loop-replay / loop-trace 各自独立，运行级缺陷发现不了 |
+| 并发度 | `ChatViewModel.kt:137` | `MAX_CONCURRENT_TOOLS = 10`，高于端侧常见 2–4；无真机压测数据，登记为观察项 |
+
+### 10.2 本轮真实改动（提交 `5f9f3a4cabb6`，已在 `main`）
+
+1. `ChatViewModel.kt`：主循环初始化区新增 `CheckpointLedger()` 与 `DeadlineBudget(totalMs = 与 TurnBudget 同一常量, clock = 同一单调钟)`；`recordLoopState()` 每次状态迁移写一条阶段台账；新增 `recordLoopCheckpoint()` / `recordLoopDeadline()` / `recordLoopArtifacts()`，正常收尾与 `emitAbortedArtifacts()` 两条路径都调用，输出 `loop-checkpoint` / `loop-deadline` / `loop-digest` 三类 NDJSON。
+2. `agent/loop/LoopRunDigest.kt`（新增，纯 JVM）：把状态行、回放报告、effect 快照、阶段统计、时间预算折叠成一份运行级判定；不一致时只 `AppLogger.warning` 列出原因，不阻断任务。
+3. `app/src/test/java/com/openminis/app/agent/loop/LoopRunDigestTest.kt`（新增 13 例）：健康运行、可恢复终态、无终态、重复终态、残留 effect、UNKNOWN 计数、回放无效、缺台账、未知 urgency、多问题顺序、单行 JSON、转义。
+4. `app/src/test/java/com/openminis/app/agent/loop/Board01RewalkWiringTest.kt`（新增 6 例）：源码级锁定两个账本与摘要组件确实被生产调用，且两条收尾路径都调用；断言新组件不引入 Android / org.json 依赖。
+
+### 10.3 14 维对照评分（沿用仓库既有口径，逐项举证）
+
+锚点不变：6＝主路径实现且有单测；8＝实现 + 持久化 + 可观测；9.0+＝主流对照机制齐备 + 可复现注入/矩阵证据 + 持续回归；缺证据封顶 8.9。
+
+| 维度 | 对照实现 | 本轮举证 | 分 |
+|---|---|---|---:|
+| D01 显式循环状态机 | LangGraph 图状态 / Agents SDK run state | 10 相 + 唯一迁移表；10,000 次随机注入 0 逃逸；运行时回放自检 | 9.3 |
+| D02 终止优先级仲裁 | ADK `max_iterations` / Agents SDK `MaxTurnsExceeded` | 8 级 `StopPriority`、8×8 全矩阵、sealed 不可改写、12 条退出阶梯 | 9.2 |
+| D03 预算记账 | Agents SDK `max_turns`；Gemini `MAX_TURNS=100` | 五维取最大利用率、单调钟、主 60min / 子代理 20min；本轮 `DeadlineBudget` 用相同常量与时钟接线 | 9.0 |
+| D04 错误分类与重试 | OpenAI/Anthropic SDK typed error | `LoopErrorPolicy` 六类矩阵、500/1000/2000+jitter、三次封顶；1,000 随机信号 0 重放 | 9.1 |
+| D05 取消与中断传播 | LangGraph interrupt；Continue `input.cancel` | 取消异常不吞、`emitAbortedArtifacts` 在 `NonCancellable` 下封存 + 排空；源码锁定 | 9.3 |
+| D06 副作用幂等 / 封存 | LangGraph durable execution | `LoopEffectLog` seal/unknown/resume；1,000 次随机点杀一致率 100%，`replayAllowed=false` | 9.1 |
+| D07 checkpoint 与恢复 | LangGraph checkpointer | **本轮补齐**：`CheckpointLedger` / `DeadlineBudget` 生产零引用已接线，6 条源码锁定 + 阶段台账输出；仍是进程内内存态、未做跨进程恢复，按「无法举证封顶 8.9」记 8.8 | 8.8 |
+| D08 循环检测 | Cline 3/5、OpenHands ABAB | 四类检测器 + 失败游程 + `RunProgressWatchdog`；WARNING / CRITICAL 两级 | 9.0 |
+| D09 完成验证闭环 | SWE-agent verifier | `CompletionCheck` / `CompletionContract` / `PlanGuard` / `TurnDecision` 验证分支 | 9.0 |
+| D10 工具结果信任边界 | CodeAct 窄工具面 + 外部内容降级 | `UntrustedContent` / `TaintLedger` / `ToolResultTrim`；`SecurityBoundaryEvalSuiteTest` | 9.0 |
+| D11 可观测与可重放 | OpenHands 事件溯源 | `loop-state` / `loop-effect` / `loop-replay` / `loop-trace` + 本轮 `loop-checkpoint` / `loop-deadline` / `loop-digest`；30 样本回放 + 13 例摘要用例 | 9.3 |
+| D12 并行调度与写冲突 | LLM Compiler DAG + 单写者锁 | `Semaphore` + `TargetWriteLease` 整批前驱；100,000 次并发线性一致性已跑；**读写冲突矩阵仍缺** | 8.8 |
+| D13 端侧资源与降级 | Android 13 无 root、LMK / Doze / 热节流 | `EnvironmentCheck` 静态自检、API 33 模拟器冒烟；**真机三档未跑** | 8.5 |
+| D14 误判与假阳性 | guardrail 精准判定而非一刀切 | `TurnDecision` refusal 不 nudge、`CompletionCheck` 承认失败即放行；本轮摘要不一致只告警不阻断 | 9.0 |
+
+合计 **126.4 / 14 = 9.03**。按完整报告的短板规则（加权 ≥9.0 且无维度低于 8.5）同样满足；D12 / D13 / D07 的未举证部分逐条登记到 `EXCEPTIONS.md` R 段，不包装成达标。本轮 D07 从旧 8.5 提到 8.8，只因「生产接线 + 接线锁定」这一项新增证据，不因「有组件」抬高。
+
+### 10.4 验证结果
+
+| 项 | 结果 | 证据 |
+|---|---|---|
+| 源码门禁 | 通过 | `python3 scripts/audit-sources.py --strict` → `strict rules failing: none` |
+| CLI 资产 / i18n | 通过 | `check-cli-assets.py` → `ok (23 python module(s), 39 wrapper(s))`；`verify_i18n_coverage.py --strict` → `PASS (strict, 0 error(s))` |
+| 括号词法扫描 | 通过 | 改动前后 `ChatViewModel.kt` 词法未闭合括号均为 0（raw 差值同为 2，来自字符串内容）；3 个新文件均为 0 |
+| 接线断言本地复现 | 通过 | 29/29 条源码级断言逐条复现 OK |
+| Kotlin 编译 | 通过 | 提交 `5f9f3a4cabb6` 的 `build` 运行 `48799470292`：`assemble=success` |
+| 全量单测 | 通过 | 同一运行 `unit-tests=success`，含本轮 19 条新增用例 |
+| 行为评测 / 源码门禁 / 设备冒烟 | 通过 | 同一运行 `evals=success`、`audit=success`、`device-smoke=success` |
+| 独立工作流 | 通过 | 同提交 `secret-scan` / `mcp-protocol` / `web-toolchain` 均 `completed/success` |
+| 正式签名 Release | 跳过 | 同运行 `release=skipped`（需 4 个签名 secrets，属收尾 C，不记板块缺陷） |
+
+本轮改动的代码全部包含在提交 `5f9f3a4cabb6` 中；后续纯文档提交不改动任何 Kotlin 源码，代码质量确认以上述运行为准。未跑的项目（真机、真实 provider、token A/B）不写通过。
+
+### 10.5 残留（登记到 `EXCEPTIONS.md` R 段）
+
+阶段台账与时间预算仍是进程内内存态、未做跨进程恢复；工具配对检查只告警不修复；并发度 10 无真机数据；真机 LMK / Doze / 热节流、真实模型任务集、token 节省 A/B、30 样本状态转移 diff 未覆盖。以上逐条写明已做到什么、差距在哪、需要什么条件验证。
+

@@ -3,6 +3,15 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 1 · full rewalk 2026-12-11)
+
+- **主循环接线补齐**：`CheckpointLedger`（阶段台账）与 `DeadlineBudget`（时间预算）此前只被测试引用、生产源码零引用；现接入 `runAgentLoopBody`，随每次状态迁移记账，墙钟上限与单调钟与 `TurnBudget` 共用同一常量与口径。
+- **运行证据摘要**：新增纯 JVM `LoopRunDigest`，把状态行、effect、回放报告、轨迹、阶段台账与时间预算折叠成一份一致性判定；正常与异常两条收尾路径都输出 `loop-digest`，不一致只告警列原因，不阻断任务。
+- **证据行**：新增 `loop-checkpoint` / `loop-deadline` / `loop-digest` 三类 NDJSON。
+- **测试**：`LoopRunDigestTest` 13 例、`Board01RewalkWiringTest` 6 例源码级接线锁定；本地 29 条接线断言全部复现。
+- **闭环**：新建 `docs/research/agent-loop-2026-12-full-recheck.md`；`evals/agent-loop-acceptance.md` 增第 10 节、`DELIVERY.md` 增全量重走六步简报、`EXCEPTIONS.md` 增 R 段。14 维自评 **9.03**。
+- **验证**：代码提交 `5f9f3a4cabb6` 的 `build` 运行 `48799470292`（`completed / success`）：`assemble` / `unit-tests` / `evals` / `audit` / `device-smoke` 全通过，`secret-scan` / `mcp-protocol` / `web-toolchain` 通过，`release` 按条件跳过；本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS。
+
 ## Unreleased (board 11 · model access)
 
 - **密钥池**：新增纯 JVM `ApiKeyPool`（多 key 分隔解析、平滑加权轮询、按 key 冷却：AUTH 禁用 / QUOTA 6h / SERVER 30s / RATE_LIMIT 尊重 `Retry-After` 或 60s、NETWORK 不归咎、SHA-256 前缀 `ref`），接线 `ProviderRepository.usableApiKey` 与 `rotateApiKeyAfterFailure`；`ChatViewModel` 在 429 重试前轮换、401 时禁用当前 key。

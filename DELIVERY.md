@@ -1061,3 +1061,93 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 **最终验证基线**：代码提交 `f85690c29ca5c4faf26eca22f710a6d3def1650a`，`build` 运行 `48574162164`（`completed / success`）：`assemble`、`unit-tests`（全量）、`evals`、`audit`、`device-smoke` 全通过；`secret-scan` / `mcp-protocol` / `web-toolchain` 三个独立工作流通过；`release` 按条件跳过。该运行覆盖板块 1–5 的全部 Kotlin 改动；各板块历史修正轮次见对应验收文档。
 
 ---
+
+## 板块 1 · Agent 主循环（全量重走，2026-12-11；覆盖本章上方旧简报）
+
+用户裁决：24 个板块「从板块 1 全部重走」；前 11 板块「抽查 + 未达标必须补足」；「不用管当前 CI，从第一板块按照要求来」。本节按该口径重新走完六步，结论覆盖本章上方板块 1 的旧简报（含「复核闭环（2026-12-11）」）。旧章节与 `evals/agent-loop-acceptance.md` 第 1–9 节保留作历史记录，不再作为完成声明。本轮只动板块 1，未改板块 2–24 的任何代码。
+
+### 1. 深度调研（动手前完成）
+
+调研产物：`docs/research/agent-loop-2026-12-full-recheck.md`（仓库内），完整 26 来源报告另存于本次开发工作区。范围覆盖开源项目、竞品实现、反向分析、反面案例、工程实践与前沿方案：
+
+- 骨架谱系：LangGraph checkpointer / `interrupt` 的幂等要求、OpenAI Agents SDK 的 run 循环与审批必须从同一状态恢复、Claude Agent SDK 的 `deny > defer > ask > allow` 与 hook 失败默认放行、OpenHands 无状态 Agent + 事件流 + 内建 stuck detection、Gemini CLI `MAX_TURNS=100` 与工具调度器、Cline 软 3 / 硬 5 两级循环检测、Continue 的 `input.cancel` 语义、SWE-agent / Aider / Goose 的错误回灌、Codex CLI 的工具顺序与提示缓存。
+- 反面案例证据：OpenClaw PR #62775 同一 `exec` 重复 65 次直到上下文溢出；Anthropic 头号请求期错误 `tool_use ids were found without tool_result blocks immediately after`；LangGraph 重复 `invoke` 产生新中断 id；arXiv:2611.06924 实测 121 次 fork 无一次安全跨越外部副作用边界；Android 官方的不可见内存限制与 `onTrimMemory`。
+- 端侧约束：Android 13 基线、无 root、PRoot 进程与 App 进程两条生命周期、前台服务不能保证存活、弱网与流式中断。
+- 反向分析出 12 个必备组件与终止判定优先级（取消 > 致命 > 预算 > 硬循环 > 最终答复 > 等待确认 > 继续）。
+
+调研先于改动完成；事实与工程判断分列，二手解析与未固定版本的官方文档均在报告中标注证据边界。
+
+### 2. 现状清单（读 `main` 源码核实，不沿用旧简报）
+
+| 层 | 源码 | 核实结果 |
+|---|---|---|
+| 循环体 / 取消 | `ChatViewModel.kt` `runAgentLoopBody`（14,923 行） | `for (turn in 0 until turnCap)`，`MAX_AGENT_TURNS=500`；`CancellationException` 与 `Throwable` 都显式重抛，不吞 |
+| 状态机 | `agent/loop/LoopStateMachine.kt` | 10 相位、迁移白名单、8 级 `StopPriority`、sealed 终态不可改写 |
+| 预算 / 退出 | `TurnBudget.kt` / `TurnDecision.kt` | 五维取最大利用率、单调钟；12 条 `PRECEDENCE` |
+| 循环检测 / 审批 | `ToolLoopDetector.kt` / `ApprovalCoordinator.kt` | 四类签名 + 失败游程，WARNING / CRITICAL；审批是状态而非 suspend |
+| 收尾 / 回放 / 轨迹 | `emitAbortedArtifacts()` / `LoopReplayVerifier.kt` / `LoopTrace.kt` | 正常与异常两路径都封存终态、排空 effect、输出回放；每轮 11 列含 `phase` / `stop_reason` |
+| 并发 | `ChatViewModel.kt:137` | `MAX_CONCURRENT_TOOLS = 10`、`Semaphore` + 整批前驱映射 |
+
+抽查发现的真实缺口：
+
+1. `CheckpointLedger` / `DeadlineBudget` 在**全部生产源码引用数为 0**，只被测试引用；旧简报 2026-12-10 撤回过把它们当运行时证据的表述，但此后没有接线。旧简报「P0 项均已落地」不实。
+2. `ToolPairIntegrity.inspect()` 只告警；取消 / 异常收尾不改 `agentHistory`，未决 tool_use 不合成 tool_result；`stoppedBeforeStart()` 只覆盖「未启动」。配对修复不闭环。
+3. 状态行、effect、回放、轨迹四条流各自独立，缺一处运行级一致性判定。
+4. 并发度 10 高于端侧常见 2–4，无真机数据，登记观察项。
+5. 真机 / 真实模型 / token A/B / 30 样本状态转移 diff 仍未覆盖，沿用 A/B 类例外。
+
+### 3. 优化改进补充完善（提交 `5f9f3a4cabb6`，已在 `main`）
+
+| 文件 | 改动 |
+|---|---|
+| `ui/chat/ChatViewModel.kt` | 初始化区接入 `CheckpointLedger()` 与 `DeadlineBudget()`（墙钟上限与单调钟和 `TurnBudget` 同一常量/口径）；`recordLoopState()` 每次状态迁移写阶段台账；新增三条证据行输出与 `recordLoopArtifacts()`，正常收尾与 `emitAbortedArtifacts()` 两路径共用 |
+| `agent/loop/LoopRunDigest.kt`（新增，纯 JVM） | 把状态行、回放报告、effect 快照、阶段统计、时间预算折叠成一份运行级判定；不一致只告警并列出原因，不阻断任务 |
+| `app/src/test/.../LoopRunDigestTest.kt`（新增 13 例） | 健康运行、可恢复终态、无终态、重复终态、残留 effect、UNKNOWN 计数、回放无效、缺台账、未知 urgency、多问题顺序、单行 JSON、转义 |
+| `app/src/test/.../Board01RewalkWiringTest.kt`（新增 6 例） | 源码级锁定两个账本与摘要组件被生产调用、两条收尾路径都调用、新组件不引入 Android / org.json |
+
+未落地项（配对修复、跨进程持久化恢复、并发度调整、真机验证）一律登记例外，不写成已完成。
+
+### 4. 顶尖水平验收（14 维逐项举证，自评 9.03）
+
+对照对象：LangGraph、OpenAI Agents SDK / Responses API、Claude Agent SDK、OpenHands、Gemini CLI / Codex CLI、Cline、SWE-agent / Aider / Goose、AI SDK、Android 13 运行时约束。逐项评分与证据见 `evals/agent-loop-acceptance.md` 第 10.3 节，摘要如下：
+
+| 维度 | 举证 | 分 |
+|---|---|---:|
+| D01 显式状态机 | 10 相 + 迁移表 + 10,000 次注入 0 逃逸 + 运行时回放 | 9.3 |
+| D02 终止优先级 | 8 级优先级 + 8×8 矩阵 + sealed 不可改写 | 9.2 |
+| D03 预算记账 | 五维最大利用率 + 单调钟 + 本轮时间预算接线 | 9.0 |
+| D04 错误分类重试 | 六类矩阵 + 退避 + 1,000 随机信号 0 重放 | 9.1 |
+| D05 取消传播 | 异常不吞 + `NonCancellable` 封存 + 源码锁定 | 9.3 |
+| D06 副作用封存 | seal/unknown/resume + 1,000 次点杀恢复一致 | 9.1 |
+| D07 checkpoint 恢复 | **本轮补齐生产接线**，仍内存态不跨进程，封顶 8.9 | 8.8 |
+| D08 循环检测 | 四类签名 + 失败游程 + 两级阈值 | 9.0 |
+| D09 完成验证 | CompletionCheck / Contract / PlanGuard | 9.0 |
+| D10 结果信任边界 | 污点账本 + 结果裁剪 + 注入评测 | 9.0 |
+| D11 可观测重放 | 7 类 NDJSON + 30 样本回放 + 13 例摘要用例 | 9.3 |
+| D12 并行写冲突 | 100,000 次线性一致性；读写冲突矩阵缺 | 8.8 |
+| D13 端侧资源降级 | 静态自检 + API 33 冒烟；真机三档缺 | 8.5 |
+| D14 误判与假阳性 | refusal 不 nudge + 摘要不一致只告警 | 9.0 |
+
+合计 **126.4 / 14 = 9.03**，达到 9.0+；按「加权 ≥9.0 且无维度低于 8.5」的短板规则同样满足。D07 / D12 / D13 的未举证部分逐条登记 `EXCEPTIONS.md` R 段，不包装成达标。
+
+### 5. 质量确认
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))` |
+| 括号词法扫描 | 改动前后 `ChatViewModel.kt` 未闭合括号均为 0；3 个新文件均为 0 |
+| 源码接线断言 | 29/29 本地复现 OK，另有 6 条 JUnit 源码锁定用例 |
+| 提交 `5f9f3a4cabb6` 的 `build` 运行 `48799470292` | `completed / success`：`assemble`、`unit-tests`（全量，含 19 条新增用例）、`evals`、`audit`、`device-smoke` 全通过；`release` 跳过（需签名密钥，属收尾 C） |
+| 同提交独立工作流 | `secret-scan` / `mcp-protocol` / `web-toolchain` 均 `completed / success` |
+
+本地无 Android 工具链，未在本地执行 Gradle；编译、全量单测、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟均由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 LMK / Doze / 热节流、真实 provider 任务集、token 节省 A/B、30 样本状态转移 diff 未跑，不写通过。
+
+### 6. 板块简报
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。板块 1 按用户「全部重走」口径闭环完成，自评 **9.03**；上方旧简报中「复核闭环 / 闭环完成」以及与本节冲突的表述以本节为准，旧内容未删除（仓库整理与去 AI 味留到收尾 A）。
+
+用户裁决里「未达标必须补足」针对板块 6（7.62）/ 9（8.06）/ 10（8.14）/ 11（8.68）同样有效；按串行要求，这四项在各自板块重走时处理，本轮未提前动它们的代码，也未虚报已补。板块 2–24 与收尾 A/B/C/D 均未开始。
+
+按「一次一板块，闭环后停下等确认」的要求，本轮到此停止，不进入板块 2。
