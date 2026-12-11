@@ -71,6 +71,9 @@ class OpenAIProvider private constructor(
 ) : LLMProvider, com.openminis.app.network.NetworkTagged {
     override val name = "OpenAI"
 
+    override val credentialRef: String? =
+        apiKey?.takeIf { it.isNotBlank() }?.let { com.openminis.app.provider.contract.ApiKeyPool.ref(it) }
+
     var quotaInstanceId: String? = null
 
     var thinkingRuleInstanceId: String? = null
@@ -704,7 +707,7 @@ class OpenAIProvider private constructor(
                                 send(LLMStreamChunk.ToolCallComplete(combined, acc.name, args))
                             }
                         }
-                        type == "response.failed", type == "error" -> {
+                        type == "response.failed" || type == "error" -> {
                             val err = streamErrorOf(event)
                             com.openminis.app.logging.AppLogger.error(
                                 "OpenAIProvider",

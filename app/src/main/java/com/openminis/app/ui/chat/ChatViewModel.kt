@@ -4234,7 +4234,9 @@ class ChatViewModel(
         retryAfterMs: Long?,
     ): LLMProvider? {
         val (instance, entry) = activeInstanceAndEntry(current) ?: return null
-        val next = providerRepository.rotateApiKeyAfterFailure(instance, failure, retryAfterMs)
+        val next = providerRepository.rotateApiKeyAfterFailure(
+            instance, current.credentialRef, failure, retryAfterMs,
+        )
             ?: return null
         val rebuilt = ProviderFactory.create(
             instance, next, entry.model, context,

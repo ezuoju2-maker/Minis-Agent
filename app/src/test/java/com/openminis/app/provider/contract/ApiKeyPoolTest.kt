@@ -110,6 +110,23 @@ class ApiKeyPoolTest {
         assertNotNull(ApiKeyPool.select("p", nowMs = 31_000))
     }
 
+    @Test fun `report by ref blames the key that failed, not the last picked`() {
+        ApiKeyPool.register("byref", listOf("a", "b"))
+        val first = ApiKeyPool.select("byref", 1_000)
+        ApiKeyPool.select("byref", 1_000)
+        check(first != null)
+        assertEquals(
+            true,
+            ApiKeyPool.reportFailureByRef(
+                "byref", ApiKeyPool.ref(first!!), ApiKeyPool.Failure.RATE_LIMIT,
+                retryAfterMs = 60_000, nowMs = 1_000,
+            ),
+        )
+        val snap = ApiKeyPool.snapshot("byref", 2_000)
+        assertEquals(1, snap.cooling)
+        assertEquals(1, snap.healthy)
+    }
+
     @Test fun `cooling fallback never retries a disabled key`() {
         ApiKeyPool.register("solo", listOf("a"))
         ApiKeyPool.select("solo", 1_000)

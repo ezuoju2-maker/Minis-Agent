@@ -2108,6 +2108,7 @@ class ProviderRepository(private val context: Context) {
      */
     fun rotateApiKeyAfterFailure(
         instance: ProviderInstance,
+        failedKeyRef: String?,
         failure: com.openminis.app.provider.contract.ApiKeyPool.Failure,
         retryAfterMs: Long?,
     ): String? {
@@ -2115,7 +2116,13 @@ class ProviderRepository(private val context: Context) {
         val keys = com.openminis.app.provider.contract.ApiKeyPool.parse(loadApiKey(instance.id))
         if (keys.size < 2) return null
         com.openminis.app.provider.contract.ApiKeyPool.register(instance.id, keys)
-        com.openminis.app.provider.contract.ApiKeyPool.reportLastFailure(instance.id, failure, retryAfterMs)
+        if (failedKeyRef != null) {
+            com.openminis.app.provider.contract.ApiKeyPool
+                .reportFailureByRef(instance.id, failedKeyRef, failure, retryAfterMs)
+        } else {
+            com.openminis.app.provider.contract.ApiKeyPool
+                .reportLastFailure(instance.id, failure, retryAfterMs)
+        }
         return com.openminis.app.provider.contract.ApiKeyPool.select(instance.id)
     }
 

@@ -251,3 +251,18 @@
 
 板块 10 的 12 维自评 **8.14** 未达 9.0 门槛，按证据纪律不宣称顶尖达标；评分表见 `evals/memory-acceptance.md`，调研见 `docs/research/memory-2026-12-recheck.md`，六步简报见 `DELIVERY.md` 板块 10。`MemorySurfaceContract` 的 6 项 ABSENT 保持原状，策略层不包装成安全边界。
 
+
+## Q. 板块 11 · 模型接入（2026-12-11 复核新增）
+
+| 项 | 已做到 | 差距与所需验证 | 来源 |
+|---|---|---|---|
+| 真实供应商回放 | 四方言归一化语料、`StreamErrorMapper` 与 HTTP 分类同形、47 条纯 JVM 用例 | 无四家厂商有效 key，未做线上 429 / 5xx / SSE `response.failed` 端到端注入；需真实 key 与可回放代理验证 | 1–3 |
+| 真机时序 | Actions assemble / unit-tests / evals / audit 与 Android 33 冒烟 | 未在 Android 13 真机验证 429 轮换、401 禁用、五维降级与 SLO 告警的实际时序；厂商 ROM 差异未知 | 7, 8 |
+| 区域维度 | `ProviderDegradationPlan` 有 REGION 维，键为配置 base URL 的 host | 无地理路由表与跨区域探测；区域容灾只是同 host 内断路，不是真正的多区域切换 | 7 |
+| 价格台账 | `tokensPerSuccess`、`CostAttribution` 可归因 token 与缓存 | 契约 `DETACHED_PRICING_GOVERNANCE` 仍 ABSENT；无内置价格表、无美元成本、无版本化价格生效时间；只有 token 指标 | 9 |
+| 密钥治理 | 多 key、平滑加权轮询、AUTH 禁用、QUOTA/SERVER/RATE_LIMIT 冷却、SHA-256 ref | UI 只提供等权，无 per-key 权重编辑；OAuth token 不池化；池状态在内存，重启清零 | 1, 2, 4 |
+| 适配器全量回放 | 共享语料覆盖 usage / finish / 错误分类 | 请求构建与 SSE 解析仍靠各适配器快照测试，没有 request→response 全链路语料；契约标 PARTIAL | 11 |
+| 断路器与 SLO 状态 | 三态断路器、半开单探测、96 样本 p50/p95、四类告警 | 健康记录、key 冷却、SLO 窗口均为内存态，重启清零；告警只写 NDJSON，不弹 UI、不自动改路由 | 3, 6 |
+| Anthropic 重试提示 | SSE 错误族与 HTTP 已同构 | Anthropic SSE `error` 事件仍不携带 `Retry-After` 提示，重试只按客户端退避；需解析事件内的 retry 字段（若供应商提供） | 10 |
+
+板块 11 的 12 维自评 **8.68**（剔除无真机/真实 key 的第 12 维后，其余 11 维均分 **9.04**），按证据纪律不宣称整体 9.0+；评分表见 `evals/model-access-acceptance.md`，调研见 `docs/research/model-access-2026-12-recheck.md`，六步简报见 `DELIVERY.md` 板块 11。`ModelAccessSurfaceContract` 的 1 项 ABSENT（价格治理）保持原状，密钥池与五维降级不包装成跨进程健康账本。

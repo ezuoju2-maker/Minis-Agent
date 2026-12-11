@@ -44,6 +44,9 @@ class AnthropicProvider(
 ) : LLMProvider, com.openminis.app.network.NetworkTagged {
     override val name = "Anthropic"
 
+    override val credentialRef: String? =
+        apiKey.takeIf { it.isNotBlank() }?.let { com.openminis.app.provider.contract.ApiKeyPool.ref(it) }
+
     var quotaInstanceId: String? = null
     override val defaultMaxOutputTokens: Int get() = 64_000
 

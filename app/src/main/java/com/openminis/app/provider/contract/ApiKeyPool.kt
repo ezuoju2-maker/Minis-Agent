@@ -197,6 +197,19 @@ object ApiKeyPool {
         return reportRef(id, ref(rawKey), failure, retryAfterMs, nowMs)
     }
 
+    /** Record a failure for a key identified by its `ref`, not by "last picked". */
+    @Synchronized
+    fun reportFailureByRef(
+        poolId: String,
+        keyRef: String,
+        failure: Failure,
+        retryAfterMs: Long? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val id = pool(poolId)
+        return reportRef(id, keyRef, failure, retryAfterMs, nowMs)
+    }
+
     private fun reportRef(
         id: String,
         keyRef: String,

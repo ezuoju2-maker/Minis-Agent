@@ -43,6 +43,9 @@ class GeminiProvider(
 ) : LLMProvider, com.openminis.app.network.NetworkTagged {
     override val name = "Google"
 
+    override val credentialRef: String? =
+        apiKey.takeIf { it.isNotBlank() }?.let { com.openminis.app.provider.contract.ApiKeyPool.ref(it) }
+
     private val baseClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(10, TimeUnit.MINUTES)

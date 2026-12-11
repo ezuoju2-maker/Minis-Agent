@@ -167,41 +167,62 @@ three more retries into a saturated queue. Cooldown honours the server's
 HALF_OPEN probe is allowed after it expires. Success or `reapprove()` closes.
 State is in memory only.
 
-**`ModelAccessSurfaceContract`** — **20 capabilities: 12 PROVIDED / 2 PARTIAL
-/ 6 ABSENT**, continuing the 17 (9/2/6) → 18 (10/2/6) → 19 (11/2/6) sequence
-of boards 08–10. The extra PROVIDED row is this surface's four-dialect
-normalisation layer. The 2 PARTIAL rows are precisely the two directions above:
-capability negotiation is now a single matrix but still declarative (no
-probing), and resilience now has a breaker but no key pool, no cross-region
-routing and no external health anchor. `requiredGates()` derives 42
-compensating controls from the missing set alone. `line()` emits
-`wire_dialects:4 / usage_dialects:4 / max_retries:3 /
-context_window_fallback:128000` with the ABSENT names.
+**`ApiKeyPool`** — one `ProviderInstance` can hold several credentials,
+separated by newline, comma, semicolon or whitespace. Selection is smooth
+weighted round-robin (3:2:1 yields exactly 30/20/10 in 60 picks), so a primary
+key can take most traffic without starving the backup. Failures cool a key
+instead of the whole instance: `AUTH` disables it until the pool is
+re-registered, `QUOTA` cools 6 h, `SERVER` 30 s, `RATE_LIMIT` honours
+`Retry-After` or 60 s (capped 10 min), `NETWORK` blames the network rather than
+the key. When every key is cooling, `allowCoolingFallback` picks the soonest to
+recover; a disabled key is never retried. Logs carry a 12-hex `ref`
+(SHA-256 prefix), never the key.
+
+**`ProviderDegradationPlan`** — five dimensions: `MODEL / VENDOR / REGION /
+PROTOCOL / BUSINESS`. It reuses `ProviderResilience` and namespaces each
+non-model dimension with a `dim:` prefix; the model dimension keeps the loop's
+`provider/model` key so the two breakers cannot drift. `plan()` drops OPEN
+candidates, moves other vendors ahead when the primary vendor is OPEN, and
+`allowOneProbe()` keeps one candidate when everything is blocked instead of
+returning an empty chain.
+
+**`ProviderSloMonitor`** — per provider/model, 96-sample window: p50/p95 TTFT,
+p95 total, success rate, cache-hit rate, error diversity and tokens per
+successful request. Alerts fire at p95 > 12 s, success < 80 %, ≥ 3 error
+classes, or a ≥ 25-point cache-hit drop between halves. TTFT is the first
+content chunk, not the first byte. Wired into `LLMProvider.streamMessage`, so
+all four adapters are covered.
+
+**`ModelAccessSurfaceContract`** — **20 capabilities: 15 PROVIDED / 4 PARTIAL
+/ 1 ABSENT**, continuing the 17 (9/2/6) → 18 (10/2/6) → 19 (11/2/6) sequence
+of boards 08–10. The three new PROVIDED rows are the key pool, the five-
+dimension degradation plan and stream-event/HTTP error parity. The 4 PARTIAL
+rows are capability negotiation (declarative, no probing), resilience (no
+detached health anchor), key-pool governance (no weight UI, OAuth tokens are
+not pooled) and the golden corpus (normalisation only, not full request
+replay). `requiredGates()` derives 35 compensating controls from the missing
+set alone. `line()` emits `wire_dialects:4 / usage_dialects:4 / max_retries:3 /
+context_window_fallback:128000` with the ABSENT name.
 
 ## Known gaps
 
-- **Stream event errors are not fully aligned with HTTP errors.** A Responses
-  `response.failed` event with `server_error` becomes a `TransientError` with
-  no `httpStatus`, so `isHttpServerError` is false and group fallback does not
-  engage; the same failure delivered as HTTP 500 does. `rate_limit_exceeded`
-  becomes a `TransientError` rather than `RateLimited`. Both are pinned as
-  current behaviour rather than silently changed; fixing them needs an
-  `LLMError` shape that can carry a stream-event detail on `RateLimited`.
 - **Anthropic SSE `error` events** (`overloaded_error`, `api_error`,
-  `rate_limit_error`, …) use a separate mapping inside the stream parser and do
-  not pass a `Retry-After` hint, unlike the HTTP path.
+  `rate_limit_error`, …) have their own mapping inside the stream parser and do
+  not pass a `Retry-After` hint, unlike the HTTP path. The family mapping now
+  matches HTTP, but the retry hint is still dropped.
 - **No cross-provider capability negotiation.** `supportsReasoning`,
   `catalogMaxThinkingLevel` and modality flags are resolved per model by
   `LLMModel`, `ModelsDevApi`, `ThinkingRuleResolver` and `ProviderRepository`.
   There is no single matrix that says "this model supports tools + vision +
   reasoning + caching"; adding a provider still means touching several files.
-- **No wire-level golden corpus for non-OpenAI adapters.** The Responses /
-  Chat Completions / Anthropic / Gemini snapshot tests cover individual shapes,
-  but there is no single request/response corpus replayed against all four.
+- **The golden corpus covers normalisation, not request building.** The four
+  files under `app/src/test/resources/provider-corpus/` pin usage and finish
+  for Chat Completions, Responses, Anthropic and Gemini; request construction
+  and SSE parsing still rely on per-adapter snapshot tests.
 - **Qoder's `HTTP 5…` text matching** classifies `501` as transient, unlike the
   shared table. It is a text heuristic on an exception message, not an HTTP
   response, and is listed here so the divergence is visible.
-- **Capability declarations are still declarative (board 11).** The new matrix
+- **Capability declarations are still declarative (board 11).** The matrix
   never probes a model. UNKNOWN produces a warning and an explicit
   `model_overrides` suggestion, not a refusal; `LLMModel.contextWindowTokens`
   and `ModelContextWindowHeuristic` still carry the parallel 128,000 fallback.
@@ -209,27 +230,23 @@ context_window_fallback:128000` with the ABSENT names.
   shape asserts tools alone, so a screenshot-bearing turn is not yet blocked
   at the primary-provider call site. The enforcement point is the fallback
   candidate list.
-- **No key pool, weighted rotation or multi-dimension fallback (board 11).**
-  One credential per `ProviderInstance`; a 429 on that key cannot be survived
-  in-process. Degradation exists at the model level only, not at the vendor,
-  region, protocol or business level. `ProviderResilience` reduces the blast
-  radius by failing fast, but does not add those dimensions.
-- **Stream-event / HTTP parity is classified, not rewired (board 11).**
-  `classifyStreamError()` gives SSE error events a taxonomy and an
-  HTTP-equivalent status, but the Anthropic and Responses stream parsers still
-  build `LLMError` objects through their own mapping. A `response.failed`
-  event therefore still lacks `httpStatus` at runtime. Changing that needs an
-  `LLMError` shape that can carry a stream-event detail on `RateLimited`.
+- **Key-pool governance is partial (board 11).** The pool supports weights, but
+  the UI only offers equal weight; there is no per-key "primary 3 / backup 1"
+  editor. OAuth credentials are not pooled — only API keys. A `NETWORK` failure
+  cools nothing, by design, so a truly dead endpoint is the breaker's job.
+- **Region and business dimensions are coarse (board 11).** `REGION` keys on
+  the configured base URL host, not a geographic routing table; `BUSINESS` is a
+  per-scenario namespace. There is no cross-region failover or provider SLA
+  registry.
 - **Breaker state is in memory (board 11).** Restarting the app clears every
-  provider health record; a `reapprove()` is an in-process call, not a
-  governance record. There is no detached, versioned health or pricing ledger.
-- **No per-provider p95 SLO or cost-per-successful-request alerting (board 11).**
-  `StreamPerfMonitor`, `RunTrace.traceId` and redaction-safe token attributes
-  exist, but no p50/p95 TTFT histogram, cache-hit-rate collapse alert or
-  error-diversity alert is derived. `CostAttribution` deliberately ships no
+  provider health record and every key cooldown; a `reapprove()` is an
+  in-process call, not a governance record. There is no detached, versioned
+  health or pricing ledger.
+- **SLO alerts are log-only (board 11).** `ProviderSloMonitor` derives p95,
+  success, cache-hit and diversity signals, but an alert is an NDJSON line, not
+  a UI banner or an automatic routing change. `CostAttribution` still ships no
   price table: "a stale dollar figure is worse than no figure".
-- **No real-device validation (board 11).** No `assembleDebug`, JVM suite or
-  on-device provider call was run locally; there is no kotlinc / gradle /
-  Android SDK in the workspace. The three new Kotlin files were checked for
-  delimiter balance, pure-JVM dependencies and semantics only. Final CI
-  (`android.yml`, `mcp-protocol.yml`) owns the real build.
+- **No real-provider or real-device validation (board 11).** No live 429/5xx/
+  `response.failed` replay against the four vendors and no Android 13 device
+  run; evidence is the pure-JVM suite plus CI's assemble/unit-test/evals. Real
+  wire behaviour and vendor ROM timing are in `EXCEPTIONS.md`.

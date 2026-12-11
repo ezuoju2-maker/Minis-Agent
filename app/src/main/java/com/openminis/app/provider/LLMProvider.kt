@@ -20,6 +20,13 @@ interface LLMProvider {
     val name: String
     var model: LLMModel
 
+    /**
+     * SHA-256 prefix (see `ApiKeyPool.ref`) of the credential this adapter was
+     * built with, when the wire uses an API key. The key-rotation path blames
+     * exactly this key instead of whichever key the pool selected last.
+     */
+    val credentialRef: String? get() = null
+
     fun effectiveMaxOutputTokens(model: LLMModel): Int =
         model.maxOutputTokens ?: defaultMaxOutputTokens
 

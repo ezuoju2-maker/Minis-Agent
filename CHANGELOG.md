@@ -3,6 +3,16 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 11 · model access)
+
+- **密钥池**：新增纯 JVM `ApiKeyPool`（多 key 分隔解析、平滑加权轮询、按 key 冷却：AUTH 禁用 / QUOTA 6h / SERVER 30s / RATE_LIMIT 尊重 `Retry-After` 或 60s、NETWORK 不归咎、SHA-256 前缀 `ref`），接线 `ProviderRepository.usableApiKey` 与 `rotateApiKeyAfterFailure`；`ChatViewModel` 在 429 重试前轮换、401 时禁用当前 key。
+- **五维降级**：新增纯 JVM `ProviderDegradationPlan`（MODEL / VENDOR / REGION / PROTOCOL / BUSINESS，复用 `ProviderResilience`、`dim:` 命名空间、全阻断保留一次探测），`buildFallbackProviders` 改为候选过计划后排序，失败处五维同时 observe。
+- **流错误对齐**：新增 `StreamErrorMapper`，Responses `response.failed` / 裸 `error` 事件改走 `ProviderWireContract.classifyStreamError` + 映射，`server_error` 与 HTTP 500 同形、`rate_limit_exceeded` 归 `RateLimited`、`RESOURCE_EXHAUSTED` 归 429；`LLMError.RateLimited` 增加可选 `detail`。
+- **SLO**：新增纯 JVM `ProviderSloMonitor`（96 样本窗口，p50/p95 TTFT、p95 total、成功率、缓存命中、错误多样性、tokens/success，四类告警），接线 `LLMProvider.streamMessage`，四方言覆盖。
+- **契约与语料**：`ModelAccessSurfaceContract` 20 项由 **12/2/6 → 15/4/1**，`POLICY_VERSION` 保持 `board11-1`，`requiredGates()` 42 → 35；新增 `app/src/test/resources/provider-corpus/` 四方言语料与 46 条 JVM 用例。
+- **闭环补齐**：新建 `docs/research/model-access-2026-12-recheck.md`、`evals/model-access-acceptance.md`，`DELIVERY.md` 增板块 11 六步简报，`EXCEPTIONS.md` 增 Q 段，`docs/providers.md` 缺口段勘误，`docs/security.md` 契约计数同步。
+- **验证**：本机 kotlinc + JUnit 跑通 29 + 17 条新增用例；CI 结果见 `evals/model-access-acceptance.md`；12 维自评 8.68（剔除无真机维后 11 维 9.04）。
+
 ## Unreleased (board 10 · memory)
 
 - **策略层（前序提交落地）**：新增纯 JVM `MemoryWritePolicy`（7 级宿主分派 Source、namespace tuple、写前 `decide()`、召回前 `admit()`/`recall()`、幂等台账 / CONFLICT / tombstone、`budget-exceeded` 空发布），接线 `MemoryRepository.writeMemory()` 与 `getMemory()`；`MemorySurfaceContract` 由 19/11/2/6 → **20/11/3/6**，`POLICY_VERSION` 保持 `board10-1`（18 个跨板块锚点），新层自带 `board10-2`。
