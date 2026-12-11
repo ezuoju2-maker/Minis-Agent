@@ -187,12 +187,12 @@ object SkillManifest {
     /** Stable, redacted identity for one catalog generation. Not a content
      *  signature: content pins remain SkillDefinitionGuard's job. */
     fun generationOf(keys: List<String>): Int {
-        var h = 0x811c9dc5
+        var h = -3750763034362895579L
         for (k in keys.sorted()) {
-            for (c in k) h = (h xor c.code) * 0x01000193
-            h = h xor 0x9e3779b9
+            for (c in k) h = (h xor c.code.toLong()) * 1099511628211L
+            h = h xor 0x9e3779b9L
         }
-        return h and 0x7fffffff
+        return ((h xor (h ushr 32)).toInt()) and 0x7fffffff
     }
 
     fun digestOf(id: String, version: String): String {
