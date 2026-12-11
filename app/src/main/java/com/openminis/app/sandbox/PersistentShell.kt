@@ -69,6 +69,9 @@ class PersistentShell(
         /** Board 05 recheck: the warm path used an unbounded StringBuilder. A
          *  noisy build could grow it without limit before the deadline fired. */
         val capture: BoundedOutputAccumulator = BoundedOutputAccumulator(),
+        /** Read-only view for the existing completion/timeout wiring. Still
+         *  bounded: every call decodes the retained tail, never a full string. */
+        val output: CharSequence get() = capture.text(),
         val lineCallback: ((String) -> Unit)?,
         var onComplete: ((String, Int) -> Unit)? = null,
         @Volatile var pgid: Int? = null,
@@ -314,7 +317,7 @@ class PersistentShell(
                         val afterMarker = scan.substring(markerIdx)
                         val exitCode = parseExitCode(afterMarker, cb.marker)
 
-                        cb.onComplete?.invoke(cb.capture.text(), exitCode)
+                        cb.onComplete?.invoke(cb.output.toString(), exitCode)
                         pendingCallback = null
                     } else {
                         val emitEnd = (scan.length - MARKER_CARRY).coerceAtLeast(alreadyEmitted)
@@ -340,7 +343,7 @@ class PersistentShell(
         // Process exited
         val cb = pendingCallback
         if (cb != null) {
-            cb.onComplete?.invoke(cb.capture.text(), -1)
+            cb.onComplete?.invoke(cb.output.toString(), -1)
             pendingCallback = null
         }
 
@@ -433,7 +436,7 @@ class PersistentShell(
                 val cb = pendingCallback
                 pendingCallback = null
 
-                val partial = cb?.capture?.text().orEmpty()
+                val partial = cb?.output?.toString().orEmpty()
 
                 cb?.pgid?.let { pgid ->
                     runCatching {
@@ -524,7 +527,7 @@ class PersistentShell(
         process?.destroyForcibly()
         process = null
         pendingCallback?.let {
-            it.onComplete?.invoke(it.capture.text(), -1)
+            it.onComplete?.invoke(it.output.toString(), -1)
         }
         pendingCallback = null
         Log.i(TAG, "Persistent shell stopped")
