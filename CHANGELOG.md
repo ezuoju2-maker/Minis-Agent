@@ -3,6 +3,16 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 3 · full rewalk 2026-12-11)
+
+- **预置工具目录真正接入 `tool_search`**：新增纯 JVM `PreinstalledToolDirectory`，合并 `CliAssetManifest` 69 行发货清单与 63 行网安能力矩阵；`tool_search` 命中与未命中两路径都追加有界、稳定的目录段，返回精确命令、可用性档位、所需内核能力与降级路径。此前清单只有 3 处生产引用（路由注释、一行审计、给回放填 domain），Agent 仍要靠 `shell_execute` 猜命令。
+- **63 行网安矩阵**：58 项研究行展开为 63 个具体条目，覆盖侦察 / Web / 利用 / 口令 / 流量 / 取证 / 逆向 / 无线 / 云容器 / OSINT / 防御 / CTF / TLS 共 13 子类。每行区分「上游有 arm64 包或资产」（已核实事实）与「PRoot 无 root 下预期可跑」（工程判断），标注 raw socket / ptrace / GPU / 内核模块等能力缺失，并给降级命令或 `REMOTE-ONLY` 云端卸载。补齐 grype / syft / osv-scanner / checkov / prowler / kube-bench / ClamAV / Sigma / CyberChef / steghide / foremost / rizin / angr / pwntools / Ghidra / sslyze / sslscan / aircrack-ng / Zeek / Suricata / sherlock / holehe / maigret / recon-ng / Falco 等此前 0 命中的类别。
+- **条目数与真实可用率分开举证**：`availability()` 输出 `declared_ready_rate` 与 `verified_rate`（0.000）、`verified_on_device=0`、`verification_status=unverified`；每 run 一行 `tool-directory` NDJSON。`audit()` 拒绝「未核实标已核实」「不可用无路由」「raw socket 标可跑」「声称已真机验证」四类失真。
+- **修正不实注释**：`ToolRoutePlanner` KDoc 原称二级路由「从 `CliAssetManifest` 挑最高 tier 可用资产」，实际是 18 条硬编码 `COMMANDS`；注释还残留「17 域」。改为如实说明，并在 `recommendation()` 引导按引擎名再查 `tool_search`。
+- **测试**：新增 `PreinstalledToolDirectoryTest` 14 例与 `Board03FullRewalkWiringTest` 9 例，含「不可用引擎必须路由 REMOTE-ONLY」「raw socket 工具不得标 RUNNABLE」「声明可用率 ≠ 实测可用率」「未核实 arm64 必须标 unverified」「既有 bullet 计数契约不被追加段破坏」等可失败证明，以及 9 条源码级接线锁定。
+- **闭环**：新建 `docs/research/tool-system-2026-12-full-recheck.md`；`evals/tool-system-acceptance.md` 增第 10 节、`DELIVERY.md` 增板块 3 全量重走六步简报、`EXCEPTIONS.md` 增 T 段、`docs/tools.md` 增预置目录与云端卸载节。11 维加权自评 **9.01**；按本次调研更严的证据纪律（缺真机日志即整板块封顶）为 **8.9**，两种口径与分歧在文档中列明。
+- **验证**：代码提交 `f53e50f45554` 的 `build` 运行 `48827826506`（`completed / success`）：`assemble` / `unit-tests` / `evals` / `audit` / `device-smoke` 全通过，`release` 按条件跳过；独立工作流 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS、`verify_security_toolchain.py --strict` PASS。真机 arm64 逐条实测、CapabilityProbe 运行时探针、`remote_execute` 后端、真实模型任务集 A/B 均未做，不写通过。
+
 ## Unreleased (board 2 · full rewalk 2026-12-11)
 
 - **承接并行代码**：同步另一账号推入的 `cdd3146089`（内容寻址卸载 artifact + sidecar、单调掩码决策按会话 JSONL 跨进程恢复、冻结预览改用真实 `spillPath`），不覆盖、重新独立调研并逐文件盘点。

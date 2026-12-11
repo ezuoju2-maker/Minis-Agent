@@ -319,3 +319,20 @@
 | 真机与真实模型 | 本轮新增 14 例 JVM 用例与 7 条接线锁定（板块相关合计 43 例）；`build` 运行 `48814990423` 全绿 | 无 Android 13 真机 LMK / Doze / 弱网、无真实 provider 的 token 节省 A/B、无多模态 ffprobe 折算、无跨会话串味注入、无端到端取回投毒注入 | 沿用 A / B 类 |
 
 说明：本轮代码提交 `6564b8ba3acd`，`build` `48814990423`（`completed / success`，assemble / unit-tests / evals / audit / device-smoke 全通过，release 按条件跳过），独立工作流 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。每次提交前重新核对 `main` 头，未覆盖并行改动。纯文档提交不改变被测 Kotlin 源码，其 CI 结果见 `DELIVERY.md` 板块 2 全量重走简报。
+
+## T. 板块 3 · 工具系统全量重走（2026-12-11 新增）
+
+本段是「从板块 1 全部重走」口径下板块 3 的独立闭环，结论覆盖 `DELIVERY.md` 板块 3 旧简报、`evals/tool-system-acceptance.md` 第 1–9 节与 J 段中与之冲突的表述。代码提交 `f53e50f45554`。与 J 段一样只列确实无法 100% 落地、且已尽最大能力做到最好的项。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 预置工具目录的可发现性 | `PreinstalledToolDirectory` 合并 `CliAssetManifest` 69 行与 63 行网安矩阵；`tool_search` 命中/未命中两路径都追加目录段，返回精确命令、tier、内核能力、降级与 REMOTE-ONLY；路由建议引导按引擎名再查；修正 `ToolRoutePlanner` 「从清单挑最高 tier」与「17 域」两处不实注释 | 目录是**声明**不是运行时探针；模型是否在每个任务里真的优先用它、是否降低首轮命令猜测率，无真实模型任务集 A/B。需固定任务集 ×2 臂 ×3 重跑，记录首轮命中率与 p50 轮数 | 本轮闭环，效果待真实模型验证 |
+| 网安工具全面性与 arm64 真实性 | 63 行具体矩阵覆盖 13 子类，逐项标注上游供给事实（含「未核实」）、PRoot 判定、所需内核能力、降级命令或 REMOTE-ONLY、A/B/C 证据；`audit()` 拒绝「未核实标已核实」「不可用无路由」「raw socket 标可跑」 | **无一项在真机实测可跑**。有 arm64 包 ≠ 能在 PRoot 无 root 下运行；Ghidra、kube-bench、RustScan、SageMath、YARA 的 arm64 官方发行资产未核实；Metasploit / ZAP / Chromium 在 PRoot 内内存与启动耗时无本机数据。需 Android 13 真机 + rootfs 镜像 id + 日期齐全的逐项 smoke | 沿用 A 类，本轮明确 unverified |
+| 「条目数」与「真实可用率」分开举证 | `availability()` 输出 `declared_ready_rate` 与 `verified_rate`（0.000）、`verified_on_device=0`、`verification_status=unverified`；`line()` 每 run 输出；NDJSON 每行 `verified_on_device:false` | 无审计日志中的 `capability_verdict=ok && exit_code=0` 实测分布，无法计算真实可用率；`evidenceComplete` 为 false。需真机矩阵 + 7 天审计聚合后回填 | 口径已建，数值待真机 |
+| `CapabilityProbe` 运行时探针 | 调研给出 14 项最小检查集（aarch64/glibc、SOCK_RAW/AF_PACKET、低端口、ptrace、CapEff、/dev 节点、SELinux、DNS/出站、ELF、pip wheel、二进制 smoke、进程组 kill、磁盘/内存水位、Doze/FGS）；目录已按能力缺失静态分级 | `CapabilityProbe` 生产引用仍为 0，无运行时探针、无真机报告；**不得把目录的静态判定写成探针通过**。需会话启动跑探针并把不满足的工具从本地允许集合移除 | P0-9 维持未落地，沿用 J 段 |
+| 云端卸载 / `remote_execute` | C_UNAVAILABLE 与需内核能力的工具在目录中显式标 `REMOTE-ONLY`，`tool_search` 结果告诉模型「provision a cloud/desktop backend, do not try locally」 | 没有 `remote_execute` 工具实现、没有 provisioned backend、没有同一 schema 的结果回灌；标记只改变 Agent 的路由决策，不改变执行能力。需后端接入与端到端回放 | 新例外，标记先于能力 |
+| 取消后合成 tool_result / `ToolTxn` 字节重放 / `Canonical.json` / freeform apply_patch 三类拒绝 / external_content 标签转义 / `TOOL_SCHEMA_VERSION` 实时哈希 | 本轮未改主路径，逐项复核维持 J 段判定 | 沿用 J 段；仍需真实 provider 回放、取消/断流注入与源码接线 | 沿用 J 段 |
+| 真机 arm64 逐条实测、2 GB / Doze、真实模型 golden、wire 断点改写、真机多会话并发注入、跨会话串味压测 | `goldenSetSize()` 按 `TERMS.size` 计算，364 条为合成样本；本轮新增 23 条 JVM 用例与 9 条源码接线锁定 | 仍无真机与真实 provider 数据；合成 golden 不冒充真实任务集 | 沿用 A / B 类 |
+| `tool_search` 描述变更的缓存影响 | 描述加了一句说明预置目录，工具定义仍按 name 排序、冻结在会话首请求 | 跨版本请求字节哈希未录制；需 golden session 请求字节比对确认前缀未漂移 | 观察项 |
+
+说明：本轮代码提交 `f53e50f45554`，`build` 运行 `48827826506`（`completed / success`，assemble / unit-tests / evals / audit / device-smoke 全通过，release 按条件跳过），独立工作流 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。每次提交前重新核对 `main` 头，未覆盖并行改动。纯文档提交不改变被测 Kotlin 源码，其 CI 结果见 `DELIVERY.md` 板块 3 全量重走简报。

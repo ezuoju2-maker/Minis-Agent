@@ -242,3 +242,77 @@ B 级证据口径不变：只作设计依据，不进入评分基线。
 
 沿用第 8.5 节的 20 维 180.0 / 等权平均 **9.00**，本轮不重新抬高总分；变化的是举证质量：结果规约、错误分类与恢复、可观测三维从「有组件」升级为「有接线 + 有可失败用例 + 有 NDJSON」。残留：真机 arm64 工具逐条实测、2 GB / Doze、真实模型 golden、wire 断点、真机多会话并发注入、`TOOL_SCHEMA_VERSION` 手动常量、CapabilityProbe 与 ToolTxn 字节重放等，逐条见 `EXCEPTIONS.md` J 节，均未宣称通过。
 
+---
+
+## 10. 板块 3 全量重走（2026-12-11；本节结论覆盖第 1–9 节）
+
+用户裁决「24 个板块从板块 1 全部重走」，并要求板块 3「不要局限于命令类 / Shell 工具；预置各领域当下顶尖工具，Agent 执行任务需要时可直接调用，显著降低时间成本；网络安全领域全球顶尖工具全面」。本节按该口径重走六步，不沿用第 1–9 节的自评分作为事实。第 1–9 节保留作历史记录，与本节冲突处以本节为准。
+
+### 10.1 深度调研（动手前完成）
+
+`docs/research/tool-system-2026-12-full-recheck.md`（仓库内）+ 完整 10 章 / 28 条分级引用报告与 60 项网安工具核查 CSV（本次开发工作区）。覆盖：Anthropic `tools → system → messages` 前缀分层与 tool search 冻结、Codex / Responses API 内置工具、Gemini CLI / OpenHands / SWE-agent ACI、MCP tool poisoning 与 CVE-2025-54136 / CVE-2025-6514、PRoot 的 ptrace/raw socket/内核模块/GPU 四类能力缺失、Playwright 在 Android bionic 上 SIGTRAP、60 项网安工具逐个的 arm64 供给与降级路径、15 类反面案例、12 个领域的非 Shell 结构化工具、14 项 CapabilityProbe 最小检查集。事实标 A/B/C 级；「有 arm64 包」与「本机实测可跑」严格区分，**没有任何一项**宣称本机实测。
+
+### 10.2 现状清单（读 `main` 源码核实）
+
+基线 `0413bea1f952` 逐文件核实：`ToolCatalog` 57 Entry 稳定排序、`CliAssetManifest` 69 行三级清单、`SecurityToolCatalog` 48 工具 / 16 域 / 3 backend 与 `SecurityToolGateway` 三重授权 fail-closed、`ToolDefinitionGuard` 完整定义 FNV pin 与投毒扫描、`ToolSearchTool` / `DomainToolIndex` / `ToolRoutePlanner` 两级路由、`BatchToolOrder` / `TargetWriteLease` / `ToolPairIntegrity` / `ToolAuditReplay` / `ToolResultCache.setScope`、结果链的 `ToolErrorTaxonomy` 头尾窗 / `ToolResultLimits` 族预算 / `ContextOffload` 内容寻址（板块 2 已补 digest 复用校验）均已落地。
+
+本轮核实到的三个真实断点：
+
+1. **预置清单没有真正发布给模型**：`ToolSearchTool.execute()` 只查 57 个内置 Entry；`ToolRoutePlanner` KDoc 声称二级路由从 `CliAssetManifest` 挑最高 tier 资产，实际是 18 条硬编码 `COMMANDS`，注释还残留「17 域」；全仓 `CliAssetManifest` 生产引用仅 3 处。69 个预置工具在磁盘上存在，Agent 仍要猜 shell 命令。
+2. **网安清单缺一整类且缺能力字段**：grype / syft / osv-scanner / checkov / prowler / kube-bench / ClamAV / Sigma / CyberChef / steghide / foremost / rizin / angr / pwntools / Ghidra / sslyze / sslscan / aircrack-ng / Zeek / Suricata / sherlock / holehe / maigret / recon-ng / Falco 等 0 命中；`C_UNAVAILABLE` 无「需云端执行」标记；`Audit` 无「条目数 vs 真实可用率」区分。
+3. **能力探针未落地**：`CapabilityProbe` 生产引用 0，J 段 P0-9 维持；本轮无真机，不伪造探针结果。
+
+### 10.3 本轮真实改动（提交 `f53e50f45554`，已在 `main`）
+
+| 文件 | 改动 |
+|---|---|
+| `tools/PreinstalledToolDirectory.kt`（新增，纯 JVM） | 63 行网安矩阵（58 研究行展开，13 子类），每行含供给事实 / PRoot 判定 / 内核能力 / 本地命令 / 降级或 `REMOTE-ONLY` / A/B/C 证据；与 69 行发货清单合并去重；`search()` 稳定排序检索、`describe()` 给模型精确命令、`availability()` 把 `declared_ready_rate` 与 `verified_rate` 分开、`line()` NDJSON、`audit()` 四类失真拒绝 |
+| `tools/ToolSearchTool.kt` | 命中 / 未命中两路径都追加目录段；描述补充预置目录说明；目录行不用 `- ` 前缀以保留既有 bullet 计数契约 |
+| `tools/ToolRoutePlanner.kt` | KDoc 改为如实说明 COMMANDS 是人工短表、完整目录由 tool_search 发布，删除「17 域」残留；`recommendation()` 引导按引擎名再查 |
+| `ui/chat/ChatViewModel.kt` | 主循环入口新增一行 `PreinstalledToolDirectory.line()` 审计，不改既有 `CliAssetManifest.line()` |
+| `PreinstalledToolDirectoryTest.kt`（14 例）、`Board03FullRewalkWiringTest.kt`（9 例，新增） | 可失败证明：不可用引擎必须 REMOTE-ONLY、raw socket 不得标 RUNNABLE、声明可用率 ≠ 实测可用率、未核实 arm64 必须标 unverified、nmap 只能 `-sT`、既有 bullet 契约不被破坏；9 条源码级接线锁定 |
+
+### 10.4 验证结果
+
+| 项 | 结果 |
+|---|---|
+| 本地 `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))` |
+| `verify_security_toolchain.py --strict` | `RESULT PASS (strict, 0 error(s))`，48 工具 / 16 域 / 57 registry rows 未漂移 |
+| 括号词法扫描 | 6 个改动 / 新增 Kotlin 文件未闭合括号均为 0 |
+| 矩阵静态自检 | 63 行、每行 10 个参数、13 子类、无重复名、无 RUNNABLE+RAW_SOCKET、无 UNVERIFIED 漏标、无 UNAVAILABLE 无路由 |
+| 代码提交 `f53e50f45554` 的 `build` 运行 `48827826506` | `completed / success`：`assemble`（Kotlin 编译 + 16 KB ELF）、`unit-tests`（全量，含 23 条新增用例）、`evals`、`audit`、`device-smoke` 全通过；`release` 按条件跳过 |
+| 同提交独立工作流 | `secret-scan` / `mcp-protocol` / `web-toolchain` 通过 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖。真机 arm64 逐条 smoke、CapabilityProbe 运行时探针、`remote_execute` 后端、真实模型任务集 A/B 未跑，不写通过。
+
+### 10.5 顶尖水平验收（11 维加权，自评 9.01）
+
+按本次调研第 9 章的 11 维权重表评分，对照对象为 Claude Code / Codex CLI / Gemini CLI / SWE-agent / OpenHands / Manus / Kali arm64 工具集 / AgentScope / OWASP MCP 安全实践。
+
+| 维度 | 权重 | 举证 | 分 |
+|---|---:|---|---:|
+| 工具覆盖广度 | 10% | 57 内置 + 69 发货 + 48 网安引擎 + 63 行矩阵，13 网安子类与非 Shell 领域分层齐全 | 9.2 |
+| 领域深度（网安） | 12% | 63 行逐项供给事实 / 内核能力 / 降级 / 云端卸载 / 证据分级，核心-扩展-不可用三档 | 9.1 |
+| 注册与 schema 治理 | 10% | 按 name 冻结排序、FNV 指纹、`ToolDefinitionGuard` 完整定义 pin 与 fail closed、20 轮前缀稳定旧证据 | 9.2 |
+| 能力探测与降级 | 10% | 静态矩阵有降级路径；运行时 CapabilityProbe 生产引用 0、无真机探针报告 | 8.6 |
+| 结果处理与上下文保护 | 10% | 族预算、码点安全截断、全文卸载 + digest 复用校验、三路径审计 | 9.2 |
+| 并行/幂等/取消/配对 | 12% | 分波单写者、整批前驱映射、三路径回放、`ToolPairIntegrity`；取消后合成 tool_result 未落地 | 8.8 |
+| 安全边界与授权 | 10% | 三态授权 + 三重授权 fail-closed、描述哈希锁定、投毒扫描、注解不免审批 | 9.2 |
+| 可观测与审计 | 8% | 多类 NDJSON + 本轮 `tool-directory` 可用性行 + `ToolAuditReplay` | 9.1 |
+| 端侧 aarch64 真实性 | 8% | 全仓无真机 smoke；本轮明确 `verification_status=unverified`、`verified_rate=0` | 8.5 |
+| 测试覆盖 | 5% | 本轮 23 例 + 9 条接线锁定 + 既有全量套件 + Actions；真机矩阵类缺 | 9.2 |
+| 文档与可发现性 | 5% | 目录接入 tool_search、路由引导、docs/tools.md 补节；随机 10 工具首轮调用率未测 | 9.1 |
+
+加权合计 **9.01**，且无单维度低于 8.5，满足「加权 ≥9.0 + 短板规则」。三个低分维度的缺口逐条登记 `EXCEPTIONS.md` T 段，不靠其他维度补齐。
+
+**口径分歧如实列出**：本次调研给出更严的证据纪律「任一维度无法举证即整板块封顶 8.9」。按该规则，「端侧 aarch64 真实性」缺真机日志，板块 3 只能报 **8.9**；9.01 沿用板块 1 / 2 的仓库现行口径（真机缺失维度记 8.5 + 例外登记）。两者差异在评分纪律而非实现，本轮不擅自统一，交用户裁决。无论采用哪一口径，合成 golden、声明可用率、静态矩阵都不冒充真机或真实模型结论。
+
+### 10.6 自评依据与残留
+
+- 9.0+ 的可复现举证：63 行矩阵不变量、23 例 JVM 用例（含可失败证明）、9 条源码级接线锁定、四类本地静态门禁全绿、Actions 编译与全量单测、`tool-directory` NDJSON 字段级证据。
+- 本轮只补三个真实断点，未重写已落地机制，未把「有 arm64 包」写成「实测可跑」，未把静态目录写成运行时探针，未把 `REMOTE-ONLY` 标记写成已实现的远端执行器。
+- 残留逐条见 `EXCEPTIONS.md` J / T 段：CapabilityProbe 14 项运行时探针与真机报告、真实可用率数值、`remote_execute` 后端、取消后合成 tool_result、ToolTxn 字节重放、Canonical.json 统一序列化、freeform apply_patch 三类拒绝、external_content 标签转义、`TOOL_SCHEMA_VERSION` 实时哈希、真机 LMK / Doze / 2 GB、真实模型任务集 A/B、wire 断点改写。`goldenSetSize()` 的 364 条仍是合成样本。
+
+

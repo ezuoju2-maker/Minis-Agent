@@ -214,3 +214,43 @@ limits (15 sandbox packages were never installed here; 8 external engines
 fail closed with `NEEDS_BACKEND`) are in `docs/security-toolchain.md`.
 
 Gate: `python3 scripts/verify_security_toolchain.py --strict`.
+
+## Preinstalled tool directory (board03-2)
+
+`CliAssetManifest` is the shipping inventory (69 rows, 16 domains), but it used
+to be invisible to the model: `tool_search` only searched the 57 built-in
+registry entries, and the router's second level was an 18-line hand-written
+command table. A large tool list therefore existed on disk while the agent
+still had to guess a shell command.
+
+`PreinstalledToolDirectory` fixes that. It merges the shipping inventory with a
+63-row security-tool matrix (58 researched entries expanded across 13
+subdomains) and publishes the result through `tool_search`:
+
+- every row carries an **upstream supply fact** ("official linux_arm64
+  release", "x86_64 only", "arm64 asset unverified"), a **PRoot verdict**
+  (runnable / degraded / unavailable / unverified), the **kernel capability**
+  it needs, the exact local command, and a fallback;
+- tools the phone cannot run are marked `REMOTE-ONLY` instead of being left in
+  the list as if they worked. That covers AF_PACKET / raw-socket scanners,
+  ptrace debuggers, GPU hash cracking, eBPF sensors and x86_64-only GUI apps;
+- `tool_search` appends a bounded, stable directory section on both its hit and
+  miss paths. Lines do not start with `- ` so the built-in bullet count keeps
+  its meaning. `ToolRoutePlanner.recommendation()` points to a specific engine
+  query.
+
+Declared readiness and device verification are separate numbers. `line()`
+emits `declared_ready_rate` alongside `verified_rate`, `verified_on_device` and
+`verification_status=unverified`. Counting names is not evidence that a tool
+works: nothing in the matrix has been smoke-tested on a real Android 13
+device, so `verified_rate` is 0.000 until a device matrix exists. `audit()`
+rejects an unverified tool labelled as verified, an unavailable tool with no
+route, and any raw-socket tool claimed runnable.
+
+The runtime `CapabilityProbe` (14 checks: ELF machine, raw sockets, ptrace,
+`/dev` nodes, pip wheels, binary smoke tests, process-group kill, disk/memory
+waterline, Doze/FGS) is **not** implemented; see `EXCEPTIONS.md`. The directory
+is a declaration and a routing aid, not a claim that the binaries are present.
+
+Research: `docs/research/tool-system-2026-12-full-recheck.md`.
+

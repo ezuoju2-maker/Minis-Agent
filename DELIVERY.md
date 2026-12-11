@@ -1230,3 +1230,82 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 用户裁决里「未达标必须补足」针对板块 6（7.62）/ 9（8.06）/ 10（8.14）/ 11（8.68）同样有效；按串行要求，这四项在各自板块重走时处理，本轮未提前动它们的代码，也未虚报已补。板块 3–24 与收尾 A/B/C/D 均未开始。
 
 按「一次一板块，闭环后停下等确认」的要求，本轮到此停止，不进入板块 3。
+
+---
+
+## 板块 3 · 工具系统（全量重走，2026-12-11；覆盖本章上方旧简报）
+
+用户裁决：24 个板块「从板块 1 全部重走」，板块 3 重点关注「不要局限于命令类 / Shell 工具；预置各领域当下顶尖工具，Agent 执行任务需要时可直接调用，显著降低时间成本；网络安全领域全球顶尖工具全面」。板块 2 闭环后 `main` 为 `0413bea1f952`，无并行新提交。本节按该口径重走六步，结论覆盖本章上方板块 3 旧简报（含「本轮复核补强」「复核闭环」）与 `evals/tool-system-acceptance.md` 第 1–9 节。本轮只动板块 3，未改板块 4–24 代码。上方章节末尾的「不进入板块 3」是当时的历史记录，本节按新裁决继续。
+
+### 1. 深度调研（动手前完成）
+
+调研产物 `docs/research/tool-system-2026-12-full-recheck.md`（仓库内），完整 10 章 / 28 条分级引用报告《工具系统全量重走深度调研.md》与 60 项网安工具核查 CSV 另存于本次开发工作区。范围含开源项目、竞品实现、反向分析、反面案例、工程实践与前沿方案：
+
+- 硬约束：Anthropic 缓存按 `tools → system → messages` 分层、改工具定义整条失效、改 `tool_choice` 只失效 messages 层；Claude Code 开启 tool search 时冻结会话首请求的工具列表；Codex / Responses API 内置工具与 `allowed_tools`；OpenHands 事件流；SWE-agent ACI。
+- 端侧天花板：PRoot 伪造 uid 但不提权，raw socket / AF_PACKET、ptrace、内核模块、GPU 四类能力缺失直接否决 masscan、`nmap -sS`、实时抓包、frida-server、gdb 本机调试、GPU hashcat、Falco/eBPF、Burp Community（仅 x86_64）。Metasploit 有 252 MB arm64 包但只适合离线检索；hashcat 有 arm64 包但无 GPU 无意义。可行主力是 ProjectDiscovery 系、trivy / grype / syft / osv-scanner / checkov、YARA / Semgrep / ClamAV、Volatility 3 离线 dump、testssl.sh——全为纯用户态且输出结构化。
+- 非 Shell 能力：Playwright 官方 Chromium 在 Android bionic 上 SIGTRAP 且无 aarch64 wheel，Lightpanda 官方明确无 Android 构建；duckdb / pandoc / pdftotext / tesseract / ffmpeg / ripgrep / ast-grep / graphviz / jq / grpcurl / numpy-scipy-sympy / age / tiktoken 在「纯计算 + 有 aarch64 wheel」时几乎全部可行。结论是工具抽象应按「rootfs 进程 / Kotlin 宿主 / 远端执行」三类 executor 划分，同一 schema、不同后端。
+- 反面案例 15 类逐条给证据与防护：描述带时间戳、中途增删工具、大输出撑爆上下文、超时不回灌、错误被当成功、并行写冲突、取消后孤儿 tool_use、路径穿越、工具描述投毒与 rug pull（CVE-2025-54136 / CVE-2025-6514）、aarch64 `Exec format error`、apt 弱网半解压、工具名冲突、schema 幻觉、缓存串会话、PRoot 路径映射失效。
+- 明确不做：本地跑 Metasploit 全量 / ZAP / LibreOffice / Ghidra 常驻、任何 raw socket 扫描、实时抓包与无线注入、GPU hashcat、tool RAG 重建 tools 数组、投机摘要预取、sentence-transformers 本地推理。
+
+事实与工程判断分列；Ghidra / kube-bench / RustScan / SageMath / YARA 的 arm64 官方发行资产、Metasploit / ZAP / Chromium 在 PRoot 内的内存与启动耗时、Android 14+ phantom process killer 阈值均标「未核实」，不进评分基线。调研先于改动完成。
+
+### 2. 现状清单（读 `main` 源码核实，不沿用旧简报）
+
+基线逐文件盘点（53 个 `tools/` 生产文件、4 个 `security/tools/` 文件、79 个工具相关测试、117 件 assets、8 个 scripts）：`ToolCatalog` 57 Entry 稳定排序、`CliAssetManifest` 69 行 / 16 域三级清单、`SecurityToolCatalog` 48 工具 / 16 域 / 3 backend 与 `SecurityToolGateway` 三重授权 fail-closed、`ToolDefinitionGuard` 完整定义 FNV pin 与投毒扫描、两级路由与 364 条合成 golden、分波单写者与整批前驱映射、错误头尾窗分类与族预算、内容寻址卸载、三路径审计回放与会话级缓存隔离均已落地。
+
+本轮核实到的三个真实断点（不是旧简报转述）：
+
+1. **预置清单没有真正发布给模型**。`ToolSearchTool.execute()` 只查 57 个内置 Entry，从不查 `CliAssetManifest.ALL`；`ToolRoutePlanner` KDoc 声称「second picks the highest-tier usable asset from [CliAssetManifest]」，实际是 18 条硬编码 `COMMANDS`，且注释仍写「17 域」（`TERMS` 有 18 域）。全仓 `CliAssetManifest` 生产引用仅 3 处：路由注释、主循环一行审计、给 `ToolAuditReplay` 填 domain。69 个预置工具（含大量网安与各领域命令）在磁盘上存在，但 Agent 仍要靠 `shell_execute` 猜命令，与用户「执行任务需要时可直接调用、显著降低时间成本」直接冲突。
+2. **网安清单缺一整类能力，且缺「供给事实 / 内核能力 / 云端卸载」字段**。对照 60 项核查 CSV，grype、syft、osv-scanner、checkov、prowler、kube-bench、ClamAV、Sigma、CyberChef、steghide、foremost、rizin、angr、pwntools、Ghidra、sslyze、sslscan、aircrack-ng、Zeek、Suricata、sherlock、holehe、maigret、recon-ng、Falco 等为 0 命中；`C_UNAVAILABLE` 只给本地 alternative，没有「需云端执行」显式标记，Agent 会硬试；`CliAssetManifest.Audit` 没有「条目数 vs 真实可用率」区分。
+3. **能力探针未落地**。全仓 `CapabilityProbe` 生产引用数为 0，J 段登记 P0-9 未完整落地。调研给出 14 项最小检查集，但本轮无真机，不伪造探针结果，维持例外。
+
+### 3. 优化改进补充完善（提交 `f53e50f45554`，已在 `main`）
+
+| 文件 | 改动 |
+|---|---|
+| `tools/PreinstalledToolDirectory.kt`（新增，纯 JVM） | 63 行网安矩阵（58 研究行展开为具体条目 + Falco / sslscan 补充，13 子类），每行含 arm64 供给事实（含「未核实」）、PRoot 判定、所需内核能力、降级命令或 `REMOTE-ONLY`、A/B/C 证据；与 69 行发货清单合并去重（矩阵优先）；`search()` 稳定排序检索、`describe()` 给模型精确命令、`availability()` 把 `declared_ready_rate` 与 `verified_rate` 分开、`line()` 每 run NDJSON、`audit()` 拒绝四类失真 |
+| `tools/ToolSearchTool.kt` | 命中 / 未命中两路径都追加目录段；definition 描述补充预置目录说明；目录行不用 `- ` 前缀以保留既有 bullet 计数契约 |
+| `tools/ToolRoutePlanner.kt` | KDoc 改为如实说明 COMMANDS 是人工短表、完整目录由 tool_search 发布，删除「17 域」残留；`recommendation()` 引导按引擎名再查 |
+| `ui/chat/ChatViewModel.kt` | 主循环入口新增 `PreinstalledToolDirectory.line()` 审计，不改既有 `CliAssetManifest.line()` |
+| `PreinstalledToolDirectoryTest.kt`（14 例）、`Board03FullRewalkWiringTest.kt`（9 例，新增） | 可失败证明（不可用引擎必须 REMOTE-ONLY、raw socket 不得标 RUNNABLE、声明可用率 ≠ 实测可用率、未核实 arm64 必须标 unverified、nmap 只能 `-sT`、既有 bullet 契约不被破坏）+ 9 条源码级接线锁定 |
+
+`verified_rate` 当前为 0.000、`verification_status=unverified`：目录是声明与路由辅助，不是「二进制已在设备上跑通」的证明。未落地项一律登记例外，不写成已完成。
+
+### 4. 顶尖水平验收（11 维加权，自评 9.01）
+
+逐项评分与证据见 `evals/tool-system-acceptance.md` 第 10.5 节，摘要：
+
+| 维度 | 分 | 维度 | 分 |
+|---|---:|---|---:|
+| 工具覆盖广度（10%） | 9.2 | 安全边界与授权（10%） | 9.2 |
+| 领域深度 · 网安（12%） | 9.1 | 可观测与审计（8%） | 9.1 |
+| 注册与 schema 治理（10%） | 9.2 | 端侧 aarch64 真实性（8%） | 8.5 |
+| 能力探测与降级（10%） | 8.6 | 测试覆盖（5%） | 9.2 |
+| 结果处理与上下文保护（10%） | 9.2 | 文档与可发现性（5%） | 9.1 |
+| 并行/幂等/取消/配对（12%） | 8.8 | 加权合计 | **9.01** |
+
+达到「加权 ≥9.0 且无单维度低于 8.5」的短板规则；能力探测 8.6、并行配对 8.8、端侧真实性 8.5 三个低分维度的缺口逐条登记 `EXCEPTIONS.md` T 段，不靠其他维度补齐。**口径分歧如实列出**：本次调研给出更严的证据纪律「任一维度无法举证即整板块封顶 8.9」，按该规则因缺真机日志只能报 8.9；9.01 沿用板块 1 / 2 的仓库现行口径。两者差异在评分纪律而非实现，本轮不擅自统一，交用户裁决。无论采用哪一口径，合成 golden、声明可用率与静态矩阵都不冒充真机或真实模型结论。
+
+### 5. 质量确认
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))` |
+| `verify_security_toolchain.py --strict` | `RESULT PASS (strict, 0 error(s))`；48 工具 / 16 域 / 57 registry rows 未漂移 |
+| 括号词法扫描 | 6 个改动 / 新增 Kotlin 文件未闭合括号均为 0 |
+| 矩阵静态自检 | 63 行、每行 10 参数、13 子类、无重复名、无 RUNNABLE+RAW_SOCKET、无 UNVERIFIED 漏标、无 UNAVAILABLE 无路由 |
+| 提交 `f53e50f45554` 的 `build` 运行 `48827826506` | `completed / success`：`assemble`、`unit-tests`（全量，含 23 条新增用例）、`evals`、`audit`、`device-smoke` 全通过；`release` 按条件跳过 |
+| 同提交独立工作流 | `secret-scan` / `mcp-protocol` / `web-toolchain` 均 `completed / success` |
+| 每次提交前 `main` 头核对 | 代码提交前 `0413bea1f952`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟均由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 arm64 逐条 smoke、CapabilityProbe 运行时探针、`remote_execute` 后端、真实模型任务集 A/B、跨会话串味压测未跑，不写通过。纯文档提交不改变被测 Kotlin 源码，其 CI 结果在聊天区板块简报给出。
+
+### 6. 板块简报
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。板块 3 按用户「全部重走」口径闭环完成，自评 **9.01**（更严证据纪律下 8.9，分歧已列明）；上方旧简报中「复核闭环 / 达标」以及与本节冲突的表述以本节为准，旧内容未删除（仓库整理与去 AI 味留到收尾 A）。`EXCEPTIONS.md` T 段记录本轮对 J 段各条的状态更新与新例外（REMOTE-ONLY 标记先于远端执行能力、真实可用率数值待真机、CapabilityProbe 维持未落地）。
+
+用户裁决里「未达标必须补足」针对板块 6（7.62）/ 9（8.06）/ 10（8.14）/ 11（8.68）同样有效；按串行要求，这四项在各自板块重走时处理，本轮未提前动它们的代码，也未虚报已补。板块 4–24 与收尾 A/B/C/D 均未开始。
+
+按「一次一板块，闭环后停下等确认」的要求，本轮到此停止，不进入板块 4。
