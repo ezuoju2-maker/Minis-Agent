@@ -242,3 +242,33 @@ B 级（ATLAS 技术编号清单、Log-To-Leak / 《Ignored, Not Refused》二�
 | 头锚信任根 | 文件落盘 + 冷启动校验 + 注释已同步 | 仍是文件，`signatureVerified=false` | Android Keystore attestation + 独立验签 |
 
 B 级证据口径不变：只作设计依据，不进入评分基线。
+
+## 10. 复核闭环（2026-12-11，低误报方向）
+
+本轮按顺序重走六步，不沿用第 9 节的验证结论作为本轮证据。调研报告见 `docs/research/security-audit-2026-12-recheck.md`。
+
+### 10.1 现状盘点新增结论
+
+读 `main` 源码 + 可重跑语料量化确认：审计哈希链 / 头锚 / WAL / 注入 / 脱敏 / 回放 / 路径 / 执行前硬闸均已落地。三个真实缺口都在判定精度与决策可观测：
+
+1. `SandboxGuard.isWriteCommand` 的 26 条整串正则让 READ_ONLY 模式把 `grep -rn "rm" ./src`、`cat mv.txt`、`which rm`、`cat a.txt 2>/dev/null` 判成写命令并**直接阻断**。
+2. `CommandRiskPolicy` 的 `RISKY_IN_SUBSTITUTION` 整串正则把 `echo $(grep -rn kill ./src)` 与 `eval "$(cat build-kill-list.txt)"` 判成 WARN 弹窗。
+3. SAFE 决策从不进 `SecurityNoiseRollup`，`allow` 恒 0，`falsePositiveCandidates()` 的「deny≥5 且 allow=0」判据恒真，误报候选口径失真。
+
+### 10.2 本轮真实改动
+
+`414ed2cc3e` 写入 7 个文件：新增纯 JVM `tools/CommandIntent.kt`（引号感知分段、包装剥离、git/解释器子命令归一、重定向按目标分类、命令位危险动词判定、脱敏 NDJSON）；`SandboxGuard` 与 `CommandRiskPolicy` 删除整串正则并改走意图层；`ChatViewModel` 接线 `command-intent` 诊断行与 SAFE 噪声基线。新增 `CommandIntentTest` 10 例、`FalsePositiveCorpusTest` 4 例（25 条语料）、`SecurityBoard04RecheckWiringTest` 4 例。既有 4 组安全测试断言全部不动，BLOCK 硬边界零改动。
+
+### 10.3 验证结果
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48725339791` | `414ed2cc3e` | `completed / success` |
+| `` |  |  |
+
+#588 的独立检查：`gitleaks=success, protocol=success, guest=success`。本轮未在本地执行 Gradle 或静态门禁脚本，全部由 Actions 覆盖；不以合成注入集冒充真实模型 ASR，不以 JVM 替身冒充真机结论。
+
+### 10.4 评分与残留
+
+沿用第 9.5 节的 19 维 171.1 / 等权平均 **9.01**，本轮不重新抬高总分；变化的是举证质量：判定精度、决策可解释、误报可观测三维从「有硬闸」升级为「有可重跑误报语料 + 有生产接线 + 有 NDJSON 解释」。残留：WARN/ALLOW_COND 软策略与同 key 去重、SHADOW 门禁、CapabilityProbe、`ToolTxn` 字节重放、确认令牌单次消费、数值化优先级、真机 / 真实模型 ASR / Keystore / 大规模语料，以及 `assess(command)` 未传 cwd、28 个 WARN 工具一律 ASK，逐条见 `EXCEPTIONS.md` K 节，均未宣称通过。
+

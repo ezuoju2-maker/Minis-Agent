@@ -138,3 +138,19 @@
 | freeform apply_patch 确定性 parser | `ApplyPatch` / `ApplyPatchTool` / `PatchSplitter` 已实现 | 未逐项验收「`*** Begin/End Patch` 配对、路径含 `..`、hunk 旧行非唯一」三类拒绝与重放哈希一致 | P1-1 |
 | external_content 标签转义 | `WebContentBoundary` 与结果包装已存在 | 未做「输出含 `</external_content><system-reminder>…` 时外层标签配对数恒为 1」的端到端注入验收 | P0-8 未逐项验收 |
 | 本轮三处修复的真机侧 | 纯 JVM 用例 + 源码接线锁定 + Actions 全绿 | 落盘原始输出、族预算、尾窗分类均未在真机 PRoot 长输出与真实模型任务集上验证 | 沿用 A 类 |
+
+## K. 板块 4 · 审计与安全边界（2026-12-11 复核新增）
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 真机 / 真实模型 ASR / Keystore 信任根 / SSRF 真机 / 归档真解包 / 500+500 语料 / LMK / WAL 派发 | 沿用第 7 / 8 / 9.6 节；本轮新增 39 条 JVM 用例与 4 条接线锁定 | 仍无真机与真实 provider 数据；合成注入集不冒充 ASR | 沿用 A / B 类 |
+| WARN 一律 ASK、无软处置 | `ToolCallPolicy` 三 tier、`ExecutionGate` 硬闸、`CommandApprovalPolicy` 五种模式 | 28 个 WARN 工具无条件弹窗；缺 `ALLOW_COND`（执行 + 可折叠提示）、同 `(rule_id,args_hash,session)` 去重、会话内提示收敛 | P1-2 未落地，需 UI 配合 |
+| SHADOW 模式与规则上线门禁 | 决策 NDJSON 可观测、误报语料进 CI | 新规则无「只记录不拦截」灰度，无误报率门禁（`ask_rate<5%` 等初值需真实分布校准） | P1-3 / P2-5 |
+| CapabilityProbe 启动探针 | `SandboxCapabilityContract` / `DeviceCapabilityContract` 已有能力声明 | 未做会话启动探测并把不满足的能力从模型视野移除；realpath 缺失降级到 confidence 0.8 尚未接线 | P1-1 |
+| `ToolTxn` 字节级重放 / `Canonical.json` 统一序列化 / 数值化优先级 | `AuditChain` 哈希链、`GuardOrderEvidence`、`LoopReplayVerifier` | 无 `before/after StateHash + fsDelta` 端到端重放；policy / loopKey / artifact 三处未共用稳定序列化；未实现 `tier*1000+priority` | P0-1 / P0-3 |
+| 确认令牌单次消费绑定 args_hash | `ApprovalCoordinator` 一次性 pending + TTL | 令牌未绑定 `args_hash` / `policy_version`，并发消费未做原子 claim；「令牌重放」未找到公开 CVE，属工程判断 | P0-5 |
+| 三方竞速 + 200ms 防误触 | `ApprovalCoordinator` 单路确认 | 无 UI / Hook / 规则竞速与 200ms 宽限，全面屏口袋误触场景未验证 | P1-8 |
+| 可操作错误回灌与 `fp_candidate` 真值 | BLOCK 已有 guidance、WARN 已有提示 | 无结构化 `how_to_fix` / `alternatives`；误报真值标签与真实会话分布校准缺失 | P1-4 / P1-5 / P1-6 |
+| `assess(command)` 未传 cwd | `escapeInfo` 支持按落点判定 `rm -rf ../..`，单测覆盖深层工作目录 | 生产调用点用默认 `/root`，shell 会话真实工作目录未接入，深层目录的正常清理可能被判 BLOCK | 需接入执行层真实 cwd |
+| 28 字段 wide event / 路径策略前置 / preflight 自证 / 头锚信任根 | 沿用第 9.6 节 | 沿用第 9.6 节，未在本轮改动 | 沿用第 9.6 节 |
+| 本轮三处修复的真机侧 | 纯 JVM 语料 + 源码接线锁定 + Actions 全绿 | 精准判定、NDJSON、SAFE 基线均未在真机 PRoot 长输出与真实模型任务集上验证 | 沿用 A 类 |

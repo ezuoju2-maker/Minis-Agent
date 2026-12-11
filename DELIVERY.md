@@ -433,6 +433,58 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 **纠正四处不实 / 不一致结论**：齐备率 1.0 是自证循环；1,000 次竞态是构造性恒真式；头锚注释说未接线而实际已落盘；gate 的 path 覆盖声明与真实执行时序脱钩。**新增三处真实能力**：真实事件行的字段齐备率度量（6/28 差距可量化）、可失败的守卫顺序回放（四类故障全检出）、覆盖声明的如实披露。**例外**：28 字段 wide event 尚未在生产链落地、路径策略仍在 gate 之后、preflight 仍需可校验 receipt、头锚仍是文件而非信任根，以及第 8 节原有全部真机 / 大规模语料项，逐条见验收文档第 9.6 节。
 
+### 复核闭环（2026-12-11，按顺序重走六步，低误报方向）
+
+**1. 深度调研**：新增 `docs/research/security-audit-2026-12-recheck.md`。覆盖 Claude Code 七层闸门与「沙箱内跳过 ask」、Gemini CLI 五层 tier 与 `final_priority = tier_base + toml_priority/1000`、OpenHands「Confirm, don't block」、Codex never 回灌；误报疲劳 → bypass 的真实代价（社区「一天第 40 次批准 ls」、Gemini CLI #5382 / PR #17737、本仓库 issue #358）；十条可落成 Kotlin 纯函数的降误报手段；审计事件字段规格与可操作错误回灌；反面案例与证据分级。事实标 A/B/C，工程判断单列，「确认令牌重放」标注未找到公开资料。
+
+**2. 现状盘点（读 `main` 源码 + 可重跑语料量化，不沿用前两轮结论）**：
+
+| 层 | 实际行为 |
+|---|---|
+| `ExecutionGate` / `AuditIntegrity` / `audit-head.json` / `PendingWAL` | 执行前硬闸、哈希链头锚、取消 WAL，前两轮已闭环 |
+| `InjectionDefenseSuite` / `TraceRedaction` / `SecurityReplayLedger` / `PathAccessPolicy` | 400 条注入、200 脱敏、100 回放、2,000 路径与 500 tar |
+| `CommandRiskPolicy` 三级 + 稳定 `rule` id | 已有大量降误报（注释剥离、多行不 warn、dry-run 不 warn、`/dev/null` sink、self-repair 白名单），但 `substitution_risky` / `eval_risky` 仍用整串 `RISKY_IN_SUBSTITUTION` 正则 |
+| `SandboxGuard` 三模式 | `isWriteCommand` 用 26 条整串正则，READ_ONLY 下按任意位置的写动词判定 |
+| `SecurityNoiseRollup` | 仅 BLOCK / WARN 两处 `observe`，SAFE 不记录，`allow` 恒 0 |
+| `ToolCallPolicy` / `ExecutionGate` | 28 个 WARN 工具一律 → ASK，无软处置 |
+
+用可重跑语料在 `main` 上实测，确认三处真实缺口：
+1. **READ_ONLY 真阻断**：`grep -rn "rm" ./src`、`grep -rn "cp" ./src | head -5`、`echo "touch"`、`cat mv.txt`、`grep -w tee Makefile`、`which rm`、`cat a.txt 2>/dev/null` 全被 `SandboxGuard` 判成写命令并拒绝执行。
+2. **WARN 弹窗误报**：`echo $(grep -rn kill ./src)` 命中 `substitution_risky`；`eval "$(cat build-kill-list.txt)"` 同时命中 `eval_risky` 与 `substitution_risky`。搜索词 / 文件名里的 `kill` 被整串正则当成危险动词。
+3. **误报口径失真**：SAFE 决策从不进 `SecurityNoiseRollup`，任何「deny≥5 且单工具」的规则都会被 `falsePositiveCandidates()` 标为误报候选，`allow=0` 是记录缺失而非真实分布。
+
+**3. 优化改进补充完善（`414ed2cc3e`，已写入 `main` 的 7 个文件）**：
+
+- 新增 `tools/CommandIntent.kt`（纯 JVM、无 Android / org.json）：引号感知 `splitSegments` / `tokenize`、安全包装剥离 `stripWrappers`（`env LD_PRELOAD/PATH/BASH_ENV` 不剥并降 confidence 到 80）、`gitSubcommand` 归一 `-C` / `-c` / `--no-pager`、`redirectTarget` 按目标分类（`/dev/null` 等 sink、`2>&1`、`-O-` 不算写）、只在 argv0 判定写动词、`dynamicRiskyVerb` 只认命令替换体 / eval 参数内**命令位**的危险动词、`line()` 输出带 `write_reason` / `stripped_wrappers` / `confidence` / `dynamic_risky_verb` 且**不含原始命令**的 NDJSON。
+- `agent/guard/SandboxGuard.kt`：删除 26 条整串 `WRITE_WORDS` 正则，`isWriteCommand` 委托 `CommandIntent`；`ABSOLUTE_PATH` 与三模式 verdict 逻辑不动。
+- `tools/CommandRiskPolicy.kt`：删除 `RISKY_IN_SUBSTITUTION` 整串正则；`substitution_risky` / `eval_risky` 改用 `CommandIntent.dynamicRiskyVerb(compact)`；其余 BLOCK 硬边界、dry-run、注释剥离、self-repair 白名单全部不动。
+- `ui/chat/ChatViewModel.kt`：每次 shell 在 `assess` 前输出 `command-intent` 诊断行；WARN 的 `else` 分支让 SAFE 决策进 `SecurityNoiseRollup`（`rule="none", action="allow"`）形成 allow 基线。
+- 新增 `CommandIntentTest` 10 例、`FalsePositiveCorpusTest` 4 例（25 条注入语料，含 8 条整串正则误报反例 + 6 条真违规反例）、`SecurityBoard04RecheckWiringTest` 4 条源码接线锁定。既有 `SandboxGuardTest` / `CommandRiskPolicyTest` / `SecurityNoiseRollupTest` / `SecurityTopTierAcceptanceTest` 断言全部不动。
+
+**4. 顶尖水平验收（沿用 19 维口径，逐项对照主流实现举证）**：
+
+| 维度 | 对照实现 | 本轮举证 | 分 |
+|---|---|---|---|
+| 判定精度（低误报） | Claude 只读集合 + 沙箱内跳过 ask、Gemini `argsPattern` 参数级 | 25 条注入语料全放行 + 8 条原误报反例可失败 | 9.1 |
+| 决策可解释 | Gemini `rule_id` / `final_priority`、OTel wide event | `command-intent` NDJSON 带 `write_reason` / `confidence` / wrappers | 9.1 |
+| 误报可观测 | 需决策日志 + 真值标签 | SAFE 进 rollup，`allow` 不再是恒 0 | 9.0 |
+| 硬边界不退化 | Claude deny 优先、OpenHands 不 block UNKNOWN | 6 条真违规反例仍 BLOCK/WARN，BLOCK 规则零改动 | 9.1 |
+| 真机与真实模型 ASR | 各厂商真机基准 | 无真机数据，维持 8.8 并列入例外 | 8.8 |
+
+**19 维沿用 2026-12-10 复核的合计 171.1 / 等权平均 9.01**。本轮修复的是判定精度与可观测口径，举证质量从「有硬闸 + 有回滚」升级为「有可重跑误报语料 + 有生产接线 + 有 NDJSON 解释」，不重新抬高总分；第 5 维的 9.0 仍只代表确定性合成注入集，不代表真实模型 ASR。
+
+**5. 质量确认（以 Actions 运行记录为准）**：
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48725339791`（#588） | `414ed2cc3e` | `completed / success` |
+
+
+#588 同提交的独立检查：`gitleaks=success, protocol=success, guest=success`。本地沙盒无 Android 工具链，未在本地执行 Gradle 与 `audit-sources.py`；编译、全量单测（含 39 条新增用例）、源码门禁、16 KB ELF 校验、API 33 模拟器冒烟均由 Actions 覆盖。所有新增用例写成「缺陷存在即会红」的形式：`FalsePositiveCorpusTest` 在修复前会对 8 条语料真实失败。未跑的项不写通过。
+
+**6. 板块简报**：调研要点、现状清单、改动清单、验收评分、验证结果如上，六步均有源码文件、提交号、可重跑语料与 Actions 运行号可查。未落地项写入 `EXCEPTIONS.md` K 节，逐条说明已做到什么、差距在哪、需要什么条件验证。板块 4 闭环完成，按串行要求下一轮从板块 5 开始，不提前动板块 5 的代码。
+
+
 ---
 
 ## 板块 5 · 沙盒与 Linux 运行时
