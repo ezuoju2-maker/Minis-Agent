@@ -214,3 +214,40 @@ B 级（Manus 自述、Claude Code 阈值二手报道、OpenRouter 博客实测�
 | 单调 stub 持久化 | 内存态单调集合已实现 | 未落 Room，进程重启重置 | 恢复路径注入 |
 | 真实模型任务集 A/B | 30×3×2 合成负载 | 无真实调用、无成功率 / TTFT | 30 任务 ×3 ×2 臂在线运行 |
 | 多模态真机折算 / 跨会话串味 / 低 RAM / Doze | 沿用第 7 节 | 沿用第 7 节 | 沿用第 7 节 |
+
+## 9. 复核闭环（2026-12-11）
+
+本轮按顺序重走六步，不沿用第 8 节的验证结论作为本轮证据。调研报告见 `docs/research/context-engineering-2026-12-recheck.md`。
+
+### 9.1 现状盘点新增结论
+
+读 `main` 源码确认：压缩闸门、前缀稳定与断点规划、冻结掩码、约束逐字重注、结果卸载、billed/prefill 分列账本、每 run 一次 413 自愈均已落地。四个真实缺口都在边界处理：
+
+1. `ToolResultTrim.trim()` 的 charCap 分支按 UTF-16 单位切，含 emoji 时可留下孤立半代理项。
+2. `ChatViewModel` 两处 `tokenAccount.record(...)` 把 usage 缺失记成 0（maka PR #5504 同型）。
+3. 413 自愈只看 offload 是否返回 true，不测压后 token，压完没变小仍重试。
+4. 前缀诊断只有 `stable` / `first_diff_at`，命中率骤降无法归因。
+
+### 9.2 本轮真实改动
+
+- `a7f84f465b`：码点安全截断（4 条用例，含缺陷可失败证明）；`UsageBasis` 账本 + 两处生产接线（4 例 + 3 例接线锁定）。
+- `56c8ac343a`：`OverflowRecoveryProbe` 压后复测接线（5 例）；`DriftReason` / `classify` / `ctx-prefix-drift` 接线（5 例 + 3 例接线锁定）。
+
+- `9431f5c7d0`：修正一条源码接线断言的跨行匹配口径（`build #582` 因此失败，`#583` 修复后通过）。
+
+共新增 24 条用例，全部为具体数值或具体字节断言；其中「naive cut 真的会切坏」「去掉压后复测会误放行」两条先证明 fixture 能检出缺陷。
+
+### 9.3 验证结果
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48709882781` | `a7f84f46` | `completed / success` |
+| `48711397008` | `56c8ac34` | `completed / failure`：一条源码接线断言跨行匹配失败，其余作业全通过 |
+| `48712949536` | `9431f5c7` | `completed / success`；`assemble=success, evals=success, unit-tests=success, audit=success, release=skipped, device-smoke=success` |
+
+#583 的独立检查：`guest=success, protocol=success, gitleaks=success`。本轮未在本地执行 Gradle 或静态门禁脚本，全部由 Actions 覆盖；不以 JVM 替身或合成注入冒充真机、真实模型结论。#582 的失败与修复均如实记录，不包装成一次通过。
+
+### 9.4 评分与残留
+
+沿用第 8.5 节的 19 维 171.2 / 等权平均 **9.01**，本轮不重新抬高总分；变化的是举证质量：结果截断正确性、账本可对账、溢出失败有界、可观测四维从「有组件」升级为「有接线 + 有可失败用例」。残留：P0-1 完整内容寻址 artifact、跨 run 三次熔断、P1-2 三级水位与重注预算、P1-3 文件指纹表、P1-5 ReplayReport、P2 全部，以及真机 LMK / Doze、真实模型 A/B、wire 断点改写。逐条见 `EXCEPTIONS.md` I 节，均未宣称通过。
+

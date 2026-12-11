@@ -110,3 +110,16 @@
 | 浏览器专属攻击语料 | 54 条 Python 出站用例、30 动作确定性 gate、400 条仓库注入集 | 无 ≥100 条浏览器专属越狱语料，页面派生字节 100% 包装未测量 | 6 |
 
 板块 6 的 12 维自评 7.54 未达 9.0 门槛，按证据纪律不宣称顶尖达标；评分表与可重跑用例见 `evals/browser-acceptance.md`，六步简报见 `DELIVERY.md` 板块 6。
+
+## I. 板块 2 · 上下文工程（2026-12-11 复核新增）
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 内容寻址 artifact 与同参折叠 | `ContextOffload` 全文落 `filesDir`、沙箱路径占位、`noticeWithSpill` 可取回；`ToolFoldPlanner` 折叠重复结果 | 路径按 toolName+id 生成而非内容 hash，无 1 MiB 落盘上限与 sidecar（argsHash / exitCode / sha256）；需 PRoot 真机大输出压测与端到端取回用例 | P0-1 未完整落地 |
+| 跨 run 三次压缩熔断 | `hasAttemptedOverflowSelfHeal` 保证每次运行最多一次自愈，`OverflowRecoveryProbe` 压后复测拒绝无效重试 | 无跨运行 `consecutiveCompactFailures ≥3` 跳闸与「跳闸后只走本地层」；本架构每次运行最多一次自愈，需在长任务回放中确认是否需要跨 run 状态 | P0-3 未完整落地 |
+| 三级水位与 post-compact 重注预算 | 分层水位 + `AdaptiveCompactionThreshold` + 压缩闸门 | 无 0.60/0.85/0.95 三档与「重注 ≤ 有效窗口 10%」的硬预算；需真实长任务回放校准阈值 | P1-2 |
+| 文件指纹表常驻 | `ConstraintPin` 保约束、`SessionCheckpoint` 写前 journal | 无由代码维护的「路径 → hash → 最后修改轮次 → artifact 路径」结构化块；Factory 评测显示 artifact tracking 是压缩最弱项，需真实重构任务验证 | P1-3 |
+| ReplayReport 字节回放 | `ContextTokenAccount.loadJsonl` / `diff`、`LoopReplayVerifier`、压缩回执 | 无「从空状态重放到某 seq 与当时请求体逐字节比对」的端到端框架；需录制 ≥3 类真实长任务 | P1-5 |
+| P2 全部（tool RAG、多断点 TTL 感知、子代理深度限制、投机预取、内存反馈闭环） | 已有 BM25 + 稀疏向量召回、断点规划、子代理预算 | 均未在上下文层集成；tool RAG 与缓存前缀冲突，需先在真实供应商上验证净收益；投机预取无公开 A/B 数据 | P2 明确不做，待数据 |
+| wire 断点改写、服务端 context editing、单调 stub 持久化 | 规划器与策略层可校验 wire 断点，掩码计划只增不减 | 断点仍由 provider 侧代码写入，规划器不改写；服务端 beta 能力不依赖；冻结计划是单次运行内存态，进程被杀不落盘 | 沿用第 8.6 节 |
+| 真机与真实模型 | JVM 单测、源码接线锁定、Actions 全绿 | 无真实 provider 的 token 节省 A/B、无 Android 13 真机 LMK / Doze / 热节流与多模态折算 | 沿用 A / B 类 |

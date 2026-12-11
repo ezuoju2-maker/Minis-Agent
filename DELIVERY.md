@@ -240,6 +240,62 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 **例外**：wire 断点改写、服务端 context editing（beta）、单调 stub 持久化、真实模型 A/B、真机多模态折算、跨会话串味、低 RAM / Doze，逐条见验收文档第 8.6 节。
 
+### 复核闭环（2026-12-11，按顺序重走六步）
+
+**1. 深度调研**：新增 `docs/research/context-engineering-2026-12-recheck.md`。覆盖 2025–2026 年七类实现的压缩阈值与防自激（Claude Code 连续失败 3 次熔断、Gemini PR #23946 的 Ralph loop 修复、Codex 90% 硬钳、OpenHands 遗忘留痕、Roo Code 3 次重试）、Anthropic 前缀层级与五类漂移源、token 节省证据强度分级（厂商宣称 / 厂商评测 / 社区实测）、maka PR #5504 的 usage 错账实锤，以及 PRoot 端侧裁剪。事实标 A/B/C 级，工程判断单列，互相矛盾的最小缓存长度数字不采信。
+
+**2. 现状盘点（读 `main` 源码核实，不沿用旧文档结论）**：
+
+| 层 | 实际行为 |
+|---|---|
+| `ContextPolicy` / `CompactionGuard` / `CompactionLedger` | 分层水位、比例或绝对节省双判据、压缩回执 |
+| `PrefixStability` / `CacheBreakpointPolicy` / `CacheWriteCurve` / `CacheHitLedger` | 工具名排序 + FNV 指纹、按模型最小可缓存长度校验、写入曲线、无 usage 不进滚动均值 |
+| `ContextTrimPlanner` / `ObservationMaskPlan` / `ObservationMasker` | 冻结裁剪、只增不减的 12,000 字符批量掩码、证据摘要 |
+| `ConstraintPin` / `ToolPairIntegrity` | 治理约束逐字重注、tool_use/result 配对检查 |
+| `ContextOffload` / `ToolResultTrim` / `ToolFoldPlanner` | 全文落盘 + 沙箱路径占位、240 行 / 24,000 字符截断、结果折叠 |
+| `ContextTokenAccount` | billed / prefill 分列、NDJSON 回放 diff |
+| `ContextOverflowGuard` + `hasAttemptedOverflowSelfHeal` | 400/413 判定、每 run 一次自愈 + offload 最大历史段 |
+
+盘点出的四个真实缺口（均为边界处理，不是主流程缺失）：
+1. `ToolResultTrim.trim()` 的 charCap 分支用 `out.take(headChars)` / `takeLast(...)` 按 UTF-16 单位切，含中文/emoji 时可能留下孤立半代理项，请求体出现替换字符。
+2. `ChatViewModel.kt` 两处 `tokenAccount.record(...)` 全是 `lastUsage?.x ?: 0`；流中断没回 usage 时被记成一轮 0 消耗的 reported 事实，与 maka PR #5504 同型。
+3. 413 自愈只判断 `offloadLargestPartForOverflow()` 返回 true，不测压后 outbound token；压完没变小仍会 retry 同一份超长 prompt。
+4. `PrefixStability.line()` 只有 `stable` / `first_diff_at`，命中率骤降时无法归因是工具集、系统模板、模型档位还是压缩。
+
+**3. 优化改进补充完善（两笔提交，均在 `main`，未开分支）**：
+
+- `a7f84f465b`：① `ToolResultTrim` 新增 `headPreservingCodePoints` / `tailPreservingCodePoints`，charCap 分支改按码点边界回退或前进最多一个 UTF-16 单位；`ToolResultTrimTest` 补 4 例，其中一条先证明「naive cut 真的会切坏」，另一条在 100..600 全 cap 扫描断言无孤立代理项。② `ContextTokenAccount` 新增 `UsageBasis` 枚举与 `estimated_input` / `estimate_error` / `usage_missing_streak` / `conservative` 四列，连续 2 次 missing 进入保守模式且需显式 `resetConservative()`；NDJSON 可回放、`diff` 比较 `usage_basis`；两处循环分支按 usage 是否真实到达接线，不再把缺失写成 0。新增 `ContextTokenAccountTest` 4 例、`ContextBoard03WiringTest` 3 例源码接线锁定。
+- `56c8ac343a`：③ 新增 `OverflowRecoveryProbe`（纯 JVM）：413 自愈在 offload 前后各测一次 outbound token，只有 `after < before × 0.90` 且至少省 256 token 才 retry，否则上抛原错误；两次测量与判定行接在真实错误处理分支。④ `PrefixStability` 新增 `DriftReason` 与 `classify()`，从可观测信号归因（首轮 / 模型档位切换 / 压缩 / 工具集变化 / 动态片段 / 未知），模型档位切换标为预期 miss；每轮输出 `ctx-prefix-drift` NDJSON，循环体保存上一轮 `toolCount` 与 `cacheMinTokens` 作输入。新增 `PrefixStabilityDriftTest` 5 例、`OverflowRecoveryProbeTest` 5 例，接线测试再补 3 例。
+- `9431f5c7d0`：修正 `ContextBoard03WiringTest` 一条源码接线断言的跨行匹配口径——生产代码把全限定类名与 `.judge(...)` 分两行书写，连续字面量匹配不到；改为分别断言两行，强度不变。`build #582` 因此失败，其余作业全部通过。
+
+**4. 顶尖水平验收（沿用 19 维口径，逐项对照主流实现举证）**：
+
+| 维度 | 对照实现 | 本轮举证 | 分 |
+|---|---|---|---|
+| 前缀稳定 | Claude Code 工具池排序 + frozen 分区 | 排序 + 冻结掩码 + 漂移原因归因 + 曲线校验 | 9.2 |
+| 省流手段分层 | Claude Code 廉价层优先、Gemini 四阶段 | 估算 → 冻结裁剪 → 占位掩码 → 批量压缩 → 摘要 | 9.2 |
+| 证据不丢 | Factory artifact tracking 最弱项、Claude 九段摘要 | `ConstraintPin` 逐字重注 + `ContextOffload` 全文可取回 + `noticeWithSpill` | 9.1 |
+| 结果截断正确性 | Claude Code 约 2KB 预览 + 落盘 | 码点边界安全截断 + 全 cap 扫描回归 | 9.1 |
+| token 账本可对账 | maka PR #5504、Anthropic 三段 usage | `UsageBasis` + 估计误差 + missing 熔断 + NDJSON 回放 | 9.1 |
+| 溢出失败有界 | Claude 3 次熔断、Gemini 压后复测 | 每 run 一次门控 + 压后复测拒绝无效自愈 | 9.0 |
+| 可观测 | Codex rollout、Claude boundary message | `ctx-token-account` / `ctx-prefix-drift` / `ctx-overflow-probe` / `ctx-cache-*` NDJSON | 9.2 |
+| 端侧资源与降级 | Keva / DSH PRoot 实测 | 无真机，维持 8.5 并列入例外 | 8.5 |
+
+19 维沿用 2026-12-10 复核的合计 171.2 / 等权平均 **9.01**。本轮修复的是四个边界缺陷，举证质量提升，但不重新抬高总分；未落地的 P1/P2 项按第 6 步登记，不包装成达标。
+
+**5. 质量确认（以 Actions 运行记录为准）**：
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48709882781`（#581） | `a7f84f46` | `completed / success`：assemble / unit-tests（全量，含 7 条新增用例）/ evals / audit / device-smoke 全通过 |
+| `48711397008`（#582） | `56c8ac34` | `completed / failure`：仅 `unit-tests` 的 `ContextBoard03WiringTest.overflow self-heal re-measures before retrying` 一条源码接线断言失败；assemble / evals / audit / device-smoke 全通过 |
+| `48712949536`（#583） | `9431f5c7` | `completed / success`：`assemble=success, evals=success, unit-tests=success, audit=success, release=skipped, device-smoke=success` |
+
+#583 同提交的独立检查：`guest=success, protocol=success, gitleaks=success`。本地沙盒无 Android 工具链，未在本地执行 Gradle 与 `audit-sources.py`；编译、全量单测、源码门禁、16 KB ELF 校验、API 33 模拟器冒烟均由 Actions 覆盖。新增用例全部写成「缺陷存在即会红」的形式：先证明 naive UTF-16 切法会切坏代理对、先证明去掉压后复测会误放行，再断言修复后的具体值。#582 的失败与修复逐条如实记录，未跑的项不写通过。
+
+**6. 板块简报**：调研要点、现状清单、改动清单、验收评分、验证结果如上，六步均有源码文件、提交号与 Actions 运行号可查。未落地项写入 `EXCEPTIONS.md` I 节，逐条说明已做到什么、差距在哪、需要什么条件验证。板块 2 闭环完成，按串行要求下一轮从板块 3 开始，不提前动板块 3 的代码。
+
+
 ---
 
 ## 板块 3 · 工具系统
