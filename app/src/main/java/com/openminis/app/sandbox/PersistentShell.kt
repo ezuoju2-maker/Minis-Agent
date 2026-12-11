@@ -40,6 +40,12 @@ class PersistentShell(
     @Volatile
     private var pendingCallback: CommandCallback? = null
 
+    /** Byte stats of the last command on this warm shell, for the audit line. */
+    @Volatile
+    private var currentCallback: CommandCallback? = null
+
+    fun stdoutStats(): StreamStats? = currentCallback?.capture?.stats()
+
     private var carryOver: String = ""
 
     @Volatile
@@ -60,7 +66,9 @@ class PersistentShell(
 
     private class CommandCallback(
         val marker: String,
-        val output: StringBuilder = StringBuilder(),
+        /** Board 05 recheck: the warm path used an unbounded StringBuilder. A
+         *  noisy build could grow it without limit before the deadline fired. */
+        val capture: BoundedOutputAccumulator = BoundedOutputAccumulator(),
         val lineCallback: ((String) -> Unit)?,
         var onComplete: ((String, Int) -> Unit)? = null,
         @Volatile var pgid: Int? = null,
@@ -298,7 +306,7 @@ class PersistentShell(
                         carryOver = ""
                         val beforeMarker = scan.substring(alreadyEmitted.coerceAtMost(markerIdx), markerIdx)
                         val visible = stripControlMarkers(beforeMarker, cb.marker)
-                        cb.output.append(visible)
+                        cb.capture.append(visible)
                         if (cb.lineCallback != null) {
                             feedLines(visible, cb.lineCallback)
                         }
@@ -306,7 +314,7 @@ class PersistentShell(
                         val afterMarker = scan.substring(markerIdx)
                         val exitCode = parseExitCode(afterMarker, cb.marker)
 
-                        cb.onComplete?.invoke(cb.output.toString(), exitCode)
+                        cb.onComplete?.invoke(cb.capture.text(), exitCode)
                         pendingCallback = null
                     } else {
                         val emitEnd = (scan.length - MARKER_CARRY).coerceAtLeast(alreadyEmitted)
@@ -314,7 +322,7 @@ class PersistentShell(
                         carryOver = scan.substring(emitEnd)
                         if (fresh.isNotEmpty()) {
                             val visible = stripControlMarkers(fresh, cb.marker)
-                            cb.output.append(visible)
+                            cb.capture.append(visible)
                             if (cb.lineCallback != null) {
                                 feedLines(visible, cb.lineCallback)
                             }
@@ -332,7 +340,7 @@ class PersistentShell(
         // Process exited
         val cb = pendingCallback
         if (cb != null) {
-            cb.onComplete?.invoke(cb.output.toString(), -1)
+            cb.onComplete?.invoke(cb.capture.text(), -1)
             pendingCallback = null
         }
 
@@ -403,6 +411,7 @@ class PersistentShell(
                         }
                     }
                     pendingCallback = cb
+                    currentCallback = cb
 
                     cont.invokeOnCancellation {
                         pendingCallback = null
@@ -424,7 +433,7 @@ class PersistentShell(
                 val cb = pendingCallback
                 pendingCallback = null
 
-                val partial = cb?.output?.toString().orEmpty()
+                val partial = cb?.capture?.text().orEmpty()
 
                 cb?.pgid?.let { pgid ->
                     runCatching {
@@ -515,7 +524,7 @@ class PersistentShell(
         process?.destroyForcibly()
         process = null
         pendingCallback?.let {
-            it.onComplete?.invoke(it.output.toString(), -1)
+            it.onComplete?.invoke(it.capture.text(), -1)
         }
         pendingCallback = null
         Log.i(TAG, "Persistent shell stopped")

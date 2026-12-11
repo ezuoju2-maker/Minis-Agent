@@ -107,11 +107,7 @@ object ExecutionCoordinator {
         val durationMs = System.currentTimeMillis() - startTime
         val sanitized = TerminalSanitizer.sanitize(rawOutput)
         val truncated = TerminalSanitizer.truncateIfNeeded(sanitized)
-        val output = if (exitCode != 0 && exitCode != 124) {
-            ShellExitCode.ensureSuffix(truncated, exitCode)
-        } else {
-            truncated
-        }
+        val output = decorateOutput(truncated, exitCode, lastStdoutStats, seccompFallback)
         emitAudit(
             sessionId = sessionId,
             command = command,
@@ -219,6 +215,7 @@ object ExecutionCoordinator {
                 else outcome.value.copy(queueNote = queueNote(outcome.queuedMs, outcome.startRetries))
             }
             is GlobalShellThrottle.Outcome.QueueTimedOut -> {
+                emitOutcome(ShellTermination.TIMEOUT_EXIT, notStarted = true)
                 emitAudit(
                     sessionId = sessionId,
                     command = command,
@@ -284,11 +281,8 @@ object ExecutionCoordinator {
             val durationMs = System.currentTimeMillis() - startTime
             val sanitized = TerminalSanitizer.sanitize(rawOutput)
             val truncated = TerminalSanitizer.truncateIfNeeded(sanitized)
-            val output = if (exitCode != 0 && exitCode != 124) {
-                ShellExitCode.ensureSuffix(truncated, exitCode)
-            } else {
-                truncated
-            }
+            val warmStats = shell.stdoutStats()
+            val output = decorateOutput(truncated, exitCode, warmStats)
 
             emitAudit(
                 sessionId = sessionId,
@@ -297,6 +291,7 @@ object ExecutionCoordinator {
                 exitCode = exitCode,
                 durationMs = durationMs,
                 queuedMs = (budgetClock.elapsedMs() - durationMs).coerceAtLeast(0L),
+                stdout = warmStats,
                 timedOut = exitCode == ShellTermination.TIMEOUT_EXIT,
                 cancelled = exitCode == FreshProcessShell.CANCELLED_EXIT,
             )
@@ -453,6 +448,46 @@ object ExecutionCoordinator {
     }
 
     /**
+     * Board 05 recheck: one disposition for both execution strategies.
+     * A timeout is UNKNOWN (never replayable), 126/127 is a capability
+     * gap (degrade, do not retry the same tool), dropped bytes get an
+     * exact DROP_MARK, and every call emits one bounded outcome line.
+     */
+    private fun decorateOutput(
+        truncated: String,
+        exitCode: Int,
+        stdout: StreamStats?,
+        seccompFallback: Boolean = false,
+    ): String {
+        val base = if (exitCode != 0 && exitCode != 124) {
+            ShellExitCode.ensureSuffix(truncated, exitCode)
+        } else {
+            truncated
+        }
+        val verdict = RuntimeOutcomePolicy.fromExit(
+            exitCode = exitCode,
+            timedOut = exitCode == ShellTermination.TIMEOUT_EXIT,
+            cancelled = exitCode == FreshProcessShell.CANCELLED_EXIT,
+            notStarted = base == NOT_STARTED_OUTPUT,
+            seccompFallback = seccompFallback,
+        )
+        val dropped = stdout?.droppedBytes ?: 0L
+        com.openminis.app.logging.AppLogger.info(
+            RuntimeOutcomePolicy.TAG,
+            RuntimeOutcomePolicy.line(verdict, dropped, exitCode),
+        )
+        return RuntimeOutcomePolicy.render(base, verdict, dropped)
+    }
+
+    private fun emitOutcome(exitCode: Int?, notStarted: Boolean) {
+        val verdict = RuntimeOutcomePolicy.fromExit(exitCode, notStarted = notStarted)
+        com.openminis.app.logging.AppLogger.info(
+            RuntimeOutcomePolicy.TAG,
+            RuntimeOutcomePolicy.line(verdict, 0L, exitCode),
+        )
+    }
+
+    /**
      * One live, redacted audit record per executed (or rejected) command.
      * The line is written to AppLogger and one `sandbox` event is
      * emitted into TraceLog, whose live collector lifts it into a
@@ -508,6 +543,7 @@ object ExecutionCoordinator {
 
     private fun notStarted(sessionId: String, phase: String, command: String): CommandResult {
         com.openminis.app.logging.AppLogger.info(TAG, "[stop-tool] [$sessionId] command stopped $phase - not run")
+        emitOutcome(FreshProcessShell.CANCELLED_EXIT, notStarted = true)
         emitAudit(
             sessionId = sessionId,
             command = command,

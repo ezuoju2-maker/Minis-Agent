@@ -65,56 +65,27 @@ object ShellTimeoutPolicy {
     fun forCommand(command: String): Long {
         val trimmed = command.trim()
         if (trimmed.isEmpty()) return DEFAULT_TIMEOUT_MS
-        val segments = splitSegments(trimmed.lowercase())
+        // Board 05 recheck: a wrapper used to decide the budget. `timeout 5 ls`
+        // got the 10-minute default, `env CI=1 make -j4` got the 60-second
+        // quick budget and cut a build, `/usr/bin/make` was not recognised at
+        // all. Strip safe wrappers and normalise argv0 to its basename first —
+        // the same intent layer the security boundary uses for its decisions.
+        val segments = com.openminis.app.tools.CommandIntent.splitSegments(trimmed)
         if (segments.isEmpty()) return DEFAULT_TIMEOUT_MS
         var widest = 0L
         for (segment in segments) {
-            val value = timeoutForSegment(segment)
+            val argv = com.openminis.app.tools.CommandIntent.tokenize(segment)
+            val stripped = com.openminis.app.tools.CommandIntent.stripWrappers(argv).first
+            if (stripped.isEmpty()) continue
+            val argv0 = stripped[0].substringAfterLast('/').lowercase()
+            val normalised = (listOf(argv0) + stripped.drop(1)).joinToString(" ").lowercase()
+            val value = timeoutForSegment(normalised, argv0)
             if (value > widest) widest = value
         }
         return if (widest > 0L) widest else DEFAULT_TIMEOUT_MS
     }
 
-    /**
-     * Split on shell separators, but never inside quotes: `grep "a|b" f` is one segment,
-     * not two. Splitting quoted pipes used to misclassify timeouts (a quick grep inherited
-     * the default budget, and `echo "a;b"` became two fake commands).
-     */
-    private fun splitSegments(lower: String): List<String> {
-        val out = ArrayList<String>()
-        val cur = StringBuilder()
-        var quote: Char? = null
-        var i = 0
-        while (i < lower.length) {
-            val c = lower[i]
-            if (quote != null) {
-                cur.append(c)
-                if (c == quote) quote = null
-                i++
-                continue
-            }
-            when {
-                c == '\'' || c == '"' -> { quote = c; cur.append(c) }
-                c == ';' || c == '|' -> {
-                    if (i + 1 < lower.length && lower[i + 1] == c) i++ // || as one separator
-                    if (cur.isNotBlank()) out.add(cur.toString())
-                    cur.setLength(0)
-                }
-                c == '&' && i + 1 < lower.length && lower[i + 1] == '&' -> {
-                    i++
-                    if (cur.isNotBlank()) out.add(cur.toString())
-                    cur.setLength(0)
-                }
-                else -> cur.append(c)
-            }
-            i++
-        }
-        if (cur.isNotBlank()) out.add(cur.toString())
-        return out.map { it.trim() }.filter { it.isNotEmpty() }
-    }
-
-    private fun timeoutForSegment(segment: String): Long {
-        val firstToken = segment.substringBefore(' ')
+    private fun timeoutForSegment(segment: String, firstToken: String): Long {
 
         if (longRunningPrefixes.any { segment.startsWith(it) }) return LONG_RUNNING_TIMEOUT_MS
         if (firstToken in scanPrefixes) return LONG_RUNNING_TIMEOUT_MS

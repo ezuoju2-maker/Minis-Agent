@@ -81,7 +81,29 @@ class BoundedOutputAccumulator(
             if ((b[0].toInt() and 0xC0) == 0x80) {
                 while (from < b.size && (b[from].toInt() and 0xC0) == 0x80) from++
             }
-            String(b, from, b.size - from, StandardCharsets.UTF_8)
+            var to = b.size
+            // Board 05 recheck: the tail can also END in the middle of a
+            // sequence. Walk back to the last lead byte; if its continuation
+            // bytes were cut off, drop the incomplete sequence rather than
+            // letting the decoder emit U+FFFD where an error line might be.
+            if (to > from) {
+                var i = to - 1
+                while (i >= from && (b[i].toInt() and 0xC0) == 0x80) i--
+                if (i < from) {
+                    to = from
+                } else {
+                    val lead = b[i].toInt() and 0xFF
+                    val needed = when {
+                        lead < 0x80 -> 1
+                        lead in 0xC2..0xDF -> 2
+                        lead in 0xE0..0xEF -> 3
+                        lead in 0xF0..0xF4 -> 4
+                        else -> 1
+                    }
+                    if (to - i < needed) to = i
+                }
+            }
+            if (to <= from) "" else String(b, from, to - from, StandardCharsets.UTF_8)
         }
     }
 
