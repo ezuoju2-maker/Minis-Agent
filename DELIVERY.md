@@ -95,6 +95,59 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 **自评依据**：修正后 14 维合计 126.1，等权平均 **9.01**（D01 9.3 / D05 9.3 / D11 9.3 / D07 8.5 / D12 8.8 / D13 8.5，其余沿用）。举证为可重跑用例与源码接线锁定，不依赖真机；未验证项不宣称通过。
 
+### 复核闭环（2026-12-11，按顺序重走六步）
+
+**1. 深度调研**：新增 `docs/research/agent-loop-2026-12-recheck.md`。对照 Claude Code（7 种终止原因 + 不可变 State）、Codex CLI（单任务 + 协作式取消）、Gemini CLI / Qwen Code（`MAX_TURNS=100`、流中重试 4）、Cline（3/5 双阈值）、OpenHands StuckDetector（ABAB 震荡）、Roo Code #8148 / PR #8150（guidance 上限 3）、LangGraph（checkpointer / interrupt）、AG2（三种终止）、Devin（确定性重放），以及 Keva / DSH 的 PRoot 端侧实测。四类骨架、预算口径、六类反面案例与 P0/P1/P2 可集成清单均写入该文件；事实与工程判断分列，来源编号可追溯。
+
+**2. 现状盘点（读 `main` 源码核实，非沿用旧文档）**：
+
+| 层 | 实际行为 |
+|---|---|
+| `agent/loop/TurnBudget.kt` | 五维预算（500 轮 / 400 工具 / 60 min / 5M token / 6 连续失败），取最大利用率，三级压力阶梯 |
+| `agent/loop/TurnDecision.kt` | 12 条 `PRECEDENCE`、`TurnOutcome` 四类、完成契约与一次验证轮 |
+| `agent/loop/LoopStateMachine.kt` | 10 相位、8 级 `StopPriority`、`ALLOWED` 迁移白名单、sealed 终态不可改写 |
+| `agent/ToolLoopDetector.kt` | 参数/结果哈希、2 周期震荡、4 次同结果、5 次失败游程、novelty drained；WARNING / CRITICAL 两级 |
+| `ChatViewModel.kt` 工具批次 | `Semaphore(MAX_CONCURRENT_TOOLS=10)` + `TargetWriteLease` 前驱链 + `BatchToolOrder.WRITERS` 写串行 |
+| `agent/approval/ApprovalCoordinator.kt` | `Pending` / `Resolution` / `expireOutstanding`，审批是状态而非 suspend |
+| 取消与恢复 | `emitAbortedArtifacts()` 在 `NonCancellable` 下封存终态、排空 `LoopEffectLog`、输出 `loop-replay`；`CheckpointLedger` / `SessionCheckpoint` 写前 journal |
+| `agent/loop/LoopTrace.kt` | 复核前每轮 NDJSON 9 列：`seq/turn/max_turns/finish/tools/outcome/pressure/elapsed_ms/ctx_tokens` |
+
+盘点结论：调研中的 P0 项在仓库均已落地；唯一明确缺口是每轮轨迹只有 `outcome` 与 `pressure`，**看不到停在哪一相位、由哪一级停止优先级裁决**。另外 `main` 当时 CI 为红，任何板块都无法做质量确认。
+
+**3. 优化改进补充完善（两笔提交，均在 `main`，未开分支）**：
+
+- `a92bc12d09`：修红 CI。`OAuthCallbackServer.start()` 原先在后台线程绑定 `ServerSocket`，返回时端口未必监听——调用方紧接着打开浏览器，回调请求可能在绑定前到达被丢弃，登录只能等超时；`stop()` 先于绑定完成时还会泄漏固定端口 54546 给后续登录。改为调用线程同步绑定与 fallback 端口选择，全部端口不可用时经 `onError` 上报而非静默超时。补两条回归用例（首次重定向零重试可达、连续 25 次 start/stop 后端口可重新绑定）。
+- `44f6f2fd66`：板块 1 补齐。`LoopTurnRecord` / `LoopTrace` 增加 `phase` 与 `stop_reason` 两列（新参数带默认值，不影响既有调用方），`ChatViewModel.kt` 两处 `LoopTrace.line` 从已封存的 `loopState` 传入真实值；`LoopTraceTest.kt` 补三处断言。同时恢复上笔提交误改的 `boundPort` 标识符，修正 `OAuthReturnToAppTest` 源码契约回归。
+
+**4. 顶尖水平验收（逐项对照，沿用既有 14 维口径，不因本轮微调分数）**：
+
+| 维度 | 对照实现 | 本仓库举证 | 分 |
+|---|---|---|---|
+| 终止可裁决 | Claude Code 7 种终止原因 | 8 级优先级 + 12 条阶梯 + sealed 终态 + `LoopReplayVerifier` | 9.3 |
+| 预算与降级 | Gemini `MAX_TURNS=100` | 五维最大值 + 提示阶梯 + 子代理预算 | 9.2 |
+| 防死循环 | Cline 3/5、OpenHands ABAB、Roo #8148 | 四类检测器 + 失败游程 + `RunProgressWatchdog` | 9.2 |
+| 取消与错误传播 | Codex `tokio::select!`、Kotlin 协作式取消 | 取消异常不吞、`emitAbortedArtifacts` 封存 | 9.3 |
+| 审批不阻塞 | LangGraph `interrupt`、Cline 状态枚举 | `ApprovalCoordinator` 状态机 | 9.1 |
+| 并行与写冲突 | Claude Code 读并发写串行 | `Semaphore` + 写租约前驱链 + 100,000 次并发线性一致性用例 | 9.0 |
+| 恢复与幂等 | LangGraph checkpointer | `LoopEffectLog` / `SessionCheckpoint`；`CheckpointLedger` 生产接线未举证，维持原分 | 8.5 |
+| 可观测 | Codex rollout、Claude ResultMessage | 每轮 NDJSON 由 9 列增至 11 列，含 `phase` / `stop_reason`；另有 `loop-state` / `loop-effect` / `loop-replay` | 9.3 |
+| 端侧资源与降级 | Keva / DSH PRoot 实测 | 无真机，维持 8.5 并列入例外 | 8.5 |
+
+14 维合计仍按 2026-12-10 复核的 126.1，等权平均 **9.01**，达到 9.0+ 门槛。本轮补齐的是「可观测」维度的举证质量，不重新抬高总分；并发度 10 高于端侧建议值 2，无真机压测数据前不擅自调小，登记为观察项。
+
+**5. 质量确认（以 Actions 运行记录为准，未验证项不写通过）**：
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48697264532`（#577） | `b08f97f2` | `unit-tests` 失败：`McpOAuthSignInTest` 4 例期望 Denied / SignedIn，实际 TimedOut |
+| `48702979155`（#578） | `a92bc12d` | 原 4 例全部消失，新增 1 例 `OAuthReturnToAppTest` 源码契约断言失败（局部名改动），`assemble` / `evals` / `audit` / `device-smoke` 通过 |
+| `48704608364`（#579） | `44f6f2fd` | **`completed / success`**：`assemble`、`unit-tests`（全量）、`evals`、`audit`、`device-smoke` 全通过；`release` 跳过（需签名密钥） |
+
+#579 同提交的独立检查：protocol=success, gitleaks=success, guest=success。本地沙盒无 Android 工具链，未在本地执行 Gradle 或 `audit-sources.py`；编译、全量单测、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟均由 Actions 覆盖，不以本地静态检查冒充构建通过。本轮未新增例外，真机压力、真实模型任务集、token 节省 A/B 沿用 `EXCEPTIONS.md` A/B 类。
+
+**6. 板块简报**：调研要点、现状清单、改动清单、验收评分、验证结果如上，六步均有源码文件、提交号与 Actions 运行号可查。板块 1 闭环完成，按串行要求下一轮从板块 2 开始，不提前动板块 2 的代码。
+
+
 ---
 
 ## 板块 2 · 上下文工程

@@ -169,3 +169,31 @@ B 级（Manus 上下文实践、Codex CLI 审批细节、Claude Code 内部压�
 首次提交 `df35a32`（运行 `48539182062`）的 `unit-tests` 失败，唯一失败用例 `LoopAbortReplayWiringTest.the replay verifier stays pure JVM`：`contains("org.json")` 误匹配源码注释中的同名字样；`d851b1d` 收窄为 `import org.json` 后全量通过，其余作业当时已全部通过。本地静态门禁同样通过：`audit-sources.py --strict`（none）、`check-cli-assets.py`（ok）、`verify_i18n_coverage.py --strict`（PASS，0 error）。
 
 新增用例数：14 例（`LoopReplayVerifierTest` 8 + `LoopAbortReplayWiringTest` 5 + `LoopEffectLogConcurrencyStressTest` 1），另有既有主循环用例。未覆盖项仍按第 8.3 节登记，不宣称通过。
+
+## 9. 复核闭环（2026-12-11）
+
+本轮按顺序重走六步，不沿用第 8 节的验证结论作为本轮证据。调研报告见 `docs/research/agent-loop-2026-12-recheck.md`。
+
+### 9.1 现状盘点新增结论
+
+读 `main` 源码确认：P0 项（不可变状态与显式终止、五维预算、12 条退出阶梯、四类卡死检测、审批态落盘、读并发写串行、取消封存终态）均已落地。唯一明确缺口是 `LoopTrace` 每轮 NDJSON 只有 9 列，缺 `phase` 与 `stopReason`——回放时无法判断停在哪一相位、由哪一级停止优先级裁决。同时 `main` 的 `unit-tests` 为红，质量确认前置不成立。
+
+### 9.2 本轮真实改动
+
+- `a92bc12d09`：`OAuthCallbackServer.start()` 改为调用线程同步绑定，修复「首次回调在绑定前到达被丢弃」与「stop 先于绑定导致 54546 端口泄漏」；新增 2 条回归用例。
+- `44f6f2fd66`：`LoopTurnRecord` / `LoopTrace` 增 `phase`、`stop_reason`；`ChatViewModel` 两处调用从 `loopState` 传值；`LoopTraceTest` 增默认字段、封存取值、转义三处断言；恢复 `boundPort` 标识符修正源码契约回归。
+
+### 9.3 验证结果
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48697264532` | `b08f97f2` | `unit-tests` 失败，`McpOAuthSignInTest` 4 例 TimedOut |
+| `48702979155` | `a92bc12d` | 原 4 例消失，新增 1 例源码契约断言失败 |
+| `48704608364` | `44f6f2fd` | `completed / success`；assemble / unit-tests / evals / audit / device-smoke 全通过，release 跳过 |
+
+#579 的独立检查：protocol=success, gitleaks=success, guest=success。本轮未在本地执行 Gradle 或静态门禁脚本，全部由 Actions 覆盖；不以 JVM 替身或合成注入冒充真机、真实模型结论。
+
+### 9.4 评分与残留
+
+沿用第 8.3 节的 14 维 126.1 / 等权平均 **9.01**，本轮不重新抬高总分；「可观测」维度的举证由「有 NDJSON」升级为「一行含相位与封存停止原因、可独立重放」。残留仍为：真机 LMK / Doze / 热节流、读写冲突矩阵、token 节省 A/B、真实模型任务集；`CheckpointLedger` 生产接线、并发度 10 与端侧建议值 2 的取舍列为观察项。均未宣称通过。
+
