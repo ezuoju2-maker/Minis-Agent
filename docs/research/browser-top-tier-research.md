@@ -19,14 +19,19 @@ not a claim that the board is finished.
 
 Two facts drive the design here.
 
-1. **Lightpanda is a semantic engine, not a small Chrome.** It has no
-   rendering pipeline: no `Page.captureScreenshot`, no `printToPDF`, no
-   `Emulation`, no `getBoundingClientRect`, no IndexedDB or Service Worker.
-   It answers with its own `LP` domain (semantic tree, Markdown dump,
-   click/fill by `backendNodeId`, `waitUntil`) [1]. The pinned Linux aarch64
-   binary needs a glibc loader that Android's Bionic does not provide [2].
-   Screenshot, PDF, coordinate and layout tasks must be routed to the visible
-   surface **before dispatch**, not after a runtime failure.
+1. **Lightpanda is a semantic engine, not a small Chrome.** It has no pixel
+   rendering pipeline, but since **1.0.6** it has a layout engine: CDP's
+   `Page.captureScreenshot`, BiDi screenshots and `fetch --dump png` draw
+   boxes at `getBoundingClientRect` positions, `Page.getLayoutMetrics` and
+   `DOM.getBoxModel` return more realistic values. It still "never turns them
+   into pixels" — no images, fonts or CSS colours — and `PDF is always reader`
+   [1][17][18]. The pinned Linux aarch64 binary needs a glibc loader that
+   Android's Bionic does not provide [2]. Vision assertions, occlusion /
+   coordinate hit-testing, WebAuthn, the system clipboard, real permission
+   prompts and print-fidelity PDF must be routed to the visible surface
+   **before dispatch**; a structure overview can stay on the headless backend
+   with an explicit `BOX_LAYOUT` label. See the 2026-12-11 recheck errata at
+   the end of this file.
 2. **Recovery must be decided outside the model.** Stagehand forbids retrying
    `act()` because the click or payment may already have happened [3];
    Playwright moves failure checks before the side effect [6]; CDP itself is
@@ -66,8 +71,9 @@ Added: a capability matrix with reroute/unsupported decisions and NDJSON
 evidence; a CDP in-flight ledger with disconnect and reconciliation semantics;
 a bounded browser action ledger with offline replay verification; source-level
 wiring tests pinning all three to production entry points; and a structured
-reroute for the headless `screenshot` action, which the pinned Lightpanda build
-cannot perform.
+reroute for the headless `screenshot` action, split into a `mode=layout`
+box-layout PNG path for structure checks and a pre-dispatch reroute for
+visual / coordinate tasks (see the 2026-12-11 recheck).
 
 Not added (needs a device or a corpus, see `EXCEPTIONS.md`): real AX-tree
 `@refs` and snapshot diffing, a four-level locator fallback, a unified
@@ -102,3 +108,43 @@ Evidence limits: the Lightpanda compatibility matrix is upstream documentation,
 not a measurement on this PRoot/Android combination; the DroidRun 91.4% and
 Mobile-Agent numbers come from different environments and are not comparable;
 all vendor-ROM, real-network and real-model behaviour needs on-device runs.
+
+## Errata (2026-12-11 recheck)
+
+The paragraph above originally said "no `Page.captureScreenshot`, no
+`printToPDF`, no `Emulation`, no `getBoundingClientRect`" as an absolute fact.
+That is true for 1.0.5 and earlier, not for the pinned **1.0.6**. Official
+1.0.6 release notes (2026-11-27) say "Screenshots now use the layout engine"
+and "PDF is always reader"; the official layout blog FAQ says "Can Lightpanda
+take screenshots? Yes ... draw each element as a box ... never turns them into
+pixels" [17][18]. The Browser tools page calls the screenshot "Not a
+pixel-accurate browser rendering (no images, fonts or CSS colours)" [19].
+
+A compatibility table inside the upstream repository still lists screenshot
+and PDF as Not Supported [20]. It carries no version marker and conflicts with
+the official release notes, so it is marked **version unverified** and is not
+used as a code fact. The 1.0.7 final release date, 1.0.8-rc status and the
+post-1.0.7 Service Worker / IndexedDB / WebSocket matrix are all **pending
+verification**; routing treats them as unsupported.
+
+Stagehand v4's "NEVER retry act()" is a verbatim clause in the official
+migration guide, not merely an inference [21]. CDP flat mode gives each
+`sessionId` its own id space, so an in-flight audit identity must be
+`(epoch, sessionId, id)`; `Target.closeTarget.success` is not proof that an
+in-flight action terminated [22]. MCP 2026-07-28 further states a broken
+response stream loses the in-flight request and must be re-issued with a NEW
+request id [23].
+
+Full recheck: `docs/research/browser-2026-12-recheck.md`; CI and score:
+`DELIVERY.md` board 6 and `evals/browser-acceptance.md`.
+
+### Additional sources
+
+- [17] lightpanda-io/browser Releases (1.0.6, 2026-11-27): https://github.com/lightpanda-io/browser/releases
+- [18] What does Lightpanda see? (layout FAQ): https://lightpanda.io/blog/posts/what-does-lightpanda-see
+- [19] Browser tools (screenshot, `mode=reader|layout`): https://lightpanda.io/docs/reference/browser-tools
+- [20] Upstream `compatibility.md` (version unmarked, conflicts with [17]): https://github.com/lightpanda-io/browser
+- [21] Migrate Playwright to v4 ("NEVER retry act()"): https://docs.stagehand.dev/v4/migrations/playwright
+- [22] Chrome DevTools Protocol · Target domain: https://chromedevtools.github.io/devtools-protocol/tot/Target/
+- [23] MCP 2026-07-28 Key Changes: https://modelcontextprotocol.io/specification/2026-07-28/changelog
+

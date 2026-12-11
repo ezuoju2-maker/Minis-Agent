@@ -105,11 +105,14 @@
 | 统一 WaitPlan | `WAIT_FOR_IDLE` / `WAIT_FOR_DOM_STABLE` 与 CDP `readyState` 轮询已在代码内 | 无动作前/后两段式等待、无 SPA/虚拟列表 fixture、未稳动作率未测；需可失败等待用例 | 6 |
 | CDP over PRoot 断连与进程组 | 在途账本、UNKNOWN_OUTCOME 禁重试、重连对账，1,000 次确定性交错用例 | 真 PRoot 进程组 kill、孤儿进程、9222 端口占用、心跳超时未测；需 Android 13 真机故障注入 | 6 |
 | 跨会话 cookie 隔离 | 可见端与无头端明确不共享状态、origin set 限制导航 | 可见 WebView 仍共用 app cookie jar、第三方 cookie 开启；`LOGIN_STATE_ISOLATION` 仍 ABSENT；需独立 profile + 双会话交错注入 | 6 |
-| 无头截图 / PDF / 坐标 | 分派前改派并输出 `browser-route`，不再谎报 PNG | 固定版本 Lightpanda 无渲染能力，改派只给结构化指引；需真机确认可见端截图/PDF 可用 | 6 |
+| 无头截图 / PDF / 坐标 | 1.0.6 布局盒截图 `mode=layout` 留无头端并标 `fidelity=box_layout / visual_grounding=false`；视觉接地、坐标点击、打印 PDF 分派前硬路由并输出 `browser-route` | 盒模型 PNG 非像素级，不能做遮挡判断/坐标命中；`Page.printToPDF` 在 1.0.6 仍是 reader；真机可见端截图/PDF 未实测 | 6 |
+| CDP flat 会话在途身份 | 新增 `(epoch, sessionId, id)` 复合审计键 `CdpSessionScope` 与 10 条单测 | 账本内部仍以整数 id 为状态键，复合键只用于审计身份；真机多 target 交错注入未测 | 6 |
+| 重试分级与 closeTarget 语义 | `CdpRetryPolicy` 三级表；`UNKNOWN_OUTCOME` 与 destructive 一律禁重放；`closeTarget.success` 只记 note 不解锁 | `Target.closeTarget.success` 逐字语义未独立复核；业务幂等键尚未接入真实工具调用 | 6 |
+| 上游版本事实 | 固定 pin 1.0.6，官方 release notes / 布局博客 FAQ / Browser tools 已核实 | 仓库内 `compatibility.md` 与官方发布说明冲突（版本未标注）；1.0.7 正式版日期、1.0.8-rc 状态、1.0.7 后 Web API 逐项矩阵待核实 | 6 |
 | 提取质量与性能 | 正文 Markdown、`maxBytes` 截断、四层出站 | 无 ≥200 条标注集、无单步 p95 / PSS / 512 MiB 内存上限真机数据 | 6 |
 | 浏览器专属攻击语料 | 54 条 Python 出站用例、30 动作确定性 gate、400 条仓库注入集 | 无 ≥100 条浏览器专属越狱语料，页面派生字节 100% 包装未测量 | 6 |
 
-板块 6 的 12 维自评 7.54 未达 9.0 门槛，按证据纪律不宣称顶尖达标；评分表与可重跑用例见 `evals/browser-acceptance.md`，六步简报见 `DELIVERY.md` 板块 6。
+板块 6 复核后 12 维自评 **7.62** 仍未达 9.0 门槛，按证据纪律不宣称顶尖达标；评分表与可重跑用例见 `evals/browser-acceptance.md`，复核调研见 `docs/research/browser-2026-12-recheck.md`，六步简报与复核闭环见 `DELIVERY.md` 板块 6。
 
 ## I. 板块 2 · 上下文工程（2026-12-11 复核新增）
 

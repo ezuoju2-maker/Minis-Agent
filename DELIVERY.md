@@ -587,7 +587,7 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 ### 调研要点
 
-- Lightpanda 1.0.6 是语义引擎而非小号 Chrome：无渲染管线，`Page.captureScreenshot` / `printToPDF` / Emulation / 布局 API 不可用，靠 `LP.getSemanticTree` / `LP.dump` / `LP.clickNode` 补齐；aarch64 二进制依赖 glibc，只能在 PRoot 的 glibc rootfs 内运行。截图、坐标、PDF 类任务必须在**分派前**改派到可见浏览器，运行期失败再降级会多花一轮模型调用且可能已产生副作用。来源：Lightpanda CDP/LP 官方文档、aarch64 glibc 依赖说明。
+- Lightpanda 是语义引擎而非小号 Chrome：aarch64 二进制依赖 glibc，只能在 PRoot 的 glibc rootfs 内运行，靠 `LP.getSemanticTree` / `LP.dump` / `LP.clickNode` 补齐。**2026-12-11 复核修正**：固定版本 **1.0.6 起** `Page.captureScreenshot` 与 BiDi 截图改走布局引擎，产出的是「布局盒 PNG」而非像素渲染（官方明确「never turns them into pixels」「Not a pixel-accurate browser rendering」），`Page.printToPDF` 仍是 reader 文本版式；`getBoundingClientRect` / `DOM.getBoxModel` / `Page.getLayoutMetrics` 返回更真实的盒模型值。正确口径是「有近似布局、无真实像素渲染」：结构核验可留无头端并标 `BOX_LAYOUT`，视觉断言、遮挡/坐标命中、WebAuthn、系统剪贴板、打印保真 PDF 仍必须**分派前**硬路由到可见端；运行期失败再降级会多花一轮模型调用且可能已产生副作用。来源：Lightpanda 官方 1.0.6 release notes、官方布局博客 FAQ、Browser tools 文档、aarch64 glibc 依赖说明；完整勘误见 `docs/research/browser-2026-12-recheck.md`。
 - 标杆共同形态是「结构化页面表示 + 可回指锚点 + 原子动作 + 动作后重取快照」：Stagehand v4 明确只重试 `observe()`、绝不重试 `act()`（可能已点击/付款）；Playwright 用 actionability 把失败前移到副作用之前并用 Trace Viewer 回放；Steel 每会话独立 VM 不共享 cookie。来源：Stagehand v4 迁移文档、Playwright 文档、Steel 文档。
 - CDP 是无序 JSON-RPC，断连无法区分「没发出」与「发出但回包丢了」，必须有在途账本、UNKNOWN_OUTCOME 与重连对账；无自动化证据的维度按评分纪律封顶 7.0。完整报告与 18 条来源见 `docs/research/browser-top-tier-research.md`。
 
@@ -597,36 +597,80 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 逐文件核实出的新问题：
 
-1. 三套后端没有「能力 → 后端」路由表。`LightPandaTool` 的 `screenshot` 直接调 `Page.captureScreenshot`，但固定版本 Lightpanda 不实现该方法，工具描述却写「returns PNG」——属于「宣传可用、设备上没有」的形态。
+1. 三套后端没有「能力 → 后端」路由表。`LightPandaTool` 的 `screenshot` 直接调 `Page.captureScreenshot`，工具描述写「returns PNG」却没有区分像素截图与布局盒截图——属于「把两种不同能力写成一个布尔值」的形态。**复核补注**：初版把所有截图一律改派到可见端属于过度改派；1.0.6 的布局盒 PNG 是真实但低保真的能力，只在需要视觉接地时才必须硬路由。
 2. `CdpClient.drain()` 断连时把所有 pending 以异常完成，`call()` 超时后只 `pending.remove(id)`；没有 `UNKNOWN_OUTCOME`、禁重试、迟到回包与重连对账，断连后复用旧状态会撕裂。
 3. 每个动作只有一行 `browser-action` 决策日志，没有跨步骤动作账本与离线回放校验；副作用动作的「已发出但结果未知」无法表达。
 4. `BrowserActionPolicy` 注释、`BrowserSurfaceContract` 证据串、`docs/web-toolchain.md` 都写「27 个动作」，源码与测试实际是 30 个。
 
 ### 改动清单（已写入 `main`）
 
-1. 新增 `web/BrowserSurfaceRouter.kt`（纯 JVM）：27 项能力 × 3 后端静态矩阵、请求后端可用则保留否则按成本顺序改派、登录/可见性强制可见端、运行时可用后端求交（可注入「后端全死」）、无后端能力诚实返回 `UNSUPPORTED`、单行 `browser-route` NDJSON。
+1. 新增 `web/BrowserSurfaceRouter.kt`（纯 JVM）：复核后 **28 项能力 × 3 后端**静态矩阵（新增 `SCREENSHOT_BOX_LAYOUT`）、请求后端可用则保留否则按成本顺序改派、登录/可见性强制可见端、运行时可用后端求交（可注入「后端全死」）、无后端能力诚实返回 `UNSUPPORTED`、单行 `browser-route` NDJSON；能力事实带 `Fidelity` / `CapabilitySource` / `engineVersion` / `probedAt`，`routeScreenshot()` 按视觉需求在分派前选择后端。
 2. 新增 `browser/cdp/CdpInflightLedger.kt`（纯 JVM）：sent/acked/disconnect/reconcile 四态，`UNKNOWN_OUTCOME` 禁重试、迟到回包与孤儿 id 可检出、重复 id 计数、`cdp-inflight` / `cdp-reconcile` 证据行。
 3. 新增 `web/BrowserActionLedger.kt`（纯 JVM）：200 步环形账本、字段/序号/终态回放校验、`unknown` 副作用标记不可重放、`browser-ledger` 与 `browser-ledger-replay` 证据行。
-4. 生产接线：`CdpClient` 三处转换点接入在途账本并暴露 `inflightLine()` / `reconcile()`；`BrowserTabPool.execute()` 在唯一入口、派发前写一条动作账本；`LightPandaTool.screenshot` 分派前改派并返回结构化指引，不再谎报 PNG，工具描述同步修正。
-5. 修正三处「27 → 30」不一致（注释、契约证据串、工具链文档）。
-6. 新增 22 个用例：`BrowserSurfaceRouterTest` 10、`CdpInflightLedgerTest` 7、`BrowserActionLedgerTest` 5，含 81 组能力×后端表驱动、1,000 次确定性交错注入、死后端注入、4 类账本缺陷注入与 3 处源码级接线锁定。
-7. 文档：`docs/research/browser-top-tier-research.md`、`evals/browser-acceptance.md`、`docs/web-toolchain.md` 补「Board 06 follow-up」小节。
+4. 生产接线：`CdpClient` 三处转换点接入在途账本并暴露 `inflightLine()` / `reconcile()`，复核后超时/发送被拒记 `UNKNOWN_OUTCOME`、迟到回包记 divergence，并新增 `(epoch, sessionId, id)` 复合审计键与三级重试策略；`BrowserTabPool.execute()` 在唯一入口、派发前写一条动作账本并 settle 终态；`LightPandaTool.screenshot` 按 `mode=visual|layout` 分派前决策，visual 给结构化指引，layout 返回明确标注非像素的 `BOX_LAYOUT` PNG，工具描述同步修正。
+5. 修正三处「27 → 30」不一致（注释、契约证据串、工具链文档；这里的 30 指 `BrowserActionPolicy` 的动作数，与路由矩阵的能力数不是同一口径）。
+6. 三轮累计新增 **46 个 JVM 用例**：初版 22（`BrowserSurfaceRouterTest` 10 / `CdpInflightLedgerTest` 7 / `BrowserActionLedgerTest` 5，含 84 组能力×后端表驱动、1,000 次确定性交错注入、死后端注入、4 类账本缺陷注入与 3 处源码级接线锁定）；第一次复核 14（`BrowserCapabilityFactsTest` 8 / `BrowserBoard06RecheckWiringTest` 6）；本轮 10（`CdpSessionScopeTest`，含复合键、三级重试、closeTarget 语义与源码级接线锁定）。
+7. 文档：`docs/research/browser-top-tier-research.md`（含 2026-12-11 勘误）、`docs/research/browser-2026-12-recheck.md`、`evals/browser-acceptance.md`、`docs/web-toolchain.md` 补「Board 06 follow-up / recheck」小节。
 
 ### 验证结果
 
 本地（改动后执行）：`python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；`check-cli-assets.py` → `ok (23 python module(s), 39 wrapper(s))`；`verify_i18n_coverage.py --strict`、`verify_share_clipdata.py --strict`、`verify_security_toolchain.py --strict` 三项均 `RESULT PASS (strict, 0 error(s))`；`python3 -m unittest discover -s tests -p 'web_guard_test.py'` → `Ran 54 tests ... OK`；11 个改动/新增 Kotlin 文件去字符串与注释后 `{}` / `()` / `[]` 净差值全部为 0；`git diff --check` 无空白错误。新增三个生产对象均无 `import android.`。
 
-GitHub Actions（Kotlin 编译、全量 JVM 单测、evals、audit、device-smoke、三个独立工作流）：**代码提交与运行号待回填**，以 `main` 对应提交的 `build` 运行结论为准。未跑完的 CI 不写「通过」。
+GitHub Actions：初次两轮提交 `e2d07de2` / `b08f97f2` 与第一次复核 `b5ea9271` 的失败、修正逐条记录在下方的「复核闭环」小节。第一次复核修正提交 `eab9abc1` 的 `build` **#48738705736 → success**（assemble / unit-tests / evals / audit / device-smoke 全 success），同提交 `mcp-protocol` #48738705588、`web-toolchain` #48738705696、`secret-scan` #48738705704 全 success。本轮复核代码提交 `2ecf031` 的 `build` **#48764626554 → success**，同提交 `mcp-protocol` #48764626794、`web-toolchain` #48764626565、`secret-scan` #48764626485 全 success。未跑完的 CI 不写「通过」。
 
 ### 自评依据
 
-按 `evals/browser-acceptance.md` 的 12 维评分表（无自动化证据封顶 7.0，安全/注入维 6.0）逐项对照 Playwright / Stagehand v4 / Lightpanda / DroidRun：覆盖度 9.0、页面表示 6.5、定位自愈 6.5、等待稳定化 7.0、状态与多标签 8.5、安全边界 8.5、可靠性恢复 8.0、性能资源 6.5、提取质量 6.5、注入与权限 8.0、可观测可回放 9.0、端侧适配 6.5，**等权平均 7.54**。
+按 `evals/browser-acceptance.md` 的 12 维评分表（无自动化证据封顶 7.0，安全/注入维 6.0）逐项对照 Playwright / Stagehand v4 / Lightpanda / DroidRun：复核后覆盖度 9.2、页面表示 6.5、定位自愈 6.5、等待稳定化 7.0、状态与多标签 8.5、安全边界 8.5、可靠性恢复 8.5、性能资源 6.5、提取质量 6.5、注入与权限 8.0、可观测可回放 9.2、端侧适配 6.5，**等权平均 7.62**（覆盖度、可靠性、可观测三维因能力事实精准化、超时不重放、终态落地与复合键/重试策略各 +0.2 / +0.5 / +0.2）。
 
 按「无法举证不算达标」的纪律，**本板块不宣称达到 9.0+ 顶尖门槛**。差距集中在真机 ROM / Doze / 无障碍失效、真实站点 40 步成功率、标注抽取集、浏览器专属攻击语料与 AX `@refs` 差分，逐条登记到 `EXCEPTIONS.md`；能由代码与自动化用例闭环的部分（能力路由、断连语义、动作账本）已做到可重跑举证。
 
 ### 例外
 
-`BrowserSurfaceContract` 的 8 项 ABSENT 保持原状（测试锁定 6/1/8），本轮未把新模块包装成「AX 树 / cookie 隔离已补齐」；无头截图改为显式改派而非新增渲染能力；`BrowserActionPolicy` 的 30 动作分类、origin set、四层出站策略沿用既有证据，未重写。其余见全局例外清单 H 段。
+`BrowserSurfaceContract` 的 8 项 ABSENT 保持原状（测试锁定 6/1/8），复核后仍未把新模块包装成「AX 树 / cookie 隔离已补齐」；无头截图从「一律改派」修正为「按视觉需求分派 + 布局盒能力如实标注」，不是新增像素渲染能力；`BrowserActionPolicy` 的 30 动作分类、origin set、四层出站策略沿用既有证据，未重写。其余见全局例外清单 H 段。
+
+
+### 本轮复核补强（2026-12-11）
+
+- 复核调研落库 `docs/research/browser-2026-12-recheck.md`：核实 Lightpanda 官方 1.0.6 release notes 与布局博客 FAQ，确认
+  `Page.captureScreenshot` 自 1.0.6 起**可用**但产出布局盒 PNG（官方「never turns them into pixels」「Not a pixel-accurate
+  browser rendering」），`PDF is always reader`；核实 Stagehand v4 迁移文档的逐字条款 "NEVER retry act()"；处理仓库内
+  `compatibility.md` 与官方发布说明的冲突（以官方发布说明为准，第三方兼容表标「版本未标注、待核实」）；1.0.7 正式版日期、
+  1.0.8-rc 状态与 1.0.7 后 Web API 逐项矩阵均标待核实，固定 pin 不变。
+- 修正过时口径：`BrowserSurfaceRouter` 新增 `SCREENSHOT_BOX_LAYOUT` 能力与 `Fidelity` / `CapabilitySource` / `Disposition`
+  结构化事实，`routeScreenshot()` 按「是否需要视觉接地」分派，能力事实带 `engineVersion` 与 `probedAt`；
+  `LightPandaTool` 增加 `mode=visual|layout`，布局截图明确标 `BOX_LAYOUT`、不可用于坐标点击或视觉断言；
+  `BrowserCapabilityFactsTest` 8 条与 `BrowserBoard06RecheckWiringTest` 6 条锁定，避免把「能返回 PNG」写成「能做视觉接地」。
+- 修正 CDP 超时语义：`CdpClient.call()` 超时/发送被拒不再只删除 future，而是记 `UNKNOWN_OUTCOME`；
+  `CdpInflightLedger` 区分「状态检查」与「发送许可」、记录迟到回包/影子在途/未跟踪未知；`BrowserActionLedger` 落地
+  gate 终态、`replayAllowed` 与 `verifyTerminals()`，`BrowserTabPool.execute()` 在唯一入口 settle；副作用动作永远不可重放。
+- 本轮再补 `CdpSessionScope.kt`（纯 JVM）：`(epoch, sessionId, id)` 复合审计键（CDP flat 模式每个 session 独立 id 空间、
+  重连会复用旧 id）、`CdpRetryPolicy` 三级重试表（READ_ONLY 可重发 / IDEMPOTENT 需业务幂等键 / DESTRUCTIVE 一律禁重放），
+  `UNKNOWN_OUTCOME` 一律拒绝，`Target.closeTarget.success` 只记 note 不解锁；`CdpClient` 接线 `epoch` / `inflightKey()` /
+  `mayResend()`，新增 `CdpSessionScopeTest` 10 条含源码级接线锁定。
+
+### 复核闭环（2026-12-11，按顺序重走六步）
+
+调研 → 现状 → 改动 → 验证 → 自评 → 例外六步重走一遍，历史失败逐条如实记录，不包装成一次通过：
+
+- 初版 `e2d07de2` 的 `unit-tests` 失败 2 条：`BrowserSurfaceRouterTest.cheapest capable backend wins for a plain read`
+  （路由成本顺序）与 `BrowserActionLedgerTest.replay catches injected order field and outcome defects`（回放缺陷计数）；
+  `b08f97f2` 修正这两条后又暴露 4 条 `McpOAuthSignInTest` 断言失败（OAuth 回调时序，属另一个板块的既存问题）。
+- 第一次复核 `b5ea9271` 的 `build` **#48737158256 → failure**：`BrowserBoard06RecheckWiringTest.the router exposes
+  structured capability facts and screenshot routing` 一条源码级断言查找带转义引号的字面量而源码里没有引号，属断言写法
+  问题；同提交 `mcp-protocol` #48737158261、`web-toolchain` #48737158159、`secret-scan` #48737158218 均 success。
+  `eab9abc1` 修正断言后 `build` **#48738705736 → success**，同提交 `mcp-protocol` #48738705588、
+  `web-toolchain` #48738705696、`secret-scan` #48738705704 全 success，九个 check-run 全绿。
+- 本轮复核代码提交 `2ecf031` 的 `build` **#48764626554 → success**：`assemble`、`unit-tests`（全量）、`evals`、
+  `audit`、`device-smoke` 五个 job 全部 success，`release` 按 tag-only 规则 skipped；同提交独立工作流
+  `mcp-protocol` **#48764626794**、`web-toolchain` **#48764626565**、`secret-scan` **#48764626485** 均 success，
+  `gitleaks` / `protocol` / `guest` 三个 check-run 也全部 success。本轮代码提交一次即全绿，无中间失败运行。
+- 本地（无 Android 工具链）：`check_kt.py` 对 3 个改动/新增 Kotlin 文件去字符串与注释后 `{}` / `()` / `[]` 净差值全部为 0、
+  无尾随空白、新增纯 JVM 对象无 `import android.`；`python3 -m unittest discover -s tests -p '*_test.py'` → 108 tests OK；
+  `python3 scripts/audit-sources.py --strict` → `strict rules failing: none`；`check-cli-assets.py` →
+  ok (23 python modules, 39 wrappers)。编译、全量 JVM 单测、16 KB ELF 校验与 API 33 模拟器冒烟均由 Actions 覆盖，
+  不以本地静态检查冒充构建通过。其后仅文档提交，不改源码；本板块的构建证据以代码提交 `2ecf031` 为准。
+- 自评按同一 12 维表重算为 **7.62**，仍不宣称 9.0+；本轮未新增真机例外，真机压力、标注抽取集、AX `@refs` 差分、
+  浏览器专属攻击语料沿用 `EXCEPTIONS.md` H 段。
 
 ---
 

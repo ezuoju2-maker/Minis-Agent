@@ -3,6 +3,17 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 6 recheck · browser)
+
+- **事实勘误**：Lightpanda 固定版本 1.0.6 起 `Page.captureScreenshot` 可用，产出的是布局盒 PNG 而非像素渲染；
+  `Page.printToPDF` 仍是 reader。能力路由新增 `SCREENSHOT_BOX_LAYOUT` 与 `Fidelity` / `CapabilitySource` 结构化事实，
+  按「是否需要视觉接地」分派，不再把「能返回 PNG」等同于「能做视觉断言」。
+- **CDP 可靠性**：超时/发送被拒记 `UNKNOWN_OUTCOME`；迟到回包、影子在途、未跟踪未知可检出；动作账本 gate 终态落地，
+  副作用动作永不重放；新增 `(epoch, sessionId, id)` 复合审计键与 READ_ONLY / IDEMPOTENT / DESTRUCTIVE 三级重试策略，
+  `Target.closeTarget.success` 不作为动作终止证明。
+- **文档与测试**：新增 `docs/research/browser-2026-12-recheck.md`，修正既有调研报告勘误、`evals/browser-acceptance.md`
+  评分与 `DELIVERY.md` 复核闭环；三轮累计 46 条新增 JVM 用例，近期提交 `2ecf031` 的 `build` #48764626554 全绿。
+
 ## Unreleased (board 8 · MCP ecosystem)
 
 - **协议版本**：`McpProtocolVersions`、`utils/protocol.py`、`daemon.py` 三处补齐定稿版本

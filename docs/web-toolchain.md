@@ -307,3 +307,24 @@ The known gaps below are deliberately not claimed as done:
 - **`BrowserOriginSet` is a policy, not a kernel boundary.** It can be reset by
   any code that calls `beginUserTurn`; it does not survive process death and it
   cannot stop a URL that never passes through a gated entry point.
+
+
+## Board 06 recheck: capability facts are versioned, not boolean (2026-12-11)
+
+The board 06 sections above are still accurate about the origin set and the
+action gate. One capability fact was corrected by the recheck: the pinned
+Lightpanda **1.0.6** can return a `Page.captureScreenshot` PNG, but it draws
+**layout boxes**, not pixels, and `Page.printToPDF` is still a reader rendering.
+`BrowserSurfaceRouter` therefore carries `SCREENSHOT_BOX_LAYOUT` as its own
+capability with `fidelity=box_layout`, `visual_grounding=false`,
+`capability_source=vendor_declared`, `engine_version=1.0.6` and `probed_at=null`.
+`routeScreenshot(needsVisualGrounding)` chooses the backend before dispatch;
+`LightPandaTool` exposes `mode=visual|layout` and labels the layout PNG as
+`BOX_LAYOUT`, never as a pixel-accurate screenshot.
+
+`CdpClient` now records timeouts and rejected sends as `UNKNOWN_OUTCOME`, keeps
+`(epoch, sessionId, id)` as the audit-safe in-flight identity, and routes send
+permission through a three-level retry policy (read-only / idempotent with a
+business key / destructive never replayed). A `Target.closeTarget.success`
+reply is recorded as a note, not as an unlock. Full evidence:
+`docs/research/browser-2026-12-recheck.md`, `evals/browser-acceptance.md`.
