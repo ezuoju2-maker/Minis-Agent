@@ -8406,6 +8406,8 @@ class ChatViewModel(
                         pressure = exitSnap.pressure.name,
                         elapsedMs = exitSnap.elapsedMs,
                         contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
+                        phase = loopState.phase.wire,
+                        stopReason = loopState.terminal?.let { "${it.priority.wire}:${it.detail}" },
                     ),
                 )
                 AppLogger.info(
@@ -8922,6 +8924,8 @@ class ChatViewModel(
                     pressure = afterTools.pressure.name,
                     elapsedMs = afterTools.elapsedMs,
                     contextTokens = (lastUsage?.latestContextTokens ?: 0).toLong(),
+                    phase = loopState.phase.wire,
+                    stopReason = loopState.terminal?.let { "${it.priority.wire}:${it.detail}" },
                 ),
             )
 

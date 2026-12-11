@@ -18,6 +18,8 @@ data class LoopTurnRecord(
     val pressure: String,
     val elapsedMs: Long,
     val contextTokens: Long,
+    val phase: String = "unknown",
+    val stopReason: String? = null,
 ) {
     fun line(): String = buildString(160) {
         append("{\"seq\":").append(sequence)
@@ -29,6 +31,8 @@ data class LoopTurnRecord(
         append(",\"pressure\":\"").append(LoopTrace.escape(pressure)).append('"')
         append(",\"elapsed_ms\":").append(elapsedMs)
         append(",\"ctx_tokens\":").append(contextTokens)
+        append(",\"phase\":\"").append(LoopTrace.escape(phase)).append('"')
+        append(",\"stop_reason\":\"").append(LoopTrace.escape(stopReason ?: "none")).append('"')
         append('}')
     }
 }
@@ -48,6 +52,8 @@ object LoopTrace {
         pressure: String,
         elapsedMs: Long,
         contextTokens: Long,
+        phase: String = "unknown",
+        stopReason: String? = null,
     ): String = LoopTurnRecord(
         sequence = sequence,
         turn = turn,
@@ -58,6 +64,8 @@ object LoopTrace {
         pressure = pressure,
         elapsedMs = elapsedMs,
         contextTokens = contextTokens,
+        phase = phase,
+        stopReason = stopReason,
     ).line()
 
     fun escape(raw: String): String {

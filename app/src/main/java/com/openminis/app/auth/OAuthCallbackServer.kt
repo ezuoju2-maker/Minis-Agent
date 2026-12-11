@@ -146,7 +146,6 @@ class OAuthCallbackServer(
         // cancelled sign-in cannot leak the loopback port to the next one.
         val portsToTry = listOf(port) + fallbackPorts
         var boundSocket: ServerSocket? = null
-        var chosenPort = port
         for (p in portsToTry) {
             var attempt = 0
             while (boundSocket == null && attempt < 2) {
@@ -155,7 +154,7 @@ class OAuthCallbackServer(
                     candidate.reuseAddress = true
                     candidate.bind(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), p))
                     boundSocket = candidate
-                    chosenPort = p
+                    boundPort = p
                 } catch (e: java.net.BindException) {
                     attempt++
                 } catch (e: java.io.IOException) {
@@ -183,10 +182,9 @@ class OAuthCallbackServer(
             return
         }
         serverSocket = listeningSocket
-        boundPort = chosenPort
-        served.remove(chosenPort)
-        listening[chosenPort] = this
-        Log.d(TAG, "Listening on port $chosenPort")
+        served.remove(boundPort)
+        listening[boundPort] = this
+        Log.d(TAG, "Listening on port $boundPort")
 
         Thread {
             try {

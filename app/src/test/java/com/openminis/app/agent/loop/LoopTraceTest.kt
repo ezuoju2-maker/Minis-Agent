@@ -37,7 +37,41 @@ class LoopTraceTest {
         assertTrue(line.contains("\"pressure\":\"NORMAL\""))
         assertTrue(line.contains("\"elapsed_ms\":12345"))
         assertTrue(line.contains("\"ctx_tokens\":8192"))
+        assertTrue(line.contains("\"phase\":\"unknown\""))
+        assertTrue(line.contains("\"stop_reason\":\"none\""))
     }
+    @Test
+    fun `a turn records its phase and the sealed stop reason`() {
+        val line = LoopTrace.line(
+            sequence = 7,
+            turn = 7,
+            maxTurns = 500,
+            finishReason = "end_turn",
+            toolNames = emptyList(),
+            outcome = "stop:model_final",
+            pressure = "CRITICAL",
+            elapsedMs = 100L,
+            contextTokens = 2048L,
+            phase = "finalizing",
+            stopReason = "model_final:decision-no-tool-calls",
+        )
+        assertTrue(line.contains("\"phase\":\"finalizing\""))
+        assertTrue(line.contains("\"stop_reason\":\"model_final:decision-no-tool-calls\""))
+    }
+
+    @Test
+    fun `phase and stop reason are escaped like every other string field`() {
+        val line = LoopTurnRecord(
+            sequence = 1, turn = 1, maxTurns = 8, finishReason = null,
+            toolNames = emptyList(), outcome = "stop", pressure = "NORMAL",
+            elapsedMs = 0L, contextTokens = 0L,
+            phase = "tool_result\nnext", stopReason = "fatal:bad\tline",
+        ).line()
+        assertFalse(line.contains("\n"))
+        assertTrue(line.contains("tool_result\\nnext"))
+        assertTrue(line.contains("bad\\tline"))
+    }
+
 
     @Test
     fun `a missing finish reason is written as none, not null`() {
