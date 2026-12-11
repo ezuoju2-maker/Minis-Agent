@@ -138,42 +138,60 @@ class OAuthCallbackServer(
         val token = com.openminis.app.service.OAuthWaitKeepAlive.begin("oauth-callback port=$port")
         keepAlive.getAndSet(token)
             ?.let { com.openminis.app.service.OAuthWaitKeepAlive.end(it, "restarted port=$port") }
+
+        // Bind on the calling thread. The browser is opened as soon as start()
+        // returns, so a redirect that arrives while a background thread is still
+        // binding is lost and the sign-in waits for the full timeout. Binding
+        // here also means stop() always sees a socket it can close, so a
+        // cancelled sign-in cannot leak the loopback port to the next one.
+        val portsToTry = listOf(port) + fallbackPorts
+        var boundSocket: ServerSocket? = null
+        var chosenPort = port
+        for (p in portsToTry) {
+            var attempt = 0
+            while (boundSocket == null && attempt < 2) {
+                try {
+                    val candidate = ServerSocket()
+                    candidate.reuseAddress = true
+                    candidate.bind(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), p))
+                    boundSocket = candidate
+                    chosenPort = p
+                } catch (e: java.net.BindException) {
+                    attempt++
+                } catch (e: java.io.IOException) {
+                    attempt++
+                }
+                if (boundSocket == null && attempt < 2) {
+                    try { Thread.sleep(40) } catch (_: InterruptedException) { break }
+                }
+            }
+            if (boundSocket != null) break
+            Log.w(TAG, "Port $p unavailable after retries, trying next...")
+        }
+        val listeningSocket = boundSocket
+        if (listeningSocket == null) {
+            Log.e(TAG, "All ports unavailable: $portsToTry")
+            running = false
+            releaseKeepAlive("bind-failed", token)
+            finish()
+            onError(
+                OAuthCallbackError(
+                    "callback_server_bind_failed",
+                    "Could not open the local sign-in listener on $portsToTry.",
+                ),
+            )
+            return
+        }
+        serverSocket = listeningSocket
+        boundPort = chosenPort
+        served.remove(chosenPort)
+        listening[chosenPort] = this
+        Log.d(TAG, "Listening on port $chosenPort")
+
         Thread {
             try {
-                val portsToTry = listOf(port) + fallbackPorts
-                var bound = false
-                for (p in portsToTry) {
-                    var attempt = 0
-                    while (!bound && attempt < 2) {
-                        try {
-                            val ss = ServerSocket()
-                            ss.reuseAddress = true
-                            ss.bind(java.net.InetSocketAddress(java.net.InetAddress.getLoopbackAddress(), p))
-                            serverSocket = ss
-                            boundPort = p
-                            bound = true
-                        } catch (e: java.net.BindException) {
-                            attempt++
-                        } catch (e: java.io.IOException) {
-                            attempt++
-                        }
-                        if (!bound && attempt < 2) {
-                            try { Thread.sleep(40) } catch (_: InterruptedException) { break }
-                        }
-                    }
-                    if (bound) break
-                    Log.w(TAG, "Port $p unavailable after retries, trying next...")
-                }
-                if (!bound) {
-                    Log.e(TAG, "All ports unavailable: $portsToTry")
-                    releaseKeepAlive("bind-failed", token)
-                    return@Thread
-                }
-                Log.d(TAG, "Listening on port $boundPort")
-                served.remove(boundPort)
-                listening[boundPort] = this
                 while (running) {
-                    val socket = serverSocket?.accept() ?: break
+                    val socket = listeningSocket.accept()
                     try {
                         val reader = BufferedReader(InputStreamReader(socket.getInputStream()))
                         val requestLine = reader.readLine() ?: continue

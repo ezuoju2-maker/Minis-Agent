@@ -208,4 +208,41 @@ class OAuthCallbackServerTest {
         val base = ProductionSources.read("auth/OAuthManager.kt")
         assertTrue(base.contains("onComplete(false) }"))
     }
+
+    @Test
+    fun `start returns with the listener already bound`() {
+        val port = freePort()
+        val o = Outcomes()
+        val server = newServer(port, o)
+        server.start()
+        // No retry: the first redirect must be able to connect immediately.
+        val reply = Socket("127.0.0.1", port).use { s ->
+            s.soTimeout = 3_000
+            s.getOutputStream().write("GET /callback?code=first&state=s1 HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+            s.getInputStream().readBytes().toString(Charsets.UTF_8)
+        }
+        assertTrue(reply, reply.startsWith("HTTP/1.1 200"))
+        assertTrue(o.any.await(3, TimeUnit.SECONDS))
+        assertEquals("first", o.lastCode)
+        assertEquals(1, o.total)
+        server.stop()
+    }
+
+    @Test
+    fun `an immediate stop does not leak the loopback port`() {
+        val port = freePort()
+        repeat(25) {
+            val o = Outcomes()
+            val server = newServer(port, o)
+            server.start()
+            server.stop()
+        }
+        val o = Outcomes()
+        val server = newServer(port, o)
+        server.start()
+        assertTrue(get(port, "/callback?code=after-rebind").startsWith("HTTP/1.1 200"))
+        assertTrue(o.any.await(3, TimeUnit.SECONDS))
+        assertEquals("after-rebind", o.lastCode)
+        server.stop()
+    }
 }
