@@ -231,3 +231,37 @@ B 级（workerd isolate 启动/内存厂商自述、proot-distro/UserLAnd/Shizuk
 | 四组注入的真实性 | 全部换成可失败检查，四类故障族可检出 | 仍是确定性 JVM 模型（`simulated=true`），不是真 PRoot 进程组 / 真并发 | 真机进程组与并发压测 |
 
 B 级证据口径不变：只作方向参考，未进入评分基线。
+
+## 10. 复核闭环（2026-12-11，运行时不空转 / 低误伤方向）
+
+本轮按顺序重走六步，不沿用第 9 节的验证结论作为本轮证据。调研报告见 `docs/research/sandbox-linux-runtime-2026-12-recheck.md`。
+
+### 10.1 现状盘点新增结论
+
+读 `main` 源码 + 可重跑语料量化确认：单调截止期、单一退出码词汇、seccomp 一次重试、超时锁回收兜底、fresh 双管道排空、14 能力三态、四类可失败探针均已落地。四个真实缺口都在判定精度、结果语义与长输出可观测：
+
+1. `ShellTimeoutPolicy` 用整串首 token 分级，安全包装决定预算：`env CI=1 make -j4` 只给 60s 把构建砍掉，`timeout 5 ls` 给 600s，`/usr/bin/make` 识别不了。
+2. `PersistentShell.CommandCallback.output` 是无界 `StringBuilder`，warm 路径长输出无界累积且 `emitAudit` 无 stdout 字节统计。
+3. 124 / 126 / 127 / seccomp 崩溃都按普通非零退出回灌，模型可能重放已生效命令或反复改写缺失工具。
+4. `BoundedOutputAccumulator.text()` 只修窗口开头 UTF-8，尾部被切断的多字节序列产出 U+FFFD。
+
+### 10.2 本轮真实改动
+
+`af1356f548` 写入 9 个文件：新增纯 JVM `sandbox/RuntimeOutcomePolicy.kt`（UNKNOWN 不重放、能力降级、字节精确 DROP_MARK、outcome NDJSON、六条不变量可失败自检）；`ShellTimeoutPolicy` 复用 `CommandIntent` 剥包装 + basename 归一；`BoundedOutputAccumulator.text()` 修尾部 UTF-8；`PersistentShell` warm 路径接有界累积并暴露 `stdoutStats()`；`ExecutionCoordinator` 两条路径统一 `decorateOutput` / `emitOutcome`，warm 审计补 stdout stats。新增 4 组测试 26 例 + 5 条接线锁定；既有 4 组运行时测试断言全部不动。
+
+### 10.3 验证结果
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48730620905` | `af1356f548` | `completed / failure` |
+| `48732242772`（#592） | `54e445a48e` | `completed / failure`：带 getter 的属性写进主构造函数，assemble / unit-tests / evals 编译失败 |
+| `48732703472`（#593） | `9dfaf25edb` | `completed / success`；`evals=success, unit-tests=success, assemble=success, audit=success, release=skipped, device-smoke=success` |
+
+#591 的 `unit-tests` 因 `ForegroundCommandGroupTest.timeout kills the group and recycles the shell` 一条源码级接线断言失败：把无界 `StringBuilder` 换成 `BoundedOutputAccumulator` 时一并改写了超时分支的 `cb?.output?.toString()` 字面量；#591 的 assemble / evals / audit / device-smoke 当时已全部通过。`54e445a4` 给 `CommandCallback` 加只读 `output: CharSequence` 代理并恢复该字面量，但把带自定义 getter 的属性放进了主构造函数，#592 因此报 「Property getter or setter expected」编译失败。`9dfaf25e` 把该属性移入类体，构造参数恢复为纯 val 列表；读取路径仍是 `cb.capture.append(visible)`，有界语义与既有 8 组相关断言全部不变。三轮失败与修正逐条如实记录，不包装成一次通过。
+
+#593 的独立检查：`gitleaks=success, protocol=success, guest=success`。本轮未在本地执行 Gradle 或静态门禁脚本，全部由 Actions 覆盖；不以 JVM harness 冒充真 PRoot 进程组 / 真并发，不以合成语料冒充真机 P99。
+
+### 10.4 评分与残留
+
+沿用第 9.5 节的 **14 维等权平均 6.79、架构上限 6.93、`can_claim_9=false`、真机字段恒 `-1`**，本轮不重新抬高总分；变化的是举证质量：判定精度、结果语义、长输出可观测三维从「有预算钟 + 有退出分类」升级为「有可重跑误判语料 + 有生产接线 + 有 outcome NDJSON」。残留：`--kill-on-exit` 与 PRoot tracee 树真机回收验收、无输出看门狗 / `FROZEN_SUSPECTED`、PID 化身校验、超时阶梯生产接线、CapabilityProbe 会话级记忆化与 sticky 熔断、规则数值化优先级、DNS 原子改写、离线镜像、SGR-only 终端分路、rootfs manifest 回退、解压 safeResolve、每会话文件锁、NDJSON 行边界截断、日志滚动与重放器、OEM×SDK 真机矩阵，以及第 8 / 9.6 节全部真机项，逐条见 `EXCEPTIONS.md` L 节，均未宣称通过。
+

@@ -154,3 +154,20 @@
 | `assess(command)` 未传 cwd | `escapeInfo` 支持按落点判定 `rm -rf ../..`，单测覆盖深层工作目录 | 生产调用点用默认 `/root`，shell 会话真实工作目录未接入，深层目录的正常清理可能被判 BLOCK | 需接入执行层真实 cwd |
 | 28 字段 wide event / 路径策略前置 / preflight 自证 / 头锚信任根 | 沿用第 9.6 节 | 沿用第 9.6 节，未在本轮改动 | 沿用第 9.6 节 |
 | 本轮三处修复的真机侧 | 纯 JVM 语料 + 源码接线锁定 + Actions 全绿 | 精准判定、NDJSON、SAFE 基线均未在真机 PRoot 长输出与真实模型任务集上验证 | 沿用 A 类 |
+
+## L. 板块 5 · 沙盒与 Linux 运行时（2026-12-11 复核新增）
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 第 8 节全部真机字段（PSS / spill / PTY / SAF / fsync / raw socket / 3 台 bootstrap / 冷启动延迟） | 沿用第 8 / 9.6 节；本轮新增 26 条 JVM 用例与 5 条接线锁定 | 真机字段仍恒 `-1`；`simulated=true` 的 harness 不代表真 PRoot 进程组 / 真并发 | 沿用 A / B 类 |
+| `--kill-on-exit` 与 PRoot tracee 树回收 | `PersistentShell.stop()` + `shellIsReusableAfterTimeout()=false` + warm `finally` 解锁；fresh 有 `kill(-pgid, SIGKILL)` 与双管道关闭 | PRoot 启动参数里没有 `--kill-on-exit`，超时后 tracee 是否残留未在真机验收；issue #358 引用提交的 diff 未拿到 | 需真机按 #358 原步骤复现后再加，避免改启动参数引入风险 |
+| 无输出看门狗 / `FROZEN_SUSPECTED` | `SandboxBudgetClock` 单调钟、`FreshProcessShell` 有 `lastReadAt` 与 `canCloseOutput` | 无「句柄在但长时间无字节 → 判后台冻结、不杀、deadline 顺延」的生产判定；锁屏回来可能被误判超时 | P1-1，需 ActivityManager importance 与 /proc 状态 |
+| PID 化身校验、超时阶梯确定性状态转移 | `ForegroundCommandGroup.killGroupCommand` 有 TERM→KILL 两步、`FreshProcessShell.killCommand` 有 pgid 分支 | 无 starttime/cmdline/uid 四项化身校验；五步阶梯（SIGINT→TERM→KILL_PGID→KILL_PROOT→CLOSE_FDS）未做成纯数据状态机 | P1-2 / P0-1，纯 JVM 可先落地 |
+| CapabilityProbe 会话级一次性 + sticky 熔断 | `SandboxCapabilityContract` 14 能力三态、`SandboxRuntimeProbe` 四类可失败检查（声明级） | 未做会话启动探测 `/bin/true` + 写临时文件 + 读 `/proc/self/status` + 网络连通性，也未把不满足的能力从模型视野移除；连续 3 次失败熔断未接线 | P0-5 / P0-6，本轮只做退出码级降级 |
+| 规则数值化优先级 / 结构化参数约束 | `ShellTimeoutPolicy` 五档 + `CommandIntent` 意图层 | 未实现 `tier*1000+priority` 与 ArgConstraint；规则仍靠集合与前缀顺序 | P0-1（板块 4）沿用 |
+| DNS / 网络 / 离线镜像 | `ContainerDns` / `HostBindPolicy` / `GuestNetworkBootstrap` 已有 | 缺 resolv.conf 原子 rename 与失败保留旧版本、OFFLINE 时镜像源只告警一次 | P1-4 / P1-5 |
+| 终端分路、日志投毒与 NDJSON 行边界 | `TerminalSanitizer` 有 ANSI 剥离与 head+tail 截断 | 未做 SGR-only 分路（OSC52 永禁、OSC8 限 scheme）、NDJSON 行中间截断的 partial 计数 | P1-6 / P1-10 |
+| rootfs manifest / sha256 回退、解压 safeResolve | `TarSafety` / `TarExtractor` / `RootfsManager` 已有路径与符号链接检查 | 缺 sha256 manifest + 保留一版旧 rootfs 的 STALE_OK 回退、NFKC 归一化与链接降级为空文件 | P1-7 / P1-8 |
+| 每会话 workspace/tmp 隔离文件锁、日志滚动与重放器 | `SessionMounts` / `SandboxAuditLine` / `SandboxRuntimeEvidence` 已有 | 缺 FileChannel.lock 串行化、4 MiB×8 滚动与 `LOG_ROTATE_DROP`、`replay --call_id` 只重放判定 | P1-9 / P2-4 / P2-5 |
+| 28 字段 wide event / 6 个声明级 token / R-25 CI 外置注入 | 沿用第 9.6 节 | 沿用第 9.6 节，未在本轮改动 | 沿用第 9.6 节 |
+| 本轮四处修复的真机侧 | 纯 JVM 语料 + 源码接线锁定 + Actions 全绿 | 包装超时、warm 有界累积、UNKNOWN 回灌、尾部 UTF-8 均未在真机长输出 / 真实模型任务集上验证 | 沿用 A 类 |

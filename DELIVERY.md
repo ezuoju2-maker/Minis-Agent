@@ -525,6 +525,62 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 **纠正五处不实 / 不一致结论**：6 个声明级 token 伪装成策略判定；四组「注入」是构造性恒真式；「14/28」口径与板块 4 实测的 6/28、2/28 冲突；两个记分卡 `simulated` 互相矛盾；R-25 无 CI 外置注入接口（登记为能力缺口）。**新增真实能力**：四类可失败检查与四类故障注入（全部可检出）、200 个合法 pinned 放行对照、从真实 `sandbox_exec` 行与链形状测量 28 字段契约差距、声明级 token 显式计数。**例外**：真机 PSS / spill / PTY / SAF / fsync / raw socket / 3 台 bootstrap / 冷启动延迟、wide event 未落地、6 个声明级 token 仍非测量、R-25 无外置注入接口，逐条见验收文档第 9.6 节。
 
+### 复核闭环（2026-12-11，按顺序重走六步，运行时不空转方向）
+
+**1. 深度调研**：新增 `docs/research/sandbox-linux-runtime-2026-12-recheck.md`。覆盖 PRoot ptrace 边界与 Android 13 硬限制（W^X / SELinux / 硬链接 / Phantom）、bubblewrap / gVisor / Firecracker / Landlock 在单 APK 无 root 下的取舍、#358 会话挂死根因与回收阶梯、双管道排空与保尾截断、`outcome=UNKNOWN` 状态机、126/127 能力降级、CapabilityProbe 会话级记忆化与 sticky 熔断、十条「运行时不空转」工程手段与六条公共不变量。事实标 A/B/C，工程判断单列；「确认令牌重放」标注未找到公开资料；#358 是否已彻底修复标注「以仓库实时状态为准，未拿到引用提交 diff」。
+
+**2. 现状盘点（读 `main` 源码 + 可重跑语料量化，不沿用前两轮结论）**：
+
+| 层 | 实际行为 |
+|---|---|
+| `SandboxBudgetClock` / `ExecutionBudget` / `ShellTermination` / `SeccompFallbackPolicy` | 单调截止期、单一退出码词汇、seccomp 一次重试，前两轮已闭环 |
+| `PersistentShell` / `ExecutionCoordinator` / `ForegroundCommandGroup` | 超时写 `killGroupCommand`、`shellIsReusableAfterTimeout()` 恒 false、warm `finally` 解锁，锁回收已有兜底 |
+| `FreshProcessShell` / `StderrDrain` / `BoundedOutputAccumulator` | fresh 路径双管道排空 + 512 KiB 尾窗 + byte stats 进审计 |
+| `SandboxCapabilityContract` / `SandboxRuntimeProbe` | 14 能力三态、四类可失败故障族（`simulated=true`） |
+| `ShellTimeoutPolicy` | 五档分级 + 扫描长预算，但用整串首 token 判定 |
+
+用可重跑 Python 复刻脚本在 `main` 上量化，确认四处真实缺口：
+1. **安全包装决定运行时预算**：`timeout 5 ls -la` 给 600s（应 60s）；`env CI=1 make -j4` 给 **60s**（应 1200s，构建被直接砍掉）；`nice -n 5 cargo build`、`/usr/bin/make -j4` 给 600s（应 1200s）；`command ls -la` 给 600s（应 60s）；`stdbuf -oL curl -sL …` 给 600s（应 180s）。
+2. **warm 路径长输出无界**：`PersistentShell.CommandCallback.output` 是无上限 `StringBuilder`，`executeWarm` 的 `emitAudit` 也拿不到 `stdout` 字节统计。
+3. **结果语义缺失**：124 / 126 / 127 / seccomp 崩溃都按普通非零退出回灌；超时可能被重放，缺失工具被反复改写重试。
+4. **尾部 UTF-8 未修**：`BoundedOutputAccumulator.text()` 只跳窗口开头的悬空 continuation，窗口末尾停在多字节序列中间时产出 U+FFFD。
+
+**3. 优化改进补充完善（`af1356f548`，已写入 `main` 的 9 个文件）**：
+
+- 新增 `sandbox/RuntimeOutcomePolicy.kt`（纯 JVM、无 Android / org.json）：`fromExit` 把超时 / 输出上限 / 启动后取消 / 不可观测退出映射为 `UNKNOWN` 且 `replay_allowed=false`，把 126 / 127 / 四个 seccomp 早死信号映射为 `CAPABILITY_UNAVAILABLE` 并给可操作替代建议，`NOT_RUN` 仅在启动前被拒时成立；`render` 插字节精确 `[output-truncated dropped_bytes=…]` 与结果未知 / 能力降级提示，干净执行零改动；`line()` 每调用输出一条不含命令与输出的 NDJSON；`invariants()` 把「必有终态 / 终态必有审计 / UNKNOWN 不重放 / 能力失败必降级 / 丢弃必留痕 / 判定无副作用」六条做成可失败检查。
+- `sandbox/ShellTimeoutPolicy.kt`：删除本地重复的分段解析器，改用板块 4 落地的 `CommandIntent.splitSegments` / `tokenize` / `stripWrappers`，并把 argv0 归一为 basename 后再套五档预算；既有 8 组超时断言全部不动。
+- `sandbox/BoundedOutputAccumulator.kt`：`text()` 增加尾部回退——从最后一个 lead byte 检查 continuation 是否齐全，不完整则整体丢弃该序列，避免 U+FFFD；窗口开头逻辑与全部既有断言不变。
+- `sandbox/PersistentShell.kt`：`CommandCallback.output` 换成 `BoundedOutputAccumulator`，新增 `stdoutStats()`；warm 路径现在与 fresh 路径一样「边读边有界」。
+- `sandbox/ExecutionCoordinator.kt`：新增 `decorateOutput` / `emitOutcome`，fresh 与 warm 两条路径统一走结果语义与 DROP_MARK；warm 的 `emitAudit` 补 `stdout = warmStats`；排队超时与启动前取消也输出终态 NDJSON。
+- 新增 `RuntimeOutcomePolicyTest`（11 例，含 1000 次纯函数重放与 5 类不变量故障注入）、`ShellTimeoutWrapperTest`（3 例，7 条误判语料 + 既有 8 条分类对照）、`BoundedTailUtf8Test`（4 例，含 4 字节 emoji 尾部切断与尾行错误保留）、`SandboxBoard05RecheckWiringTest`（5 条源码接线锁定）。既有 `ShellTimeoutPolicyTest` / `BoundedOutputAccumulatorTest` / `ShellTerminationTest` / `SandboxExecutionContractTest` 断言全部不动。
+
+**4. 顶尖水平验收（沿用 14 维口径，逐项对照主流实现举证）**：
+
+| 维度 | 对照实现 | 本轮举证 | 分 |
+|---|---|---|---|
+| 判定精度（预算不误伤） | 分级超时 + 参数级判定 | 7 条包装/绝对路径误判语料修复前可复现失败 | 沿用 |
+| 结果语义与不重放 | WAL `outcome=UNKNOWN` 状态机 | `RuntimeOutcomePolicy` 1000 次纯函数重放 + 5 类故障注入 | 沿用 |
+| 长输出可观测 | OTel wide event + DROP_MARK | warm byte stats 进审计 + 字节精确 DROP_MARK | 沿用 |
+| 能力缺失降级 | Android W^X / Phantom 归类为能力不可用 | 126/127/seccomp → `CAPABILITY_UNAVAILABLE` 不 deny 不弹窗 | 沿用 |
+| 真机与结构性短板 | 内核/VM 强制 + 可复现压测 + 持续回归 | 真机字段仍 `-1`，`can_claim_9=false` | 不变 |
+
+**14 维沿用 2026-12-10 复核的等权平均 6.79，架构上限 6.93 与 `can_claim_9=false` 全部保持。** 本轮修的是判定精度、结果语义与可观测，举证质量从「有预算钟 + 有退出分类」升级为「有可重跑误判语料 + 有生产接线 + 有 outcome NDJSON」，**不增加任何内核级隔离能力，因此不加维度、不加分、不稀释 6.79**。`simulated=true` 的 JVM harness 仍不代表真 PRoot 进程组 / 真并发。
+
+**5. 质量确认（以 Actions 运行记录为准）**：
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48730620905`（#591） | `af1356f548` | `completed / failure` |
+| `48732242772`（#592） | `54e445a48e` | `completed / failure`：带 getter 的属性写进主构造函数，assemble / unit-tests / evals 编译失败 |
+| `48732703472`（#593） | `9dfaf25edb` | `completed / success`；`evals=success, unit-tests=success, assemble=success, audit=success, release=skipped, device-smoke=success` |
+
+#591 的 `unit-tests` 因 `ForegroundCommandGroupTest.timeout kills the group and recycles the shell` 一条源码级接线断言失败：把无界 `StringBuilder` 换成 `BoundedOutputAccumulator` 时一并改写了超时分支的 `cb?.output?.toString()` 字面量；#591 的 assemble / evals / audit / device-smoke 当时已全部通过。`54e445a4` 给 `CommandCallback` 加只读 `output: CharSequence` 代理并恢复该字面量，但把带自定义 getter 的属性放进了主构造函数，#592 因此报 「Property getter or setter expected」编译失败。`9dfaf25e` 把该属性移入类体，构造参数恢复为纯 val 列表；读取路径仍是 `cb.capture.append(visible)`，有界语义与既有 8 组相关断言全部不变。三轮失败与修正逐条如实记录，不包装成一次通过。
+
+#593 同提交的独立检查：`gitleaks=success, protocol=success, guest=success`。本地沙盒无 Android 工具链，未在本地执行 Gradle 与 `audit-sources.py`；编译、全量单测（含 26 条新增用例）、源码门禁、16 KB ELF 校验、API 33 模拟器冒烟均由 Actions 覆盖。所有新增用例写成「缺陷存在即会红」的形式：`ShellTimeoutWrapperTest` 的 6 条语料在修复前真实失败，`BoundedTailUtf8Test` 的尾部切断用例在旧 `text()` 下会检出 U+FFFD，`RuntimeOutcomePolicyTest` 的五类故障注入在缺少不变量检查时无法检出。未跑的项不写通过。
+
+**6. 板块简报**：调研要点、现状清单、改动清单、验收评分、验证结果如上，六步均有源码文件、提交号、可重跑语料与 Actions 运行号可查。未落地项写入 `EXCEPTIONS.md` L 节，逐条说明已做到什么、差距在哪、需要什么条件验证。板块 5 闭环完成，按串行要求下一轮从板块 6 开始，不提前动板块 6 的代码。
+
+
 ---
 
 ## 板块 6 · 浏览器
