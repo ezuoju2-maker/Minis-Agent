@@ -212,3 +212,33 @@ B 级（Manus 自述、Claude Code 阈值二手报道、各家缓存计价媒体
 | 中断运行的工具副作用 | 审计流三路径回放 | `loopEffects` 的 UNKNOWN 副作用仍只计数，不重试 | 取消后工具状态真机核对 |
 
 B 级证据口径不变：只作设计依据，不进入评分基线。
+
+## 9. 复核闭环（2026-12-11）
+
+本轮按顺序重走六步，不沿用第 8 节的验证结论作为本轮证据。调研报告见 `docs/research/tool-system-2026-12-recheck.md`。
+
+### 9.1 现状盘点新增结论
+
+读 `main` 源码确认：工具注册与稳定排序、延迟加载与两级路由、并行分波与单写者、三态授权与命令风险、错误分类与副作用契约、结果裁剪与卸载、循环检测、ID 配对检查、三路径审计回放、会话级缓存隔离均已落地。三个真实缺口都在结果加工链边界：
+
+1. `ToolErrorTaxonomy.classify` 只看前 4,000 字符，而生产传完整 `result.output`，尾部错误被判 UNKNOWN。
+2. `ToolResultLimits.TABLE` 的族名 key 用精确查找，`memory_*` / `history_*` / `browser_headless` 等真实工具静默走 DEFAULT，且无诊断。
+3. 截断落盘保存 `outputForLlmWithRecovery`，把 loop warning / title reminder / `[recovery: ...]` 提示混进「完整输出」，模型读回会把指令当数据。
+
+### 9.2 本轮真实改动
+
+`8fb0829400`：`ToolErrorTaxonomy` 有界 head 4K + tail 4K 扫描窗口 + NDJSON 两列；`ToolResultLimits` 族前缀匹配 + `match()` / `ruleFor()` / `line()` + 每轮 `tool-limits` 诊断；落盘改存 `result.output`。新增 19 例（8 + 7 + 4），含 4 条源码接线锁定与 2 条「fixture 可失败」证明。既有 `ToolResultLimitsTest` 4 例、`ToolErrorTaxonomyTest` 9 例全部不动且语义不变。`cfffb84fca` 修正一条接线断言的转义匹配口径（`build #585` 因此失败，`#586` 修复后通过）。
+
+### 9.3 验证结果
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48719161383` | `8fb08294` | `completed / failure`：一条源码接线断言转义匹配失败，其余作业全通过 |
+| `48720788575` | `cfffb84f` | `completed / success`；`evals=success, unit-tests=success, assemble=success, audit=success, release=skipped, device-smoke=success` |
+
+#586 的独立检查：`protocol=success, gitleaks=success, guest=success`。本轮未在本地执行 Gradle 或静态门禁脚本，全部由 Actions 覆盖；不以合成 golden 冒充真实 provider 任务集，不以 JVM 替身冒充真机结论。#585 的失败与修复均如实记录，不包装成一次通过。
+
+### 9.4 评分与残留
+
+沿用第 8.5 节的 20 维 180.0 / 等权平均 **9.00**，本轮不重新抬高总分；变化的是举证质量：结果规约、错误分类与恢复、可观测三维从「有组件」升级为「有接线 + 有可失败用例 + 有 NDJSON」。残留：真机 arm64 工具逐条实测、2 GB / Doze、真实模型 golden、wire 断点、真机多会话并发注入、`TOOL_SCHEMA_VERSION` 手动常量、CapabilityProbe 与 ToolTxn 字节重放等，逐条见 `EXCEPTIONS.md` J 节，均未宣称通过。
+

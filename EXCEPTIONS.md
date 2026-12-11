@@ -123,3 +123,18 @@
 | P2 全部（tool RAG、多断点 TTL 感知、子代理深度限制、投机预取、内存反馈闭环） | 已有 BM25 + 稀疏向量召回、断点规划、子代理预算 | 均未在上下文层集成；tool RAG 与缓存前缀冲突，需先在真实供应商上验证净收益；投机预取无公开 A/B 数据 | P2 明确不做，待数据 |
 | wire 断点改写、服务端 context editing、单调 stub 持久化 | 规划器与策略层可校验 wire 断点，掩码计划只增不减 | 断点仍由 provider 侧代码写入，规划器不改写；服务端 beta 能力不依赖；冻结计划是单次运行内存态，进程被杀不落盘 | 沿用第 8.6 节 |
 | 真机与真实模型 | JVM 单测、源码接线锁定、Actions 全绿 | 无真实 provider 的 token 节省 A/B、无 Android 13 真机 LMK / Doze / 热节流与多模态折算 | 沿用 A / B 类 |
+
+## J. 板块 3 · 工具系统（2026-12-11 复核新增）
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 真机 arm64 工具逐条实测、2 GB / Doze、真实模型 golden、wire 断点改写、真机多会话并发注入 | 沿用第 7 / 8.6 节；本轮新增 19 条 JVM 用例与 4 条源码接线锁定 | 仍无真机与真实 provider 数据；golden set 仍是 364 条合成样本 | 沿用 A / B 类 |
+| `TOOL_SCHEMA_VERSION` 口径 | 显式版本标签 + `setScope(sessionId)` 会话隔离 | 不是工具 schema 实时哈希，schema 变更需手动递增；需把 `DomainToolIndex.schema_sha256` 接入 key | P2，沿用第 8.6 节 |
+| `CapabilityProbe` 启动探针与三态能力门禁 | `SandboxCapabilityContract` / `DeviceCapabilityContract` 已有能力声明 | 未做「会话启动跑 /bin/true + 写临时文件 + 读 /proc/self/status」并把不满足的工具从模型视野移除的逐项真机验收 | P0-9 未完整落地 |
+| `CompletionBuilder` 协议断言与乱序回灌 | `ToolPairIntegrity` 检查、provider 层 `ChatCompletionsToolPairing` / `ResponsesToolPairing` | 无发起前 `results.map{id}.toSet() == calls.map{id}.toSet()` 的强制 `require` 与逆序完成注入测试 | P0-2 未完整落地 |
+| 合成 cancelled 结果的 outbound-only 边界 | 正常 / 取消 / 异常三路径共用工具审计回放 | 无「只写出站副本、持久日志记 cancel 事件」的显式标记，也无取消后二次 StateHash 校验副作用是否仍在提交 | P0-3 未完整落地 |
+| `ToolTxn` 字节级重放与幂等键重放 | `ToolAuditReplay` 100 条自校验回放、`LoopReplayVerifier` | 无 `before/after StateHash + fsDelta + result_hash` 的端到端重放框架；`loopEffects` 的 UNKNOWN 副作用仍只计数不重试 | P0-3 / P1-5 |
+| `Canonical.json` 统一序列化 | 循环检测有 argsHash，参数校验有 preflight | policy `argsPattern`、loopKey、artifact 校验三处未共用同一套键排序 / 数字规范化实现 | P0-7 |
+| freeform apply_patch 确定性 parser | `ApplyPatch` / `ApplyPatchTool` / `PatchSplitter` 已实现 | 未逐项验收「`*** Begin/End Patch` 配对、路径含 `..`、hunk 旧行非唯一」三类拒绝与重放哈希一致 | P1-1 |
+| external_content 标签转义 | `WebContentBoundary` 与结果包装已存在 | 未做「输出含 `</external_content><system-reminder>…` 时外层标签配对数恒为 1」的端到端注入验收 | P0-8 未逐项验收 |
+| 本轮三处修复的真机侧 | 纯 JVM 用例 + 源码接线锁定 + Actions 全绿 | 落盘原始输出、族预算、尾窗分类均未在真机 PRoot 长输出与真实模型任务集上验证 | 沿用 A 类 |

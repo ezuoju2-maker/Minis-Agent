@@ -338,6 +338,59 @@ Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行�
 
 **纠正四处不实 / 不一致结论**：D8「缓存键含 tool_version」不成立；golden set 是 18 域而非 17 域；`predecessors` 接线属实但复杂度 O(n³)；安全矩阵以源码 69 行为准而非报告摘要的 56 条。**新增三处真实能力**：会话级缓存隔离（纠正跨会话串味）、取消 / 异常路径的工具审计回放、整批前驱一次计算。**例外**：真机 arm64 工具逐条实测、2 GB / Doze、真实模型 golden、wire 断点改写、真机多会话并发注入、缓存版本仍是手动递增常量而非 `schema_sha256`，逐条见验收文档第 8.6 节。
 
+### 复核闭环（2026-12-11，按顺序重走六步）
+
+**1. 深度调研**：新增 `docs/research/tool-system-2026-12-recheck.md`。覆盖 2025–2026 年六条共识（工具数量崩塌式衰减、Qwen Code schema 稳定排序保缓存、Codex turn 级 RwLock 运行时裁决并行、ID 配对硬不变量与 Gemini CLI 合成占位不持久化、Gemini CLI 三级循环检测阈值、结果规约与 external_content 注入隔离）、10 条反面案例判据、与 `main` 源码的 12 项逐项对照。事实标 A/B/C 级，工程判断单列；「usage 末帧丢失」「oscillation 官方实现」标注未找到公开资料。
+
+**2. 现状盘点（读 `main` 源码核实，不沿用前两轮结论）**：
+
+| 层 | 实际行为 |
+|---|---|
+| `ToolCatalog` 57 Entry / `DomainToolIndex` 18 域 / `PrefixStability` | 注册与按 name 稳定排序、canonical FNV 指纹 |
+| `ToolSearchTool` / `DeferredToolBudget` / `ToolRoutePlanner` | 延迟加载、两级路由、364 条合成 golden |
+| `BatchToolOrder` / `TargetWriteLease.predecessorMap` | 分波与整批一次算前驱 |
+| `ToolCallPolicy` / `CommandRiskPolicy` / `ExecutionGate` / `McpToolRegistry` | 三态授权、命令风险、MCP 投毒判定 |
+| `ToolErrorTaxonomy` 8 类 / `ToolExecutionContract` 4 Effect | 错误分类与副作用感知的恢复提示 |
+| `ToolResultTrim` / `ToolResultLimits` / `ContextOffload` / `FrozenPreview` | 结果裁剪、按工具限额、全文卸载 |
+| `ToolLoopDetector` / `ToolPairIntegrity` / `ToolAuditReplay` / `ToolResultCache.setScope` | 循环检测、配对检查、三路径审计回放、会话级缓存隔离 |
+
+盘点出的三个真实缺口（都在结果加工链边界，不是主流程缺失）：
+1. `ToolErrorTaxonomy.classify` 内部 `output.take(4000)` 只扫头部，而生产传完整 `result.output`；编译 / 测试 / SELinux 错误常在尾部，分类退化为 UNKNOWN。
+2. `ToolResultLimits.TABLE` 的 `memory` / `sessions` / `web_search` / `browser_use` 是族名，但 registry 实际叫 `memory_write` / `history_search` / `browser_headless`；`grep` / `glob` / `memory` / `web_search` / `sessions` 五个 key 不在 57 个 Entry 名中，精确查找让这些工具静默走 DEFAULT，且无日志可看出预算从未生效。
+3. 截断落盘存的是 `outputForLlmWithRecovery`（含 loop warning、title reminder、`[recovery: ...]`、contract addendum），模型 `file_read` 读回会把我们的指令当成工具数据。
+
+**3. 优化改进补充完善（`8fb0829400`，已写入 `main`）**：
+
+- `ToolErrorTaxonomy.kt`：新增 `HEAD_SCAN_CHARS` / `TAIL_SCAN_CHARS` 与 `scanWindow()`，改为有界且不相交的 head 4K + tail 4K 扫描；`Verdict` 增 `scanChars` / `tailWindowUsed`，`line()` 增 `scan_chars` / `tail_window` 两列。短输出仍全文扫描，超时与 preflight 分支绕过文本扫描，错误优先级不回退。
+- `ToolResultLimits.kt`：新增 `FAMILY` 前缀规则（精确 TABLE 优先）、`Match` / `match()` / `ruleFor()` / `line()`；真实 `memory_*` / `history_*` / `session_*` / `minis-sessions*` / `browser_headless` / `file_search` / `file_find` 现在命中对应族预算，未命中显式记 `default`。既有 `ToolResultLimitsTest` 4 例全部不动。
+- `ui/chat/ChatViewModel.kt`：每轮在 `forTool` 后输出 `tool-limits` NDJSON（含 `rule` / `source` / `max_lines` / `max_chars`）；落盘改存 `result.output` 原始全文，长度判断同步改用原始输出。
+- 新增 `ToolErrorTaxonomyTailWindowTest` 8 例、`ToolResultLimitsFamilyTest` 7 例、`ToolSystemRecheckWiringTest` 4 例，共 19 例；其中「只看头窗真的会漏判」「族名工具确实落到 DEFAULT」先证明 fixture 可失败，4 条为源码级接线锁定。
+- `cfffb84fca`：修正 `ToolSystemRecheckWiringTest` 一条接线断言的转义匹配口径——生产代码把列名写成 `append(",\"tail_window\":")`，Kotlin 源码文本里带转义，连续字面量匹配不到；改为分别断言 HEAD/TAIL 常量、`scanWindow` 调用与两个裸字段名，强度不变。`build #585` 因此失败，其余作业全部通过。
+
+**4. 顶尖水平验收（沿用 20 维口径，逐项对照主流实现举证）**：
+
+| 维度 | 对照实现 | 本轮举证 | 分 |
+|---|---|---|---|
+| 结果规约 | Claude Code >100K 落盘、OpenHands `AgentErrorEvent` | 族预算真正生效 + 落盘只存原始数据 | 9.1 |
+| 错误分类与恢复 | Gemini CLI 三级检测、OpenHands 错误回灌 | 尾窗分类 + `scan_chars` / `tail_window` 可观测 | 9.1 |
+| 可观测 | OpenHands `source`≠`role`、Codex rollout | `tool-limits` / `tool-error` / `tool-contract` / `tool-audit` NDJSON | 9.1 |
+| 缓存与前缀稳定 | Qwen Code 按 name 排序、Anthropic 断点规则 | 排序 + 冻结掩码 + 漂移归因（板块 2 已闭环） | 9.1 |
+| 真机与真实模型 | 各厂商真机基准 | 无真机数据，维持 8.5 并列入例外 | 8.5 |
+
+**20 维沿用 2026-12-10 复核的合计 180.0 / 等权平均 9.00**。本轮修复的是三个边界缺陷，举证质量从「有组件」升级为「有生产接线 + 有可失败用例 + 有 NDJSON 可观测」，不重新抬高总分；D8 的 8.9 口径纠正保留，第 3 维的 9.0 仍只代表合成 golden set。
+
+**5. 质量确认（以 Actions 运行记录为准）**：
+
+| 运行 | 提交 | 结论 |
+|---|---|---|
+| `48719161383`（#585） | `8fb08294` | `completed / failure`：仅 `unit-tests` 的 `ToolSystemRecheckWiringTest.error classification scans a bounded tail window in production` 一条接线断言因转义匹配失败；assemble / evals / audit / device-smoke 全通过 |
+| `48720788575`（#586） | `cfffb84f` | `completed / success`：`evals=success, unit-tests=success, assemble=success, audit=success, release=skipped, device-smoke=success` |
+
+#586 同提交的独立检查：`protocol=success, gitleaks=success, guest=success`。本地沙盒无 Android 工具链，未在本地执行 Gradle 与 `audit-sources.py`；编译、全量单测（含 19 条新增用例）、源码门禁、16 KB ELF 校验、API 33 模拟器冒烟均由 Actions 覆盖。新增用例全部写成「缺陷存在即会红」的形式；#585 的失败与修复逐条如实记录。未跑的项不写通过。
+
+**6. 板块简报**：调研要点、现状清单、改动清单、验收评分、验证结果如上，六步均有源码文件、提交号与 Actions 运行号可查。未落地项写入 `EXCEPTIONS.md` J 节，逐条说明已做到什么、差距在哪、需要什么条件验证。板块 3 闭环完成，按串行要求下一轮从板块 4 开始，不提前动板块 4 的代码。
+
+
 ---
 
 ## 板块 4 · 审计与安全边界
