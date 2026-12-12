@@ -7115,6 +7115,16 @@ class ChatViewModel(
         AppLogger.info(TAG, com.openminis.app.skills.guard.SkillCapabilityProbe.line())
         AppLogger.info(TAG, com.openminis.app.skills.guard.SkillAuditBridge.line())
         AppLogger.info(TAG, com.openminis.app.skills.guard.SkillScorecard.line())
+        // Board 10 full rewalk: quantified memory write gate, retrieval /
+        // injection metrics, lifecycle + integrity, the sixth
+        // zero-correlation-field bridge, a three-state capability probe and a
+        // recomputable 11-dimension scorecard. Both views are emitted.
+        AppLogger.info(TAG, com.openminis.app.memory.guard.MemoryWriteGuard.line())
+        AppLogger.info(TAG, com.openminis.app.memory.retrieval.MemoryRetrievalEvidence.line())
+        AppLogger.info(TAG, com.openminis.app.memory.governor.MemoryLifecycle.line())
+        AppLogger.info(TAG, com.openminis.app.memory.guard.MemoryCapabilityProbe.line())
+        AppLogger.info(TAG, com.openminis.app.memory.guard.MemoryAuditBridge.line())
+        AppLogger.info(TAG, com.openminis.app.memory.guard.MemoryScorecard.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {
