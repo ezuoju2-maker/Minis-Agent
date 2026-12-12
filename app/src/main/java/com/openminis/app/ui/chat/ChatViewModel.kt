@@ -7091,6 +7091,18 @@ class ChatViewModel(
         AppLogger.info(TAG, com.openminis.app.devicecontrol.DeviceCapabilityProbe.line())
         AppLogger.info(TAG, com.openminis.app.devicecontrol.DeviceAuditBridge.line())
         AppLogger.info(TAG, com.openminis.app.devicecontrol.DeviceScorecard.line())
+        // Board 08 full rewalk: dual-era session state machine, 10k malformed
+        // schema fuzz, in-flight tools/call ledger, three-state capability
+        // probe with a default-off zero-side-effect report, the MCP chain
+        // bridge (fourth zero-correlation-field surface), and a recomputable
+        // 11-dimension scorecard. Both views are emitted; the primary view is
+        // the full 11-dimension weighted score with no renormalisation.
+        AppLogger.info(TAG, com.openminis.app.mcp.McpSessionStateMachine.line())
+        AppLogger.info(TAG, com.openminis.app.mcp.McpSchemaGuard.line())
+        AppLogger.info(TAG, com.openminis.app.mcp.McpInflightLedger.line())
+        AppLogger.info(TAG, com.openminis.app.mcp.McpCapabilityProbe.line())
+        AppLogger.info(TAG, com.openminis.app.mcp.McpAuditBridge.line())
+        AppLogger.info(TAG, com.openminis.app.mcp.McpScorecard.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {
