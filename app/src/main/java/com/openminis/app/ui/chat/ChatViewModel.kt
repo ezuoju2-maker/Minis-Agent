@@ -7103,6 +7103,18 @@ class ChatViewModel(
         AppLogger.info(TAG, com.openminis.app.mcp.McpCapabilityProbe.line())
         AppLogger.info(TAG, com.openminis.app.mcp.McpAuditBridge.line())
         AppLogger.info(TAG, com.openminis.app.mcp.McpScorecard.line())
+        // Board 09 full rewalk: quantified SKILL.md manifest fuzz, three-layer
+        // disclosure accounting, a local activation router with a poisoned
+        // corpus, directory-level package integrity with revocation, the
+        // fifth zero-correlation-field bridge, a three-state capability probe,
+        // and a recomputable 11-dimension scorecard. Both views are emitted.
+        AppLogger.info(TAG, com.openminis.app.skills.guard.SkillManifestGuard.line())
+        AppLogger.info(TAG, com.openminis.app.skills.manifest.SkillDisclosureLedger.line())
+        AppLogger.info(TAG, com.openminis.app.skills.radar.SkillRouter.line())
+        AppLogger.info(TAG, com.openminis.app.skills.remote.SkillPackageIntegrity.line())
+        AppLogger.info(TAG, com.openminis.app.skills.guard.SkillCapabilityProbe.line())
+        AppLogger.info(TAG, com.openminis.app.skills.guard.SkillAuditBridge.line())
+        AppLogger.info(TAG, com.openminis.app.skills.guard.SkillScorecard.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {
