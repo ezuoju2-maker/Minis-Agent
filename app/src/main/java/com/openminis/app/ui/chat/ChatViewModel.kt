@@ -5048,6 +5048,19 @@ class ChatViewModel(
                         baseSystemPrompt.orEmpty().take(scriptDetector.SAMPLE_WINDOW)
                     )
                 ))
+                // Board 15 full rewalk: language decision layers are pure JVM
+                // and advisory. No verifier, bidi policy, sampler or catalogue
+                // is installed into the answer / render / config paths; these
+                // nine lines only make the evidence visible on each request.
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.ReplyLanguageVerifier.audit())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.ReplyLanguagePolicyGuard.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.BidiDirectionPolicy.audit())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.ReplyLanguageCatalog.audit())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.ScriptProfileSampler.audit())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.LanguageContractCalibration.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.LanguageAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.LanguageCapabilityProbe.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.LanguageScorecard.line())
                 // Board 16: the scheduled-task surface contract. Permission
                 // recovery is wired in AlarmReceiver / AndroidManifest; the
                 // recurrence and reliability guards emit verdicts on the
