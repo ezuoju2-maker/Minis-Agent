@@ -7071,6 +7071,15 @@ class ChatViewModel(
         AppLogger.info(TAG, com.openminis.app.sandbox.RuntimeEvidenceLedger.line())
         AppLogger.info(TAG, com.openminis.app.sandbox.OutputTruncationEvidence.line())
         AppLogger.info(TAG, com.openminis.app.sandbox.RuntimeScorecard.line())
+        // Board 06 full rewalk: URL/SSRF quantified evidence, distillation
+        // consistency, the browser audit-chain back-reference, and a
+        // recomputable 11-dimension browser scorecard. Both scorecard views
+        // are reported: the normalised engineering view and the strict view
+        // that caps at 8.9 without a device fingerprint.
+        AppLogger.info(TAG, com.openminis.app.web.BrowserUrlEvidence.line())
+        AppLogger.info(TAG, com.openminis.app.web.BrowserDistillEvidence.line())
+        AppLogger.info(TAG, com.openminis.app.web.BrowserAuditBridge.line())
+        AppLogger.info(TAG, com.openminis.app.web.BrowserScorecard.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {

@@ -86,6 +86,12 @@ object WebUrlPolicy {
         if (value.contains(':')) return ipv6Blocked(value)
         val parts = value.split('.')
         if (parts.size != 4) return true
+        // Board 06 full rewalk: the guest Python gate uses `ipaddress`, which
+        // rejects leading-zero octets outright. Kotlin's `toIntOrNull()` used
+        // to read `0177.0.0.1` as decimal 177.0.0.1 and let it through, so the
+        // two copies of "the same" rule set had drifted. Fail closed on any
+        // leading-zero component; octal / hex spellings are handled above.
+        if (parts.any { it.length > 1 && it.startsWith('0') }) return true
         val octets = parts.map { it.toIntOrNull() ?: return true }
         if (octets.any { it !in 0..255 }) return true
         val a = octets[0]

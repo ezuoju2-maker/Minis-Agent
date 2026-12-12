@@ -10,6 +10,14 @@ import com.openminis.app.observability.TraceRedaction
  * dataset. Free-text fields are additionally scrubbed of URL fragments and
  * HTML tags. Only the host and bounded numeric/structural metadata are kept —
  * the same contract `SandboxAuditLine` established.
+ *
+ * Board 06 full rewalk: the line used to carry **zero** correlation fields, so
+ * a `web_fetch` row could not be mapped back to a unique chain block (worse
+ * than `sandbox_exec`'s 2/28 overlap). The optional correlation parameters
+ * below default to null so existing callers are unchanged; `BrowserAuditBridge`
+ * asserts that a populated row can reverse-lookup exactly one chain block and
+ * that `evidence_class` / `runtime_class` stay orthogonal, reusing the board-05
+ * `RuntimeEvidenceLedger` vocabulary.
  */
 object WebFetchAuditLine {
 
@@ -25,7 +33,16 @@ object WebFetchAuditLine {
         durationMs: Long = 0L,
         robots: String? = null,
         tool: String = "browser",
-    ): String = buildString(240) {
+        traceId: String? = null,
+        spanId: String? = null,
+        sessionId: String? = null,
+        chainSeq: Long? = null,
+        eventHash: String? = null,
+        evidenceClass: String? = null,
+        runtimeClass: String? = null,
+        sideEffect: String? = null,
+        replayAllowed: Boolean? = null,
+    ): String = buildString(320) {
         append("{\"event\":\"").append(EVENT).append('"')
         append(",\"tool\":\"").append(esc(tool.take(32))).append('"')
         append(",\"host\":").append(nullable(host?.take(96)))
@@ -36,6 +53,15 @@ object WebFetchAuditLine {
         append(",\"redirects\":").append(redirects.coerceAtLeast(0))
         append(",\"duration_ms\":").append(durationMs.coerceAtLeast(0L))
         append(",\"robots\":").append(nullable(robots?.take(64)))
+        append(",\"trace_id\":").append(nullable(traceId?.take(64)))
+        append(",\"span_id\":").append(nullable(spanId?.take(64)))
+        append(",\"session_id\":").append(nullable(sessionId?.take(64)))
+        append(",\"chain_seq\":").append(chainSeq?.toString() ?: "null")
+        append(",\"event_hash\":").append(nullable(eventHash?.take(96)))
+        append(",\"evidence_class\":").append(nullable(evidenceClass?.take(32)))
+        append(",\"runtime_class\":").append(nullable(runtimeClass?.take(32)))
+        append(",\"side_effect\":").append(nullable(sideEffect?.take(32)))
+        append(",\"replay_allowed\":").append(replayAllowed?.toString() ?: "null")
         append('}')
     }
 
