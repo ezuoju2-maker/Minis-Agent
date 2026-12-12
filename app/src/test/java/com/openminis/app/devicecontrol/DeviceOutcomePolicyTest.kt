@@ -36,13 +36,13 @@ class DeviceOutcomePolicyTest {
     @Test
     fun `UNKNOWN DESTRUCTIVE and missing idempotency keys are never replayable`() {
         val p = DeviceOutcomePolicy
-        assertFalse(p.replayAllowed(p.SideEffect.UNKNOWN, ActionCode.OK, "k"))
-        assertFalse(p.replayAllowed(p.SideEffect.DESTRUCTIVE, ActionCode.OK, "k"))
-        assertFalse(p.replayAllowed(p.SideEffect.READ_ONLY, ActionCode.UNKNOWN, ""))
-        assertFalse(p.replayAllowed(p.SideEffect.IDEMPOTENT, ActionCode.GESTURE_CANCELLED, "k"))
-        assertFalse(p.replayAllowed(p.SideEffect.IDEMPOTENT, ActionCode.OK, ""))
-        assertTrue(p.replayAllowed(p.SideEffect.READ_ONLY, ActionCode.OK, ""))
-        assertTrue(p.replayAllowed(p.SideEffect.IDEMPOTENT, ActionCode.OK, "business-key"))
+        assertFalse(p.replayAllowed(DeviceOutcomePolicy.SideEffect.UNKNOWN, ActionCode.OK, "k"))
+        assertFalse(p.replayAllowed(DeviceOutcomePolicy.SideEffect.DESTRUCTIVE, ActionCode.OK, "k"))
+        assertFalse(p.replayAllowed(DeviceOutcomePolicy.SideEffect.READ_ONLY, ActionCode.UNKNOWN, ""))
+        assertFalse(p.replayAllowed(DeviceOutcomePolicy.SideEffect.IDEMPOTENT, ActionCode.GESTURE_CANCELLED, "k"))
+        assertFalse(p.replayAllowed(DeviceOutcomePolicy.SideEffect.IDEMPOTENT, ActionCode.OK, ""))
+        assertTrue(p.replayAllowed(DeviceOutcomePolicy.SideEffect.READ_ONLY, ActionCode.OK, ""))
+        assertTrue(p.replayAllowed(DeviceOutcomePolicy.SideEffect.IDEMPOTENT, ActionCode.OK, "business-key"))
     }
 
     @Test
