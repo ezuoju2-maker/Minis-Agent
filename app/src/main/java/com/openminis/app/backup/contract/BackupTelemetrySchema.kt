@@ -96,7 +96,7 @@ object BackupTelemetrySchema {
         repeat(WINDOW_EVENTS) { i ->
             r.add(Record(Event.BACKUP_EXPORT,
                 if (i < REFERENCE_FAILURES) Result.FAILED else Result.SUCCESS,
-                windowBucket = i / 10, durationMs = 100L + i,
+                windowBucket = i / 10L, durationMs = 100L + i,
                 runIdHash = "h%04x".format(i)))
         }
         return aggregate(r)
