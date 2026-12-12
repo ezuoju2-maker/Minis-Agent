@@ -5110,6 +5110,21 @@ class ChatViewModel(
                 AppLogger.info(TAG, fgsPolicy.audit())
                 val recovery = com.openminis.app.service.contract.SystemBroadcastRecoveryGuard
                 AppLogger.info(TAG, recovery.audit())
+                // Board 17 full rewalk: service / notification decision layers
+                // are pure JVM and advisory. No inventory, safety policy,
+                // ledger, registry or handoff plan is installed into the
+                // notifiers, AlarmReceiver or FGS runtime; these ten lines
+                // only make the evidence visible on each request.
+                AppLogger.info(TAG, com.openminis.app.service.contract.ServiceTestInventory.audit())
+                AppLogger.info(TAG, com.openminis.app.service.contract.FgsNotificationSafetyPolicy.audit())
+                AppLogger.info(TAG, com.openminis.app.service.contract.ServiceContractCalibration.line())
+                AppLogger.info(TAG, com.openminis.app.service.contract.FgsStartDecisionLedger.audit())
+                AppLogger.info(TAG, com.openminis.app.service.contract.ClockRearmLedger.audit())
+                AppLogger.info(TAG, com.openminis.app.service.contract.NotificationChannelRegistry.audit())
+                AppLogger.info(TAG, com.openminis.app.service.contract.HandoffExecutionPlan.audit())
+                AppLogger.info(TAG, com.openminis.app.service.contract.ServiceAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.service.contract.ServiceCapabilityProbe.line())
+                AppLogger.info(TAG, com.openminis.app.service.contract.ServiceScorecard.line())
                 // Board 18: the backup / migration surface contract. The two
                 // res/xml rule files are hardened in place and the restore path
                 // re-arms alarms; these four lines make the 27-capability state,
