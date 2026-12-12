@@ -2169,10 +2169,13 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 | `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
 | 括号词法扫描 | 14 个新增 / 改动 Kotlin 文件未闭合括号 0 |
 | 本地等价复算 | 六个语料与三情景数值逐项复算通过（见验收文件第 6 节） |
-| 提交 `7607fbb1a686` 的 `build` | BOARD13_CI_CODE |
-| 修正轮 1 `1b7b7b0ba4c7` 的 `build` | BOARD13_CI_FIX1 |
-| 文档提交 `build` | BOARD13_CI_DOC |
-| 每次提交前 `main` 头核对 | 代码提交前 `fad3e3795fa6`、修正轮前 `7607fbb1a686`，无并行新提交 |
+| 提交 `7607fbb1a686` 的 `build` | `48962406597` → **failure**：8 个测试文件用「通过 object 实例访问嵌套枚举」（`O.Item` / `O.GateState` / `O.Step` 等）编译红，仅 `unit-tests` / `evals` 失败；`assemble` / `audit` / `guest` / `protocol` / `gitleaks` 全 success |
+| 修正轮 1 `1b7b7b0ba4c7` 的 `build` | `48963075784` → **failure**：残留 2 处嵌套 data class 实例访问（`O.State` / `O.VectorClock`），`unit-tests` / `evals` 仍编译红；`assemble` / `audit` / `device-smoke` 其余全 success；生产代码未变 |
+| 修正轮 2 `0ae906b1b9b2` 的 `build` | `48963802155` → **failure**：编译已过，5 处**测试断言口径错误**——校准门禁数误写 5（实为 4 映射 + 1 新增）、板块 14 锚点误命中更早同名调用、探针行缺 `security_boundary`；`evals` / `audit` / `assemble` / `device-smoke` 全 success |
+| 修正轮 3 `e2170e598926` 的 `build` | `48965113842` → **failure**：仅剩 1 处接线断言——核实板块 12 八行证据块位于约 7168 行，板块 13 十行紧随约 4990 行的 `SessionSurfaceContract.line(`，「在板块 12 之后」假设不成立；`evals` / `audit` / `assemble` / `device-smoke` 全 success |
+| 修正轮 4 `a1fa6181a602` 的 `build` | `48966006946` → **success**：`assemble` / 全量 `unit-tests`（含 **98 例新增**）/ `evals` / `audit` / `device-smoke` 全通过，`release` tag-only 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success。生产代码未变，仅改 1 处测试锚点与 4 处文档表述 |
+| 文档回填提交 `build` | BOARD13_DOC_BUILD |
+| 每次提交前 `main` 头核对 | 代码提交前 `fad3e3795fa6`、修正轮 1 前 `7607fbb1a686`、修正轮 2 前 `1b7b7b0ba4c7`、修正轮 3 前 `0ae906b1b9b2`、修正轮 4 前 `e2170e598926`，无并行新提交 |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 98 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机断电 / Doze / 进程死亡回放、Room instrumented 迁移测试、v15 迁移、DAO rewire、框架 WAL 启用、JSONL 原子 rollover、前缀分叉复制、保留策略执行、多端同步平面均未做，不写通过。
 

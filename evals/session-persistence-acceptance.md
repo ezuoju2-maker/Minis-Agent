@@ -85,9 +85,12 @@
 | `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
 | 括号词法扫描 | 14 个新增 / 改动 Kotlin 文件未闭合括号 0 |
 | 本地等价复算 | 六个语料与三情景数值逐项复算通过（写入门禁 8,382 插入 / 214 碰撞 / 1 例不一致诊断；重建 929 已检查 / 96 前缀 desync；持久化 980/20；fork 274/140/576/10；保留 251/263/429/57；载体 1000/250；评分 8.85 / 4.35 / 8.80 / 9.634 / 0.682） |
-| 代码提交 `7607fbb1a686` 的 `build` | BOARD13_CI_CODE |
-| 修正轮 `1b7b7b0ba4c7` 的 `build` | BOARD13_CI_FIX1 |
-| 文档提交 `build` | BOARD13_CI_DOC |
+| 代码提交 `7607fbb1a686` 的 `build` | `48962406597` failure：8 个测试文件嵌套枚举实例访问编译红（仅 unit-tests / evals） |
+| 修正轮 1 `1b7b7b0ba4c7` 的 `build` | `48963075784` failure：残留 `O.State` / `O.VectorClock` 两处编译红 |
+| 修正轮 2 `0ae906b1b9b2` 的 `build` | `48963802155` failure：编译过，5 处测试断言口径错误 |
+| 修正轮 3 `e2170e598926` 的 `build` | `48965113842` failure：仅剩 1 处板块 12 位置假设错误的接线断言 |
+| 修正轮 4 `a1fa6181a602` 的 `build` | `48966006946` **success**：assemble / 全量 unit-tests（含 98 例新增）/ evals / audit / device-smoke 全绿，guest / protocol / gitleaks 全绿 |
+| 文档回填提交 `build` | BOARD13_DOC_BUILD |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 98 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。
 

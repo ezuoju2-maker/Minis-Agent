@@ -15,7 +15,7 @@ versions are `versionCode` (the number `Settings → About` shows) plus a readab
 - **结构判断与边界**：既有 22 行契约、`AppDatabase` v14、`ChatDao`、`ChatRepository`、`SessionForkManager`、`BackupJsonlWriter` 均未改；v15 迁移（sequence_id / session_events / 血缘列）、DAO rewire、`provider.buildRequest` 出口断言、框架 WAL、temp+rename 前 force、JSONL 原子 rollover、前缀分叉复制、保留策略执行、多端同步平面全部**未做、不虚报**。
 - **测试**：新增 98 例（写入门禁 12 / 重建门 10 / 协议 8 / fork 9 / 保留 10 / 载体 8 / 校准 8 / 桥接 9 / 探针 8 / 评分 10 / 源码接线锁定 6），含 10,000 例写入语料、1,000 行链反查、1 万 tick 零副作用、恒真式与 mutation 变红。
 - **闭环**：新建 `docs/research/session-persistence-2026-12-full-recheck.md`、`evals/session-persistence-acceptance.md`、`docs/session-persistence.md`；`DELIVERY.md` 增板块 13 首次闭环六步简报、`EXCEPTIONS.md` 增 DD 段。
-- **验证**：BOARD13_CHANGELOG_CI 本地五个静态门禁全过、14 个新增 / 改动 Kotlin 文件括号词法 0、六个语料与三情景数值本地等价复算一致。真机断电 / Doze 回放、Room instrumented 迁移测试与上述未实施项均不写通过。
+- **验证**：代码提交 `7607fbb1a686` 的 `build` `48962406597` 因 8 个测试文件嵌套枚举实例访问编译红 failure；修正轮 1 `1b7b7b0ba4c7` / `48963075784` 残留 2 处嵌套 data class 实例访问 failure；修正轮 2 `0ae906b1b9b2` / `48963802155` 编译过但 5 处测试断言口径错误 failure；修正轮 3 `e2170e598926` / `48965113842` 仅 1 处接线锚点假设错误 failure；修正轮 4 `a1fa6181a602` / `48966006946` **success**（`assemble` / 全量 `unit-tests` 含 98 例新增 / `evals` / `audit` / `device-smoke` 全绿，`guest` / `protocol` / `gitleaks` 全绿）。BOARD13_DOC_BUILD 本地五个静态门禁全过、14 个新增 / 改动 Kotlin 文件括号词法 0、六个语料与三情景数值本地等价复算一致。真机断电 / Doze 回放、Room instrumented 迁移测试与上述未实施项均不写通过。
 
 ## Unreleased (board 12 · account authorisation and quota full rewalk 2026-12-12)
 
