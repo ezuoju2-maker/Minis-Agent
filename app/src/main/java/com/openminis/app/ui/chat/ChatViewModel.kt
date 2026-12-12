@@ -5144,6 +5144,21 @@ class ChatViewModel(
                 val restoreConsistency =
                     com.openminis.app.backup.contract.BackupRestoreConsistencyGuard
                 AppLogger.info(TAG, restoreConsistency.audit())
+                // Board 18 full rewalk: backup / migration decision layers are
+                // pure JVM and advisory. No verifier, plan, schema, policy,
+                // guard or bridge is installed into the exporter, importer,
+                // ViewModel or a sink; these ten lines only make the evidence
+                // visible on each request without adding a second store.
+                AppLogger.info(TAG, com.openminis.app.backup.contract.BackupProducerReopenVerifier.audit())
+                AppLogger.info(TAG, com.openminis.app.backup.contract.RestoreAtomicityPlan.audit())
+                AppLogger.info(TAG, com.openminis.app.backup.contract.BackupTelemetrySchema.line())
+                AppLogger.info(TAG, com.openminis.app.backup.contract.BackupContractCalibration.line())
+                AppLogger.info(TAG, com.openminis.app.backup.contract.BackupContentPolicy.audit())
+                AppLogger.info(TAG, com.openminis.app.backup.contract.ImportReplayGuard.audit())
+                AppLogger.info(TAG, com.openminis.app.backup.contract.SingleFileImportPolicy.audit())
+                AppLogger.info(TAG, com.openminis.app.backup.contract.BackupAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.backup.contract.BackupCapabilityProbe.line())
+                AppLogger.info(TAG, com.openminis.app.backup.contract.BackupScorecard.line())
                 // Board 19: the update / distribution surface. The updater
                 // residue is cleaned in build config, CHANGELOG and locale
                 // resources; these four lines make the 28-capability state,
