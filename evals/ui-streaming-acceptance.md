@@ -85,7 +85,7 @@
 | 本地等价复算 | 4 个语料与 4 个评分视图逐项复算通过（见 `DELIVERY.md` 板块 14 简报第 7 节） |
 | 代码提交 `759dd7cbf0c6` 的 `build` | `48970652919` failure：1 处测试断言口径错误（pending>1 应为 BURST），仅 unit-tests |
 | 修正轮 1 `d42e70eb940a` 的 `build` | `48971745566` **success**：assemble / 全量 unit-tests（含 57 例新增）/ evals / audit / device-smoke 全绿，guest / protocol / gitleaks 全绿 |
-| 文档提交 `build` | BOARD14_CI_DOC |
+| 文档提交 `f8f9ef03da1f` 的 `build` | `48972979477` **success**（纯文档提交，六个作业全绿） |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 57 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。
 

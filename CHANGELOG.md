@@ -16,7 +16,7 @@ versions are `versionCode` (the number `Settings → About` shows) plus a readab
 - **结构判断与边界**：既有 23 行契约、三个 shipped guard、`ChatScreen.kt` 两处 sample 字面量均未改；`semantics` live region、`SavedStateHandle`、帧对齐提交、编译器稳定性报告、重组计数器、Macrobenchmark / 截图 golden、真机回放全部**未做、不虚报**。
 - **测试**：新增 57 例（决策层 26 / 可观测性与评分 25 / 源码接线锁定 6），含 1,000 帧帧节奏、1,000 chunk 播报、1,000 字段 saved state、1,000 tick 重组清单、1,000 行链反查、1 万 tick 零副作用、恒真式与 mutation 变红。
 - **闭环**：新建 `docs/research/ui-streaming-2026-12-full-recheck.md`、`evals/ui-streaming-acceptance.md`、`docs/ui-streaming.md`；`DELIVERY.md` 增板块 14 首次闭环六步简报、`EXCEPTIONS.md` 增 EE 段。
-- **验证**：代码提交 `759dd7cbf0c6` 的 `build` `48970652919` 因 1 处测试断言口径错误（pending>1 应为 BURST）failure；修正轮 1 `d42e70eb940a` / `48971745566` **success**（`assemble` / 全量 `unit-tests` 含 57 例新增 / `evals` / `audit` / `device-smoke` 全绿，`guest` / `protocol` / `gitleaks` 全绿）。BOARD14_DOC_BUILD 本地静态门禁（`audit-sources.py --strict` none / `check-cli-assets.py` ok / i18n、security、share 三门禁 0 drift）与 18 个文件括号词法 0、4 个语料与 4 个评分视图本地等价复算一致。真机 120Hz 帧时间 / TalkBack 时序 / adb 进程死亡回放与上述未实施项均不写通过。
+- **验证**：代码提交 `759dd7cbf0c6` 的 `build` `48970652919` 因 1 处测试断言口径错误（pending>1 应为 BURST）failure；修正轮 1 `d42e70eb940a` / `48971745566` **success**（`assemble` / 全量 `unit-tests` 含 57 例新增 / `evals` / `audit` / `device-smoke` 全绿，`guest` / `protocol` / `gitleaks` 全绿）。文档提交 `f8f9ef03da1f` 的 `build` `48972979477` **success**（纯文档提交，全绿）。本地静态门禁（`audit-sources.py --strict` none / `check-cli-assets.py` ok / i18n、security、share 三门禁 0 drift）与 18 个文件括号词法 0、4 个语料与 4 个评分视图本地等价复算一致。真机 120Hz 帧时间 / TalkBack 时序 / adb 进程死亡回放与上述未实施项均不写通过。
 
 ## Unreleased (board 13 · session persistence full rewalk 2026-12-12)
 

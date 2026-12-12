@@ -2262,7 +2262,7 @@ P1 三项、P2 两项、第十次零关联字段、三态探针与评分的「�
 | 本地等价复算 | 4 个语料与 4 个评分视图逐项复算通过：帧节奏 160/130/20/1918/160/16/0；播报 159/799/9/33/967/0/4/77/0；saved state 8/923/69/25/19/0；重组 1222/112/0；评分 8.775 / 6.105 / 8.665 / 9.721 / 0.696 |
 | 代码提交 `759dd7cbf0c6` 的 `build` | `48970652919` → **failure**：`UiRenderDecisionsTest` 慢帧用例把 `pending=3` 误断言为 DEGRADED（shipped guard 在 `pending>1` 时是 BURST），仅 `unit-tests` 失败 1 例；`assemble` / `evals` / `audit` / `device-smoke` / `guest` / `protocol` / `gitleaks` 全 success |
 | 修正轮 1 `d42e70eb940a` 的 `build` | `48971745566` → **success**：`assemble` / 全量 `unit-tests`（含 **57 例新增**）/ `evals` / `audit` / `device-smoke` 全通过，`release` tag-only 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success。生产代码未变，仅改 1 处测试断言口径并补 1 条 BURST 断言 |
-| 文档提交 `build` | BOARD14_CI_DOC |
+| 文档提交 `f8f9ef03da1f` 的 `build` | `48972979477` → **success**（纯文档提交不改变被测 Kotlin 源码，`assemble` / 全量 `unit-tests` / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success） |
 | 每次提交前 `main` 头核对 | 代码提交前 `9a8febefa189`、修正轮 1 前 `759dd7cbf0c6`，无并行新提交 |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 57 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 120Hz 帧时间、TalkBack 播报时序、adb 进程死亡恢复回放、Macrobenchmark / 截图 golden、编译器稳定性报告、平台 API 安装均未做，不写通过。
