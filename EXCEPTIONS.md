@@ -487,3 +487,27 @@
 | 外部数字口径 | 报告对 A/B/C 分级；本轮纠正「Graphiti 94.7/90.2」为 mem0 91.6/93.4 与 Zep 94.8/80.32/71.2 的各自自报口径，且两方有方法学争议 | AgentPoison ≥80%/<0.1%、mem0/Zep 全部跑分、LoCoMo/LongMemEval 题量均沿用既有引用未独立复核，均不进评分基线 | 沿用 P 段 O9 并补充本轮纠错 |
 
 说明：代码提交 `05cb59efd681` 与文档提交的 `build` 结论见 `DELIVERY.md` 板块 10 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## BB. 板块 11 · 模型接入全量重走（2026-12-12 新增）
+
+本段是「从板块 1 全部重走」口径下板块 11 的独立闭环，结论覆盖 `DELIVERY.md` 板块 11 旧简报、`evals/model-access-acceptance.md` 第 1 节、Q 段中与之冲突的表述。代码提交 `d517076aa87e`。与 Q 段一样只列确实无法 100% 落地、且已尽最大能力做到最好的项。
+
+**本轮裁定摘要**：旧「12 维等权 8.68 / 剔除第 12 维后 9.04 / 不宣称整体 9.0+」重审为「口径含混（未区分短板线与证据等级）+ DECLARED token 混入 + 证据件缺失」，架构层面无需换架构。改 11 维加权后，**主口径含全部 11 维严格加权 9.269（达 9.0+，不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 **9.317**（本轮未达）、仅声明 **3.24**、旧假定逐维复算 **7.445**。前一版 <9.0 已按用户「抽查 + 未达标必须补足」口径补足主口径，辅口径证据缺口如实保留。**两处调研初稿口径矛盾已纠正并如实并报**：① 初稿判 `claim_9_pass=false`（把真机维计入工程短板线），与板块 8/9/10 实现冲突，按 shipped 规则应为 true；② 初稿表把全证据与当前主口径都写 9.269，精确复算全证据为 9.317。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 第七次「零关联字段」 | 全部模型接入证据行补链契约：`ProviderAuditBridge` **委托**板块 10 `MemoryAuditBridge`（→ 板块 6 链块）做 1,000 行双向唯一反查、板块 8 `hasValue()` null 键按缺失、**幂等** `attach()` 不产生重复键；显式 `wide 28 → chain 6`、重叠 0→6、`prompt_or_key_in_audit=false`、`vendor_replay=false` | **既有模型接入证据行尚未收口到唯一 `ProviderAuditBridge` 入口**，仍各自写 NDJSON / `android.util.Log`；`wide 28 → chain 6` 投影是显式声明，未在真实 `AuditChain` 落盘 | 本轮补契约与桥接，收口登记为例外（沿用 Q 段审计链） |
+| 主循环可观测性 | 六行新证据接进 `ChatViewModel`，板块 1–10 既有行未改 | 新证据行是 JVM 模型 / 静态矩阵 / 契约报告，不是真机模型运行期采样 | 本轮闭环，真实性沿用 Q 段 |
+| wire 语料举证 | 1,000 例五族四方言金标语料，gold label 独立于归一化路径；键名/键序/错误码按方言不同；double-count 防护；16 类畸形；四条 mutation 全变红 | 是纯 JVM 语料模型，**未接四个真实适配器的 request→response 全链路**；现有 `provider-corpus/*.json` 仍是固定快照 | 本轮新增模型级证据，全链路回放登记为例外（沿用 Q 段适配器回放） |
+| 流错误与 HTTP 同形 | 1,000 例畸形 SSE、**独立** 9 故障 HTTP 决策表、retryable/fallbackable/rotateKey 全同形、三条 mutation、恒真式真实计算 | 是纯 JVM 帧模型，未接真实 OkHttp SSE 循环；pre-stream JSON / 注释行 / DONE 前置的设计来源为 OpenRouter 官方兼容层文档，未做线上注入 | 本轮新增模型级证据，真实流回放登记为例外 |
+| 密钥池并发举证 | 驱动**真实** `@Synchronized` `ApiKeyPool`，8 线程 480 次精确 240/160/80、429 冷却、401 永久禁用、NETWORK 不归咎、fallback 永不重试 disabled key、假池 mutation 漂移 100% | 无真实四家 key 的 429 / 5xx / SSE `response.failed` 端到端注入；池状态、断路器、SLO 窗口仍**内存态、重启清零** | 本轮补并发举证，真实 key 与持久化健康账本仍为证据缺口（沿用 Q 段） |
+| 三态探针与默认关闭 | 25 项事实（4 平台 + 9 声明能力 + 8 不适合 + 4 `null + NO_DEVICE`）、五类不变量、1 万 tick 默认关闭零网络/零子进程/零 token 读取 + enabled 对照 + no-gate mutation | 能力协商仍是**声明式矩阵、不主动探测模型**；无 per-key 权重编辑 UI；OAuth token 不池化 | 旧第 7 维 8.0 的实质限定，本轮给可举证的三态与默认关闭，主动探测/UI/OAuth 池登记为例外（OAuth 池归板块 12） |
+| 结构双入口 | 读码核实 `thinking`/`voice` 横切、`openai`/`anthropic` 纵切是设计意图**不是重复分层**；保留全部既有分层不动 | **未做**「薄门面 `ModelGateway.invoke(request): Flow<NormalizedEvent>`、`ChatViewModel` 只依赖门面、`openrouter`/`xai` 继承兼容适配器、两套完整性组件下沉」的生产改造；需改 2704 行 Repository 与已验证调用路径、18 个跨板块锚点，前序三轮 CI 才收敛，且无真机数据证明大改收益 | 独立工程判断，非「未做」；避免板块 9/10 同类误读，处置表见 `docs/providers.md` board11-3 节 |
+| 端侧移动适配 / D9 | 三态探针 25 项、4 项 `null + NO_DEVICE`、1 万 tick 默认关闭零副作用；Android 13 后台限制 / Doze / Keystore 官方文档已核实 | 无 Android 13 真机 Doze SSE 重连、弱网断流、中文 UTF-8 分片、Keystore 重启清零轨迹；无四家真实供应商回放 | **`NO_DEVICE_EVIDENCE` 证据缺口，非 OEM 永久硬顶**：`platform_hard_ceiling=false`、`no_device_ceiling=true`；补一次真机轨迹后 D9→9.00、加权 9.317、`minDim 9.0`、严格视图可正当转 true（与板块 8/9/10 同类，非板块 7 式永久 false） |
+| 价格台账与成本 | usage 归一、`tokensPerSuccess` 既有；本轮补四方言 cached 不双计举证 | 契约 `DETACHED_PRICING_GOVERNANCE` 仍 ABSENT；无内置版本化价格表（`effectiveFrom`）、无美元成本、无 per-key 权重 UI | 沿用 Q 段；价格漂移另标 `PRICE_LEDGER_VERSION` 风险，不落地 |
+| 区域维度 | `ProviderDegradationPlan` 有 REGION 维，键为配置 base URL 的 host | 无地理路由表与跨区域探测；区域容灾只是同 host 内断路 | 沿用 Q 段 |
+| 板块 12 边界 | 只写 4 条接线契约（`CredentialProvider` / `CredentialInvalidated` / SHA-256 前 8 字节 `credentialRef` / `UNSUPPORTED + reason` → VENDOR 降级），`board12_implemented=false` 显式输出 | WorkBuddy / Qoder / MiniMax Code 浏览器 OAuth、Qoder 模型不可用定位、GitHub / Cloudflare 连接器、九个 OAuth 残留清理、补充同类 OAuth 接入**均未做** | **全部归板块 12**，本板块不实现、不计分、不虚报已完成 |
+| 外部数字口径 | 报告对 A/B/C 分级；OpenRouter 兼容层 / LiteLLM / OWASP 2025 一手核实；厂商自报跑分与博客数字全部不进基线 | OpenAI / Anthropic / Gemini 官方参考页本轮不可达（Responses 事件名以 OpenRouter 官方兼容层为 A 级佐证，Anthropic 529 / Gemini 签名为 A-）；MINJA / mem0 / Zep 精确成功率未逐表核实 | 沿用 Q 段 O9 并补充本轮证据边界 |
+
+说明：代码提交 `d517076aa87e` 与文档提交的 `build` 结论见 `DELIVERY.md` 板块 11 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。

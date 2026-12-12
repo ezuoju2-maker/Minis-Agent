@@ -1906,3 +1906,92 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 板块 11（8.68）的 <9.0 按用户裁决在自身重走时处理；本轮未提前动它的代码，也未虚报已补。板块 11–24 与收尾 A/B/C/D 均未开始。
 
 按「一次一板块，闭环后停下等确认」的要求，本轮到此停止，不进入板块 11。
+
+
+---
+
+## 板块 11 · 模型接入（全量重走，2026-12-12；覆盖本章上方旧简报）
+
+用户裁决：24 个板块「从板块 1 全部重走」。板块 11 原文只有「模型接入」四个字、无「重点关注」项——按全局约束**这不是范围上限**，未点名部分同样按六步闭环全流程深度优化完善，不得降标准。板块 10 闭环后 `main` 为 `026812ae1e90c475d5a02fdf3e7af38db7c97183`。本节按该口径重走六步，结论覆盖本章上方板块 11 旧简报（含「12 维等权 8.68 / 剔除第 12 维后 9.04 / 不宣称整体 9.0+」）与 `evals/model-access-acceptance.md` 第 1 节。前一版 8.68 < 9.0，按用户「抽查 + 未达标必须补足」口径本轮必须补足或如实说明天花板。本轮只动板块 11，未改板块 12–24 代码。
+
+### 1. 深度调研（动手前完成）
+
+调研产物 `docs/research/model-access-2026-12-full-recheck.md`（仓库内），完整 5 章 / 分级引用报告《模型接入全量重走深度调研.md》与 `data_scorecard.csv` 另存于本次开发工作区。范围含 Chat Completions / Responses / Anthropic Messages / Gemini 四大 wire、兼容层与聚合层、思考与签名回传、缓存与用量计费、LiteLLM / OpenRouter / credential pool 可靠性工程、Android 13 端侧形态、密钥与隐私、十类恒真式与伪举证件。事实标 A/B/C；未核实项明确标注。
+
+**四处独立核实与纠错**（不盲信调研初稿）：
+
+- **协议谱系的证据边界**：OpenRouter 官方 Responses 兼容层文档直接给出 `response.failed` / `response.incomplete` / `incomplete_details` / `response.output_text.delta` / `[DONE]`，并明确「流开始前是 JSON、不是 SSE」「SSE 注释行直接送 JSON 解析会打爆流循环」——这两条是本轮 16 类畸形 SSE 样本的直接来源。OpenAI / Anthropic / Gemini 官方参考页本轮不可达，Responses 事件名以 OpenRouter 官方兼容层为 A 级佐证；Anthropic `signature_delta` / 529、Gemini `thoughtSignature` / `thinkingBudget` 精确取值为 **A-**（官方文档族 + 权威 SDK 交叉），逐项标注。`reasoning_content` / `reasoning_details` 明确标为**供应商扩展、非跨厂商标准**。
+- **可靠性工程的语义不是银弹**：LiteLLM `allowed_fails`、默认 `cooldown_time` 5s、`retry_after` 与 per-deployment 冷却隔离已核实；OpenRouter `allow_fallbacks`（provider 级）与 `sort.partition`（model 级）是**两级独立机制**；OWASP 现行版为 2025 版十条。厂商自报基准 / 博客数字**全部不进评分基线**。
+- **旧 8.68 / 9.04 的独立裁定**：12×8.68 − 11×9.04 = 4.72，算术成立；问题在于「11 维已 9.04 却仍不宣称 9.0+」没说明是**短板线未过**还是**证据等级不足**，且 11 维里含大量 DECLARED token（类名、文件数、契约 20 项里 15 个「已定义」）。按本轮 11 维权重重算，旧逐维假定只有 **7.445**，仅声明情景 **3.24**。既有四适配器、2704 行 `ProviderRepository`、契约 15/4/1、`ApiKeyPool` / `ProviderDegradationPlan` / `ProviderSloMonitor` / `StreamErrorMapper` 与 46 条既有用例本来就扎实，架构层面无需换架构。
+- **调研初稿两处口径矛盾纠正**：① 初稿判「加权 9.269 但 `claim_9_pass=false`」，理由是端侧维 8.4 < 8.5——这与板块 8/9/10 的 shipped 实现冲突：`claim_9_pass` 用**工程维**短板线（10 个非真机维 min 9.2 ≥ 8.5），应为 **true**；`strict_claim_9_pass` 才是 false。② 初稿表把「全证据情景」与「当前主口径」加权都写 9.269，但端侧维 8.40→9.00、权重 8，差 0.048，全证据应为 **9.317**。评分器以可机算数值为准，两条纠错写进 `correction_note`。
+
+**与板块 12 的边界**：WorkBuddy / Qoder / MiniMax Code 三家浏览器 OAuth 授权、Qoder 模型不可用定位、GitHub / Cloudflare 连接器、九个 OAuth 历史残留清理、补充同类 OAuth 接入，**本板块一律不实现、不计分、不写已完成**；只写 4 条接线契约（见第 6 节）。
+
+### 2. 独立裁定：旧「8.68」主要是证据与口径问题
+
+前一版 <9.0 已按用户「抽查 + 未达标必须补足」口径补足主口径。**主口径沿用板块 8/9/10 的更保守规则**：含全部 11 维严格加权、**不做任何归一化** → **9.269（≥ 9.0，达标）**；工程维最低 9.2 ≥ 8.5，`claim_9_pass=true`。辅口径按证据纪律封顶 **8.9**、`strict_claim_9_pass=false`（全维最低 8.4 < 8.5 + 无真机轨迹）。补一次真机轨迹后 D9 → 9.00、加权 **9.317**、`minDim 9.0`、严格视图可正当转 true。仅声明 3.24、旧假定 7.445 两种对照情景都可机算。
+
+**与板块 7 的关键差异**：板块 7 的 D9 是 OEM 碎片化**平台硬天花板**，补真机也不抬升、辅口径永久 false；板块 11 `platform_hard_ceiling=false`——D9 是 `NO_DEVICE_EVIDENCE` 证据缺口，补真机可解除，与板块 8/9/10 同类。`no_device_ceiling=true` 单独输出，避免把「有顶」误写成「永久顶」或「无顶」。调研 CSV 把 10 个工程维也标 `NO_DEVICE_EVIDENCE` 属概念误用：工程维是**纯 JVM 可举证**（`engineering_gap`），密钥池是 `NO_REAL_KEY`（池逻辑可全举证），只有 D9 是真机缺口；本轮逐维分开标注。
+
+### 3. 现状清单（读 `main` 源码核实）
+
+既有：`provider/` 根 21 文件、`provider/contract/` 5 文件、`provider/{openai,anthropic,gemini,openrouter,xai,thinking,voice,wire}/` 等、`ProviderRepository` 2704 行、`OpenAIProvider` 2579 行、`ChatViewModel` 模型调用、`ModelAccessSurfaceContract` 20 项 15/4/1、`ApiKeyPool` 297 行、`ProviderSloMonitor` 274 行、`ProviderDegradationPlan` 171 行、`StreamErrorMapper` 46 行、`ProviderWireContract` 470 行、`ProviderResilience` 254 行。
+
+本轮核实到的五个真实断点：① **第七次「零关联字段」**——全部模型接入证据行无 `trace_id / span_id / session_id / chain_seq / event_hash`（板块 5 2/28、6 0、7 0、8 0、9 0、10 0，11 仍是 0）；② **主循环零接线**——板块 1–10 证据行都在 `ChatViewModel`，模型接入一行没有；③ **无量化举证**——四方言语料是 4 份固定 JSON 快照，`ProviderStreamErrorParityTest` 是 11 条手填映射，`ApiKeyPoolTest` 的 3:2:1 只在**单线程 60 次**窗口精确；④ **默认关闭态与评分不可举证**——能力矩阵是 DECLARED 字符串（旧第 7 维 8.0 的实质限定），旧 8.68 只是文档表；⑤ **结构双入口**——调研初稿建议拆 2704 行 `ProviderRepository` 出 `ModelGateway`，读码核实 `thinking`/`voice` 是横切、`openai`/`anthropic` 是纵切，**交叉是设计意图不是重复分层**（与板块 9 误判 radar/scout、板块 10 误判 guard/governor/retrieval 同类），真断点只有「Repository 与 ChatViewModel 双入口」。
+
+**结构处置的独立判断（不做大拆）**：本轮**保留** `provider/` 全部既有分层与两个入口不动，只新增纯 JVM 举证层与 `ProviderAuditBridge`；薄门面收口、`openrouter`/`xai` 继承兼容适配器、两套完整性组件下沉，均登记 `EXCEPTIONS.md` BB 段。理由：改 2704 行协调器与 `ChatViewModel` 调用路径会动已验证的落盘 / 注册路径与跨板块锚点，前序三轮 CI 才把策略层收敛到全绿，且本轮没有真机数据证明大改收益。「未点名部分不得降标准」体现在补齐全部量化举证与桥接契约，而不是靠重写显得做了大改。
+
+**核实为不构成断点**：四适配器、`thinking` 回传、usage 归一、`HttpErrorClassifier`、`RetryPolicy`、五维降级、SLO 窗口、`StreamErrorMapper` 均正确，未为凑改动而改，也未重写已验证的安全代码。
+
+### 4. 优化改进补充完善（提交 `d517076aa87e`，已在 `main`）
+
+| 文件 | 改动 |
+|---|---|
+| `provider/contract/ProviderWireCorpus.kt`（新增，纯 JVM） | 1,000 例五族四方言金标语料，gold label **独立于归一化路径生成**；各方言键名 / 键序 / 错误码不同；cached token double-count 防护；16 类畸形；double-count / passthrough / unknown-as-success / always-same 四条 mutation 全变红 |
+| `provider/contract/ProviderStreamParity.kt`（新增，纯 JVM） | 1,000 例畸形 SSE 属性测试、**独立的 9 故障 HTTP 决策表**（不是重读流分类器）、retryable/fallbackable/rotateKey 全同形、16 类畸形含 pre-stream JSON 与 DONE 前置、三条 mutation、恒真式真实计算 |
+| `provider/contract/ProviderKeyPoolEvidence.kt`（新增，纯 JVM） | 驱动**真实** `@Synchronized` `ApiKeyPool`，8 线程 × 60 = 480 次精确 240/160/80、429 冷却跳过、401 永久禁用、NETWORK 不归咎、全冷却 fallback 永不重试 disabled key、假池 mutation 漂移 100% |
+| `provider/contract/ProviderCapabilityProbe.kt`（新增，纯 JVM） | 25 项三态事实（4 平台 + 9 声明能力 + 8 不适合 + 4 `null + NO_DEVICE`）、五类不变量、1 万 tick 默认关闭零副作用 + enabled 对照 + no-gate mutation、**板块 12 接线契约字符串表明确不落地** |
+| `provider/contract/ProviderAuditBridge.kt`（新增，纯 JVM） | **委托**板块 10 `MemoryAuditBridge`（→ 板块 6 链块），**不造第七个桥**；幂等 `attach()`、1,000 行双向唯一反查、显式 `wide 28 → chain 6`、重叠 0→6、`prompt_or_key_in_audit=false`、`vendor_replay=false`、`board12_contract_only=true` |
+| `provider/contract/ModelAccessScorecard.kt`（新增，纯 JVM） | 11 维加权（合计 100 / 工程 10 维）、复用板块 5 `RuntimeScorecard` 常量、`9.269 / 8.9 / 9.317 / 3.24 / 7.445` 可复算、不归一化、双口径 + 两条口径纠错 note |
+| `ui/chat/ChatViewModel.kt` | 主循环在板块 10 六行之后输出六行新证据，既有行未改 |
+| 7 个测试文件（新增 **62 例**） | 语料 9、同形 9、密钥池 8、探针 9、桥接 10、评分器 9、源码接线锁定 8 |
+
+### 5. 顶尖水平验收与自评（双口径如实并报）
+
+11 维加权逐维裁定见 `evals/model-access-acceptance.md` 第 2.5 节。10/11 维有可复跑证据件，D9（端侧移动适配）是 `NO_DEVICE_EVIDENCE` 证据缺口，不是架构缺口、也不是 OEM 永久天花板。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| **主口径：含全部 11 维严格加权** | **9.269** | **≥ 9.0 达标**；不归一化，与板块 8/9/10 同规则 |
+| 工程维最低分 | 9.2 | ≥ 8.5 短板线 |
+| 全维最低分 | 8.4 | D9 真机轨迹缺口 |
+| **辅口径：证据纪律封顶** | **8.9** | 短板 8.4 < 8.5 + 无真机轨迹 |
+| 全证据情景（本轮未达） | **9.317** | 需一次 Android 13 真机轨迹（Doze / 弱网 SSE / 中文 UTF-8 / Keystore 重启） |
+| 仅声明加权 | 3.24 | 「有包 / 四适配器 / 契约 / UI」不得按 8.68 计 |
+| 旧假定逐维复算 | 7.445 | 远低于 8.68，旧表 DECLARED 混入 |
+
+**裁定**：主口径 **9.269 ≥ 9.0**，达用户「全量重走 + 顶尖水平 + 前一版 <9.0 必须补足」要求；辅口径 **8.9 封顶、`strict_claim_9_pass=false`**，如实并报。主循环 `ModelAccessScorecard.line()` 同时输出 `claim_9_pass=true`、`strict_claim_9_pass=false`、`real_device_evidence=false`、`platform_hard_ceiling=false`、`no_device_ceiling=true` 与四条 note，不隐藏任一视图、不把 9.269 冒充真机实测或真实供应商回放、不把 8.9 写成通过、不把未核实的厂商数字写进任何评分。
+
+### 6. 与板块 12 的边界（只写不落地）
+
+`ProviderCapabilityProbe.BOARD12_CONTRACT` 只写 4 条接线契约：`CredentialProvider.provide(providerId): Flow<Credential>`（刷新归板块 12）、401 时只发 `CredentialInvalidated(ref)` 并冷却该 ref、API key 与 OAuth token 统一取 SHA-256 前 8 字节作 `credentialRef`、`CapabilityState.UNSUPPORTED + reason` 路由到 VENDOR 维降级。Qoder「模型不可用」的定位结果由板块 12 写入能力矩阵，本板块不自行判断账号权限。WorkBuddy / MiniMax Code 完整检查、GitHub / Cloudflare 连接器、九个 OAuth 残留清理、补充同类 OAuth 接入均不在本板块范围，不计入任何维度分数。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py --strict` | `RESULT PASS (strict, 0 error(s))` |
+| `verify_security_toolchain.py --strict` | `RESULT PASS (strict, 0 error(s))` |
+| 括号词法扫描 | 14 个改动 / 新增 Kotlin 文件未闭合括号均为 0 |
+| 提交 `d517076aa87e` 的 `build` | `48949942570` → **failure**：`ProviderWireCorpus.kt` 的 KDoc 写了 `provider-corpus/*.json`，其中 `/*` 被 Kotlin 当作嵌套块注释起点，报 `Unclosed comment`；`assemble` / `unit-tests` / `evals` 因此失败，`audit` success，`release` / `device-smoke` 跳过；同提交 `secret-scan` / `web-toolchain` / `mcp-protocol` 全 success |
+| 修正轮 1 `cc7744925907` 的 `build` | `48950456199` → **success**（`assemble` / 全量 `unit-tests` / `evals` / `audit` / `device-smoke` 全通过，`release` tag-only 跳过）；同提交 `secret-scan` / `web-toolchain` / `mcp-protocol` 全 success。仅把注释里的通配符路径改成纯文字，生产逻辑与 62 例测试均未变 |
+| 文档提交 `build` | 见聊天区简报（纯文档提交不改变被测 Kotlin 源码） |
+| 每次提交前 `main` 头核对 | 代码提交前 `026812ae1e90`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 62 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机轨迹、四家真实 key 回放、版本化价格台账、per-key 权重 UI、`ModelGateway` 薄门面与三条生产路径收口均未跑，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。上方旧简报中「12 维等权 8.68 / 不宣称整体 9.0+」及与本节冲突的表述以本节为准，旧内容未删除（仓库整理与去 AI 味留到收尾 A）。`EXCEPTIONS.md` BB 段记录本轮对 Q 段各条的状态更新与残留；`evals/model-access-acceptance.md` 第 2 节为板块 11 全量重走的验收正文。
+
+板块 12–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」的要求，本轮到此停止，不进入板块 12。

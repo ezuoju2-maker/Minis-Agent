@@ -250,3 +250,105 @@ context_window_fallback:128000` with the ABSENT name.
   `response.failed` replay against the four vendors and no Android 13 device
   run; evidence is the pure-JVM suite plus CI's assemble/unit-test/evals. Real
   wire behaviour and vendor ROM timing are in `EXCEPTIONS.md`.
+
+
+## Board 11 full rewalk: quantified evidence and a recomputable scorecard (board11-3)
+
+The earlier board-11 acceptance was a 12-dimension **equal-weight 8.68**;
+the same table also printed "11 dimensions average 9.04 after dropping
+dimension 12" and then declined to claim 9.0+. The arithmetic is consistent
+(12 x 8.68 - 11 x 9.04 = 4.72), but the verdict never said whether the
+block was a short-board failure or an evidence-grade failure, and it mixed
+DECLARED tokens (class names, file counts, 15 "defined" contract items) into
+measured-looking dimensions. Recomputing the old per-dimension assumptions
+under this round's 11 weights gives only **7.445**; declared-only is **3.24**.
+The shipped model-access surface (four adapters, a 2,704-line
+`ProviderRepository`, a 20-gap contract at 15/4/1, `ApiKeyPool`,
+`ProviderDegradationPlan`, `ProviderSloMonitor`, `StreamErrorMapper` and 46
+prior JVM cases) did not need a new architecture.
+
+**Five real fixes.** (1) The **seventh** "zero correlation fields" instance:
+no shipped model-access evidence line carried a chain pointer (`sandbox_exec`
+2/28, `web_fetch` 0, `device-action` 0, MCP 0, skills 0, memory 0, model
+access 0). (2) `ChatViewModel` emitted no model-access evidence line at
+all. (3) No quantified wire / stream / concurrency report — the shipped
+`provider-corpus/*.json` were fixed snapshots and `ApiKeyPoolTest`'s exact
+3:2:1 was proven only in a single-threaded 60-pick window. (4) The
+default-off state and the old 8.68 score were not provable from code:
+capability negotiation is a DECLARED matrix, which is exactly why old
+dimension 7 was 8.0. (5) A structural double entry point between the
+2,704-line `ProviderRepository` and `ChatViewModel`.
+
+`ProviderWireCorpus` supplies a 1,000-case five-family / four-dialect corpus
+whose gold label is generated independently of the normaliser, with
+different key names, key orders and vendor error codes per dialect, a
+cached-token double-count guard, 16 malformed shapes and four mutation
+controls. `ProviderStreamParity` uses an **independent** nine-fault HTTP
+decision table (a table that re-read the stream classifier would be a
+tautology), 1,000 malformed-SSE cases including a pre-stream JSON body and a
+DONE-before-data frame, and three mutations. `ProviderKeyPoolEvidence` drives
+the real `@Synchronized` `ApiKeyPool` from eight threads and proves the exact
+240/160/80 ratio, 429 cooldown skips, 401 permanent disable, NETWORK no-op
+and all-cooling fallback that never retries a disabled key.
+`ProviderCapabilityProbe` proves the default-off switches have zero network /
+child-process / token-read side effects over 10,000 ticks and records the
+board-12 credential contract as a string table only. `ProviderAuditBridge`
+**delegates** to board-10 `MemoryAuditBridge` (itself delegating to board-06
+`BrowserAuditBridge`) — no seventh chain — with an idempotent `attach()` and
+a 1,000-row bidirectional unique back-reference.
+
+**Two honest views, both printed.** The primary is the strict weighted score
+over **all 11 dimensions = 9.269**, clearing 9.0+; like boards 08/09/10 it
+is **not renormalised**, and `claim_9_pass` uses the ten non-device
+dimensions' short-board minimum (9.2 >= 8.5). The secondary applies the
+evidence-discipline cap and reports **8.9** with
+`strict_claim_9_pass=false`, because D9 (on-device fit) is 8.4 without an
+Android 13 device trace. With one device trace D9 -> 9.00, weighted 9.317,
+minDim 9.0 and the strict view legitimately turns true. **Unlike board 07**,
+`platform_hard_ceiling=false`: D9 is a `NO_DEVICE_EVIDENCE` gap, not an OEM
+fragmentation ceiling; `no_device_ceiling=true` is printed separately so
+"has a ceiling" is not confused with "permanent ceiling" or "no ceiling".
+
+**Two corrections to the research draft, recorded rather than absorbed.**
+The draft said `claim_9_pass=false` because it put the device dimension
+inside the engineering short-board set, which contradicts the shipped
+boards-08/09/10 rule; under that rule it is true. Its table also printed
+9.269 for both the current and the full-evidence scenario, but with D9 at
+8.4 vs 9.00 and weight 8 the full-evidence score is **9.317**. Both the
+conflict and the correction are emitted in `ModelAccessScorecard.line()` and
+written up in `evals/model-access-acceptance.md` section 2.5.
+
+**Structural judgement.** `thinking` / `voice` are cross-cutting and
+`openai` / `anthropic` are vertical protocol slices — their intersection is
+design intent, **not** duplicate layering (the same kind of mis-read board
+09 had to correct for radar/scout and board 10 for guard/governor/retrieval).
+This round therefore **does not rewrite** the shipped layering or the two
+entry points. The thin `ModelGateway` facade, `openrouter` / `xai` inheriting
+a compat adapter and a shared integrity component are registered in
+`EXCEPTIONS.md` section BB with the reason: they touch verified disk /
+registration paths and cross-board anchors, three earlier CI rounds were
+needed to converge the policy layer, and there is no device data proving a
+rewrite is better.
+
+**Board-12 boundary.** WorkBuddy / Qoder / MiniMax Code browser OAuth, the
+Qoder model-unavailable diagnosis, GitHub / Cloudflare connector checks,
+the nine historical OAuth residues and adding similar OAuth providers are
+**board 12** work. This board implements none of them, claims none of them
+and scores none of them. Only four wiring requirements are written down:
+`CredentialProvider.provide(providerId): Flow<Credential>` (board 12 owns
+refresh), `CredentialInvalidated(ref)` on 401 while board 11 only cools the
+ref, a SHA-256 first-8-byte `credentialRef` shared by API keys and OAuth
+tokens, and `CapabilityState.UNSUPPORTED + reason` routing to VENDOR-
+dimension fallback.
+
+Still open (`EXCEPTIONS.md` section BB, plus carried-over Q): an Android 13
+device trace (Doze SSE reconnect, weak-network stream resume, Chinese UTF-8
+frame split, Keystore restart clearing the in-memory pool), four vendor keys
+with a 429 / 5xx / SSE `response.failed` replay proxy, a geographic routing
+table, a versioned price ledger with dollar costs, a per-key weight UI, a
+request->response full-chain corpus, a thin `ModelGateway` facade, and a
+shared integrity / revocation component. Real vendor key replay, a Redis
+multi-process health table, a desktop LLM gateway, a cloud model catalog
+service, an OAuth token pool (board 12), a PRoot guest proxy, a resident
+Node/Python provider server and default-on active capability probing are
+explicitly refused with reason codes and have no stub interfaces.
