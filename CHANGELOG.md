@@ -3,6 +3,21 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 16 · scheduled task full rewalk 2026-12-12)
+
+- **首次为板块 16 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board16-1` 25 项契约（17 PROVIDED / 2 PARTIAL / 6 ABSENT）、47 门禁、3 个 shipped guard / 契约对象与 253 个 scheduled 相关 `@Test`（contract 包 94 个）（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；7.44 是按既有契约逐维保守折算的仅声明情景分。
+- **如实未达标**：11 维加权主口径 **8.57**、全证据（无设备）上限同为 **8.57**，低于 9.0；`claim_9_pass=false`、`strict_claim_9_pass=false`、`platform_hard_ceiling=true`。这是**继板块 13、14、15 之后第四个**连上限都不足 9.0 的板块，登记 `EXCEPTIONS.md` GG 段。硬顶来自 D7 / D8 共 14 权重在无显式时区模型、无设备时区基线时只能取 4.0，叠加 D9 遥测 10 权重只到 8.5；**与板块 15 不同，本板块硬顶一半是缺模型（TZID/RRULE 纯 JVM 可补）、一半是缺举证**，是四者中 P0–P1 落地后提升幅度最大的一个，但跨 9.0 仍依赖真机与跨时区回放（推演 9.24，未实测不采信）。归一化对照 9.31 标 `renormalised_not_claimed=true`；能力达成率 0.720、仅声明 7.44、保守折算 3.04 全部可复算。
+- **独立深度调研**：Android `AlarmManager` / `setExactAndAllowWhileIdle` / `SCHEDULE_EXACT_ALARM`（API 31/33/34）与 Play 政策、Doze / App Standby / OEM 省电、WorkManager 与 FGS / 通知渠道选型、RFC 5545 子集与 IANA TZID / DST、幂等与错过窗口、失败分类与 SLO、竞品与反面案例，A/A-/B/C 分级引用；结构判断为「不做大拆，做五个接缝补装 + 三处契约校准」，C 级转述与厂商自报数字不进评分基线。契约实测属实：Gap 枚举 25 项与 GAPS 25 行同名同序、`requiredGates()` 47 条；计数用按 `GapFact(` 切段复算，单行正则会误计。
+- **P0 三项落地**：`ScheduledRunOutcomePolicy`（6 类错误分类、消费 shipped 退避阶梯，40 例故障注入实测 51 次重试 / 3 次暂停 / 永久类 0 次重试，`installed_in_production=false`）、`MisfireLedger`（8 字段兼容形状、10 万次模糊帧无负计数，`installed_in_store=false`）、`ScheduledContractCalibration`（4 处漂移并列记录，不改写 `board16-1` 契约）。
+- **P1/P2 证据层落地**：`ScheduledZonePolicy`（`java.util.TimeZone` + `Calendar`，6 时区 × 365 天 = 2190 次 09:00 解析本地恒等、DST gap/overlap 可判定）、`RRuleLiteExpander`（RFC 5545 子集纯函数、ParseError 是值、12 条规则 × 12 月向量无解析错误）、`ScheduleSloProbe`（6 计数器 + 256 桶，100 条事件实测 0.95 / 0.02 / 1000ms，taskId 只出 8 位哈希）。三者均 `installed_in_scheduler=false` / `installed_in_log_sink=false`。
+- **第十二次「零关联字段」**：`ScheduledAuditBridge` **委托**板块 15→14→13→12→11→10→6，不造第十二个桥，8 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红。所有 NDJSON 均 `security_boundary:false`，不落任务标签、prompt、preview 或 sessionId 原文。
+- **三态探针与评分可机算**：`ScheduledCapabilityProbe`（24 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零闹钟 arm）；`ScheduledScorecard` 复用板块 5 常量，11 维权重 100 / 工程 9 维 / 2 个设备基线维，三情景与三视图全部可复算。
+- **主循环接线**：`ChatViewModel` 在 `ScheduledTaskSurfaceContract.line(...)` 与 recurrence / reliability 两行之后、板块 17 `ForegroundServiceSurfaceContract.line(...)` 之前输出九行新证据，既有行未改；决策层为纯 JVM 举证，不改 `AlarmReceiver` / Manifest / `ScheduledTask` / `ScheduledRun` / `nextTriggerMs()`，不引入 WorkManager 或 Android 依赖。
+- **结构判断与边界**：既有 25 行契约、3 个 shipped guard 与板块 6–15 全部接线均未改；`CompletionPolicy`、`DurableHandoffSpec`、`AlarmStormGuard`、`ScheduledRunHistoryUi`、P3-1 真机矩阵、P3-2 跨时区 DST 回放、P3-3 契约版本升级全部**未做、不虚报**。
+- **测试**：新增 72 例（决策层 41 / 可观测性与评分 25 / 源码接线锁定 6），含 40 例故障注入、10 万次模糊帧、12 条 RRULE 向量、2190 次时区解析、1,000 文件级链反查、1 万 tick 零副作用、投毒与 mutation 变红。
+- **闭环**：新建 `docs/research/scheduled-task-2026-12-full-recheck.md`、`evals/scheduled-task-acceptance.md`、`docs/scheduled-task.md`；`DELIVERY.md` 增板块 16 首次闭环六步简报、`EXCEPTIONS.md` 增 GG 段。
+- **验证**：代码提交 `62371abdeee6` 的 build `48983916972` 全绿 本地静态门禁与 18 个文件括号词法 0、4 组语料与 6 个评分视图本地等价复算一致。真机矩阵 / Doze 延迟分布 / 跨时区与 DST 回放 / 通知渠道联测与上述未实施项均不写通过。
+
 ## Unreleased (board 15 · language full rewalk 2026-12-12)
 
 - **首次为板块 15 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board15-1` 24 项契约（16 PROVIDED / 2 PARTIAL / 6 ABSENT）、46 门禁、8 个 shipped guard / 契约对象与 172 个语言相关 `@Test`（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；6.44 是按既有契约逐维保守折算的仅声明情景分。

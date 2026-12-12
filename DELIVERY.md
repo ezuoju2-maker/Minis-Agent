@@ -2357,3 +2357,91 @@ P0 三项、P1 两项、P3-1 校准、第十一次零关联字段、三态探针
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 63 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 RTL 方向、`ar-XB` 截图基线、17 标签 TTS 出声、`zh-Hant` ASR 回放、200% 字体波斯语截断、平台 API 安装均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` FF 段记录本轮残留；`evals/language-acceptance.md` 为验收正文；`docs/language.md` 为软件说明。板块 16–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 16。
+
+
+## 板块 16 · 定时任务（全量重走，2026-12-12；首次闭环）
+
+板块 15 闭环后 `main` 为 `23afe6864b28`（最终回填修订，build `48978964330` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board16-1` 25 项契约、3 个 shipped guard / 契约对象与 253 个 scheduled 相关 `@Test`（contract 包 94 个），但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 16，未改板块 17–24 代码。完整调研报告见交付物与 `docs/research/scheduled-task-2026-12-full-recheck.md`，验收正文见 `evals/scheduled-task-acceptance.md`。
+
+### 1. 深度调研要点
+
+独立调研 Android `AlarmManager` / `setExactAndAllowWhileIdle` / `SCHEDULE_EXACT_ALARM`（API 31/33/34）与 Play 政策、Doze / App Standby / OEM 省电、WorkManager 与 FGS / 通知渠道选型、RFC 5545 子集与 IANA TZID / DST、幂等与错过窗口、失败分类与 SLO、竞品与反面案例，A/A-/B/C 分级引用清单与十章正文见交付报告。
+
+**结构判断：不做大拆，做五个接缝补装 + 三处契约校准。** 触发前全踩官方路径且都有 JVM 断言：API 31+ 先查 `canScheduleExactAlarms()` → `setExactAndAllowWhileIdle` → 缺权降 `setAndAllowWhileIdle` → `SecurityException` 二次降级；稳定 requestCode + `FLAG_IMMUTABLE`；BOOT / MY_PACKAGE_REPLACED / 精确闹钟权限状态广播三条恢复真接进 `AlarmReceiver` + Manifest；`goAsync()` + 8s timeout 防 ANR。真实缺口在「响完之后」：`ScheduledRun` 只有 `(firedAt, sessionId, preview, ok)`，无 expectedAt / errorKind / retryCount / missedCount——Doze 延迟会被记为按时、失败只记 Boolean 无分类无退避；`ScheduledTask` 0 处 zoneId / TZID / RRULE；三个 Guard 的退避、暂停与合并语义只是纯函数，未接进生产管线。
+
+**契约实测属实（可复算，非照抄）**：`Gap` 枚举 25 项 = `GAPS` 25 行、同名同序无重复，17 PROVIDED / 2 PARTIAL / 6 ABSENT，`requiredGates()` 恰 47 条，`ChatViewModel.kt:5070` 的「25-capability」注释成立。计数用「按 `GapFact(` 切段」复算（单行正则会误计成 24 行 / 16 PROVIDED，与板块 15 的计数教训同型）。三处描述漂移只登记不改写：`CLOCK_CHANGE_REARM` 仍写「ACTION_TIME_SET 0 hits、TIMEZONE_CHANGED 只进 sandbox」而 board 17 已接四条广播重挂；`EXISTING_SCHEDULED_TESTS=145` 与实测 253 不符；`ChatViewModel` 注释漏记同段还发 recurrence / reliability 两行。
+
+### 2. 现状清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `ScheduledTaskSurfaceContract`（`board16-1`）25 项 = 17 / 2 / 6，`requiredGates()` 47 条，`EXISTING_SCHEDULED_TESTS=145` 为过期叙述 |
+| shipped guard | `ExactAlarmPermissionGuard`（模式 / 恢复广播 / 撤销判定）、`RecurrenceGuard`（4×4 模型、DST 风险、缺失特性）、`ScheduledRunReliabilityGuard`（退避 / 幂等 / 合并 / SLO 信号清单） |
+| 真接线 | `ScheduledTaskManager.registerAlarm` 三条降级路径、`AlarmReceiver` + Manifest 三条恢复广播、`goAsync()` + 8s handoff、`ScheduledAgentRunner` 回执 |
+| 平台 API | `USE_EXACT_ALARM` / `setAlarmClock` / `androidx.work` / RRULE / TZID / zoneId 在 scheduler 内 0 命中（均为合理边界或未建模项） |
+| 主循环 | `ChatViewModel.kt:5070` 每请求一行 `ScheduledTaskSurfaceContract.line(...)`，另 5078 / 5082 两行 recurrence 与 reliability verdict；此外无板块 16 运行期证据 |
+| 测试 | 253 个 scheduled 相关 `@Test`（contract 包 94 个）源码齐备、断言与实现同语义；本轮未在本地执行 Gradle |
+
+### 3. 改动清单
+
+| 文件 | 内容 |
+|---|---|
+| `scheduled/contract/ScheduledRunOutcomePolicy.kt`（新增，纯 JVM） | P0-1：6 类 `RunErrorKind`、消费 shipped `onFailure()` / `backoffMs()` / `onSuccess()`，永久类直接 DEAD_LETTER、瞬时类走 shipped 阶梯、连续 5 次暂停；40 例故障注入（20 瞬时 / 10 永久 / 10 成功）实测 51 次重试、无一次超过 3、3 次暂停、永久类 0 次重试；`installed_in_production=false` |
+| `scheduled/contract/MisfireLedger.kt`（新增，纯 JVM） | P0-2：重排帧 → shipped `coalesce()` 的 `Misfire`，delayMs / missedCount / coalesced / late；8 字段 `StoredRun` 兼容旧 JSON（缺字段回落默认）；10 万次模糊帧无负计数、无溢出；`installed_in_store=false` |
+| `scheduled/contract/ScheduledZonePolicy.kt`（新增，纯 JVM） | P1-1：`java.util.TimeZone` + `Calendar`，无需 java.time desugaring；DST gap 抬到之后、overlap 取第一次、未知 zone 回落 DEVICE_LOCAL、ELAPSED 类固定毫秒推进；6 时区 × 365 天 = 2190 次 09:00 解析本地时刻恒等 100%；`installed_in_scheduler=false` |
+| `scheduled/contract/RRuleLiteExpander.kt`（新增，纯 JVM） | P1-2：FREQ / INTERVAL / BYDAY / BYMONTHDAY / BYSETPOS / COUNT / UNTIL / TZID / HOUR / MINUTE 子集纯函数展开；解析失败返回 `ParseError` 值而非抛异常；12 条规则 × 12 月向量无解析错误、`limit` 截断可断言；`installed_in_scheduler=false` |
+| `scheduled/contract/ScheduleSloProbe.kt`（新增，纯 JVM） | P2-2 证据：6 计数器 + 256 桶直方图，100 条事件（95 准时 / 3 延迟 / 2 重复）实测 on_time_rate 0.95、duplicate_rate 0.02、p95 1000ms；空窗口出 0 不 NaN、1 万条事件内存有界、taskId 只出 8 位哈希；`installed_in_log_sink=false` |
+| `scheduled/contract/ScheduledContractCalibration.kt`（新增，纯 JVM） | P0-3 证据：4 项漂移并列记录，`contractSelfConsistent()` 与 `staleEvidenceGuard()` 可机算（当前 `staleEvidenceGuard()=false` 如实登记漂移），`shipped_contract_rewritten=false` |
+| `scheduled/contract/ScheduledAuditBridge.kt`（新增，纯 JVM） | **第十二次零关联字段**：委托板块 15→14→13→12→11→10→6，不造第十二个桥；8 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 |
+| `scheduled/contract/ScheduledCapabilityProbe.kt`（新增，纯 JVM） | 24 项三态事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零闹钟 arm + enabled 对照 |
+| `scheduled/contract/ScheduledScorecard.kt`（新增，纯 JVM） | 11 维加权（合计 100 / 工程 9 维 / 2 个设备基线维），复用板块 5 常量，`8.57 / 7.44 / 3.04 / 9.24 / 9.31 / 0.72` 可复算，双 claim 均 false、`platform_hard_ceiling=true` |
+| `ui/chat/ChatViewModel.kt` | 主循环在 `ScheduledTaskSurfaceContract.line(...)` 与 recurrence / reliability 两行之后、板块 17 `ForegroundServiceSurfaceContract.line(...)` 之前输出九行新证据，既有行未改 |
+| 3 个测试文件（新增 **72 例**） | 决策层 41、可观测性与评分 25、源码接线锁定 6 |
+
+**未改**：既有 25 行契约、3 个 shipped guard、`AlarmReceiver` / Manifest、`ScheduledTask` / `ScheduledRun` / `nextTriggerMs()`、`ConfigBuiltins` 与板块 6–15 全部接线。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/scheduled-task-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 3 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| **主口径：含全部 11 维严格加权** | **8.57** | **< 9.0，未达标**；不归一化，与板块 8–15 同规则 |
+| 全证据（无设备）上限 | **8.57** | 本轮已补齐全部 11 维 JVM 举证件，主口径即取该上限 |
+| 有设备基线推演 | 9.24 | D7→9.0、D8→8.5 的**上界推演，未实测、不采信** |
+| 工程维最低分 | 8.5 | D9（misfire 与遥测） |
+| 全维最低分 | 4.0 | D7 / D8 设备举证硬顶 |
+| **辅口径：证据纪律** | **8.57** | 8.9 封顶未触发；`strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.31 | /86 口径，`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.720 | 18.0 / 25 |
+| 仅声明加权 | 7.44 | 只有契约与 shipped guard |
+| 保守折算 | 3.04 | 骨架下界 |
+
+**裁定**：这是**继板块 13（8.85）、14（8.775）、15（8.36）之后第四个连全证据上限都不足 9.0 的板块**，按用户「无法举证不算达标」要求，`claim_9_pass=false`、`strict_claim_9_pass=false`，登记 `EXCEPTIONS.md` GG 段，不四舍五入、不换口径报达标。硬顶来自 D7 / D8 共 14 权重在无显式时区模型、无设备时区基线时只能取 2.5 / 0.0（上限 4.0），叠加 D9 遥测 10 权重只到 4.0（上限 8.5）。**与板块 15 不同**：本板块硬顶**一半是缺模型**（TZID 与 RRULE 纯 JVM 可补）、**一半是缺举证**（OEM 投递、时区切换广播、Doze 延迟必须真机），是四者中 P0–P1 落地后提升幅度最大的一个，但跨 9.0 同样依赖真机与跨时区回放。`ScheduledScorecard.line()` 同时输出三视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true`，证据纪律封顶 8.9 与 `EVIDENCE_FORM_CEILING_D7_D8_D9` 仍让严格视图保持 false。
+
+### 5. 调研清单逐条结论
+
+P0 三项、P1 两项、P2-2、第十二次零关联字段、三态探针与评分的「本轮落地 / 未做不虚报」逐条对照见 `evals/scheduled-task-acceptance.md` 第 4 节。`CompletionPolicy`（P1-4）、`DurableHandoffSpec`（P2-1）、`AlarmStormGuard`（P2-3）、`ScheduledRunHistoryUi`（P1-3）、P3-1 真机矩阵、P3-2 跨时区 DST 回放、P3-3 契约版本升级**全部未做**，逐条登记 GG 段，不写完成。共同边界：决策层为纯 JVM 举证，**不改生产路径、不引入 WorkManager 或 Android 依赖**；所有 NDJSON 均 `security_boundary:false`，不落任务标签、prompt、preview 或 sessionId 原文。
+
+### 6. 与相邻板块的边界
+
+板块 15（语言）：本板块审计行紧跟其九行之后，顺序即审计顺序，RunErrorKind 文案若需多语言走板块 15 字符串表，不在 contract 里硬编码中文。板块 17（后台服务与通知）拥有 FGS / 通知渠道 / `POST_NOTIFICATIONS` 与四条时钟广播的重挂判定归口，本板块只消费重挂结果；`ScheduledTaskAlarmReceiver` 不 `startForeground`、不建渠道。板块 20 不新增日志 sink；板块 21 不进配置常量；板块 11 负责模型不可用与配额语义；板块 14 负责展示位。板块 15 九行证据约 5051–5064 行、板块 16 接线点约 5070–5094 行、板块 17 契约行约 5098 行，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 18 个板块 16 新增 / 既有 Kotlin 文件未闭合括号 0 |
+| 本地等价复算 | 4 组语料与 6 个评分视图逐项复算通过：回放 51/3/3/0/0、CSV 11 维贡献 8.57/7.44/3.04、设备 9.24、归一化 9.31、能力率 0.72、SLO 0.95/0.02/1000、zone 2190/2190/0、回放暂停实测 3 次（调研设计稿写「恰 2 次」，按实测登记） |
+| 代码提交 `abf8de4ebd6f` 的 `build` | `48983916972` 全绿（unit-tests / assemble / evals / audit / device-smoke 成功，release skipped；此前 48980728463 编译红、48981042965 与 48981812912 单测编译红、48982537279 三条断言红，均由修正轮 1–4 收口） |
+| 文档提交 `build` | BOARD16_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `23afe6864b28`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 72 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机矩阵、Doze 延迟分布、跨时区与 DST 回放、通知渠道联测、平台 API 安装均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` GG 段记录本轮残留；`evals/scheduled-task-acceptance.md` 为验收正文；`docs/scheduled-task.md` 为软件说明。板块 17–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 17。

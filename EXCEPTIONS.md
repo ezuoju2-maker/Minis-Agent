@@ -593,3 +593,22 @@
 | 相邻板块边界 | 只写 2 / 11 / 14 / 16 / 17 / 20 / 21 / 22 的接线关系 | 资源与字面量迁移、AppCompat 回退、图标资源镜像、prompt token 预算、provider 请求结构、配置迁移、日志 sink 均未越界实现 | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 15 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## GG. 板块 16 · 定时任务全量重走（2026-12-12 首次闭环新增）
+
+板块 16 此前有 `board16-1` 25 项契约、3 个 shipped guard / 契约对象与 253 个 scheduled 相关 `@Test`（contract 包 94 个），但无评分器、无验收正文、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**主口径严格全维 8.57、全证据（无设备）上限同为 8.57，低于 9.0；`claim_9_pass=false`、`strict_claim_9_pass=false`**。这是继板块 13、14、15 之后**第四个**连上限都不足 9.0 的板块，按「无法举证不算达标」登记，不换口径报达标。**不存在虚构的「旧 8.xx 分」**；7.44 是按既有契约逐维保守折算的仅声明情景分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器、三情景与三视图复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **全证据上限 8.57 < 9.0**：D7 / D8 共 14 权重在无设备条件下只能取 4.0，D9 遥测 10 权重只到 8.5；全维最低 4.0。归一化对照视图 9.31 标 `renormalised_not_claimed=true`；有设备基线推演 9.24 未实测、不采信，且严格视图仍因 8.9 证据封顶与 `EVIDENCE_FORM_CEILING_D7_D8_D9` 保持 false | 用户「无法举证不算达标」；**与板块 15 不同，硬顶一半是缺模型（TZID/RRULE 纯 JVM 可补）、一半是缺举证** |
+| D6 失败分类与退避 | `ScheduledRunOutcomePolicy` 消费 shipped 阶梯，6 类错误分类、永久类 dead-letter、连续 5 次暂停；40 例故障注入实测 51 次重试、3 次暂停、永久类 0 次重试 | **未安装进 `ScheduledAgentRunner` 回执与 receiver 的 catch**；生产 `markFired(ok=false)` 仍是 Boolean；模型不可用 / 配额耗尽属板块 11 语义，本端不能靠重试解决 | `installed_in_production=false`；调研设计稿「暂停恰 2 次」实测为 3 次，按实测登记 |
+| D7/D8 时区与 RRULE | `ScheduledZonePolicy` 6 时区 × 365 天 = 2190 次 09:00 解析本地恒等、DST gap/overlap 可判定；`RRuleLiteExpander` 子集纯函数、ParseError 是值、12 条规则 × 12 月向量无解析错误 | `ScheduledTask` 0 处 `tzid` / TZID / RRULE；`nextTriggerMs()` 未改；与 RFC 参考向量 100×24 月全量比对、EXDATE、tzdata 版本基线、跨时区实机回放未做 | `installed_in_scheduler=false`；需真机跨时区与 DST 回放 |
+| D9 misfire 与遥测 | `MisfireLedger` 给出 8 字段兼容形状、10 万次模糊帧无负计数；`ScheduleSloProbe` 6 计数器 + 256 桶，100 条事件实测 0.95/0.02/1000 | `ScheduledRun` 仍是四字段，**未接 store / 日志 sink**；`Doze` 延迟仍会被记为按时、合并次数无留痕。`nextTriggerMs()` 的合并行为正确，不改成补跑 | `installed_in_store=false` / `installed_in_log_sink=false`；SLO「按时率」分母依赖真实投递时间 |
+| 契约校准 | `ScheduledContractCalibration` 并列记录 4 项漂移（CLOCK_CHANGE_REARM 的 ACTION_TIME_SET 0 hits / TIMEZONE_CHANGED 只进 sandbox，`EXISTING_SCHEDULED_TESTS=145` vs 实测 253，ChatViewModel 注释漏两行，PERSISTENCE residual 同类漂移），`staleEvidenceGuard()` 当前 false 如实登记 | 既有 `board16-1` 版本字符串与 25 行**字节不变**；`ScheduledTaskSurfaceWiringTest` 钉住文案，改文案需同步改已验证测试 | **记录而非重写**，沿用板块 9–15 惯例 |
+| 第十二次「零关联字段」 | `ScheduledAuditBridge` 委托板块 15→14→13→12→11→10→6，不造第十二个桥；8 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 | **既有 scheduled 证据行尚未收口到唯一桥接入口**，仍各自写 NDJSON / `android.util.Log`；`wide 28 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘 | 沿用前序板块桥接例外 |
+| 三态探针与默认关闭 | 24 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零闹钟 arm + enabled 对照 | 无 API 34/33/31/28 与国产 ROM 真机矩阵、无 Doze 深睡延迟分布、无设备指纹、`MEASURED@DEVICE` 为 0；未在本地实跑 Gradle（253 个既有 `@Test` 只确认源码与实现同构） | `NO_DEVICE_EVIDENCE`；D2/D3/D7 上调必须有 `MEASURED/DEVICE` 证据 |
+| 未实现的改进项 | 全部列入「未做、不虚报」边界，不留空壳接口 | `CompletionPolicy`（P1-4）、`DurableHandoffSpec`（P2-1）、`AlarmStormGuard`（P2-3）、`ScheduledRunHistoryUi`（P1-3）、P3-1 真机矩阵、P3-2 跨时区 DST 回放、P3-3 契约版本升级 | 归各自板块与设备侧协作，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 11 / 14 / 15 / 17 / 20 / 21 的接线关系 | FGS / 通知渠道 / `POST_NOTIFICATIONS` / 四条时钟广播重挂判定归板块 17；配置常量归 21；模型不可用与配额归 11；展示位归 14；日志 sink 归 20；RunErrorKind 多语言文案走 15 字符串表。均未越界实现 | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 16 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
