@@ -761,11 +761,25 @@ object QoderApi : BuiltInPlatformApi {
         return null
     }
 
-    private fun chatToken(account: BuiltInAccount): String {
+    /**
+     * Board 12: the old `chatToken()` silently fell back to the device token
+     * when the job-token exchange failed, so "login succeeded but the model
+     * is unavailable" had no diagnostic signal. The token value stays out of
+     * every log; only the source label is emitted.
+     */
+    internal fun chatTokenWithSource(account: BuiltInAccount): Pair<String, String> {
         val deviceToken = account.accessToken.orEmpty()
         val jt = runCatching { exchangeJobToken(account) }.getOrNull()
-        return jt?.securityOauthToken?.ifBlank { deviceToken } ?: deviceToken
+        val job = jt?.securityOauthToken?.takeIf { it.isNotBlank() }
+        return when {
+            job != null -> job to "job_token"
+            deviceToken.isNotBlank() -> deviceToken to "device_token_fallback"
+            else -> "" to "missing"
+        }
     }
+
+    private fun chatToken(account: BuiltInAccount): String =
+        chatTokenWithSource(account).first
 
     internal data class QoderChatMessage(val role: String, val text: String, val images: List<String> = emptyList())
 
@@ -1081,7 +1095,8 @@ object QoderApi : BuiltInPlatformApi {
                             contextWindow: Int? = null): Flow<QoderChatDelta> = channelFlow {
         val uid = resolveUid(account)
         if (uid.isBlank()) throw QoderChatException("无法获取账号 uid，无法进行对话")
-        val token = withContext(Dispatchers.IO) { chatToken(account) }
+        val (token, tokenSource) = withContext(Dispatchers.IO) { chatTokenWithSource(account) }
+        Log.i(TAG, "{\"event\":\"qoder-chat-token\",\"source\":\"$tokenSource\"}")
         if (token.isBlank()) throw QoderChatException("账号缺少对话凭据，请重新登录 Qoder")
         val mid = account.extra["machineId"].orEmpty().ifBlank { randId() }
         val gateway = gatewayBase(account.region).removeSuffix("/qsvr")

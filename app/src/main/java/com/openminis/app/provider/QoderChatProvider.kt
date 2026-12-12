@@ -23,6 +23,14 @@ internal class QoderChatProvider(
     override val defaultMaxOutputTokens: Int = 32_000
     override var netTag: String? = null
 
+    // Board 12: board 11's CredentialInvalidated(ref) contract needs a stable
+    // credential fingerprint on every provider. Qoder was the one built-in
+    // adapter that never supplied one, so a 401 could not be attributed back
+    // to this account/key by the model-access pool and degradation plan.
+    @Volatile
+    private var cachedCredentialRef: String? = null
+    override val credentialRef: String? get() = cachedCredentialRef
+
     private fun toQoderMessages(
         messages: List<LLMMessage>,
         systemPrompt: String?,
@@ -89,6 +97,8 @@ internal class QoderChatProvider(
     ): Flow<LLMStreamChunk> = flow {
         emit(LLMStreamChunk.Started)
         val account = accountOrThrow()
+        cachedCredentialRef = com.openminis.app.account.contract.AccountCredentialBridge
+            .credentialRef(account.accessToken.orEmpty())
         val qMessages = toQoderMessages(messages, null, imageParts)
         val toolsJson = if (tools.isEmpty()) null else org.json.JSONArray().apply {
             tools.forEach { put(it.toOpenAIJson()) }

@@ -7136,6 +7136,20 @@ class ChatViewModel(
         AppLogger.info(TAG, com.openminis.app.provider.contract.ProviderCapabilityProbe.line())
         AppLogger.info(TAG, com.openminis.app.provider.contract.ProviderAuditBridge.line())
         AppLogger.info(TAG, com.openminis.app.provider.contract.ModelAccessScorecard.line())
+        // Board 12 full rewalk: browser-authorisation callback guard (incl.
+        // RFC 9207 issuer binding), the four board-11 credential contracts
+        // actually implemented, device-flow polling evidence, the nine-OAuth
+        // residue audit (zero deletions), a globally verified platform
+        // catalogue, the eighth zero-correlation-field bridge, a three-state
+        // probe and a recomputable 11-dimension scorecard.
+        AppLogger.info(TAG, com.openminis.app.account.contract.AuthorizationCallbackGuard.line())
+        AppLogger.info(TAG, com.openminis.app.account.contract.AccountCredentialBridge.line())
+        AppLogger.info(TAG, com.openminis.app.account.contract.DeviceFlowPollingEvidence.line())
+        AppLogger.info(TAG, com.openminis.app.account.contract.OAuthResidueAudit.line())
+        AppLogger.info(TAG, com.openminis.app.account.contract.AuthorizedPlatformCatalog.line())
+        AppLogger.info(TAG, com.openminis.app.account.contract.AccountAuditBridge.line())
+        AppLogger.info(TAG, com.openminis.app.account.contract.AccountCapabilityProbe.line())
+        AppLogger.info(TAG, com.openminis.app.account.contract.AccountScorecard.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {

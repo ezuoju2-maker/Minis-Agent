@@ -98,6 +98,7 @@ object CloudflareDeviceFlow {
             "slow_down" -> PollResult.SlowDown
             "access_denied" -> PollResult.Failed("已在 Cloudflare 上拒绝授权")
             "expired_token" -> PollResult.Failed("验证码已过期，重新发起")
+            "device_flow_disabled" -> PollResult.Failed("该客户端未开启 Device Flow / device flow is disabled")
             "invalid_scope" -> PollResult.Failed("scope 不被该客户端允许")
             "invalid_client", "unauthorized_client" -> PollResult.Failed("客户端标识无效")
             "invalid_grant" -> PollResult.Failed("device_code 已被使用或失效，重新发起")

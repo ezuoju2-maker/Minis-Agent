@@ -83,6 +83,8 @@ object GitHubDeviceFlow {
                 PollResult.Failed("该 OAuth App 未开启 Device Flow / device flow is disabled for this client id")
             "incorrect_client_credentials" ->
                 PollResult.Failed("client id 无效 / invalid client id")
+            "incorrect_device_code" ->
+                PollResult.Failed("device_code 无效或已被使用，重新发起 / invalid device code")
             "unsupported_grant_type" ->
                 PollResult.Failed("token 端点不接受 device flow / grant type rejected")
             else -> PollResult.Failed(description)
