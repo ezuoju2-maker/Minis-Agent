@@ -90,7 +90,7 @@
 | 修正轮 2 `0ae906b1b9b2` 的 `build` | `48963802155` failure：编译过，5 处测试断言口径错误 |
 | 修正轮 3 `e2170e598926` 的 `build` | `48965113842` failure：仅剩 1 处板块 12 位置假设错误的接线断言 |
 | 修正轮 4 `a1fa6181a602` 的 `build` | `48966006946` **success**：assemble / 全量 unit-tests（含 98 例新增）/ evals / audit / device-smoke 全绿，guest / protocol / gitleaks 全绿 |
-| 文档回填提交 `build` | BOARD13_DOC_BUILD |
+| 文档回填提交 `4e2036c90bff` 的 `build` | `48967183600` **success**（纯文档提交，六个作业全绿） |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 98 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。
 

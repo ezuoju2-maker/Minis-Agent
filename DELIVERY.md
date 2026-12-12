@@ -2174,7 +2174,7 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 | 修正轮 2 `0ae906b1b9b2` 的 `build` | `48963802155` → **failure**：编译已过，5 处**测试断言口径错误**——校准门禁数误写 5（实为 4 映射 + 1 新增）、板块 14 锚点误命中更早同名调用、探针行缺 `security_boundary`；`evals` / `audit` / `assemble` / `device-smoke` 全 success |
 | 修正轮 3 `e2170e598926` 的 `build` | `48965113842` → **failure**：仅剩 1 处接线断言——核实板块 12 八行证据块位于约 7168 行，板块 13 十行紧随约 4990 行的 `SessionSurfaceContract.line(`，「在板块 12 之后」假设不成立；`evals` / `audit` / `assemble` / `device-smoke` 全 success |
 | 修正轮 4 `a1fa6181a602` 的 `build` | `48966006946` → **success**：`assemble` / 全量 `unit-tests`（含 **98 例新增**）/ `evals` / `audit` / `device-smoke` 全通过，`release` tag-only 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success。生产代码未变，仅改 1 处测试锚点与 4 处文档表述 |
-| 文档回填提交 `build` | BOARD13_DOC_BUILD |
+| 文档回填提交 `4e2036c90bff` 的 `build` | `48967183600` → **success**（纯文档提交不改变被测 Kotlin 源码，`assemble` / 全量 `unit-tests` / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success） |
 | 每次提交前 `main` 头核对 | 代码提交前 `fad3e3795fa6`、修正轮 1 前 `7607fbb1a686`、修正轮 2 前 `1b7b7b0ba4c7`、修正轮 3 前 `0ae906b1b9b2`、修正轮 4 前 `e2170e598926`，无并行新提交 |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 98 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机断电 / Doze / 进程死亡回放、Room instrumented 迁移测试、v15 迁移、DAO rewire、框架 WAL 启用、JSONL 原子 rollover、前缀分叉复制、保留策略执行、多端同步平面均未做，不写通过。
