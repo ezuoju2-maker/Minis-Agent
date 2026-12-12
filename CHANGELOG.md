@@ -19,7 +19,7 @@ versions are `versionCode` (the number `Settings → About` shows) plus a readab
 - **结构判断（不做大拆）**：8 个 manager 是 ProviderType 纵切、`TokenRefreshCoordinator` / `QuotaScopeGuard` 横切、`github/` / `cloudflare/` 连接器、`account/contract/` 契约，**不是重复分层**（避免板块 9/10/11 同类误读）；只新增薄防护层 + 契约实现，不动已验证的多厂商分派 / 加密 / 日志 / 备份路径。
 - **测试**：新增 76 例（语料 9 / 凭据 10 / 轮询 8 / 残留 7 / 目录 7 / 桥接 9 / 探针 7 / 评分 9 / 源码接线锁定 10），含 1,000 例畸形回调、1,000 例轮询序列、8 线程并发、1,000 行链反查、1 万 tick 零副作用、恒真式与 mutation 变红。
 - **闭环**：新建 `docs/research/account-quota-2026-12-full-recheck.md`、`evals/account-quota-acceptance.md`、`docs/account-quota.md`；`DELIVERY.md` 增板块 12 首次闭环六步简报、`EXCEPTIONS.md` 增 CC 段。
-- **验证**：代码提交 `a750d6b8bce0` 的 `build` `48956014911` 因两处测试断言写错（仅 `unit-tests`）failure；修正轮 `21bc06d32f79` 的 `build` `48957197765` **success**（`assemble` / 全量 `unit-tests` 含 76 例新增 / `evals` / `audit` / `device-smoke` 全绿）；文档提交的 `build` 结论见 `DELIVERY.md` 板块 12 简报。本地四个静态门禁全过、括号词法扫描 24 文件全 0、新增 8 个生产文件注释深度全 0、RFC 7636 官方测试向量与五情景数值复刻一致。真机时序、三家真实账号回放、Qoder 平台侧排除、OpenRouter 真实一键登录与 6 项 ABSENT 契约均未做，不写通过。
+- **验证**：代码提交 `a750d6b8bce0` 的 `build` `48956014911` 因两处测试断言写错（仅 `unit-tests`）failure；修正轮 `21bc06d32f79` 的 `build` `48957197765` **success**（`assemble` / 全量 `unit-tests` 含 76 例新增 / `evals` / `audit` / `device-smoke` 全绿）；文档提交 `7737ada69f1c` 的 `build` `48958423580` **success**（纯文档提交，全绿）。本地四个静态门禁全过、括号词法扫描 24 文件全 0、新增 8 个生产文件注释深度全 0、RFC 7636 官方测试向量与五情景数值复刻一致。真机时序、三家真实账号回放、Qoder 平台侧排除、OpenRouter 真实一键登录与 6 项 ABSENT 契约均未做，不写通过。
 
 ## Unreleased (board 11 · full rewalk 2026-12-12)
 

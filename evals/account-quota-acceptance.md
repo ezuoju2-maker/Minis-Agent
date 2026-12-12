@@ -25,7 +25,7 @@
 |---|---|
 | 代码提交 `a750d6b8bce0` build | `48956014911` → failure：两处测试断言写错（`authPath` 语义、Kotlin 转义引号），仅 `unit-tests` 失败；`assemble` / `evals` / `audit` / `device-smoke` 全 success |
 | 修正轮 `21bc06d32f79` build | `48957197765` → **success**：`assemble` / 全量 `unit-tests`（含 76 例新增）/ `evals` / `audit` / `device-smoke` 全绿，`release` tag-only 跳过 |
-| 文档提交 build | BOARD12_DOC_CI_PLACEHOLDER |
+| 文档提交 `7737ada69f1c` build | `48958423580` → **success**（全量 `unit-tests` / `evals` / `assemble` / `audit` / `device-smoke` 全绿，`release` 跳过） |
 
 ## 11 维评分
 

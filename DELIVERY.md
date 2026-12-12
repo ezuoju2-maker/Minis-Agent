@@ -2080,7 +2080,7 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 | 本机纯 JVM 复刻 | RFC 7636 官方测试向量一致；五情景数值一致；语料 200 例 accept 29 / reject 171 / mismatch 0 |
 | 提交 `a750d6b8bce0` 的 `build` | `48956014911` → **failure**：`AuthorizedPlatformCatalogTest` 误把 `authPath`（授权方式描述）当成官方 URL、`Board12FullRewalkWiringTest` 断言未考虑 Kotlin 源码里 NDJSON 引号带反斜杠转义，仅 `unit-tests` 失败 2 例；`assemble` / `evals` / `audit` / `device-smoke` / `guest` / `protocol` / `gitleaks` 全 success，`release` 跳过；同提交 `secret-scan` / `web-toolchain` / `mcp-protocol` 全 success |
 | 修正轮 1 `21bc06d32f79` 的 `build` | `48957197765` → **success**：`assemble` / 全量 `unit-tests`（含 76 例新增）/ `evals` / `audit` / `device-smoke` 全通过，`release` tag-only 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success。生产代码未变，仅修两处测试断言 |
-| 文档提交 `build` | BOARD12_DOC_CI_PLACEHOLDER |
+| 文档提交 `7737ada69f1c` 的 `build` | `48958423580` → **success**（纯文档提交不改变被测 Kotlin 源码，`assemble` / 全量 `unit-tests` / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success） |
 | 每次提交前 `main` 头核对 | 代码提交前 `a75bd80f7a21`，无并行新提交 |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 76 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机轨迹、三家真实账号回放、Qoder 平台侧排除、OpenRouter 真实一键登录、其余 ABSENT 项均未跑，不写通过。
