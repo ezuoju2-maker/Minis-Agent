@@ -612,3 +612,22 @@
 | 相邻板块边界 | 只写 11 / 14 / 15 / 17 / 20 / 21 的接线关系 | FGS / 通知渠道 / `POST_NOTIFICATIONS` / 四条时钟广播重挂判定归板块 17；配置常量归 21；模型不可用与配额归 11；展示位归 14；日志 sink 归 20；RunErrorKind 多语言文案走 15 字符串表。均未越界实现 | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 16 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## HH. 板块 17 · 后台服务与通知全量重走（2026-12-12 首次闭环新增）
+
+板块 17 此前有 `board17-1` 26 项契约、4 个 shipped 对象与 290 个 service 包 `@Test`（service+notification 共 308 个），但无评分器、无验收正文、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**主口径严格全维加权原始 8.95；`CAP_NO_EVIDENCE=8.9` 已触发，对外可声明分 8.90 < 9.0；`claim_9_pass=false`、`strict_claim_9_pass=false`**。这是继板块 13、14、15、16 之后**第五个**同类板块，按「无法举证不算达标」登记，不换口径报达标。**不存在虚构的「旧 8.xx 分」**；8.12 是按既有契约逐维保守折算的仅声明情景分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器、三情景与全视图复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **可声明 8.90 < 9.0**：D8（6 权重）无 durable 执行体、D9（6 权重）无 SLO 分母；全维最低 4.0、现状最低 1.0。`CAP_NO_EVIDENCE=8.9` 已触发（板块 16 未触发）；归一化对照 9.27 标 `renormalised_not_claimed=true`；有设备基线推演 9.39 未实测、不采信 | 用户「无法举证不算达标」；**与 13–16 不同，本板块主体实现最完整，被两块未建能力按权重拖住** |
+| D8 durable 执行体 | `HandoffExecutionPlan` 纯 JVM 的 owner 选择策略，1,000 次模糊组合无双执行体、无 FGS 当定时器；契约 `WORKMANAGER_EXPEDITED_ALTERNATIVE` ABSENT 行与板块 16 `DurableHandoffSpec` 边界模型俱在 | `androidx.work` / Expedited / `setForeground` 在 `app/src/main` 零命中；**8s handoff 之后无 durable 恢复**；`AgentSyncWorker`、Gradle 依赖、FGS verdict 升级为执行 Owner 选择均未做 | `workmanager_dependency=false`、`installed_in_runtime=false`；无设备封 4.0，主口径不涨 |
+| D9 遥测与 SLO | `FgsStartDecisionLedger` 256 环形缓冲 + 窗口聚合、`ClockRearmLedger` 20 条分类、`ServiceScorecard` 全视图；主循环 4 行 shipped NDJSON + FGS diag 行已在 | 无「按时起前台率、启动拒绝率、超时率、通知被屏蔽率」的分母与窗口聚合；`installed_in_service=false` / `installed_in_receiver=false`；SLO 真实性依赖设备投递时间 | SOFT；补齐纯 JVM 采集结构后仍受 `CAP_NO_EVIDENCE` 约束 |
+| 契约校准 | `ServiceContractCalibration` 并列记录 4 项漂移：`EXISTING_SERVICE_TESTS=342` 与实测 308（delta 34）、`NOTIFICATION_CAPABILITY_STATE` evidence 重复 342、docs「342 / 37 文件」口径失真、`FGS_LIFECYCLE_STOP` 漏记 durable 缺口；`contractSelfConsistent()` 可机算、`staleConstantGuard()` 当前 false 如实登记 | 既有 `board17-1` 版本串与 26 行**字节不变**；`ForegroundServiceSurfaceWiringTest` 钉住 342 字面量；调研 P0-1 建议改常量与断言，本轮按板块 9–16 惯例改为**记录而非重写**（取舍如实登记） | **记录而非重写** |
+| 通知安全与渠道 | `FgsNotificationSafetyPolicy` 32 条真值表、`NotificationChannelRegistry` 12 项与不可降级判定、`ServiceTestInventory` 离线清单 | 8 个 notifier 的 `areNotificationsEnabled()` 分支、Android 侧唯一渠道创建口、渠道版本迁移、block-state 监听、7/8 notifier 的 `VISIBILITY_PRIVATE` 均未接/未设 | `installed_in_notifiers=false` / `installed_in_app=false` / `installed_in_build=false` |
+| 第十三次「零关联字段」 | `ServiceAuditBridge` 委托板块 16→15→14→13→12→11→10→6，不造第十三个桥；9 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 | **既有 service/notification 证据行尚未收口到唯一桥接入口**，仍各自写 NDJSON / `android.util.Log`；`wide 28 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘 | 沿用前序板块桥接例外 |
+| 三态探针与默认关闭 | 24 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零 FGS 启动 + enabled 对照 | 无 Pixel API 34/35/36 与国产 ROM 真机矩阵、无 Doze 下 FGS 网络挂起分布、无设备指纹、`MEASURED@DEVICE` 为 0；未在本地实跑 Gradle（290 个既有 `@Test` 只确认源码与实现同构） | `NO_DEVICE_EVIDENCE`；上调必须有 `MEASURED/DEVICE` 证据 |
+| 未实现的改进项 | 全部列入「未做、不虚报」边界，不留空壳接口 | `FgsTaskManagerStopPolicy`（P2-2）、P3-1 真机矩阵、P3-2 Play specialUse 材料、`goAsync()` 接线、block-state 监听、FSI 路径、LOCKED_BOOT/NFC/Companion、具名 `MissingForegroundServiceTypeException` 捕获 | 归各自板块与设备侧协作，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 16 / 18 / 20 / 21 / 4 / 14 / 15 的接线关系 | 四条时钟/语言广播的豁免与重挂判定归 17，重排执行归 16；渠道创建归 17、18 只复用；日志 sink 归 20；配置常量归 21；模型语义归 11；展示位归 14；多语言文案归 15。均未越界实现 | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 17 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。

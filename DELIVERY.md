@@ -2445,3 +2445,95 @@ P0 三项、P1 两项、P2-2、第十二次零关联字段、三态探针与评�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 72 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机矩阵、Doze 延迟分布、跨时区与 DST 回放、通知渠道联测、平台 API 安装均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` GG 段记录本轮残留；`evals/scheduled-task-acceptance.md` 为验收正文；`docs/scheduled-task.md` 为软件说明。板块 17–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 17。
+
+
+## 板块 17 · 后台服务与通知（全量重走，2026-12-12；首次闭环）
+
+板块 16 闭环后 `main` 为 `aa5b8c2ec90e`（最终回填修订，build `48986277943` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board17-1` 26 项契约、4 个 shipped 对象与 290 个 service 包 `@Test`（service+notification 共 308 个），但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 17，未改板块 18–24 代码。完整调研报告见交付物与 `docs/research/background-service-2026-12-full-recheck.md`，验收正文见 `evals/background-service-acceptance.md`。
+
+### 1. 深度调研要点
+
+独立调研 Android FGS 启动与类型（API 26→35）、通知渠道 / `POST_NOTIFICATIONS` / 锁屏隐私、PendingIntent 与点击回栈、停服与通知残留、WorkManager 与加急工作、Doze / OEM / Play specialUse、四条时钟与语言广播重挂判定、竞品与反面案例，A/A-/B/C 分级引用清单与八章正文见交付报告。
+
+**结构判断：不做大拆，做接缝补装 + 契约校准。** 3 个 FGS（Agent=specialUse 带 subtype、Backup/OAuthWait=dataSync）类型声明、API 34 typed `startForeground`、API 31 启动拒绝捕获、API 35 `onTimeout(Int,Int)` 与 6 小时 dataSync 上限、`STOP_FOREGROUND_REMOVE` 全部源码级落地并有 FGS 竞态测试钉住，属官方推荐路径。真实缺口集中在两块未建能力：8s handoff 之后无 durable 执行体（`androidx.work`/Expedited/`setForeground` 在 `app/src/main` 零命中），以及 FGS/通知无按时率、启动拒绝率、通知被屏蔽率的分母与窗口聚合。
+
+**所有权已写死**：四条时钟/语言广播的「是否豁免、是否重挂、是否提前 return」判定归板块 17（Manifest + `AlarmReceiver` + `SystemBroadcastRecoveryGuard` 已真接，板块 16 的 `clock_change_rearm_gap` 源码级关闭）；重排执行归 16；执行体状态归 17 的 FGS +（未来）WorkManager；渠道创建归 17，18 只复用。所谓「FGS + OneTimeWorkRequest 承载 8s handoff 后状态」经核为**接口设想**，报告未写成已实现。
+
+**契约实测属实（可复算，非照抄）**：`POLICY_VERSION="board17-1"`、枚举 26 项与 GAPS 26 行同名同序、18 PROVIDED / 2 PARTIAL / 6 ABSENT、48 门禁无重复，主循环「26-capability」注释成立。计数按 `GapFact(` 切段（正则用 `[A-Z0-9_]+` 避免 ANDROID15 假错位）。唯一失真：`EXISTING_SERVICE_TESTS=342` 无法复现——service 包 26 文件 290 个 `@Test`，service+notification 29 文件 308 个，再加 userask(24)+config(5) 也仅 337，属审计常量漂移、非功能缺陷；另有 evidence 重复 342、docs「37 文件」口径失真与 `FGS_LIFECYCLE_STOP` 漏记 durable 缺口，共 4 项并列记录、不改写 shipped 契约。
+
+### 2. 现状清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `ForegroundServiceSurfaceContract`（`board17-1`）26 项 = 18 / 2 / 6，`requiredGates()` 48 条，`EXISTING_SERVICE_TESTS=342` 为过期叙述 |
+| shipped 对象 | `ForegroundServiceStartPolicy`（14 类豁免、31/34/35 边界、typed 三分支）、`NotificationCapabilityGuard`（READY/DEGRADED/BLOCKED、9 项 gap）、`SystemBroadcastRecoveryGuard`（四广播 verdict 与提前 return）、契约 `line()` |
+| 真接线 | 3 个 FGS 的 Manifest 类型声明、API 34 typed `startForeground`、API 31 拒绝捕获、API 35 `onTimeout` 与未捕获兜底、`STOP_FOREGROUND_REMOVE`、8 notifier 渠道与 POST 前置检查、`FLAG_IMMUTABLE` 直启 Activity、四广播 Manifest+Receiver+Guard 三处闭环 |
+| 平台 API | `androidx.work` / Expedited / `setForeground` / `MissingForegroundServiceTypeException` / FSI 声明 / block-state 广播在 `app/src/main` 零命中（均为合理边界或未建模项） |
+| 主循环 | `ChatViewModel.kt` 板块 17 段共 4 行（surface contract、notification capability、start policy、recovery guard），紧跟板块 16 九行之后、板块 18 之前；此外无板块 17 运行期证据 |
+| 测试 | 290 个 service 包 `@Test`（契约 101 个）、service+notification 共 308 个，源码齐备、断言与实现同语义；本轮未在本地执行 Gradle |
+
+### 3. 改动清单
+
+| 文件 | 内容 |
+|---|---|
+| `service/contract/ServiceTestInventory.kt`（新增，纯 JVM） | P0-1 证据：离线清单（5 项）、`verify()` 返回 MATCH/DRIFT/UNVERIFIABLE，实测 `verify(342,308)=DRIFT(34)`、`verify(308,308)=MATCH`、清单不完整返回 UNVERIFIABLE；三档口径 290/308/337 全在，`manifestTotal()=308`；`shipped_contract_rewritten=false` |
+| `service/contract/FgsNotificationSafetyPolicy.kt`（新增，纯 JVM） | P0-2：BLOCKED→SKIP、DEGRADED+用户内容→`POST_PRIVATE_ONLY`、READY+FGS→ongoing、未知渠道→`unknown-channel`；8 notifier × 4 风险态 = 32 条真值表全覆盖、0 条内容泄漏；`installed_in_notifiers=false` |
+| `service/contract/ServiceContractCalibration.kt`（新增，纯 JVM） | P0-3 证据：4 项漂移并列记录，`contractSelfConsistent()` 与 `staleConstantGuard()` 可机算（当前 false 如实登记），`shipped_contract_rewritten=false` |
+| `service/contract/FgsStartDecisionLedger.kt`（新增，纯 JVM） | P1-1：256 环形缓冲 + 60s 窗口聚合，拒绝/超时/平台拒绝/BLOCKED_BY_TYPE 分类；300 次记录保持 256、startId 去重、8 线程 × 1000 次并发无负数；12 事件参考窗口 deferRatio 0.833；`installed_in_service=false` |
+| `service/contract/ClockRearmLedger.kt`（新增，纯 JVM） | P1-2：ON_TIME/SLOW/OVER_BUDGET/FAILED/DROPPED 五档，verdict 与执行结果分离；4 广播 × 5 耗时档 = 20 条真值表、1,000 次重挂无重复 alarmId、8s `goAsync()` 预算建议；`installed_in_receiver=false` |
+| `service/contract/NotificationChannelRegistry.kt`（新增，纯 JVM） | P1-3：12 条注册项 ID 唯一，`plan()` 产出 CREATE/KEEP/DELETE_OBSOLETE/CANNOT_DOWNGRADE_IMPORTANCE，重要性只能升高或跳设置页，`data_sync` 复用；`installed_in_app=false` |
+| `service/contract/HandoffExecutionPlan.kt`（新增，纯 JVM） | P2-1：`ExecutionOwner{FGS,WORKER,NONE}` 与 CONTINUE_FGS/ENQUEUE_ONETIME/DEFER_TO_ALARM，短任务加急、长任务 foreground Worker、dataSync 预算低交板块 16 重排；1,000 次模糊组合无双执行体、无 FGS 当定时器；`workmanager_dependency=false`、`installed_in_runtime=false` |
+| `service/contract/ServiceAuditBridge.kt`（新增，纯 JVM） | **第十三次零关联字段**：委托板块 16→15→14→13→12→11→10→6，不造第十三个桥；9 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 |
+| `service/contract/ServiceCapabilityProbe.kt`（新增，纯 JVM） | 24 项三态事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零 FGS 启动 + enabled 对照 |
+| `service/contract/ServiceScorecard.kt`（新增，纯 JVM） | 11 维加权（合计 100 / 工程 10 维 / D8 为唯一结构性硬顶），复用板块 5 常量，`8.95 / 8.90 / 8.12 / 3.67 / 9.39 / 9.27 / 0.731` 可复算，双 claim 均 false、`platform_hard_ceiling=true` |
+| `ui/chat/ChatViewModel.kt` | 主循环在板块 17 四行之后、板块 18 `BackupSurfaceContract.line(...)` 之前输出十行新证据，既有行未改 |
+| 3 个测试文件（新增 **75 例**） | 决策层 48、可观测性与评分 21、源码接线锁定 6 |
+
+**未改**：既有 26 行契约、4 个 shipped 对象、`AlarmReceiver` / Manifest / FGS 运行时 / 8 个 notifier、`ConfigBuiltins` 与板块 6–16 全部接线。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/background-service-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 3 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| **主口径：含全部 11 维严格加权（原始）** | **8.95** | 11 维全有可复跑举证件，不归一化 |
+| **证据纪律封顶后可声明分** | **8.90** | **< 9.0，未达标**；`MEASURED@DEVICE=0`，`CAP_NO_EVIDENCE=8.9` 已触发 |
+| 全证据（无设备）上限 | 8.95 原始 / 8.90 封顶 | 本轮已补齐全部 11 维 JVM 举证件 |
+| 有设备基线推演 | 9.39 | D4/D6/D7→9.5、D8/D9→8.5、D10/D11→9.0 的**上界推演，未实测、不采信** |
+| 工程维最低分 | 8.0 | D9（FGS/通知遥测与 SLO） |
+| 全维最低分 | 4.0（证据视图）/ 1.0（现状） | D8 结构性硬顶 |
+| **辅口径：证据纪律** | **8.90** | `strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.27 | /94 口径，`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.731 | 19.0 / 26 |
+| 仅声明加权 | 8.12 | 只有契约与 shipped 对象 |
+| 保守折算 | 3.67 | 骨架下界 |
+
+**裁定**：这是**继板块 13（8.85）、14（8.775）、15（8.36）、16（8.57）之后第五个同类板块**，按用户「无法举证不算达标」要求，`claim_9_pass=false`、`strict_claim_9_pass=false`，登记 `EXCEPTIONS.md` HH 段，不四舍五入、不换口径报达标。硬顶来自 D8（6 权重，WorkManager/durable 执行体 0 实现）与 D9（6 权重，无 SLO 分母），非 FGS/通知主体缺陷；FGS/通知主体 D1–D7 共 78 权重源码级落地，其中 D1/D5 可满分举证。**与 13–16 不同**：本板块是五个低分板块里「主体实现最完整、被两块未建能力按权重拖住」的一个；比 16 更接近 9.0（8.95 原始），却因 `CAP_NO_EVIDENCE` 封顶实际可声明只有 8.90。把 D8/D9 建成（纯 JVM 策略 + 设备长时回放）后全证据可达 9.39 量级，但本轮不预设达标。`ServiceScorecard.line()` 同时输出全视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true`，证据纪律封顶 8.9 与 `EVIDENCE_FORM_CEILING_D8_D9` 仍让严格视图保持 false。
+
+### 5. 调研清单逐条结论
+
+P0 三项、P1 三项、P2-1、第十三次零关联字段、三态探针与评分的「本轮落地 / 未做不虚报」逐条对照见 `evals/background-service-acceptance.md` 第 4 节。**与调研建议的取舍如实登记**：调研 P0-1 建议把 `EXISTING_SERVICE_TESTS` 改为 `expectedServiceTests()` 并改 WiringTest 断言，但 `ForegroundServiceSurfaceWiringTest` 钉住 342 字面量，按板块 9–16 一贯惯例改为「并列记录、不改写 shipped 契约」。`FgsTaskManagerStopPolicy`（P2-2）、P3-1 真机矩阵、P3-2 Play specialUse 材料、block-state 监听、FSI 路径、LOCKED_BOOT/NFC/Companion、具名 MissingType 捕获、Gradle 本地实跑**全部未做**，逐条登记 HH 段，不写完成。共同边界：决策层为纯 JVM 举证，**不改生产路径、不引入 WorkManager 或 Android 依赖**；所有 NDJSON 均 `security_boundary:false`，不落通知内容、任务标签、prompt、preview 或 sessionId 原文。
+
+### 6. 与相邻板块的边界
+
+板块 16（定时任务）：四条时钟/语言广播的判定归本板块，重排执行归 16，16 只消费重挂结果；8s handoff 之后的执行体状态归本板块的 FGS +（未来）WorkManager，本轮只定策略不实现。板块 18（备份与迁移）复用渠道、不新建；板块 20（诊断与可观测性）不新增日志 sink；板块 21（配置）不进配置常量；板块 11 负责模型语义；板块 14 负责展示位；板块 15 负责多语言文案；板块 4 的安全边界纪律沿用。板块 16 九行证据约 5085–5093 行、板块 17 shipped 四行约 5101–5116 行、十行新证据紧随其后、板块 18 契约行在其后，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 21 个板块 17 新增 / 既有 Kotlin 文件未闭合括号 0 |
+| 本地等价复算 | CSV 13 列固定表头、11 维贡献逐行 `权重 × 维分 / 100` 复算一致（8.95/8.12/3.67/9.39）；评分 8.95 原始、8.90 封顶、9.266 归一化、0.731 达成率；32 条通知真值表、20 条重挂真值表、12 事件启动窗口 deferRatio 0.833、256 环形缓冲、1,000 次重挂/模糊回放与 1 万 tick 零副作用均与实现同语义 |
+| 代码提交 `build` | `48991092474` 全绿（代码提交 `ae2eecc9c045` 的 `48989104171` 单测编译红、修正轮 1 `30d4d549ed22` 的 `48990002463` 单条断言红，均由修正轮 2 `9f13c24be8c9` 收口） |
+| 文档提交 `build` | BOARD17_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `aa5b8c2ec90e`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 75 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机矩阵、Doze 延迟分布、Play specialUse 审核、平台 API 安装均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` HH 段记录本轮残留；`evals/background-service-acceptance.md` 为验收正文；`docs/background-service.md` 为软件说明。板块 18–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 18。

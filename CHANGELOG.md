@@ -3,6 +3,21 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 17 · background service and notification full rewalk 2026-12-12)
+
+- **首次为板块 17 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board17-1` 26 项契约（18 PROVIDED / 2 PARTIAL / 6 ABSENT）、48 门禁、4 个 shipped 对象与 290 个 service 包 `@Test`（service+notification 共 308 个）（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；8.12 是按既有契约逐维保守折算的仅声明情景分。
+- **如实未达标**：11 维加权主口径 **8.95 原始分**，`CAP_NO_EVIDENCE=8.9` 已触发，**对外可声明 8.90 < 9.0**；`claim_9_pass=false`、`strict_claim_9_pass=false`、`platform_hard_ceiling=true`、`no_device_ceiling=true`。这是**继板块 13、14、15、16 之后第五个**同类板块，登记 `EXCEPTIONS.md` HH 段。硬顶来自 D8（6 权重，WorkManager/durable 执行体 0 实现）与 D9（6 权重，无 SLO 分母），**非 FGS/通知主体缺陷**：FGS/通知主体 D1–D7 共 78 权重源码级落地，D1/D5 可满分举证。与 13–16 不同，本板块是五个低分板块里「主体实现最完整、被两块未建能力按权重拖住」的一个；有设备基线推演 9.39 未实测不采信，归一化对照 9.27 标 `renormalised_not_claimed=true`。能力达成率 0.731、仅声明 8.12、保守折算 3.67 全部可复算。
+- **独立深度调研**：Android FGS 启动与类型（API 26→35）、通知渠道 / `POST_NOTIFICATIONS` / 锁屏隐私、PendingIntent 与点击回栈、停服与通知残留、WorkManager 与加急工作、Doze / OEM / Play specialUse、四条时钟与语言广播重挂判定、竞品与反面案例，A/A-/B/C 分级引用；结构判断为「不做大拆，做接缝补装 + 契约校准」，C 级转述与厂商自报数字不进评分基线。契约实测属实：枚举 26 项与 GAPS 26 行同名同序、`requiredGates()` 48 条；`EXISTING_SERVICE_TESTS=342` 无法复现（实测 308，delta 34），4 处漂移并列记录、不改写 shipped 契约。
+- **P0 三项落地**：`ServiceTestInventory`（离线清单与 MATCH/DRIFT/UNVERIFIABLE 判定）、`FgsNotificationSafetyPolicy`（8 notifier × 4 风险态 = 32 条真值表、DEGRADED 只发私密占位）、`ServiceContractCalibration`（4 项漂移并列记录）。调研 P0-1 建议改常量与 WiringTest 断言，按板块 9–16 惯例改为「记录而非重写」，取舍如实登记。
+- **P1/P2 证据层落地**：`FgsStartDecisionLedger`（256 环形缓冲 + 60s 窗口、12 事件 deferRatio 0.833）、`ClockRearmLedger`（4 广播 × 5 档 = 20 条分类、1,000 次重挂无重复 alarmId、8s `goAsync()` 预算建议）、`NotificationChannelRegistry`（12 项注册表、重要性不可代码降判定）、`HandoffExecutionPlan`（execution Owner 选择，1,000 次模糊组合无双执行体）。四者均未安装进生产路径，**未引入任何 WorkManager 依赖**。
+- **第十三次「零关联字段」**：`ServiceAuditBridge` **委托**板块 16→15→14→13→12→11→10→6，不造第十三个桥，9 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红。所有 NDJSON 均 `security_boundary:false`，不落通知内容、任务标签、prompt、preview 或 sessionId 原文。
+- **三态探针与评分可机算**：`ServiceCapabilityProbe`（24 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零 FGS 启动）；`ServiceScorecard` 复用板块 5 常量，11 维权重 100 / 工程 10 维 / D8 为唯一结构性硬顶，三情景与全视图可复算。
+- **主循环接线**：`ChatViewModel` 在板块 17 四行之后、板块 18 `BackupSurfaceContract.line(...)` 之前输出十行新证据，既有行未改；决策层为纯 JVM 举证，不改 `AlarmReceiver` / Manifest / FGS 运行时 / 8 个 notifier / `ForegroundServiceSurfaceContract`，不引入 WorkManager 或 Android 依赖。
+- **结构判断与边界**：既有 26 行契约、4 个 shipped 对象与板块 6–16 全部接线均未改；`FgsTaskManagerStopPolicy`、P3-1 真机矩阵、P3-2 Play specialUse 材料、`goAsync()` 接线、block-state 监听、FSI 路径、LOCKED_BOOT/NFC/Companion、具名 MissingType 捕获全部**未做、不虚报**。
+- **测试**：新增 75 例（决策层 48 / 可观测性与评分 21 / 源码接线锁定 6），含 32 条通知真值表、20 条重挂真值表、300 次环形缓冲截断、8 线程并发、12 项渠道计划、1,000 次重挂/模糊回放、1,000 文件级链反查、1 万 tick 零副作用、投毒与 mutation 变红。
+- **闭环**：新建 `docs/research/background-service-2026-12-full-recheck.md`、`evals/background-service-acceptance.md`、`docs/background-service.md`；`DELIVERY.md` 增板块 17 首次闭环六步简报、`EXCEPTIONS.md` 增 HH 段。
+- **验证**：代码提交 `9f13c24be8c9` 的 `build` `48991092474` 全绿； 本地静态门禁与 21 个文件括号词法 0、CSV 13 列与 11 维贡献及 6 个评分视图本地等价复算一致。真机矩阵 / Doze 网络挂起分布 / Play specialUse 审核 / 跨时区回放与上述未实施项均不写通过。
+
 ## Unreleased (board 16 · scheduled task full rewalk 2026-12-12)
 
 - **首次为板块 16 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board16-1` 25 项契约（17 PROVIDED / 2 PARTIAL / 6 ABSENT）、47 门禁、3 个 shipped guard / 契约对象与 253 个 scheduled 相关 `@Test`（contract 包 94 个）（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；7.44 是按既有契约逐维保守折算的仅声明情景分。
