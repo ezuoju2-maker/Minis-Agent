@@ -511,3 +511,23 @@
 | 外部数字口径 | 报告对 A/B/C 分级；OpenRouter 兼容层 / LiteLLM / OWASP 2025 一手核实；厂商自报跑分与博客数字全部不进基线 | OpenAI / Anthropic / Gemini 官方参考页本轮不可达（Responses 事件名以 OpenRouter 官方兼容层为 A 级佐证，Anthropic 529 / Gemini 签名为 A-）；MINJA / mem0 / Zep 精确成功率未逐表核实 | 沿用 Q 段 O9 并补充本轮证据边界 |
 
 说明：代码提交 `d517076aa87e` 与文档提交的 `build` 结论见 `DELIVERY.md` 板块 11 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## CC. 板块 12 · 账号授权和配额全量重走（2026-12-12 首次闭环新增）
+
+板块 12 此前无简报、无 evals、无自评分；`account/contract/AccountSurfaceContract.kt` 的 `board12-1` 21 项契约与 100+ 例既有测试属「已做但从未闭环」。本段是六步闭环的例外清单，代码提交 `a750d6b8bce0`。**主口径 9.264 达标、辅口径 8.9 封顶 `strict_claim_9_pass=false`**；`platform_hard_ceiling=false`，D2 为 `NO_REAL_CREDENTIAL`、D11 为 `NO_DEVICE_EVIDENCE + NO_REAL_CREDENTIAL`，补证据后严格视图可正当转 true（与板块 8/9/10/11 同类，非板块 7 式永久 false）。**7.20 是既有 21 项契约的逐维保守折算，不是旧自评**，本板块此前无评分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| Qoder 平台侧问题定位 | 修 2 处确定本端缺陷：`QoderChatProvider` 补 `credentialRef`；`chatTokenWithSource()` 显式标记 `job_token / device_token_fallback / missing` 并输出 NDJSON，不再静默降级。核实 Factory 已注册、5 个别名与 fallback 完全一致、目录三级回落，排除「没注册 / 模型列表空」 | **平台侧不可排除**：COSY 签名变更、gateway 迁移、captcha-gated 403、`/me/jobToken` 交换失败、`10605` 排队。需一次真实账号回放，按三条曲线区分目录侧 / 票据侧 / 对话侧。`QODER_PLATFORM_SIDE_EXCLUDED=false`、`QODER_FULLY_FIXED_CLAIM=false` | 用户第 2 点；不宣称「已确认平台侧问题」或「已完全修复」 |
+| WorkBuddy / MiniMax Code「确认无问题」 | 源码级六类链路检查（入口 / token 存储 / 模型列举 / 调用 / 额度 / 双区域 / Factory 注册）未发现断点 | 无真实账号授权回放，线上可用性未验证 | 用户第 3 点；只写「源码级未发现断点」 |
+| OpenRouter 同类接入补充 | 唯一 A 级新候选写进 `AuthorizedPlatformCatalog` 常量与主循环证据行，含 headless / 600s 单次 code / `/api/v1/auth/keys` / `sk-or-v1-` / 推理端点；5 家明确不适合、12 家控制台型标 C 未核实 | **未接真实一键登录**：需平台侧 client 配置、真实账号授权回放与回调联调；没有把第三方逆向包装写成官方支持 | 用户第 4 点；证据缺口非硬顶 |
+| RFC 9207 生产接线 | 独立纯 JVM `AuthorizationCallbackGuard` 实现 `iss` 精确绑定 + 1,000 例畸形回调 + 4 条 mutation；`AccountSurfaceContract` 原 ABSENT 项有可举证防护 | **尚未接进 `OAuthManager` / `OAuthRedirectActivity` 的全部生产回调入口**；现有 `stateMatches()` 只验 state 的行为未改（避免动已验证的多厂商授权路径） | 本轮补防护层与举证，生产收口登记例外 |
+| 第八次「零关联字段」 | `AccountAuditBridge` 委托板块 11→10→6，不造新桥；幂等 attach、1,000 行双向唯一反查、重叠 0→6、`token_or_code_in_audit=false` | **既有账号 / 配额证据行尚未收口到唯一桥接入口**，仍各自写 NDJSON / `android.util.Log`；`wide 28 → chain 6` 投影是显式声明，未在真实 `AuditChain` 落盘 | 沿用前序板块桥接例外 |
+| 九个 OAuth 残留清理 | 逐文件引用计数证实 8 个 manager 全部 IN_USE（4–13 文件引用），全仓扫描无死 OAuth 文件；`deletedFiles=0` 为头等结果，附 4 道删除门与 8 组回归清单 | 用户怀疑「有的未被软件使用」经核实**不成立**；清理的是「九个 OAuth = 三家内置平台」的认知混用。唯一零引用类是板块 17 的 `service/AgentNotificationContent.kt`，本轮不动 | 用户第 6 点；**零删除，未误删在用配置** |
+| GitHub / Cloudflare 连接器 | 核实 `Accept: application/json`、URN grant_type、官方错误码、`slow_down += 5L` 永久增加、pending 保持间隔均正确；补 `incorrect_device_code` / `device_flow_disabled` 两处诊断精度；1,000 例轮询序列 + 3 条 mutation | `incorrect_device_code` 等仍落到 `PollResult.Failed`（能正确失败，只是诊断更精确）；无真实连接器账号的线上回放 | 用户第 5 点；**核实为不构成断点，未重写轮询状态机** |
+| 真机与真实账号（D11） | 24 项三态探针、4 项 `null + NO_DEVICE`、1 万 tick 默认关闭零网络 / 零子进程 / **零 token 读取** + enabled 对照 | 无 Android 13 真机 Doze / 回调时序，无三家真实账号授权回放，无 Qoder 平台侧排除轨迹 | `NO_DEVICE_EVIDENCE + NO_REAL_CREDENTIAL`；补一次真机 + 一次回放后 D11→9.00、加权 9.312、严格视图转 true |
+| `AccountSurfaceContract` 其余 ABSENT 项 | `CREDENTIAL_LEAK_INCIDENT` / `PER_REQUEST_COST_ATTRIBUTION` / `PER_KEY_HARD_BUDGET_GATE` / `MULTI_ACCOUNT_ISOLATION_MATRIX` / `TOKEN_REVOCATION_BROADCAST` / DPoP 均逐项写进三态探针的 DEGRADED/不适合清单，不冒充已实现 | 需真实成本台账、跨进程编排、平台 DPoP 支持与真机验证；`TOKEN_REFRESH_COORDINATION` / `RATE_LIMIT_SCOPE_QUOTA_PREFLIGHT` 两项 PARTIAL 的残余（无跨进程锁、预检读显示态快照）也如实保留 | 登记例外，不写「已修复」 |
+| 外移路径 | 「不适合」清单写进代码常量，不保留空壳接口 | 真实账号回放代理、桌面 OAuth 回调服务器、DCR、云端 token 中转、Keystore 硬件背书、DPoP、常驻 Node/Python auth server、PRoot guest 代理、device-flow-only 模型平台、控制台 API-key-only 平台（C 级未核实） | 明确拒绝，附理由；不属于未完成项 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 12 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。

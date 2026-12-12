@@ -1995,3 +1995,94 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。上方旧简报中「12 维等权 8.68 / 不宣称整体 9.0+」及与本节冲突的表述以本节为准，旧内容未删除（仓库整理与去 AI 味留到收尾 A）。`EXCEPTIONS.md` BB 段记录本轮对 Q 段各条的状态更新与残留；`evals/model-access-acceptance.md` 第 2 节为板块 11 全量重走的验收正文。
 
 板块 12–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」的要求，本轮到此停止，不进入板块 12。
+
+
+---
+
+## 板块 12 · 账号授权和配额（全量重走，2026-12-12；首次闭环）
+
+板块 12 此前**没有 `DELIVERY.md` 章节、没有 evals 验收文件、没有自评分**（任务书台账第 12 行仍为「未开始」），但仓库已有 `account/contract/AccountSurfaceContract.kt` 的 `board12-1` 21 项契约、`TokenRefreshCoordinator`、`QuotaScopeGuard` 与 100+ 例既有测试——属「已做但从未闭环」，本轮纳入现状盘点，不重复造轮子，也不虚构「旧 8.xx 分」。板块 11 闭环后 `main` 为 `a75bd80f7a21dad8e69b8124a6a3dcdabd31a85d`。本节按六步闭环，只动板块 12，未改板块 13–24 代码。用户六条「重点关注」逐条覆盖；按全局约束这不是范围上限，未点名部分同样按六步全流程深度优化完善。
+
+### 1. 深度调研（动手前完成）
+
+调研产物 `docs/research/account-quota-2026-12-full-recheck.md`（仓库内），完整 5 章 / 分级引用报告《账号授权和配额全量重走深度调研.md》与 `data_scorecard.csv` 另存于本次开发工作区。**两轮联网一手核实 + 逐文件读源码**：RFC 7636/8252/8628/9207/9700/9449/8414/9728/9126 正式状态与主题、OpenRouter 官方 OAuth PKCE（localhost / headless / 10 分钟单次 code / `/api/v1/auth/keys`）、Anthropic 订阅 OAuth 仅限原生应用、Codex 回环 43127 无 device 回退、Gemini CLI 需浏览器、GitHub device flow 错误码与 slow_down +5、Cloudflare Wrangler 2026-08-04 `--device` changelog、AppAuth-Android RFC 8252 Custom Tabs、WorkBuddy 官方模型配置文档。事实标 A/A-/B/C；未核实项明确标注，厂商自报数字全部不进评分基线。
+
+**四处独立核实与纠错**（不盲信既有注释与猜测）：
+- **「全程无需电脑」的判据**：必须同时满足官方浏览器授权 + 凭据可发往公开推理端点 + 无需第二设备。RFC 8628 原文明确需 secondary device 且「not intended to replace」手机 native app 的 8252，故 Copilot / Wrangler device flow 一律判不适合。全球只核实到 **OpenRouter OAuth PKCE**（尤其 headless）满足三条且有 A 级官方文档。
+- **Qoder 不是「没注册 / 模型列表空」**：`ProviderFactory` 已注册 `QoderChatProvider`，`MODELS_ALIAS` 5 个 key 与 `FALLBACK_MODELS` 5 个 id **完全一致**，`fetchModels` 有 v2→v3→fallback 三级回落。真正的本端断点在别处。
+- **连接器不是 bug**：GitHub / Cloudflare 的 `post()` 已带 `Accept: application/json`，`classify()` 已覆盖官方错误码，`slow_down → interval += 5L` 永久增加正确，`authorization_pending → Unit` 保持间隔正确，`+2L/+1L` 只在网络失败 / 不可读分支。**不重写已验证的轮询状态机**。
+- **九个 OAuth 不是残留**：8 个 manager 分别被 `ProviderRepository` / `ProviderFactory` / `AddProviderScreen` / `QuotaStore` / `TokenRefreshCoordinator` / `ChatViewModel` / `AnthropicProvider` 引用（4–13 文件不等），全仓 `auth/` / `github/` / `cloudflare/` / `account/` 零引用扫描**无死 OAuth 文件**（唯一零引用是板块 17 的 `service/AgentNotificationContent.kt`，本轮不动）。用户「核实后清理无用残留，不误删在用的配置」的正确落地是**零删除 + 逐文件引用计数证据 + 把「九个 OAuth」与「三家内置浏览器登录平台」拆成两层**。
+
+### 2. 现状清单（读 `main` 源码核实）
+
+既有：约 68 文件 / 19,713 行；`builtInPlatforms` = workbuddy / qoder / minimax（各双区域）；`AccountSurfaceContract` 21 项（多数 PROVIDED，2 项 PARTIAL，6 项 ABSENT）；`TokenRefreshCoordinator`（三态 + 单 LEAD + generation 防陈旧回写）、`QuotaScopeGuard`（五类 429）、`EncryptedPrefsFactory`、`OAuthLogRedaction`、`BackupCredentialRestore`、`service/OAuthWaitService`、`AccountWiringTest` 25 例 / `QuotaScopeGuardTest` 40 例 / `TokenRefreshCoordinatorTest` 35 例。
+
+核实出的六个真实断点：① 板块 11 四条接线契约 `board12_implemented=false` 从未落地；② RFC 9207 issuer 绑定 ABSENT（`stateMatches()` 只验 state）；③ 主循环零接线；④ **第八次「零关联字段」**（板块 5 2/28、6 0、7 0、8 0、9 0、10 0、11 0，12 仍是 0）；⑤ Qoder 两处本端缺陷（缺 `credentialRef`、`chatToken()` 静默降级）；⑥ 无量化举证、无三态探针、无可机算评分。
+
+**结构处置（不做大拆）**：8 个 manager 是按 ProviderType 分派的纵切实现，`TokenRefreshCoordinator` / `QuotaScopeGuard` 是横切策略，`github/` / `cloudflare/` 是连接器，`account/contract/` 是契约——**不是重复分层**（与板块 9 误判 radar/scout、10 误判 guard/governor、11 误判 thinking/voice 同类风险）。本轮只新增薄防护层 + 契约实现，不动已验证的多厂商分派、加密、日志、备份路径；不为显得大改而重构，也不因怕麻烦放过真断点。
+
+### 3. 优化改进补充完善（提交 `a750d6b8bce0`，已在 `main`）
+
+| 文件 | 改动 |
+|---|---|
+| `account/contract/AuthorizationCallbackGuard.kt`（新增，纯 JVM） | PKCE S256（RFC 7636 官方测试向量）、`state` 一次性 + 精确比较、redirect URI 精确匹配（loopback 仅端口例外）、**RFC 9207 `iss` 绑定**；1,000 例畸形回调属性测试 + 4 条 mutation 全变红 |
+| `account/contract/AccountCredentialBridge.kt`（新增，纯 JVM） | **真正落地板块 11 四条契约**（`CredentialProvider` / `CredentialInvalidated(ref)` / SHA-256 前 8 字节 `credentialRef` / `UNSUPPORTED + reason → VENDOR`）；驱动**真实** `@Synchronized` `TokenRefreshCoordinator`，8 线程恰好 1 LEAD / 7 WAIT、陈旧 generation 不可回写、ROTATION_CONFLICT 不误标重登；Qoder 两处本端缺陷定位与三条回放判据 |
+| `account/contract/DeviceFlowPollingEvidence.kt`（新增，纯 JVM） | 1,000 例轮询序列、pending 保持 interval、slow_down 永久 +5、fatal 终止、官方 8+10 错误码、3 条 mutation、`production_polling_rewritten=false` |
+| `account/contract/OAuthResidueAudit.kt`（新增，纯 JVM） | 8 个 manager 逐文件引用计数、全部 IN_USE、**零删除**为头等结果、4 道删除门、8 组回归清单、板块 17 唯一零引用类如实标注 |
+| `account/contract/AuthorizedPlatformCatalog.kt`（新增，纯 JVM） | 唯一 A 级新候选 OpenRouter PKCE headless（600s 单次 code / `sk-or-v1-` / 推理端点）；5 家明确不适合、12 家控制台型标 C 未核实；「不适合」清单写进常量、不保留空壳接口 |
+| `account/contract/AccountAuditBridge.kt`（新增，纯 JVM） | **委托**板块 11 `ProviderAuditBridge`（→ 板块 10 → 板块 6），**不造第八个桥**；幂等 `attach()`、1,000 行双向唯一反查、重叠 0→6、`token_or_code_in_audit=false` |
+| `account/contract/AccountCapabilityProbe.kt`（新增，纯 JVM） | 24 项三态事实、4 项 `null + NO_DEVICE`、五类不变量、1 万 tick 默认关闭零网络 / 零子进程 / **零 token 读取** + enabled 对照 + no-gate mutation |
+| `account/contract/AccountScorecard.kt`（新增，纯 JVM） | 11 维加权（合计 100 / 工程 10 维）、复用板块 5 常量、`9.264 / 8.9 / 9.312 / 3.24 / 7.20` 可复算、双口径 + `no_real_credential_ceiling` |
+| `provider/QoderChatProvider.kt` | **真实修复**：补 `override val credentialRef`，401 可按板块 11 契约精确归因 |
+| `auth/QoderApi.kt` | **真实修复**：`chatTokenWithSource()` 显式标记 `job_token / device_token_fallback / missing` 并输出 NDJSON，不再静默降级；不改变成功路径语义 |
+| `github/GitHubDeviceFlow.kt` / `cloudflare/CloudflareDeviceFlow.kt` | 各补 1 处显式诊断分支（`incorrect_device_code` / `device_flow_disabled`）；**轮询状态机未改** |
+| `ui/chat/ChatViewModel.kt` | 主循环在板块 11 六行之后输出八行新证据，既有行未改 |
+| 9 个测试文件（新增 **76 例**） | 语料 9、凭据 10、轮询 8、残留 7、目录 7、桥接 9、探针 7、评分 9、源码接线锁定 10 |
+
+### 4. 顶尖水平验收与自评（双口径如实并报）
+
+11 维加权逐维裁定见 `evals/account-quota-acceptance.md`。10/11 维有可复跑证据件；D2 是 `NO_REAL_CREDENTIAL`（平台侧不可排除，本端缺陷已修），D11 是 `NO_DEVICE_EVIDENCE` + `NO_REAL_CREDENTIAL` 证据缺口。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| **主口径：含全部 11 维严格加权** | **9.264** | **≥ 9.0 达标**；不归一化，与板块 8–11 同规则 |
+| 工程维最低分 | 9.2 | ≥ 8.5 短板线 → `claim_9_pass=true` |
+| 全维最低分 | 8.4 | D11 真机 + 真实账号缺口 |
+| **辅口径：证据纪律封顶** | **8.9** | `strict_claim_9_pass=false` |
+| 全证据情景（本轮未达） | **9.312** | 需三家真实账号回放 + 一次 Android 13 真机时序 |
+| 仅声明加权 | 3.24 | 「有 68 文件 / 三家 UI / 8 manager」不得按 9 分计 |
+| 既有 21 项契约逐维保守折算 | 7.20 | **非旧自评**；本板块此前无评分，仅同口径对照 |
+
+**裁定**：主口径 **9.264 ≥ 9.0**，达「顶尖水平验收」；辅口径 **8.9 封顶、`strict_claim_9_pass=false`** 如实并报。**与板块 7 的刻意差异**：板块 7 D9 是 OEM 碎片化平台硬天花板（补真机也不抬升、辅口径永久 false）；板块 12 `platform_hard_ceiling=false`——**没有任何平台硬天花板**，补证据后严格视图可正当转 true（与板块 8/9/10/11 同类）。`no_device_ceiling=true`、`no_real_credential_ceiling=true` 单独输出。主循环 `AccountScorecard.line()` 同时输出两个视图与四条 note，不把 9.264 冒充真机实测或真实账号回放、不把 8.9 写成通过、不把未核实的厂商数字写进任何评分。
+
+### 5. 用户六条重点的逐条结论
+
+1. **三家内置平台与「浏览器登录、无需电脑」**：`builtInPlatforms` 常量与登录路径核实一致。
+2. **Qoder 模型疑似不可用**：**本端缺陷定位并修 2 处**（缺 `credentialRef`、静默票据降级）；平台侧因素（COSY 签名 / gateway 迁移 / captcha 403 / jobToken / 10605 排队）**不可排除**，附三条回放曲线判据；`QODER_PLATFORM_SIDE_EXCLUDED=false`、`QODER_FULLY_FIXED_CLAIM=false`，**不宣称已确认平台侧问题、不宣称已完全修复**。
+3. **WorkBuddy / MiniMax Code**：源码级链路检查（入口 / token 存储 / 模型列举 / 调用 / 额度 / 双区域 / Factory 注册）**未发现断点**；「确认无问题」需真实账号回放，本轮不虚报。
+4. **全球同类型接入补充**：唯一 A 级新候选 **OpenRouter OAuth PKCE headless** 已写进 `AuthorizedPlatformCatalog` 常量与主循环证据行；Claude Code / Codex CLI / Gemini CLI / Copilot / Wrangler 明确不适合，12 家控制台型标 C 未核实。**真实 client 配置与一键登录未落地**（需平台侧配置与账号回放，登记例外）。
+5. **GitHub / Cloudflare 连接器**：核实 `slow_down` / Accept 头 / 错误码均已正确，**不为凑改动而改**；补两处诊断精度。
+6. **九个 OAuth 残留**：8 个 manager 全部在用（逐文件引用计数），**零删除**；清理的是「九个 OAuth = 三家内置平台」的认知混用，给出 8 组回归清单。
+
+### 6. 与相邻板块的边界
+
+板块 11 的四条 `BOARD12_CONTRACT` 由本板块**真正落地**（`board12_implemented=true`），但不回改板块 11 已验证的 wire / 评分代码。板块 4（wide 28 字段）、13（会话持久化）、17（`OAuthWaitService`）、18（备份凭据）、20（诊断）、21（配置系统）只写接线关系，不越界实现。板块 8 的 `mcp/oauth/` 未动。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py --strict` | `RESULT PASS (strict, 0 error(s))` |
+| `verify_security_toolchain.py --strict` | `RESULT PASS (strict, 0 error(s))` |
+| 括号词法扫描 | 24 个改动 / 新增 Kotlin 文件未闭合括号均为 0；新增 8 个生产文件注释深度全 0 |
+| 本机纯 JVM 复刻 | RFC 7636 官方测试向量一致；五情景数值一致；语料 200 例 accept 29 / reject 171 / mismatch 0 |
+| 提交 `a750d6b8bce0` 的 `build` | `48956014911` → **failure**：`AuthorizedPlatformCatalogTest` 误把 `authPath`（授权方式描述）当成官方 URL、`Board12FullRewalkWiringTest` 断言未考虑 Kotlin 源码里 NDJSON 引号带反斜杠转义，仅 `unit-tests` 失败 2 例；`assemble` / `evals` / `audit` / `device-smoke` / `guest` / `protocol` / `gitleaks` 全 success，`release` 跳过；同提交 `secret-scan` / `web-toolchain` / `mcp-protocol` 全 success |
+| 修正轮 1 `21bc06d32f79` 的 `build` | `48957197765` → **success**：`assemble` / 全量 `unit-tests`（含 76 例新增）/ `evals` / `audit` / `device-smoke` 全通过，`release` tag-only 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success。生产代码未变，仅修两处测试断言 |
+| 文档提交 `build` | BOARD12_DOC_CI_PLACEHOLDER |
+| 每次提交前 `main` 头核对 | 代码提交前 `a75bd80f7a21`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 76 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机轨迹、三家真实账号回放、Qoder 平台侧排除、OpenRouter 真实一键登录、其余 ABSENT 项均未跑，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` CC 段记录本轮残留；`evals/account-quota-acceptance.md` 为验收正文；`docs/account-quota.md` 为软件说明。板块 13–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 13。

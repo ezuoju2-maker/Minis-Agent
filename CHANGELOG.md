@@ -3,6 +3,24 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 12 · account authorisation and quota full rewalk 2026-12-12)
+
+- **首次为板块 12 建立六步闭环**：此前无 `DELIVERY.md` 章节、无 evals 验收文件、无自评分，但仓库已有 `board12-1` 21 项契约与 `TokenRefreshCoordinator` / `QuotaScopeGuard` + 100 例既有测试（「已做但从未闭环」）。本轮纳入现状盘点，不重复造轮子，也不虚构「旧 8.xx 分」；7.20 是既有契约的逐维保守折算（**非旧自评**）。改 11 维加权后主口径 **9.264（达 9.0+，含全部维不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 **9.312**（本轮未达）、仅声明 **3.24**。
+- **两轮联网一手核实**：RFC 7636 / 8252 / 8628 / 9207 / 9700 / 9449 / 8414 / 9728 / 9126 正式状态；OpenRouter 官方 OAuth PKCE（localhost / headless / 600s 单次 code / `/api/v1/auth/keys` → `sk-or-v1-` → `/api/v1/chat/completions`）；Anthropic 订阅 OAuth 仅限原生应用；Codex 回环 43127 无 device 回退；GitHub device flow slow_down +5 永久；Cloudflare Wrangler 2026-08-04 `--device` changelog；AppAuth-Android 明确不支持 WebView。**判据**：官方浏览器授权 + 凭据可发往公开推理端点 + 无需第二设备，三条同时满足才计入。厂商自报数字全部不进基线。
+- **用户第 4 点**：唯一 A 级可补充新候选 = **OpenRouter OAuth PKCE headless**，写进 `AuthorizedPlatformCatalog` 常量与主循环证据行；Claude Code / Codex CLI / Gemini CLI / GitHub Copilot / Cloudflare Wrangler 明确「不适合」，12 家国内/海外控制台型平台标 **C（未核实）**不冒充支持；「不适合」清单写进代码常量，不保留空壳接口。
+- **用户第 2 点 Qoder**：核实 Factory 已注册、5 个 `MODELS_ALIAS` key 与 `FALLBACK_MODELS` id 完全一致、目录三级回落 → 不是「没注册 / 空列表」。**修两处确定本端缺陷**：`QoderChatProvider` 补 `override val credentialRef`（SHA-256 前 8 字节）；`QoderApi.chatTokenWithSource()` 把静默 deviceToken 降级改为 `job_token / device_token_fallback / missing` 来源标记 + NDJSON，不改变成功路径语义。平台侧（COSY 签名 / gateway / captcha 403 / jobToken / 10605）**不可排除**，附三条回放曲线判据，`QODER_PLATFORM_SIDE_EXCLUDED=false`、`QODER_FULLY_FIXED_CLAIM=false`，不宣称已完全修复。
+- **用户第 3 点**：WorkBuddy / MiniMax Code 源码级六类链路检查未发现断点；「确认无问题」需真实账号回放，如实写「线上可用性未验证」。
+- **用户第 5 点**：核实 GitHub / Cloudflare 的 `Accept: application/json`、官方错误码、`slow_down += 5L` 永久增加、pending 保持间隔**均已正确**，不为凑改动而重写轮询状态机；仅补 `incorrect_device_code` / `device_flow_disabled` 两处诊断精度。
+- **用户第 6 点**：8 个 OAuthManager 逐文件引用计数（4–13 文件引用）证实**全部在用**，全仓扫描无死 OAuth 文件；`deletedFiles=0` 为头等结果，附 4 道删除门与 8 组回归清单。清理的是「九个 OAuth = 三家内置平台」的认知混用，**零删除、未误删在用配置**。唯一零引用类是板块 17 的 `service/AgentNotificationContent.kt`，本轮不动。
+- **落地板块 11 四条接线契约**：`AccountCredentialBridge` 实现 `CredentialProvider` / `CredentialInvalidated(ref)` / SHA-256 前 8 字节 `credentialRef` / `UNSUPPORTED + reason → VENDOR`，`board12_implemented=true`；驱动**真实** `@Synchronized` `TokenRefreshCoordinator` 8 线程恰好 1 LEAD / 7 WAIT、陈旧 generation 不可回写、ROTATION_CONFLICT 不误标重登。
+- **补 RFC 9207 issuer 绑定**（`AccountSurfaceContract` 自认 ABSENT）：`AuthorizationCallbackGuard` 含 PKCE S256 官方测试向量、state 一次性、redirect 精确匹配（loopback 仅端口例外）、1,000 例畸形回调 + 4 条 mutation 全变红。
+- **第八次「零关联字段」**：`AccountAuditBridge` **委托**板块 11 `ProviderAuditBridge`（→ 板块 10 → 板块 6），**不造第八个桥**；幂等 `attach()`、1,000 行双向唯一反查、重叠 0→6、`token_or_code_in_audit=false`。
+- **三态探针与评分可机算**：`AccountCapabilityProbe`（24 项 = 6 平台事实 + 6 既有 ABSENT + 8 不适合 + 4 `null + NO_DEVICE`、五类不变量、1 万 tick 零网络 / 零子进程 / **零 token 读取**）；`AccountScorecard` 复用板块 5 常量，权重 100 / 工程 10 维，五情景可复算。**与板块 7 的刻意差异**：`platform_hard_ceiling=false`——D2 是 `NO_REAL_CREDENTIAL`、D11 是 `NO_DEVICE_EVIDENCE + NO_REAL_CREDENTIAL`，补证据后严格视图可正当转 true（与板块 8/9/10/11 同类，非板块 7 式永久 false）；`no_device_ceiling=true`、`no_real_credential_ceiling=true` 单独输出。
+- **结构判断（不做大拆）**：8 个 manager 是 ProviderType 纵切、`TokenRefreshCoordinator` / `QuotaScopeGuard` 横切、`github/` / `cloudflare/` 连接器、`account/contract/` 契约，**不是重复分层**（避免板块 9/10/11 同类误读）；只新增薄防护层 + 契约实现，不动已验证的多厂商分派 / 加密 / 日志 / 备份路径。
+- **测试**：新增 76 例（语料 9 / 凭据 10 / 轮询 8 / 残留 7 / 目录 7 / 桥接 9 / 探针 7 / 评分 9 / 源码接线锁定 10），含 1,000 例畸形回调、1,000 例轮询序列、8 线程并发、1,000 行链反查、1 万 tick 零副作用、恒真式与 mutation 变红。
+- **闭环**：新建 `docs/research/account-quota-2026-12-full-recheck.md`、`evals/account-quota-acceptance.md`、`docs/account-quota.md`；`DELIVERY.md` 增板块 12 首次闭环六步简报、`EXCEPTIONS.md` 增 CC 段。
+- **验证**：代码提交 `a750d6b8bce0` 的 `build` `48956014911` 因两处测试断言写错（仅 `unit-tests`）failure；修正轮 `21bc06d32f79` 的 `build` `48957197765` **success**（`assemble` / 全量 `unit-tests` 含 76 例新增 / `evals` / `audit` / `device-smoke` 全绿）；文档提交的 `build` 结论见 `DELIVERY.md` 板块 12 简报。本地四个静态门禁全过、括号词法扫描 24 文件全 0、新增 8 个生产文件注释深度全 0、RFC 7636 官方测试向量与五情景数值复刻一致。真机时序、三家真实账号回放、Qoder 平台侧排除、OpenRouter 真实一键登录与 6 项 ABSENT 契约均未做，不写通过。
+
 ## Unreleased (board 11 · full rewalk 2026-12-12)
 
 - **独立重审旧 12 维等权 8.68 / 剔除第 12 维后 9.04**：12×8.68−11×9.04=4.72 算术成立，但「11 维已 9.04 却仍不宣称 9.0+」未区分短板线与证据等级，且混入大量 DECLARED token（类名、文件数、契约 15 个「已定义」）。按本轮 11 维权重重算旧逐维假定只有 **7.445**、仅声明 **3.24**。改 11 维加权后，**主口径含全部 11 维严格加权 9.269（达 9.0+，不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 **9.317**（本轮未达）。前一版 <9.0 已按「抽查 + 未达标必须补足」口径补足主口径。
