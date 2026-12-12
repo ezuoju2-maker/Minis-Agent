@@ -7080,6 +7080,17 @@ class ChatViewModel(
         AppLogger.info(TAG, com.openminis.app.web.BrowserDistillEvidence.line())
         AppLogger.info(TAG, com.openminis.app.web.BrowserAuditBridge.line())
         AppLogger.info(TAG, com.openminis.app.web.BrowserScorecard.line())
+        // Board 07 full rewalk: quantified actionability / stale-ref reports,
+        // side-effect and in-flight gesture policy, three-state capability
+        // probe, the device-action chain bridge, and a recomputable 11-dim
+        // device scorecard. Both scorecard views are emitted: the normalised
+        // engineering view and the strict view capped by the OEM platform
+        // ceiling.
+        AppLogger.info(TAG, com.openminis.app.devicecontrol.DeviceActionEvidence.line())
+        AppLogger.info(TAG, com.openminis.app.devicecontrol.DeviceOutcomePolicy.line())
+        AppLogger.info(TAG, com.openminis.app.devicecontrol.DeviceCapabilityProbe.line())
+        AppLogger.info(TAG, com.openminis.app.devicecontrol.DeviceAuditBridge.line())
+        AppLogger.info(TAG, com.openminis.app.devicecontrol.DeviceScorecard.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {

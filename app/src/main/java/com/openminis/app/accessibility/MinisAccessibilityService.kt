@@ -70,6 +70,18 @@ class MinisAccessibilityService : AccessibilityService() {
         _instance = this
         AppLogger.info(TAG, "service connected (manufacturer=${android.os.Build.MANUFACTURER})")
         A11yHealthMonitor.onServiceConnected()
+        // Board 07 full rewalk: a reconnect cannot tell "never dispatched"
+        // from "dispatched, callback lost". Every still-SENT gesture becomes
+        // UNKNOWN_OUTCOME and must never be replayed.
+        val reconcile = com.openminis.app.devicecontrol.DeviceOutcomePolicy.gestureLedger
+            .reconcile(emptySet())
+        if (reconcile.unknownIds.isNotEmpty()) {
+            AppLogger.warning(
+                TAG,
+                "gesture reconnect: unknown=${reconcile.unknownIds.size} " +
+                    "replayRefused=${reconcile.replayRefusals} lateAcks=${reconcile.lateAcks}",
+            )
+        }
         try {
             AccessibilityRecoveryManager.markGranted(this)
             AccessibilityRecoveryManager.refreshRevokedState(this)
@@ -102,12 +114,16 @@ class MinisAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         A11yHealthMonitor.onTransientUnbind()
+        com.openminis.app.devicecontrol.DeviceOutcomePolicy.gestureLedger
+            .disconnect("service-unbind")
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         A11yHealthMonitor.onServiceLost()
+        com.openminis.app.devicecontrol.DeviceOutcomePolicy.gestureLedger
+            .disconnect("service-destroy")
         if (_instance === this) _instance = null
         eventRing.clear()
         nodeRegistry.clear()
@@ -252,16 +268,27 @@ class MinisAccessibilityService : AccessibilityService() {
 
     fun dispatchSimpleGesture(path: Path, startTime: Long, durationMs: Long, timeoutMs: Long = 5000): Boolean {
         if (!isDeviceInteractive()) return false
+        val ledger = com.openminis.app.devicecontrol.DeviceOutcomePolicy.gestureLedger
+        val gestureId = ledger.sent(
+            "dispatchSimpleGesture",
+            com.openminis.app.devicecontrol.DeviceOutcomePolicy.SideEffect.UNKNOWN,
+        )
         val stroke = GestureDescription.StrokeDescription(path, startTime, durationMs)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         val done = java.util.concurrent.CountDownLatch(1)
         val ok = booleanArrayOf(false)
         val callback = object : GestureResultCallback() {
-            override fun onCompleted(g: GestureDescription?) { ok[0] = true; done.countDown() }
-            override fun onCancelled(g: GestureDescription?) { ok[0] = false; done.countDown() }
+            override fun onCompleted(g: GestureDescription?) {
+                ledger.acked(gestureId); ok[0] = true; done.countDown()
+            }
+            override fun onCancelled(g: GestureDescription?) {
+                ledger.cancelled(gestureId); ok[0] = false; done.countDown()
+            }
         }
         Handler(Looper.getMainLooper()).post { dispatchGesture(gesture, callback, null) }
-        return done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS) && ok[0]
+        val settled = done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (!settled) ledger.unknown(gestureId, "gesture-callback-timeout")
+        return settled && ok[0]
     }
 
     fun dispatchPinch(cx: Float, cy: Float, scale: Float, durationMs: Long): Boolean {
@@ -283,15 +310,26 @@ class MinisAccessibilityService : AccessibilityService() {
             .addStroke(GestureDescription.StrokeDescription(p0, 0, durationMs))
             .addStroke(GestureDescription.StrokeDescription(p1, 0, durationMs))
             .build()
+        val ledger = com.openminis.app.devicecontrol.DeviceOutcomePolicy.gestureLedger
+        val gestureId = ledger.sent(
+            "dispatchPinch",
+            com.openminis.app.devicecontrol.DeviceOutcomePolicy.SideEffect.UNKNOWN,
+        )
         val done = java.util.concurrent.CountDownLatch(1)
         val ok = booleanArrayOf(false)
         Handler(Looper.getMainLooper()).post {
             dispatchGesture(gesture, object : GestureResultCallback() {
-                override fun onCompleted(g: GestureDescription?) { ok[0] = true; done.countDown() }
-                override fun onCancelled(g: GestureDescription?) { ok[0] = false; done.countDown() }
+                override fun onCompleted(g: GestureDescription?) {
+                    ledger.acked(gestureId); ok[0] = true; done.countDown()
+                }
+                override fun onCancelled(g: GestureDescription?) {
+                    ledger.cancelled(gestureId); ok[0] = false; done.countDown()
+                }
             }, null)
         }
-        return done.await(durationMs + 2000, java.util.concurrent.TimeUnit.MILLISECONDS) && ok[0]
+        val settled = done.await(durationMs + 2000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (!settled) ledger.unknown(gestureId, "pinch-callback-timeout")
+        return settled && ok[0]
     }
 
     data class ShotResult(
