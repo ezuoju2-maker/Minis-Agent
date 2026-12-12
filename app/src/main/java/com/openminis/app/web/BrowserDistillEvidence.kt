@@ -62,7 +62,7 @@ object BrowserDistillEvidence {
 
     private val TITLE = Regex("(?i)<title[^>]*>(.*?)</title>", RegexOption.DOT_MATCHES_ALL)
     private val SCRIPT = Regex("(?i)<(script|style|noscript)[^>]*>.*?</\\1>", RegexOption.DOT_MATCHES_ALL)
-    private val TAG = Regex("<[^>]+>")
+    private val HTML_TAG = Regex("<[^>]+>")
     private val LINK = Regex("(?i)<a\\b[^>]*href\\s*=\\s*[\"']([^\"']+)[\"']", RegexOption.DOT_MATCHES_ALL)
     private val ENTITY = linkedMapOf(
         "&nbsp;" to " ", "&amp;" to "&", "&lt;" to "<", "&gt;" to ">",
@@ -82,7 +82,7 @@ object BrowserDistillEvidence {
 
     private fun textOf(html: String): String {
         var s = SCRIPT.replace(html, " ")
-        s = TAG.replace(s, " ")
+        s = HTML_TAG.replace(s, " ")
         for (e in ENTITY) s = s.replace(e.key, e.value)
         s = s.replace(Regex("[ \\t\\r\\f]+"), " ").replace(Regex("\\n{3,}"), "\n\n")
         return s.trim()

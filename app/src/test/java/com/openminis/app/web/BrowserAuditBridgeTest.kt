@@ -65,7 +65,7 @@ class BrowserAuditBridgeTest {
         val row = BrowserAuditBridge.rowFromAuditLine(bare, block)
         assertEquals(5, row.missingFields.size)
         assertTrue(row.missingFields.contains("chain_seq"))
-        assertEquals(null, row.chainSeq)
+        assertTrue(row.chainSeq == null)
     }
 
     @Test
