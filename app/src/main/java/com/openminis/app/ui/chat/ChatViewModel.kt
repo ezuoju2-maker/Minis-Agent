@@ -5014,6 +5014,20 @@ class ChatViewModel(
                 AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiSurfaceContract.line(
                     launchedProvider.model.id,
                 ))
+                // Board 14: the streaming-render decision layers are pure JVM
+                // and advisory -- no semantics modifier, SavedStateHandle or
+                // sample literal is edited here. These eight lines make frame
+                // pacing, live-region wiring, saved-state plan, recomposition
+                // inventory, calibration, audit bridge, probe and scorecard
+                // visible on every request without changing the render tree.
+                AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiFramePacingBridge.audit())
+                AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiLiveRegionWiring.audit())
+                AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiSavedStatePlan.audit())
+                AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiRecompositionEvidence.audit())
+                AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiContractCalibration.line())
+                AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiCapabilityProbe.line())
+                AppLogger.info(TAG, com.openminis.app.ui.chat.contract.UiScorecard.line())
                 // Board 15: the language surface contract. Reply-language
                 // directives are injected by SystemPromptBuilder on the prompt
                 // path; script / bidi verdicts come from TtsLocaleResolver and
