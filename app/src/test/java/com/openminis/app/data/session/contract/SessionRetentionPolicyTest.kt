@@ -13,7 +13,7 @@ class SessionRetentionPolicyTest {
         age: Int = 10, count: Int = 5, pinned: Boolean = false,
         running: Boolean = false, edit: Boolean = false, use: Boolean = false,
         marker: Boolean = false, writes: Int = 0,
-    ) = O.State("s", age, count, pinned, running, edit, use, marker, writes)
+    ) = SessionRetentionPolicy.State("s", age, count, pinned, running, edit, use, marker, writes)
 
     @Test fun `a young session is kept`() {
         assertEquals(SessionRetentionPolicy.Action.KEEP, O.decide(state()).action)

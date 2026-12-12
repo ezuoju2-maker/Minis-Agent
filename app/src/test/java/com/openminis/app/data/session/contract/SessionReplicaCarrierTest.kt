@@ -10,7 +10,7 @@ class SessionReplicaCarrierTest {
 
     private val O = SessionReplicaCarrier
 
-    private fun clock(vararg p: Pair<String, Long>) = O.VectorClock(p.toMap())
+    private fun clock(vararg p: Pair<String, Long>) = SessionReplicaCarrier.VectorClock(p.toMap())
 
     @Test fun `merge takes the per replica maximum`() {
         val m = O.merge(clock("a" to 2L, "b" to 1L), clock("a" to 1L, "c" to 4L))
@@ -21,7 +21,7 @@ class SessionReplicaCarrierTest {
 
     @Test fun `a negative counter is refused`() {
         try {
-            O.VectorClock(mapOf("a" to -1L))
+            SessionReplicaCarrier.VectorClock(mapOf("a" to -1L))
             org.junit.Assert.fail("expected IllegalArgumentException")
         } catch (e: IllegalArgumentException) {
             assertTrue(e.message!!.contains("negative"))
