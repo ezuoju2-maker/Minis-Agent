@@ -2351,7 +2351,7 @@ P0 三项、P1 两项、P3-1 校准、第十一次零关联字段、三态探针
 | 本地等价复算 | 4 个语料与 5 个评分视图逐项复算通过：回放 5/1/0/17/1/2/0、方向 1 RTL / 5 冲突 / 0 违规、目录 0 gap、采样 3 段 198 字、评分 8.36 / 6.44 / 2.895 / 9.36 / 9.45 / 0.7083 |
 | 代码提交 `3f2d8f5e1264` 的 `build` | `48976243118` → **failure**：`BidiDirectionPolicy.tagSetDifference()` 声明 `Set<String>` 但 `Set + Iterable` 得到 `List`，Kotlin 编译红；`assemble` / `unit-tests` / `evals` 因此失败，`audit` success，`device-smoke` / `release` 跳过 |
 | 修正轮 1 `d52c18ecb4b6` 的 `build` | `48976661722` → **success**：`assemble` / 全量 `unit-tests`（含 **63 例新增**）/ `evals` / `audit` / `device-smoke` 全通过，`release` tag-only 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success。仅补一处 `.toSet()`，其余生产逻辑不变 |
-| 文档提交 `build` | BOARD15_CI_DOC |
+| 文档提交 `cea9c5b53c7f` 的 `build` | `48977682528` → **success**（纯文档提交不改变被测 Kotlin 源码，`assemble` / 全量 `unit-tests` / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success） |
 | 每次提交前 `main` 头核对 | 代码提交前 `15d9f037250e`、修正轮 1 前 `3f2d8f5e1264`，无并行新提交 |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 63 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 RTL 方向、`ar-XB` 截图基线、17 标签 TTS 出声、`zh-Hant` ASR 回放、200% 字体波斯语截断、平台 API 安装均未做，不写通过。

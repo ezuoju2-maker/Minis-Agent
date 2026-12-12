@@ -16,7 +16,7 @@ versions are `versionCode` (the number `Settings → About` shows) plus a readab
 - **结构判断与边界**：既有 24 行契约、8 个 shipped guard、`LocaleWrap.forceLtr()`、`SoulStore`、`ConfigBuiltins` 与 `res/values-*` 均未改；`BidiSpanIsolator`、`TtsLocaleFallbackNotice`、`AsrLocaleReconciler`、`PseudolocaleGate`、`ScriptTable`、60 条漂移语料与设备验证清单全部**未做、不虚报**。
 - **测试**：新增 63 例（决策层 33 / 可观测性与评分 24 / 源码接线锁定 6），含 20 例离线回放、23 标签方向决策、12 条混排 fixture、1,000 文件静态审计、1,000 行链反查、1 万 tick 零副作用、投毒 fixture 变红。
 - **闭环**：新建 `docs/research/language-2026-12-full-recheck.md`、`evals/language-acceptance.md`、`docs/language.md`；`DELIVERY.md` 增板块 15 首次闭环六步简报、`EXCEPTIONS.md` 增 FF 段。
-- **验证**：代码提交 `3f2d8f5e1264` 的 `build` `48976243118` 因 `tagSetDifference()` 返回类型不匹配编译红 failure；修正轮 1 `d52c18ecb4b6` / `48976661722` **success**（`assemble` / 全量 `unit-tests` 含 63 例新增 / `evals` / `audit` / `device-smoke` 全绿，`guest` / `protocol` / `gitleaks` 全绿）。BOARD15_DOC_BUILD 本地静态门禁（`audit-sources.py --strict` none / `check-cli-assets.py` ok / i18n、security、share 三门禁 0 drift）与 26 个文件括号词法 0、4 个语料与 5 个评分视图本地等价复算一致。真机 RTL 方向 / `ar-XB` 截图基线 / 17 标签 TTS 出声 / `zh-Hant` ASR 回放与上述未实施项均不写通过。
+- **验证**：代码提交 `3f2d8f5e1264` 的 `build` `48976243118` 因 `tagSetDifference()` 返回类型不匹配编译红 failure；修正轮 1 `d52c18ecb4b6` / `48976661722` **success**（`assemble` / 全量 `unit-tests` 含 63 例新增 / `evals` / `audit` / `device-smoke` 全绿，`guest` / `protocol` / `gitleaks` 全绿）。文档提交 `cea9c5b53c7f` 的 `build` `48977682528` **success**（纯文档提交，全绿）。本地静态门禁（`audit-sources.py --strict` none / `check-cli-assets.py` ok / i18n、security、share 三门禁 0 drift）与 26 个文件括号词法 0、4 个语料与 5 个评分视图本地等价复算一致。真机 RTL 方向 / `ar-XB` 截图基线 / 17 标签 TTS 出声 / `zh-Hant` ASR 回放与上述未实施项均不写通过。
 
 ## Unreleased (board 14 · UI and streaming rendering full rewalk 2026-12-12)
 

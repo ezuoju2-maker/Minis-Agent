@@ -86,7 +86,7 @@
 | 本地等价复算 | 4 个语料与 5 个评分视图逐项复算通过（见 `DELIVERY.md` 板块 15 简报第 7 节） |
 | 代码提交 `3f2d8f5e1264` 的 `build` | `48976243118` failure：`tagSetDifference()` 返回类型不匹配编译红，assemble / unit-tests / evals 失败 |
 | 修正轮 1 `d52c18ecb4b6` 的 `build` | `48976661722` **success**：assemble / 全量 unit-tests（含 63 例新增）/ evals / audit / device-smoke 全绿，guest / protocol / gitleaks 全绿 |
-| 文档提交 `build` | BOARD15_CI_DOC |
+| 文档提交 `cea9c5b53c7f` 的 `build` | `48977682528` **success**（纯文档提交，六个作业全绿） |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 63 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。
 
