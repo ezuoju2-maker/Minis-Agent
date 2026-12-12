@@ -7125,6 +7125,17 @@ class ChatViewModel(
         AppLogger.info(TAG, com.openminis.app.memory.guard.MemoryCapabilityProbe.line())
         AppLogger.info(TAG, com.openminis.app.memory.guard.MemoryAuditBridge.line())
         AppLogger.info(TAG, com.openminis.app.memory.guard.MemoryScorecard.line())
+        // Board 11 full rewalk: quantified four-dialect wire corpus, HTTP /
+        // stream error parity with 1,000 malformed SSE frames, an 8-thread
+        // concurrent credential-pool report, the seventh zero-correlation
+        // field bridge, a three-state capability probe and a recomputable
+        // 11-dimension scorecard. Both scorecard views are emitted.
+        AppLogger.info(TAG, com.openminis.app.provider.contract.ProviderWireCorpus.line())
+        AppLogger.info(TAG, com.openminis.app.provider.contract.ProviderStreamParity.line())
+        AppLogger.info(TAG, com.openminis.app.provider.contract.ProviderKeyPoolEvidence.line())
+        AppLogger.info(TAG, com.openminis.app.provider.contract.ProviderCapabilityProbe.line())
+        AppLogger.info(TAG, com.openminis.app.provider.contract.ProviderAuditBridge.line())
+        AppLogger.info(TAG, com.openminis.app.provider.contract.ModelAccessScorecard.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {
