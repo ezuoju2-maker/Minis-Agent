@@ -27,7 +27,9 @@ class Board13FullRewalkWiringTest {
     @Test fun `the loop emits all ten board13 evidence lines`() {
         for (fq in wired) assertTrue("$fq not wired into ChatViewModel", vm.contains(fq))
         val after = vm.indexOf("com.openminis.app.account.contract.AccountScorecard.line()")
-        val before = vm.indexOf("com.openminis.app.ui.chat.contract.UiSurfaceContract.line(")
+        // UiSurfaceContract also appears in an earlier path; anchor on the
+        // board-14 line that actually follows this board's ten lines.
+        val before = vm.indexOf("com.openminis.app.ui.chat.contract.UiSurfaceContract.line(", after)
         assertTrue(after > 0)
         assertTrue(before > after)
         for (fq in wired) {
@@ -92,7 +94,8 @@ class Board13FullRewalkWiringTest {
 
     @Test fun `the gate calibrations map onto real shipped gates`() {
         assertEquals(5, SessionContractCalibration.ROWS.size)
-        assertEquals(5, SessionContractCalibration.shippedGates().size)
+        assertEquals(4, SessionContractCalibration.shippedGates().size)
+        assertEquals(1, SessionContractCalibration.newGates().size)
         assertTrue(SessionAuditBridge.shippedEvidenceLines().all {
             !SessionAuditBridge.hasValue(it, "trace_id") })
     }

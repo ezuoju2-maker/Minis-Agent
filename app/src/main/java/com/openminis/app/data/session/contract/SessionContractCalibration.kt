@@ -68,9 +68,18 @@ object SessionContractCalibration {
             "runtime_desync_gap", "data/repository/ChatRepository.kt"),
     )
 
-    /** Shipped gates that the calibrated items map onto, for cross-checking. */
+    /** Four calibration items map onto a gate the shipped 44-gate contract has. */
     fun shippedGates(): List<String> =
         ROWS.map { it.gate }.filter { it in SessionSurfaceContract.requiredGates() }
+
+    /**
+     * The JSONL plain-overwrite finding has NO gate in the shipped contract:
+     * `JSONL_BACKUP_EXPORT_IMPORT` is a PROVIDED row, so the 44 gates contain
+     * no name for a shard-rollover defect. It is recorded as a NEW gate name
+     * instead of being silently mapped onto someone else's gate.
+     */
+    fun newGates(): List<String> =
+        ROWS.map { it.gate }.filter { it !in SessionSurfaceContract.requiredGates() }
 
     /**
      * A gate is PROMOTED only when its evidence object is present in the
@@ -93,6 +102,7 @@ object SessionContractCalibration {
         append(",\"shipped_policy\":\"").append(SessionSurfaceContract.POLICY_VERSION).append('"')
         append(",\"calibrations\":").append(ROWS.size)
         append(",\"mapped_shipped_gates\":").append(shippedGates().size)
+        append(",\"new_gates\":").append(newGates().size)
         append(",\"promoted\":").append(ROWS.count { state(it.item, evidence) == GateState.PROMOTED })
         append(",\"evidence_ready\":")
             .append(ROWS.count { state(it.item, evidence) == GateState.EVIDENCE_READY })

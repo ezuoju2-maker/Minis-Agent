@@ -24,10 +24,12 @@ class SessionContractCalibrationTest {
         }
     }
 
-    @Test fun `all five gates exist in the shipped 44 gate contract`() {
+    @Test fun `four gates map onto the shipped 44 and one is a new finding`() {
         val gates = SessionSurfaceContract.requiredGates()
-        assertEquals(5, O.shippedGates().size)
-        for (g in O.ROWS.map { it.gate }) assertTrue(g, gates.contains(g))
+        assertEquals(4, O.shippedGates().size)
+        assertEquals(1, O.newGates().size)
+        assertEquals("jsonl_shard_overwrite_gap", O.newGates().single())
+        for (g in O.shippedGates()) assertTrue(g, gates.contains(g))
     }
 
     @Test fun `the silent skip calibration names the size gate`() {
@@ -56,7 +58,8 @@ class SessionContractCalibrationTest {
         assertEquals("board13-2", j.getString("policy_version"))
         assertEquals("board13-1", j.getString("shipped_policy"))
         assertEquals(5, j.getInt("calibrations"))
-        assertEquals(5, j.getInt("mapped_shipped_gates"))
+        assertEquals(4, j.getInt("mapped_shipped_gates"))
+        assertEquals(1, j.getInt("new_gates"))
         assertEquals(0, j.getInt("promoted"))
         assertEquals(3, j.getInt("evidence_ready"))
         assertEquals(2, j.getInt("declared"))

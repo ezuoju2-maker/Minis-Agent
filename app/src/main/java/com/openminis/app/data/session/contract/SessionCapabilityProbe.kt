@@ -189,6 +189,7 @@ object SessionCapabilityProbe {
             append(",\"enabled_control_net\":").append(d.enabledControlNet)
             append(",\"mutation_token_reads\":").append(d.mutationTokenReads)
             append(",\"simulated_evidence\":true")
+            append(",\"security_boundary\":false")
             append(",\"evidence_note\":\"declared-static-matrix-jvm-gate-model-no-device-trace-no-v15-migration\"")
             append('}')
         }
