@@ -2086,3 +2086,94 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 76 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机轨迹、三家真实账号回放、Qoder 平台侧排除、OpenRouter 真实一键登录、其余 ABSENT 项均未跑，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` CC 段记录本轮残留；`evals/account-quota-acceptance.md` 为验收正文；`docs/account-quota.md` 为软件说明。板块 13–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 13。
+
+
+## 板块 13 · 会话持久化（全量重走，2026-12-12；首次闭环）
+
+用户裁决：24 个板块「从板块 1 全部重走」。板块 12 闭环后 `main` 为 `fad3e3795fa6`（文档回填提交，build `48959650697` 全绿），无并行新提交。本节按该口径重走六步，此前该板块**没有简报、没有 evals、没有自评分**；`data/session/contract/SessionSurfaceContract.kt` 的 `board13-1` 22 项契约与 102 个既有 `@Test` 属「已做但从未闭环」。本轮只动板块 13，未改板块 14–24 代码。完整调研报告见交付物与 `docs/research/session-persistence-2026-12-full-recheck.md`，验收正文见 `evals/session-persistence-acceptance.md`。
+
+### 1. 深度调研要点
+
+独立重审官方与行业一手资料：Android Room 迁移文档、Android「有助提升 SQLite 性能的最佳实践」（**应通过框架启用 WAL 而非自行 `PRAGMA journal_mode=WAL`**，否则框架仍按回滚日志处理、单连接、FULL 同步；可放宽 synchronous）、SQLite 官方 WAL 文档（读写并发、fsync 更少、禁网络 FS、超几十 MB 大事务建议回滚日志）、Event Sourcing（append-only 不可变日志、replay 投影、至少一次投递需幂等、snapshot 仅缓存、per-stream 乐观并发）、CRDT（乐观复制、离线可改、无需中心仲裁收敛、前向兼容未知根字段）、进程死亡状态恢复。A/B/C 分级引用清单与九章正文见交付报告。
+
+**结构判断：不做大拆，做接线式重构**。14 项 PROVIDED 是承重结构；真实断点是「决策完整、执行未接线」。不采用「日志即唯一真相」的全量事件溯源，因为 `CompactMarkerEntity` 已承载有损压缩，改成事件唯一真相会与 compact 语义冲突并重做备份格式（归板块 18）。
+
+### 2. 现状清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `SessionSurfaceContract`（`board13-1`）22 项 = 14 PROVIDED / 2 PARTIAL / 6 ABSENT，`requiredGates()` 44，`DB_VERSION=14` / 16 迁移 / 3 降级 / 5 表 |
+| Room | `AppDatabase.kt` v14 + 16 Migration + 单例；`DatabaseVersionGuard.CODE_DB_VERSION=14` |
+| DAO / Repository | `ChatDao.insertMessage` 仍 `OnConflictStrategy.REPLACE`、`nextSortOrder()` 仍 MAX+1、`loadMessagesPage()` 仍 LIMIT/OFFSET、两条 ORDER BY 不一致；`ChatRepository` 有 append / interrupted / persistTurnError / Blob 行级回退 |
+| 决策层 | `SessionOrderGuard`（40 例）只有 `allocate` 进写路径；`SessionLineageLedger`（38 例）纯内存且条数不等时静默跳过检查；`SessionWiringTest`（24 例）锁定 22 行契约 |
+| 会话文件 | `SessionTree` 环安全、`SessionStorage` NOFOLLOW_LINKS GC、`SessionForkManager` 全量复制 + compact marker 重映射、`SessionCheckpoint` 200 文件 / 4 MiB |
+| 备份 | `BackupJsonlWriter.rollover()` 普通 outputStream 覆盖写；`BackupImporter` 恢复后 `wal_checkpoint(TRUNCATE)` |
+| 主循环 | `ChatViewModel.kt:4990` 每请求一行 `SessionSurfaceContract.line(...)`，此外无板块 13 运行期证据 |
+| 测试 | 既有 102 个 `@Test` 覆盖纯函数与文件树语义，不覆盖 Room SQL 并发与真实断电 |
+
+**五处契约描述偏乐观**：`ATOMIC_TEMP_RENAME` 未提无 fsync、JSONL 分片普通覆盖写、FORK 复制会重排 sort_order、OrderGuard 仅 allocate 进写路径、Ledger 条数不等时静默跳过。并列校准到 `board13-2`，**不改写既有契约版本字符串**。
+
+### 3. 改动清单
+
+| 文件 | 内容 |
+|---|---|
+| `data/session/contract/SessionWriteGate.kt`（新增，纯 JVM） | P0-1：把 OrderGuard 两判定合成写入前置条件，输出 `INSERT_WITH_SEQUENCE_ID` / `UPSERT_IN_PLACE` / `NONE`；10,000 例写入语料（8,382 插入 / 214 碰撞 / 1 例不一致 ORDER BY 诊断 / 0 例 sort 并列），共享全序诊断有变红对照 |
+| `data/session/contract/SessionRequestReconstructionGate.kt`（新增，纯 JVM） | P0-2：修「条数不等静默跳过」，未检查一律显式 `SKIPPED_*`；1,000 例（929 已检查 / 96 前缀 desync / 33 空账本 / 38 size gate），`blocks_request=false` |
+| `data/session/contract/SessionDurabilityPlan.kt`（新增，纯 JVM） | P1-3：七步协议、framework-owned WAL 与禁止裸 PRAGMA、temp→force→rename 顺序，1,000 写序列 20 例故意违约变红 |
+| `data/session/contract/SessionForkLineage.kt`（新增，纯 JVM） | P1-4：前缀 fork 的 `parent_session_id` / `boundary_seq` / `seed_length` 列值与重放校验；1,000 例（274 接受 / 140 越界 / 576 开轮次 / 10 父缺失） |
+| `data/session/contract/SessionRetentionPolicy.kt`（新增，纯 JVM） | P2-5：KEEP/ARCHIVE/TRIM/RECLAIM_WAL/VACUUM 决策，1,000 会话 0 例受保护会话被裁，`executes_here=false` |
+| `data/session/contract/SessionReplicaCarrier.kt`（新增，纯 JVM） | P3-6：向量时钟三律、并发检测、未知根字段前向兼容；`does_not_claim_convergence=true` |
+| `data/session/contract/SessionContractCalibration.kt`（新增，纯 JVM） | P3-7：五处偏乐观描述并列记录，4 项映射到既有 44 门禁、1 项为新增门禁名 `jsonl_shard_overwrite_gap`，证据驱动 `PROMOTED` |
+| `data/session/contract/SessionAuditBridge.kt`（新增，纯 JVM） | **第九次零关联字段**：委托板块 12→11→10→6，不造第九个桥；幂等 attach、1,000 行双向唯一反查、重叠 0→6、`message_text_in_audit=false` |
+| `data/session/contract/SessionCapabilityProbe.kt`（新增，纯 JVM） | 24 项三态事实、4 项 `null + NO_DEVICE`、五类不变量、1 万 tick 默认关闭零网络 / 零子进程 / 零 token 读取 / 零 SQL 写 + enabled 对照 |
+| `data/session/contract/SessionScorecard.kt`（新增，纯 JVM） | 九维加权（合计 100 / 工程 7 维），复用板块 5 常量，`8.80 / 8.85 / 4.35 / 9.634 / 2.175` 可复算，双 claim 均 false、`platform_hard_ceiling=true` |
+| `ui/chat/ChatViewModel.kt` | 主循环在 `SessionSurfaceContract.line(...)` 之后、板块 14 `UiSurfaceContract.line(...)` 之前输出十行新证据，既有行未改 |
+| 11 个测试文件（新增 **98 例**） | 写入门禁 12、重建门 10、持久化协议 8、fork 9、保留 10、载体 8、校准 8、桥接 9、探针 8、评分 10、源码接线锁定 6 |
+
+**未改**：既有 22 行契约、`AppDatabase.kt` v14、`ChatDao.kt`、`ChatRepository.kt`、`SessionForkManager.kt`、`BackupJsonlWriter.kt`、板块 6–12 全部接线。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+九维逐维裁定见 `evals/session-persistence-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 3 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| **主口径：含全部九维严格加权** | **8.80** | **< 9.0，未达标**；不归一化，与板块 8–12 同规则 |
+| 全证据情景上限 | **8.85** | 补齐全部 SOFT 与 D6 设备项后仍 < 9.0 |
+| 工程维最低分 | 7.5 | D5 指纹化隐私取舍，低于 8.5 短板线 |
+| 全维最低分 | 2.5 | D8 永久硬顶（无同步平面） |
+| **辅口径：证据纪律封顶** | **8.8**（上限 8.9） | `strict_claim_9_pass=false` |
+| 工程归一化对照视图 | 9.634 | 板块 6/7 遗留 /82 口径，`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.682 | 15.0 / 22 |
+| 仅声明加权 | 4.35 | 只有契约与纯 JVM 决策层 |
+| 保守折算 | 2.175 | 失败模式下界 |
+
+**裁定**：这是前 13 个板块中**第一个连全证据上限都不足 9.0 的板块**，按用户「无法举证不算达标」要求，`claim_9_pass=false`、`strict_claim_9_pass=false`，登记 `EXCEPTIONS.md` DD 段，不四舍五入、不换口径报达标。三个结构性原因：D8 无同步平面（永久硬顶 6.0 分损失）、D5 指纹化隐私取舍（3.0 分）、D6 真机断电夹具（2.5 分）。`platform_hard_ceiling=true`，与板块 7 的 OEM 碎片化硬顶性质不同（本板块是架构边界）；与板块 8–12 也不同，补真机**不能**让严格视图转正。主循环 `SessionScorecard.line()` 同时输出三视图、四条 note 与 `cap_reasons`，不把 9.634 冒充达标、不把 8.85 冒充 9.0。
+
+### 5. 调研七项落地清单逐条结论
+
+七项的「本轮落地 / 未做不虚报」逐条对照见 `evals/session-persistence-acceptance.md` 第 4 节。共同边界：全部决策层为纯 JVM 举证，**不执行 SQL、不改 Room、不删数据**；v15 迁移与 DAO rewire 未实施，登记例外。
+
+### 6. 与相邻板块的边界
+
+板块 10（记忆）共用审计链块；板块 14（UI 与流式渲染）saved-state；板块 17（后台服务）保留策略执行触发；板块 18（备份与迁移）JSONL 分片写与恢复 checkpoint；板块 20（诊断）证据行收口；板块 21（配置系统）策略阈值。本板块只写接线关系，不越界实现。板块 12 的八行证据与 `board12-1` 契约未动。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 14 个新增 / 改动 Kotlin 文件未闭合括号 0 |
+| 本地等价复算 | 六个语料与三情景数值逐项复算通过（见验收文件第 6 节） |
+| 提交 `7607fbb1a686` 的 `build` | BOARD13_CI_CODE |
+| 修正轮 1 `1b7b7b0ba4c7` 的 `build` | BOARD13_CI_FIX1 |
+| 文档提交 `build` | BOARD13_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `fad3e3795fa6`、修正轮前 `7607fbb1a686`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 98 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机断电 / Doze / 进程死亡回放、Room instrumented 迁移测试、v15 迁移、DAO rewire、框架 WAL 启用、JSONL 原子 rollover、前缀分叉复制、保留策略执行、多端同步平面均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` DD 段记录本轮残留；`evals/session-persistence-acceptance.md` 为验收正文；`docs/session-persistence.md` 为软件说明。板块 14–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 14。

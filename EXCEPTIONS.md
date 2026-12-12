@@ -531,3 +531,24 @@
 | 外移路径 | 「不适合」清单写进代码常量，不保留空壳接口 | 真实账号回放代理、桌面 OAuth 回调服务器、DCR、云端 token 中转、Keystore 硬件背书、DPoP、常驻 Node/Python auth server、PRoot guest 代理、device-flow-only 模型平台、控制台 API-key-only 平台（C 级未核实） | 明确拒绝，附理由；不属于未完成项 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 12 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## DD. 板块 13 · 会话持久化全量重走（2026-12-12 首次闭环新增）
+
+板块 13 此前无简报、无 evals、无自评分；`data/session/contract/SessionSurfaceContract.kt` 的 `board13-1` 22 项契约与 102 个既有 `@Test` 属「已做但从未闭环」。本段是六步闭环的例外清单，代码提交 `7607fbb1a686`、修正轮 `1b7b7b0ba4c7`。**主口径严格全维 8.80、全证据上限 8.85，均低于 9.0；`claim_9_pass=false`、`strict_claim_9_pass=false`**。这是前 13 个板块中第一个连上限都不足 9.0 的板块，按用户「无法举证不算达标」登记，不换口径报达标。**不存在虚构的「旧 8.xx 分」**；43.50（0–10 制 4.35）是本轮按既有契约逐维保守折算的现状分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 九维可机算评分器、三视图与三情景复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **严格全维上限 8.85 < 9.0**：D8 无同步平面永久损 6.0 分、D5 指纹化隐私取舍损 3.0 分、D6 真机断电夹具损 2.5 分；工程维最低 7.5 < 8.5 短板线。补真机也不能让严格视图转正（与板块 8–12 相反） | 用户「无法举证不算达标」；归一化对照视图 9.634 标 `renormalised_not_claimed=true`，不作达标依据 |
+| v15 迁移与 DAO rewire | `SessionWriteGate` 把顺序判定变成写入前置条件，输出 `INSERT_WITH_SEQUENCE_ID` / `UPSERT_IN_PLACE` 动作与共享全序诊断；10,000 例语料含 214 例碰撞变红 | **未实施**：`ChatDao.insertMessage` 仍 `REPLACE`、`nextSortOrder()` 仍 MAX+1、`loadMessagesPage()` 仍 LIMIT/OFFSET、两条 ORDER BY 不一致；未加 DB 生成 `sequence_id`、未建 `session_events` 表、未加血缘列。需 Room v15 迁移 + instrumented 往返测试 | 需改已验证落盘路径与 18 个跨板块锚点，且无真机数据证明大改收益；独立工程判断「不做大拆」 |
+| 运行时重建不变式 | `SessionRequestReconstructionGate` 把静默跳过改为可计数 `SKIPPED_*` / `PREFIX_DESYNC`，1,000 例、929 已检查、96 前缀 desync、`blocks_request=false` | **未接进 `provider.buildRequest`**；仅在主循环输出审计行。冷启动内存账本仍清零，检查仍不执行，只是不再伪装成已检查 | 沿用板块 4「可观测处置不阻断」；真实出口接线登记例外 |
+| WAL / fsync | `SessionDurabilityPlan` 七步协议、framework-owned 判定、1,000 写序列 20 例违约变红；Android 官方「不自行 PRAGMA」与 SQLite WAL 限制已核实 | `AppDatabase` 未启用框架 WAL、六处 temp+rename 未补 `FileDescriptor.sync` / `FileChannel.force(true)`、`BackupJsonlWriter.rollover()` 仍普通覆盖写；`wal_checkpoint(TRUNCATE)` 只在恢复后跑 | `EXPLICIT_WAL_FSYNC` ABSENT 契约未改；fsync 在 eMMC/UFS 上的真实收益需断电夹具 |
+| 前缀 fork 血缘 | `SessionForkLineage` 计算列值并校验 prefix replay，1,000 例含开轮次与越界拒绝 | `SessionForkManager.duplicateSession()` 仍全量复制行、不写 `parent_session_id` / `seed_length`；复制仍会重排 sort_order | 与 `PREFIX_FORK_LINEAGE_METADATA` ABSENT 契约一致，未虚报落库 |
+| 保留归档与空间回收 | `SessionRetentionPolicy` 1,000 会话决策，0 例受保护会话被裁，`executes_here=false` | 无 KEEP+TRIM 实际执行、无周期 VACUUM / COMPACT、无归档子会话；执行触发归板块 17，本轮不删任何数据 | 策略层不冒充执行层 |
+| 多端 CRDT 收敛 | `SessionReplicaCarrier` 向量时钟三律、867 例并发检测、250 例未知根字段前向兼容，`does_not_claim_convergence=true` | 无同步平面、无副本身份、无投递路径、无多端合并回放；收敛部分**永久硬顶**，本端只做载体 | 与板块 7 OEM 碎片化硬顶性质不同，本板块是架构边界 |
+| 第九次「零关联字段」 | `SessionAuditBridge` 委托板块 12→11→10→6，不造第九个桥；幂等 attach、1,000 行双向唯一反查、重叠 0→6、`message_text_in_audit=false` | **既有的会话证据行尚未收口到唯一桥接入口**，仍各自写 NDJSON / `android.util.Log`；`wide 28 → chain 6` 投影是显式声明，未在真实 `AuditChain` 落盘 | 沿用前序板块桥接例外 |
+| 契约五处偏乐观 | `SessionContractCalibration` 并列记录 5 处：4 项映射到既有 44 门禁、1 项为新增门禁名 `jsonl_shard_overwrite_gap`（既有契约无此门禁），证据驱动 `PROMOTED` 状态 | 既有 `SessionSurfaceContract` 的 `board13-1` 版本字符串未改写，校准不是偷偷改分；门禁转正需对应生产接线证据 | 与板块 8–12 保持版本字符串的做法一致 |
+| 真机与设备验证 | 24 项三态探针、4 项 `null + NO_DEVICE`、1 万 tick 默认关闭零网络 / 零子进程 / 零 token 读取 / 零 SQL 写 | 无 Android 13 真机 Doze / 进程死亡回放、无断电夹具、无 `wal_checkpoint` 回收曲线、无 Room instrumented 迁移测试、无 `interruptedSessionIds()` 分类准确率实测 | `NO_DEVICE_EVIDENCE`；D6 的 0.25 设备项与 D8 的 0.75 硬顶不可由纯 JVM 补齐 |
+| 相邻板块边界 | 只写 10 / 14 / 17 / 18 / 20 / 21 的接线关系 | saved-state 恢复、后台触发、JSONL 原子分片、证据行收口、策略阈值配置均未实现 | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 13 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。

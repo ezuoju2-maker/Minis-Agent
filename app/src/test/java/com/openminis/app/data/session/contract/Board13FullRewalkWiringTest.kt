@@ -26,16 +26,19 @@ class Board13FullRewalkWiringTest {
 
     @Test fun `the loop emits all ten board13 evidence lines`() {
         for (fq in wired) assertTrue("$fq not wired into ChatViewModel", vm.contains(fq))
-        val after = vm.indexOf("com.openminis.app.account.contract.AccountScorecard.line()")
-        // UiSurfaceContract also appears in an earlier path; anchor on the
-        // board-14 line that actually follows this board's ten lines.
-        val before = vm.indexOf("com.openminis.app.ui.chat.contract.UiSurfaceContract.line(", after)
-        assertTrue(after > 0)
-        assertTrue(before > after)
+        // The board-12 eight-line block lives at a LATER point in this very
+        // long ViewModel; the ten board-13 lines sit immediately after the
+        // board-13 surface-contract line and before the board-14 UI line.
+        val anchor = vm.indexOf(
+            "com.openminis.app.data.session.contract.SessionSurfaceContract.line(")
+        val before = vm.indexOf(
+            "com.openminis.app.ui.chat.contract.UiSurfaceContract.line(", anchor)
+        assertTrue(anchor > 0)
+        assertTrue(before > anchor)
         for (fq in wired) {
             val at = vm.indexOf(fq)
-            assertTrue("$fq must sit after board 12", at > after)
-            assertTrue("$fq must sit before board 14", at < before)
+            assertTrue("$fq must follow the board13 surface line", at > anchor)
+            assertTrue("$fq must precede the board14 UI line", at < before)
         }
     }
 

@@ -3,6 +3,20 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 13 · session persistence full rewalk 2026-12-12)
+
+- **首次为板块 13 建立六步闭环**：此前无 `DELIVERY.md` 章节、无 evals 验收、无自评分，但仓库已有 `board13-1` 22 项契约（14 PROVIDED / 2 PARTIAL / 6 ABSENT）、44 门禁与 102 个既有 `@Test`（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；43.50（0–10 制 4.35）是按既有契约逐维保守折算的现状分。
+- **如实未达标**：改九维加权后，**主口径含全部九维严格加权 8.80、全证据情景上限 8.85，均低于 9.0**；`claim_9_pass=false`、`strict_claim_9_pass=false`、`platform_hard_ceiling=true`。这是前 13 个板块中第一个连上限都不足 9.0 的板块，按「无法举证不算达标」登记 `EXCEPTIONS.md` DD 段。三个结构性原因：D8 无同步平面（永久损 6.0）、D5 指纹化隐私取舍（3.0）、D6 真机断电夹具（2.5）；工程维最低 7.5 < 8.5 短板线。归一化对照视图 9.634 标 `renormalised_not_claimed=true`，不作达标依据；辅口径能力达成率 0.682、仅声明 4.35、保守折算 2.175 全部可复算。
+- **独立深度调研**：Android Room 迁移文档、Android SQLite 性能最佳实践（**通过框架启用 WAL，不自行 `PRAGMA journal_mode=WAL`**）、SQLite 官方 WAL 文档、Event Sourcing、CRDT、进程死亡状态恢复，A/B/C 分级引用；结构判断为「不做大拆，做接线式重构」，不采用与有损压缩冲突的「日志即唯一真相」。
+- **七项落地**：`SessionWriteGate`（10,000 例写入语料，8,382 插入 / 214 碰撞 / 1 例不一致 ORDER BY 诊断 / 0 例 sort 并列）、`SessionRequestReconstructionGate`（修「条数不等静默跳过」，1,000 例 / 929 已检查 / 96 前缀 desync）、`SessionDurabilityPlan`（七步协议、1,000 写序列 20 例违约变红）、`SessionForkLineage`（1,000 例 / 274 接受 / 576 开轮次拒绝）、`SessionRetentionPolicy`（1,000 会话 / 0 例受保护会话被裁）、`SessionReplicaCarrier`（三律全成立 / 250 例前向兼容）、`SessionContractCalibration`（五处偏乐观描述并列记录：4 项映射到既有 44 门禁 + 1 个新增门禁名）。
+- **第九次「零关联字段」**：`SessionAuditBridge` **委托**板块 12→11→10→6，不造第九个桥；幂等 `attach()`、1,000 行双向唯一反查、重叠 0→6、`message_text_in_audit=false`、`session_sql_executed=false`。
+- **三态探针与评分可机算**：`SessionCapabilityProbe`（24 项事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零 SQL 写）；`SessionScorecard` 复用板块 5 常量，九维权重 100 / 工程 7 维，三视图与三情景全部可复算。
+- **主循环接线**：`ChatViewModel` 在 `SessionSurfaceContract.line(...)` 之后、板块 14 `UiSurfaceContract.line(...)` 之前输出十行新证据，既有行未改；决策层为纯 JVM 举证，不执行 SQL、不改 Room、不删数据。
+- **结构判断与边界**：既有 22 行契约、`AppDatabase` v14、`ChatDao`、`ChatRepository`、`SessionForkManager`、`BackupJsonlWriter` 均未改；v15 迁移（sequence_id / session_events / 血缘列）、DAO rewire、`provider.buildRequest` 出口断言、框架 WAL、temp+rename 前 force、JSONL 原子 rollover、前缀分叉复制、保留策略执行、多端同步平面全部**未做、不虚报**。
+- **测试**：新增 98 例（写入门禁 12 / 重建门 10 / 协议 8 / fork 9 / 保留 10 / 载体 8 / 校准 8 / 桥接 9 / 探针 8 / 评分 10 / 源码接线锁定 6），含 10,000 例写入语料、1,000 行链反查、1 万 tick 零副作用、恒真式与 mutation 变红。
+- **闭环**：新建 `docs/research/session-persistence-2026-12-full-recheck.md`、`evals/session-persistence-acceptance.md`、`docs/session-persistence.md`；`DELIVERY.md` 增板块 13 首次闭环六步简报、`EXCEPTIONS.md` 增 DD 段。
+- **验证**：BOARD13_CHANGELOG_CI 本地五个静态门禁全过、14 个新增 / 改动 Kotlin 文件括号词法 0、六个语料与三情景数值本地等价复算一致。真机断电 / Doze 回放、Room instrumented 迁移测试与上述未实施项均不写通过。
+
 ## Unreleased (board 12 · account authorisation and quota full rewalk 2026-12-12)
 
 - **首次为板块 12 建立六步闭环**：此前无 `DELIVERY.md` 章节、无 evals 验收文件、无自评分，但仓库已有 `board12-1` 21 项契约与 `TokenRefreshCoordinator` / `QuotaScopeGuard` + 100 例既有测试（「已做但从未闭环」）。本轮纳入现状盘点，不重复造轮子，也不虚构「旧 8.xx 分」；7.20 是既有契约的逐维保守折算（**非旧自评**）。改 11 维加权后主口径 **9.264（达 9.0+，含全部维不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 **9.312**（本轮未达）、仅声明 **3.24**。
