@@ -24,7 +24,11 @@ class AuthorizedPlatformCatalogTest {
     fun `the OpenRouter fact carries the official PKCE details`() {
         val f = AuthorizedPlatformCatalog.FACTS.first { it.id == "openrouter" }
         assertTrue(f.callbackForm.contains("headless"))
-        assertTrue(f.authPath.contains(AuthorizedPlatformCatalog.OPENROUTER_AUTH_PATH))
+        // authPath describes the grant shape; the first-party URL lives in
+        // its own constant so a string echo cannot pass the assertion.
+        assertTrue(f.authPath.contains("PKCE S256"))
+        assertEquals("https://openrouter.ai/auth",
+            AuthorizedPlatformCatalog.OPENROUTER_AUTH_PATH)
         assertTrue(f.reason.contains("/api/v1/auth/keys"))
         assertEquals(600L, AuthorizedPlatformCatalog.OPENROUTER_CODE_TTL_SECONDS)
         assertEquals("/api/v1/chat/completions",

@@ -72,7 +72,10 @@ class Board12FullRewalkWiringTest {
         assertTrue(provider.contains("cachedCredentialRef ="))
         val api = ProductionSources.read("auth/QoderApi.kt")
         assertTrue(api.contains("chatTokenWithSource"))
-        assertTrue(api.contains("\"event\":\"qoder-chat-token\""))
+        // The NDJSON is a Kotlin string with escaped quotes in the source,
+        // so match the event name and the source variable, not the raw JSON.
+        assertTrue(api.contains("qoder-chat-token"))
+        assertTrue(api.contains("tokenSource"))
         assertTrue(api.contains("device_token_fallback"))
     }
 
