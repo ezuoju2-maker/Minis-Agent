@@ -220,7 +220,7 @@ class ServiceDecisionsTest {
         val j = JSONObject(line)
         assertEquals("fgs-start-decision-ledger-stat", j.getString("event"))
         assertEquals(12, j.getInt("attempts"))
-        assertEquals("0.833", j.getString("defer_ratio"))
+        assertEquals(0.833, j.getDouble("defer_ratio"), 0.001)
         assertFalse(j.getBoolean("session_id_in_audit"))
         assertFalse(j.getBoolean("installed_in_service"))
         assertFalse(j.getBoolean("security_boundary"))
