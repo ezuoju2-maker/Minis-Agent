@@ -293,3 +293,63 @@ All three are pure JVM. Wiring is additionally pinned with `ProductionSources`
 source-level contracts; the independent Python replica and the static
 `--strict` gate are re-run on the synced worktree. Build artefacts and on-device
 behaviour remain in the final CI pass.
+
+## Board 05 full rewalk: evidence, truncation and a recomputable scorecard (board05-3)
+
+The earlier board-05 notes ended with a 14-dimension equal-weight average of
+6.79 and `can_claim_9=false`. The 2026-12 full rewalk re-audited that verdict:
+PRoot genuinely is **not** an isolation boundary (it is a ptrace path-translation
+layer; the real boundary is Android UID + SELinux + zygote seccomp, and fake
+`uid=0` is only a forged return value), but three of the four "structural gaps"
+were scoring choices, not physics — syscall allowlisting in the PRoot
+translation layer, JVM-side resource limits, and VpnService egress are all
+implementable. Equal weighting of "documentation" with "isolation" is what
+produced 6.79. See `docs/research/sandbox-linux-runtime-2026-12-full-recheck.md`.
+
+**Three-way evidence ledger.** `RuntimeEvidenceLedger` separates two axes that
+the old scorecard conflated into a single `simulated` boolean:
+`EvidenceClass ∈ {MEASURED, DECLARED, SIMULATED}` and
+`RuntimeClass ∈ {DEVICE, EMULATOR, JVM}`. It projects 47 numeric fields of
+`RunEvidence` into `Field(value: Long?, ...)`: the old `-1` sentinel becomes
+`null + DECLARED + NO_DEVICE` (a real measurement of -1 is no longer
+indistinguishable from "no device"), a pure-JVM harness value becomes
+`SIMULATED` (never `MEASURED`), and only a real device run with a fingerprint
+produces `MEASURED`. `invariants()` returns five kinds of violations so a
+mutation test can go red. The startup line reports `measured=0` and
+`runtime_class=jvm` in this build — that is the honest state, not a failure.
+
+**Quantified UTF-8 truncation.** `BoundedOutputAccumulator.text()` already
+walked back a cut multi-byte sequence at the tail, but "the code looks right"
+is not an acceptance report. `StreamStats` now carries `utf8Valid` (default
+`true`, so the four existing positional constructors are unchanged), `stats()`
+computes it from `text()`, and `SandboxAuditLine` emits `utf8_valid` per stream.
+`OutputTruncationEvidence` runs ASCII / 2-byte / 3-byte CJK / 4-byte emoji
+streams with deliberately cut tails: a 2,000-case startup probe, a 100,000-case
+CI suite with `utf8_valid_rate=1.0`, a 65,536 B boundary check, and a naive
+control without the repairs that must produce U+FFFD (`mutation_red=true`). The
+startup line explicitly says `startup-probe-only-full-suite-in-CI`.
+
+**Recomputable 11-dimension scorecard.** `RuntimeScorecard` encodes the weighted
+dimensions (weights sum to 100), the 9.16 ceiling **with full evidence**, the
+3.49 "components only" score, the D2 hard ceiling of 8.5, D8 ≤ 8.4 without a
+device fingerprint, and the short-board / missing-evidence 8.9 cap. It is plain
+Kotlin so a test can recompute the number instead of trusting an adjective.
+`BOARD05_EVIDENCE` lists only the three dimensions this build can point at with
+a re-runnable JVM artifact; the startup line therefore reports
+`claim_9_pass=false`, `evidence_missing=8`, `NO_DEVICE_FINGERPRINT`, and labels
+9.16 as `engineering-ceiling-not-measured`. **This board does not reach 9.0** —
+8.9 is a cap (`cappedScore = min(weighted, 8.9)`), not a score: with 3/11
+dimensions the actual weighted value is 4.564; full evidence without a device
+gives 9.112 clamped to 8.9; components only gives 3.49. The gap is in evidence
+artifacts (device fingerprint, 1,000
+process-group terminations with an external observer, path-canonical property
+tests, two-pass tar preflight, chain recomputation and `sandbox_exec` backrefs),
+not in weights. Those nine items are listed in `EXCEPTIONS.md` section V and
+need a real device / instrumented / JNI environment.
+
+Nothing here changes the PRoot execution path or claims a stronger isolation
+boundary. WAMR AOT for pure-computation policy scripts and an opt-in VpnService
+remain tracked as possible future work; bubblewrap, gVisor, Firecracker, AVF /
+pKVM / Microdroid, CRIU and in-tracee seccomp are judged infeasible on Android
+13 without root and are deliberately not stubbed out.
+

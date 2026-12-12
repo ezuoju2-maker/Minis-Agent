@@ -3,6 +3,16 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 5 · full rewalk 2026-12-12)
+
+- **证据三分台账**：`SandboxRuntimeAcceptance.RunEvidence` 此前用 `-1` 作「未测」哨兵（`m()` 靠 `<0` 判 measured），实测 `-1` 与「无设备」不可区分；纯 JVM harness 的非负数值被记分卡当作 `measured`；两个 `simulated` 布尔把「数据来源」与「证据等级」压成一轴。新增纯 JVM `RuntimeEvidenceLedger`，把 47 个数值字段投影为 `Field(value: Long?, EvidenceClass, RuntimeClass, ...)`：`-1` → `null + DECLARED + NO_DEVICE`，JVM harness → `SIMULATED`，真机 + fingerprint 才 → `MEASURED`；`invariants()` 检出五类违例；主循环输出 `runtime-evidence`（`measured=0`、`runtime_class=jvm`）。
+- **输出截断量化举证**：`BoundedOutputAccumulator.text()` 此前已修尾部 UTF-8 回退，但 `StreamStats` 无 `utf8_valid`、审计行不输出、全仓无 10 万例报告。现 `StreamStats` 增 `utf8Valid`（带默认值，4 处位置参数构造不破）、`stats()` 计算、`SandboxAuditLine` 输出；新增纯 JVM `OutputTruncationEvidence`（ASCII / 2 / 3 / 4 字节语料 + 半截 emoji、启动探针 2,000 例、CI 全量 100,000 例零 U+FFFD、65,536 B 边界、naive 缺陷对照 `mutation_red=true`），主循环输出 `sandbox-output-evidence` 并明确区分启动探针与全量套件。
+- **11 维评分可机算**：新增纯 JVM `RuntimeScorecard`，固化 11 维权重（合计 100）、有证据上限 9.16 / 仅组件 3.49、D2 隔离硬天花板 8.5、无真机 D8 ≤8.4、缺证 / 短板 8.9 封顶。`BOARD05_EVIDENCE` 只列本轮确有可复跑用例的 3 维；主循环输出 `claim_9_pass=false`、`evidence_missing=8`、`NO_DEVICE_FINGERPRINT`，`9.16` 标注为 `engineering-ceiling-not-measured`。
+- **独立裁定旧结论**：旧「14 维等权 6.79 / 架构上限 6.93 / 整体不可达 9.0」重审为「一半真边界（PRoot 非隔离层，D2 封顶 8.5）、一半口径压分（等权稀释承重维 + 把 cgroup 当唯一解）」。11 维加权后证据齐备时 9.16；**本轮未达 9.0**——8.9 是上限而非实得分，主循环 `BOARD05_EVIDENCE`（3/11 维）实际加权 4.564、`claim_9_pass=false`。九条待补验收项逐条登记 `EXCEPTIONS.md` V 段，交用户裁决。
+- **测试**：新增 40 例（证据台账 12、输出截断 9 含 100,000 例全量与 mutation、评分器 10、源码接线锁定 9）。
+- **闭环**：新建 `docs/research/sandbox-linux-runtime-2026-12-full-recheck.md`；`evals/sandbox-runtime-acceptance.md` 增第 11 节、`DELIVERY.md` 增板块 5 全量重走六步简报、`EXCEPTIONS.md` 增 V 段、`docs/sandbox-execution.md` 增 board05-3 节。
+- **验证**：代码提交 `b28e483c9d5e` 的 `build` `48911855374` 因 5 条测试断言口径错误（`unit-tests` 失败、其余作业通过、生产代码不变）判 `completed / failure`；修正提交 `f1f365d70e07` 的 `build` `48913467558` 为 `completed / success`（`evals` / `unit-tests` / `assemble` / `audit` / `device-smoke` 全通过，`release` 跳过），独立 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS、`verify_security_toolchain.py --strict` PASS。真机指纹、进程组零残留 instrumented 报告、路径 canonical 属性测试、tar 两遍预检、链重算与 exec 行反查均未做，不写通过。
+
 ## Unreleased (board 4 · full rewalk 2026-12-12)
 
 - **确认令牌不再脱钩**：`ApprovalCoordinator` 此前丢弃 `open.remove(id)` 返回的登记对象，直接用传入 `Pending.command` 批准并记住，且令牌不带 `args_hash` / `policy_version`、`submit`/`resolve`/`expire` 无同步。现 `Pending` 绑定规范化命令 SHA-256 与 `board04-1`，`resolve()` 以登记对象为唯一权威并做全字段一致性校验（含重算 digest），不匹配即拒绝并计冲突；三个状态操作全部 `@Synchronized`；新增 `approval-claim` NDJSON（不含命令原文）。

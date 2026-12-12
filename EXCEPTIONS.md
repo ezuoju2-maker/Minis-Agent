@@ -353,3 +353,23 @@
 | `tool_search` / 决策描述变更的缓存影响 | 板块 3 已冻结工具定义并加目录段；本轮新增三行 NDJSON 均不进 prompt | 跨版本请求字节哈希未录制；需 golden session 请求字节比对确认前缀未漂移 | 观察项 |
 
 说明：本轮代码提交 `0cddbca75679`，`build` 运行 `48901067813`（`completed / success`，assemble / unit-tests / evals / audit / device-smoke 全通过，release 按条件跳过），独立工作流 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。每次提交前重新核对 `main` 头，未覆盖并行改动。纯文档提交不改变被测 Kotlin 源码，其 CI 结果见 `DELIVERY.md` 板块 4 全量重走简报。
+
+## V. 板块 5 · 沙盒与 Linux 运行时全量重走（2026-12-12 新增）
+
+本段是「从板块 1 全部重走」口径下板块 5 的独立闭环，结论覆盖 `DELIVERY.md` 板块 5 旧简报、`evals/sandbox-runtime-acceptance.md` 第 1–10 节与 L 段中与之冲突的表述。代码提交 `b28e483c9d5ebcf968a8751982984ada7f58c4fe`。与 L 段一样只列确实无法 100% 落地、且已尽最大能力做到最好的项。
+
+**本轮裁定摘要**：旧「14 维等权 6.79 / 架构上限 6.93 / `can_claim_9=false`」被独立重审为「一半真边界（D2 隔离封顶 8.5）、一半口径压分（14 维等权 + 把 cgroup 当唯一解）」。改用 11 维加权（权重合计 100%）后，证据件齐备时加权 9.16 / 最低维 8.5；但本轮只有 3 维有可复跑证据件、缺 8 维证据且无真机指纹，按短板规则与证据纪律**未达 9.0**。8.9 是上限而非实得分（`cappedScore = min(weighted, 8.9)`）：主循环 `BOARD05_EVIDENCE` 实际加权 4.564，全证据但无真机 9.112 → 压到 8.9，仅组件 3.49。差距在证据件本身，不在权重，交用户裁决。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 证据三分与 `-1` 占位 | 新增纯 JVM `RuntimeEvidenceLedger`：`EvidenceClass × RuntimeClass` 正交、47 个数值字段投影、`-1` → `null + DECLARED + NO_DEVICE`、JVM harness → `SIMULATED`、真机 + fingerprint 才 → `MEASURED`、5 类可失败不变量、12 例用例、`runtime-evidence` NDJSON | 主循环 `measured=0`、`runtime_class=jvm`；本轮**没有任何 MEASURED 字段**，需真机回填 `device_fingerprint` 与启动实测 NDJSON | L 段「真机字段恒 -1」本轮改为 `null + NO_DEVICE`，效果待真机 |
+| 输出截断 UTF-8 举证 | 新增纯 JVM `OutputTruncationEvidence`：启动探针 2,000 例、CI 全量 100,000 例 `utf8_valid_rate=1.0`、65,536 B 边界、naive 缺陷对照 `mutation_red=true`；`StreamStats.utf8Valid` 与审计行 `utf8_valid` 落地；9 例用例 | 启动只跑 2,000 例并明确标注 `startup-probe-only-full-suite-in-CI`；未覆盖真 PRoot 长输出 / stderr 满管道死锁 / 低内存下前台服务被杀 | 本轮闭环，真机侧沿用 L 段 |
+| 11 维评分可机算 | 新增纯 JVM `RuntimeScorecard`：权重合计 100、9.16 / 3.49 可复算、D2 硬天花板 8.5、无真机 D8 ≤8.4、缺证 / 短板 8.9 封顶；10 例用例；`BOARD05_EVIDENCE` 只列 3 维 | `9.16` 是**有完整证据件时的工程裁定上限**，不是本轮实测；主循环输出 `claim_9_pass=false`、`evidence_missing=8`，不得把上限写成实得 | 新口径，交用户裁决 |
+| 九条未达标验收项（需真机 / instrumented / JNI） | 本轮未做，逐条登记如下 | ① 真机 API 33 aarch64 指纹 / 内核版本 / `PAGE_SIZE_HOST` / PRoot 版本 / rootfs manifest 摘要 / 关键 ELF `p_align`；② 1,000 次 stubborn-grandchild 终止后 `alivePids=[] && zombies=[]`（独立 `/proc` 观察器 + 把 `kill(-pgid)` 改 `kill(pid)` 的 mutation 必红）；③ 路径 canonical 10 万例属性测试 `escape_rate=0` 且 `denied_unresolvable>0`；④ tar 七类恶意语料两遍预检全拒、落盘零外泄、去掉第二遍校验必红；⑤ 链重算通过率 100% + `sandbox_exec` 行反查链块 100%（需 `chain_seq`）；⑥ 随机杀进程 500 次后 `reconcile().mismatches=0`；⑦ rebinding 二跳拒绝率 100% + metadata / 私有 / IPv6 映射 / 十进制写法全拒；⑧ guest `/proc/<母pid>/environ` 可见变量集合等于白名单；⑨ `capabilities.json` 每个 `AVAILABLE` 指向证据件哈希与可重跑命令 | **本轮未达 9.0 的直接原因**；按用户「未达标必须补足」在真机 / instrumented 到位后逐条补 |
+| 进程组零残留 / `--kill-on-exit` tracer 被杀语义 / PDEATHSIG / 孤儿回收 | 沿用 `ShellTermination` / `ForegroundCommandGroup` 与 `SandboxRuntimeProbe.processGroupModel()`（JVM 模型） | 仍是 JVM 模型，不是真 PRoot tracee 树；`--kill-on-exit` 在 tracer 被 SIGKILL 时的官方语义标「未核实」 | 沿用 L 段 |
+| 路径 canonical / TOCTOU / 符号链接环 / 硬链接退化 / bind 白名单 | 沿用 `TarSafety` / `HostBindPolicy`（canonical 前缀校验已落地） | 无属性测试报告、无 `ns_version` 版本锚点、无 guest 路径 namespace 升级原子切换 | 沿用 L 段，新增「缺属性测试报告」 |
+| WAMR AOT 策略执行 / VpnService 强制出口 / WASI Preview 2 / 远端 microVM / AVF / pKVM / Microdroid | 调研判定：WAMR 值得跟踪、VpnService 可选默认关、后四者物理不可行或需平台签名 | 本轮**不落地、不保留空壳接口**；空壳接口正是声明级 token 的温床 | 新增「不适合」清单 |
+| 16 KB ELF `p_align` 逐资产记录 / Google Play 16 KB 强制分期日期 / 目标机型 `CONFIG_SECURITY_LANDLOCK` | 沿用 `SandboxToolchain` / `ToolchainBootstrap` 资产声明 | 无逐资产 `p_align` 记录；分期日期与内核 CONFIG 标「未核实」，不编造 | 沿用 L 段 + 未核实项 |
+| Doze / LMK 封口事件、真机 PSS / spill / PTY / SAF / fsync / raw socket / 3 台 bootstrap / 冷启动延迟 / OEM×SDK 真机矩阵 | 沿用第 8 / 9.6 节与 L 段全部真机项 | 本轮未跑，不写通过；`simulated=true` 的 JVM harness 不冒充真 PRoot 进程组 / 真并发 | 沿用 A / B 类 |
+
+说明：本轮代码提交 `b28e483c9d5e` 的 `build` `48911855374` 因 5 条**测试断言口径错误**（生产代码不变）判 `completed / failure`，修正提交 `f1f365d70e07` 的 `build` `48913467558` 为 `completed / success`（`evals` / `unit-tests` / `assemble` / `audit` / `device-smoke` 全通过，`release` 跳过），独立工作流全通过；纯文档提交不改变被测 Kotlin 源码，其 CI 结果见聊天区板块简报。每次提交前重新核对 `main` 头，未覆盖并行改动。

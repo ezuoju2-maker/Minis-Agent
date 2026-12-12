@@ -265,3 +265,103 @@ B 级证据口径不变：只作方向参考，未进入评分基线。
 
 沿用第 9.5 节的 **14 维等权平均 6.79、架构上限 6.93、`can_claim_9=false`、真机字段恒 `-1`**，本轮不重新抬高总分；变化的是举证质量：判定精度、结果语义、长输出可观测三维从「有预算钟 + 有退出分类」升级为「有可重跑误判语料 + 有生产接线 + 有 outcome NDJSON」。残留：`--kill-on-exit` 与 PRoot tracee 树真机回收验收、无输出看门狗 / `FROZEN_SUSPECTED`、PID 化身校验、超时阶梯生产接线、CapabilityProbe 会话级记忆化与 sticky 熔断、规则数值化优先级、DNS 原子改写、离线镜像、SGR-only 终端分路、rootfs manifest 回退、解压 safeResolve、每会话文件锁、NDJSON 行边界截断、日志滚动与重放器、OEM×SDK 真机矩阵，以及第 8 / 9.6 节全部真机项，逐条见 `EXCEPTIONS.md` L 节，均未宣称通过。
 
+---
+
+## 11. 板块 5 全量重走（2026-12-12；本节结论覆盖第 1–10 节）
+
+用户裁决「24 个板块从板块 1 全部重走」。板块 4 闭环后 `main` 为 `c81920ab52de1efa635c75644849c78e86ae954f`（文档提交 build `48902683253` 全绿），无并行新提交。本节按该口径重走六步，不沿用第 1–10 节的自评分作为事实；第 1–10 节保留作历史记录，与本节冲突处以本节为准（尤其第 10.4 节的「14 维等权 6.79 / 架构上限 6.93 / `can_claim_9=false`」被本轮独立重审）。
+
+### 11.1 深度调研（动手前完成）
+
+`docs/research/sandbox-linux-runtime-2026-12-full-recheck.md`（仓库内）+ 完整 7 章 / 20 条分级引用报告《沙盒与Linux运行时全量重走深度调研.md》与 `data_scorecard.json`（本次开发工作区）。覆盖：
+
+- 运行时谱系：PRoot 官方确认依赖 ptrace 做 syscall 翻译、guest kernel 从不参与；Termux 确认 fake `uid=0` 只伪造返回值、不产生真实提权；proot-distro / UserLAnd / Andronix / Linux Deploy 的 rootfs 与 bind 组织；16 KB 页对 guest ELF `p_align` 的真实风险。
+- 隔离技术逐项裁定：seccomp-bpf / Landlock / bubblewrap / gVisor / Firecracker / AVF / pKVM / Microdroid / CRIU 在 Android 13 非 root + PRoot 已占 ptrace 下物理不可行或需平台签名；WASM / WASI（WAMR AOT）适合承载纯计算策略脚本；VpnService 无需 root 可作 IP 层可选强制点。
+- 治理可举证设计：进程组零残留（独立 `/proc` 观察器 + 1,000 次 stubborn-grandchild + mutation 变红）、三分类超时与 `UNKNOWN_EXECUTION` 不重放、65,536 B UTF-8 安全截断与 10 万例零 U+FFFD、路径先 canonical 再 `Path.startsWith` 判前缀、tar 两遍预检、审计链 publish→hash→emit 单一线性化点、能力探针三态与 `evidence_class` / `runtime_class` 正交拆分。
+- 反面案例十类与恒真式四条识别判据：被测值非经被测路径产生、断言两侧同源、注入样本上游已过滤、实现换 `return true` 仍绿。
+
+事实标 A/B/C 级；Google Play 16 KB 强制分期日期、目标机型 `CONFIG_SECURITY_LANDLOCK`、AVF 三方 API 权限原文、PRoot `--kill-on-exit` 在 tracer 被 SIGKILL 时的官方语义、可核验的 PRoot / Termux CVE 编号均标「未核实」，不编造。调研先于改动完成。
+
+### 11.2 独立裁定：旧「6.93 上限 / 整体不可达 9.0」一半成立、一半是口径压分
+
+| 旧四项短板 | 旧判 | 本轮独立裁定 | 类型 |
+|---|---:|---|---|
+| 隔离模型（PRoot 非边界） | 3 | 8.5 | **真实硬天花板**（≤8.5，不能到 10） |
+| syscall 最小化 | 4 | 9.0+ | 架构误判：非 root 装不了内核 seccomp，但 PRoot 翻译层白名单可实现且可举证 |
+| 网络出口 | 4 | 9.0（开 VPN）/ 8.8（仅应用层） | 低估 VpnService 与解析后 IP pinning |
+| 资源限额 | 6 | 9.3 | 把 cgroup 当唯一解；墙钟 / 字节 / 行数 / 进程数均可母进程强制 |
+| 14 维等权 | — | 系统性稀释承重维 | 文档、命名规范与隔离同权，是 6.79 的主要来源 |
+
+改为 11 维加权（权重合计 100%，隔离 + 治理 + 审计链合计 39%）+ 短板规则后：**证据件齐备时加权 9.16、最低维 8.5**，可合法主张 9.0；仅「有 PRoot、有类名」无报告时加权 3.49。唯一必须承认的天花板是 D2：PRoot 是 ptrace 路径翻译层，真实边界是 Android UID + SELinux + zygote seccomp；正确表述是「沙箱提供兼容性与纵深控制，隔离由 Android 应用沙箱保证」。
+
+**证据纪律**：加权 ≥9.0 且任一维 ≥8.5 才通过；任一维无可复跑证据件即整体封顶 8.9；无真机指纹时 D8 ≤8.4、同样封顶 8.9；D2 永不得记 ≥9.0，除非架构外移（WASM 承载不可信代码 + VpnService 强制出口）。
+
+### 11.3 现状清单（读 `main` 源码核实，不沿用旧简报）
+
+既有能力逐文件盘点（45+ 运行时生产文件）：`PRootKernel` 821 行、`RootfsManager` 639 行、`ExecutionCoordinator` 590 行、`PersistentShell` 536 行、`FreshProcessShell` 368 行、`TerminalSession` / `NativeOffload`；`SandboxCapabilityContract` 14 能力三态、`SandboxRuntimeAcceptance` 9 Backend × 14 Capability 矩阵、`SandboxRuntimeEvidence` 确定性 harness、`SandboxRuntimeProbe` 四类可失败检查、`SandboxResourceMeter` 单调钟与三重限额、`SandboxChainBridge` 单次消费、`SandboxRunAudit` publish→emit、`RuntimeOutcomePolicy` UNKNOWN 不重放与字节精确 DROP_MARK、`BoundedOutputAccumulator.text()` 尾部 UTF-8 回退、`TarSafety` / `HostBindPolicy` canonical 前缀校验、`SandboxAuditLine` 携带 `trace_id` / `span_id` / `session_id`。前两轮已修四组恒真式、6 个声明级 token、两个记分卡 simulated 矛盾、安全包装误判预算、warm 无界输出、124/126/127 语义、尾部 U+FFFD。
+
+本轮核实到的三个真实断点：
+
+1. **`-1` 占位与证据等级未分离**。`RunEvidence` 有 40+ 个 `Int/Long = -1`，`m()` 靠 `<0` 判 `measured`，实测 `-1` 与「无设备」不可区分；纯 JVM harness 的非负数值被记分卡当作 `measured`，按证据三分应属 `SIMULATED`；`SIMULATED_EVIDENCE` / `SIMULATED` 两个单一布尔把「数据来源」与「证据等级」压成一轴，是旧记分卡自相矛盾的根因（前两轮只统一了布尔值，没拆轴）。
+2. **输出截断没有量化举证，`utf8_valid` 未入审计**。`text()` 已修尾部回退，但 `StreamStats` 无 `utf8_valid`、`SandboxAuditLine` 不输出、全仓无「10 万例零 U+FFFD + 65,536 B 硬上限」的可复跑报告，也无「去掉回退逻辑必红」的 mutation 对照。
+3. **11 维评分不可机算**。旧 `canClaim9` 由 14 维等权 `compositeCeiling` + `structuralGaps` + `evidenceComplete` 合成，短板规则与证据纪律只写在文档里，没有可执行判定器。
+
+### 11.4 本轮真实改动（提交 `b28e483c9d5e`，已在 `main`）
+
+| 文件 | 改动 |
+|---|---|
+| `sandbox/RuntimeEvidenceLedger.kt`（新增，纯 JVM） | `EvidenceClass {MEASURED, DECLARED, SIMULATED}` × `RuntimeClass {DEVICE, EMULATOR, JVM}` 正交；把 `RunEvidence` **47 个数值字段**投影为 `Field(value: Long?, ...)`；`-1` → `null + DECLARED + NO_DEVICE`，JVM harness 非负数值 → `SIMULATED`，真机 + fingerprint 才 → `MEASURED`；`invariants()` 检出五类违例（MEASURED 无指纹 / DEVICE 无指纹 / SIMULATED on DEVICE / NULL_MEASURED / NO_DEVICE 不一致）；`runtime-evidence` NDJSON |
+| `sandbox/OutputTruncationEvidence.kt`（新增，纯 JVM） | ASCII / 2 / 3 / 4 字节语料 + 故意半截 emoji，不均匀 chunk 喂入；启动探针 2,000 例、CI 全量 100,000 例；naive 缺陷对照（去掉 head-skip / tail-walk-back）使 `mutation_red=true`；`sandbox-output-evidence` NDJSON 明确区分启动探针与全量套件 |
+| `sandbox/RuntimeScorecard.kt`（新增，纯 JVM） | 固化 11 维权重（合计 100）、有证据上限、仅组件分、D2 硬天花板 8.5、无真机 D8 ≤8.4、缺证 / 短板 8.9 封顶；`BOARD05_EVIDENCE` 只列本轮确有可复跑用例的 3 维；`runtime-scorecard` NDJSON 输出 `claim_9_pass=false` 与 `engineering_ceiling_with_full_evidence:9.16`（标注 `engineering-ceiling-not-measured`） |
+| `sandbox/BoundedOutputAccumulator.kt` / `SandboxAuditLine.kt` | `StreamStats` 增 `utf8Valid: Boolean = true`（带默认值，既有 4 处位置参数构造不破）；`stats()` 用 `text()` 计算合法性；审计行 `stdout` / `stderr` 输出 `utf8_valid` |
+| `ui/chat/ChatViewModel.kt` | 主循环入口在既有 `SandboxRuntimeEvidence.line()` 之后输出三行新证据；不改既有任何一行 |
+| 4 个测试文件（新增 **40 例**） | `RuntimeEvidenceLedgerTest` 12 例（`-1` 投影、三类计数、五类不变量故障注入、DEVICE 分支、NDJSON 不泄值）、`OutputTruncationEvidenceTest` 9 例（**100,000 例全量** `utf8_valid_rate=1.0`、mutation 变红、65,536 B 边界、固定种子可复现、半截 emoji、`StreamStats` 向后兼容）、`RuntimeScorecardTest` 10 例（9.16 / 3.49 可复算、D2 封顶、无真机 8.9、缺一维 8.9、主循环不虚报）、`Board05FullRewalkWiringTest` 9 例源码级接线锁定 |
+
+### 11.5 验证结果
+
+| 项 | 结果 |
+|---|---|
+| 本地 `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))` |
+| `verify_security_toolchain.py --strict` | `RESULT PASS (strict, 0 error(s))` |
+| 括号词法扫描 | 10 个改动 / 新增 Kotlin 文件未闭合括号均为 0 |
+| 代码提交 `b28e483c9d5e` 的 `build` 运行 `48911855374` | `completed / failure`：`unit-tests` 5 条新增用例失败，**均为测试断言口径错误、生产代码不变**——把 8.9 这个「上限」误写成「实得分」（`cappedScore = min(weighted, 8.9)`）、DEVICE 运行下保留 `NO_DEVICE` 字段本就应触发不变量、Kotlin 源码里的转义引号不能按未转义子串匹配。`assemble` / `evals` / `audit` / `device-smoke` 通过 |
+| 修正提交 `f1f365d70e07` 的 `build` 运行 `48913467558` | `completed / success`：`evals` / `unit-tests`（含 40 例新增用例）/ `assemble` / `audit` / `device-smoke` 全部通过，`release` 跳过 |
+| 同提交独立工作流 | `secret-scan` / `mcp-protocol` / `web-toolchain` 全部 `completed / success` |
+
+修正轮只改 3 个测试文件（`RuntimeScorecardTest` / `RuntimeEvidenceLedgerTest` / `Board05FullRewalkWiringTest`），不碰任何生产 Kotlin；5 条失败原因与修正逐条如实记录，不包装成一次通过。
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 40 例新增）、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖。真机指纹、进程组零残留 instrumented 报告、路径 canonical 属性测试、tar 两遍预检报告、链重算与 exec 行反查均未跑，不写通过。
+
+### 11.6 顶尖水平验收与自评（**本轮未达 9.0，如实说明**）
+
+按本次调研的 11 维加权表逐维裁定，权重合计 100%（`RuntimeScorecard.Dim.WEIGHT_SUM` 由单测锁定）：
+
+| 维度 | 权重 | 有证据上限 | 本轮实际举证状态 |
+|---|---:|---:|---|
+| D1 运行时真实性与能力声明 | 10 | 9.2 | 仅声明，无启动实测 NDJSON |
+| D2 隔离边界与不越权 | 15 | **8.5（硬天花板）** | UID + SELinux + seccomp 已声明，PRoot 非边界如实披露 |
+| D3 路径 namespace 与符号链接 | 10 | 9.5 | 既有 `TarSafety` / `HostBindPolicy`，无属性测试报告 |
+| D4 进程 / 资源 / 超时治理 | 12 | 9.3 | `RuntimeOutcomePolicy` + 本轮输出截断举证；无进程组零残留报告 |
+| D5 工具链与 16 KB ELF 真实性 | 8 | 9.0 | 无 `p_align` 逐资产记录 |
+| D6 审计链桥接与回放一致性 | 12 | 9.4 | `SandboxChainBridge` 单次消费；无链重算 / exec 行反查报告 |
+| D7 能力探针与降级 | 8 | 9.5 | **本轮新增**证据三分台账 + 5 类可失败不变量 |
+| D8 端侧 aarch64 / Android 13 真实性 | 8 | 9.0（有真机）/ ≤8.4（无） | 无真机指纹 → 8.4 |
+| D9 注入与逃逸防护覆盖面 | 7 | 9.1 | 既有四类可失败探针；tar 七类语料 / rebinding 二跳未齐 |
+| D10 测试覆盖与反面语料 | 6 | 9.3 | **本轮新增** 40 例 + 100,000 例语料 + mutation 对照 |
+| D11 文档与可发现性 | 4 | 9.4 | **本轮新增**机读评分器 + 调研 + 本文件 + runbook |
+
+**裁定**：证据件齐备时加权 **9.16**、最低维 8.5（可合法主张 9.0）；但本轮只有 D7 / D10 / D11 三维有可复跑证据件，缺 8 维证据且无真机指纹，按「任一维无法举证即封顶 8.9 + 短板规则」→ **本轮未达用户要求的 9.0+**。`RuntimeScorecard.line()` 主循环输出 `claim_9_pass=false`、`evidence_missing=8`、`NO_DEVICE_FINGERPRINT`，不虚报。
+
+**口径精确化**：8.9 是**上限（cap）**，不是实得分；`cappedScore = min(weighted, 8.9)`。按主循环 `BOARD05_EVIDENCE`（3/11 维）实际加权为 **4.564**，`capped_score` 同为 4.564；全证据但无真机时加权 9.112、被压到 8.9；仅组件时 3.49。四种情景都 < 9.0 或 `claim_9_pass=false`。首轮 CI 的 3 条失败正是把上限误写成实得分，已在修正提交 `f1f365d70e07` 改正。
+
+与板块 1–4 的「9.03 / 更严纪律 8.9」双口径**不同**：板块 5 的差距不在评分口径而在证据件本身，无法靠改权重补齐。按用户「未达标必须补足」，需补齐的九条验收项逐条登记 `EXCEPTIONS.md` V 段（真机指纹、1,000 次进程组零残留 + 独立观察器、路径 canonical 10 万例属性测试、tar 七类恶意语料两遍预检、链重算与 `sandbox_exec` 行 100% 反查、500 次随机杀进程 `reconcile().mismatches=0`、rebinding 二跳拒绝率、guest 环境白名单扫描、能力矩阵证据件哈希索引），均需真机 / instrumented / JNI 环境，本轮纯 JVM 做不到，不包装成通过。是否按「证据齐备上限 9.16」记作达标，交用户裁决。
+
+### 11.7 自评依据与残留
+
+- 可复现举证：40 例 JVM 用例（含 100,000 例输出截断、5 类不变量故障注入、mutation 变红、9.16 / 3.49 可复算）、9 条源码接线锁定、四类本地静态门禁全绿、Actions 编译与全量单测、三类新 NDJSON 证据行。
+- 本轮只补三个真实断点，未重写已落地运行时，未把 `-1` 写成实测，未把 JVM harness 写成 MEASURED，未把启动 2,000 例写成 100,000 例报告，未把 9.16 上限写成本轮实得，未把 D2 写成 ≥9.0。
+- 残留逐条见 `EXCEPTIONS.md` L / V 段：真机 PSS / spill / PTY / SAF / fsync / raw socket / 3 台 bootstrap / 冷启动延迟、进程组真机回收、`--kill-on-exit` tracer 被杀语义、WAMR AOT 策略执行、VpnService 可选出口、DNS pinning 二跳复检、rootfs manifest 原子切换、16 KB ELF `p_align` 逐资产记录、链 WAL 与 `sandbox_exec` 行 `chain_seq` 反查、CapabilityProbe 会话级记忆化、OEM×SDK 真机矩阵。
+
+
