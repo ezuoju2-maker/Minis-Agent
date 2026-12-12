@@ -86,8 +86,8 @@ object BidiDirectionPolicy {
 
     /** Decision table must not drift from `locales_config.xml`'s tag set. */
     fun tagSetDifference(uiTags: Collection<String>): Set<String> =
-        (uiTags - ReplyLanguageGuard.UI_TAGS) +
-            (ReplyLanguageGuard.UI_TAGS - uiTags)
+        ((uiTags - ReplyLanguageGuard.UI_TAGS) +
+            (ReplyLanguageGuard.UI_TAGS - uiTags)).toSet()
 
     fun line(d: Decision): String = buildString(360) {
         append("{\"event\":\"").append(TAG).append('"')
