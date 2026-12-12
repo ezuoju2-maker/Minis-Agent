@@ -75,9 +75,9 @@ class BackupDecisionsTest {
     }
 
     @Test fun `an empty archive is a noop`() {
-        val m = V.Manifest(V.SUPPORTED_FORMAT, 0, emptyList(), emptyList(), 0, 0)
+        val m = BackupProducerReopenVerifier.Manifest(V.SUPPORTED_FORMAT, 0, emptyList(), emptyList(), 0, 0)
         assertEquals(BackupProducerReopenVerifier.Verdict.NOOP,
-            V.verify(m) { null }.verdict)
+            V.verify(m, { _ -> null }).verdict)
     }
 
     @Test fun `an unsupported format is refused`() {
@@ -115,22 +115,22 @@ class BackupDecisionsTest {
     }
 
     @Test fun `chats is always last in the commit order`() {
-        assertEquals(A.Category.CHATS, A.commitOrder().last())
+        assertEquals(RestoreAtomicityPlan.Category.CHATS, A.commitOrder().last())
         assertEquals(4, A.commitOrder().size)
-        assertTrue(A.plan(mapOf(A.Category.PROVIDERS to A.State.FAILED)).chatsLast)
+        assertTrue(A.plan(mapOf(RestoreAtomicityPlan.Category.PROVIDERS to RestoreAtomicityPlan.State.FAILED)).chatsLast)
     }
 
     @Test fun `an empty plan is a noop`() {
         val p = A.plan()
-        assertEquals(A.Action.NOOP, p.action)
+        assertEquals(RestoreAtomicityPlan.Action.NOOP, p.action)
         assertFalse(p.rollbackNeeded)
         assertTrue(p.commitOrder.isEmpty())
     }
 
     @Test fun `an earlier category failure leaves chats uncommitted`() {
-        val p = A.plan(mapOf(A.Category.PROVIDERS to A.State.FAILED))
-        assertEquals(A.Action.ROLLBACK_AND_JOURNAL, p.action)
-        assertEquals(A.Category.PROVIDERS, p.resumeFrom)
+        val p = A.plan(mapOf(RestoreAtomicityPlan.Category.PROVIDERS to RestoreAtomicityPlan.State.FAILED))
+        assertEquals(RestoreAtomicityPlan.Action.ROLLBACK_AND_JOURNAL, p.action)
+        assertEquals(RestoreAtomicityPlan.Category.PROVIDERS, p.resumeFrom)
         assertTrue(p.rollbackNeeded)
         assertEquals(4, p.journalKeys.size)
         assertEquals("earlier-category-failed-chats-not-committed", p.reason)
@@ -139,46 +139,46 @@ class BackupDecisionsTest {
     @Test fun `a constraint failure replay leaves zero chats rows`() {
         val (rows, resume) = A.constraintFailureReplay()
         assertEquals(0, rows)
-        assertEquals(A.Category.PROVIDERS, resume)
+        assertEquals(RestoreAtomicityPlan.Category.PROVIDERS, resume)
     }
 
     @Test fun `a corrupt journal refuses resume`() {
-        val p = A.plan(mapOf(A.Category.CHATS to A.State.PARTIAL),
-            journalHealth = A.JournalHealth.CORRUPT)
-        assertEquals(A.Action.REFUSE_RESUME, p.action)
+        val p = A.plan(mapOf(RestoreAtomicityPlan.Category.CHATS to RestoreAtomicityPlan.State.PARTIAL),
+            journalHealth = RestoreAtomicityPlan.JournalHealth.CORRUPT)
+        assertEquals(RestoreAtomicityPlan.Action.REFUSE_RESUME, p.action)
         assertEquals(null, p.resumeFrom)
         assertFalse(p.rollbackNeeded)
     }
 
     @Test fun `cancellation mid category keeps a resume journal`() {
-        val p = A.plan(results = mapOf(A.Category.CHATS to A.State.PARTIAL),
+        val p = A.plan(results = mapOf(RestoreAtomicityPlan.Category.CHATS to RestoreAtomicityPlan.State.PARTIAL),
             cancelled = true)
-        assertEquals(A.Action.ROLLBACK_AND_JOURNAL, p.action)
-        assertEquals(A.Category.CHATS, p.resumeFrom)
+        assertEquals(RestoreAtomicityPlan.Action.ROLLBACK_AND_JOURNAL, p.action)
+        assertEquals(RestoreAtomicityPlan.Category.CHATS, p.resumeFrom)
         assertTrue(p.rollbackNeeded)
     }
 
     @Test fun `a valid journal resumes from the partial category`() {
-        val p = A.plan(results = mapOf(A.Category.MCP to A.State.PARTIAL),
-            journalHealth = A.JournalHealth.VALID)
-        assertEquals(A.Action.RESUME, p.action)
-        assertEquals(A.Category.MCP, p.resumeFrom)
-        assertEquals(listOf(A.Category.MCP, A.Category.CHATS), p.commitOrder)
+        val p = A.plan(results = mapOf(RestoreAtomicityPlan.Category.MCP to RestoreAtomicityPlan.State.PARTIAL),
+            journalHealth = RestoreAtomicityPlan.JournalHealth.VALID)
+        assertEquals(RestoreAtomicityPlan.Action.RESUME, p.action)
+        assertEquals(RestoreAtomicityPlan.Category.MCP, p.resumeFrom)
+        assertEquals(listOf(RestoreAtomicityPlan.Category.MCP, RestoreAtomicityPlan.Category.CHATS), p.commitOrder)
     }
 
     @Test fun `all categories committed deletes the journal`() {
-        val all = A.commitOrder().associateWith { A.State.COMMITTED }
+        val all = A.commitOrder().associateWith { RestoreAtomicityPlan.State.COMMITTED }
         val p = A.plan(all)
-        assertEquals(A.Action.COMMIT_ALL, p.action)
+        assertEquals(RestoreAtomicityPlan.Action.COMMIT_ALL, p.action)
         assertTrue(p.journalKeys.isEmpty())
         assertFalse(p.rollbackNeeded)
         assertTrue(p.chatsLast)
     }
 
     @Test fun `an out of order commit is refused`() {
-        val p = A.plan(mapOf(A.Category.PROVIDERS to A.State.FAILED,
-            A.Category.CHATS to A.State.COMMITTED))
-        assertEquals(A.Action.REFUSE_RESUME, p.action)
+        val p = A.plan(mapOf(RestoreAtomicityPlan.Category.PROVIDERS to RestoreAtomicityPlan.State.FAILED,
+            RestoreAtomicityPlan.Category.CHATS to RestoreAtomicityPlan.State.COMMITTED))
+        assertEquals(RestoreAtomicityPlan.Action.REFUSE_RESUME, p.action)
         assertTrue(p.rollbackNeeded)
     }
 
@@ -226,15 +226,15 @@ class BackupDecisionsTest {
     }
 
     @Test fun `a normal record carries no banned fragment`() {
-        assertTrue(T.noSensitiveFields(T.Record(T.Event.BACKUP_EXPORT,
-            T.Result.SUCCESS, 0, runIdHash = "h0001")))
+        assertTrue(T.noSensitiveFields(BackupTelemetrySchema.Record(BackupTelemetrySchema.Event.BACKUP_EXPORT,
+            BackupTelemetrySchema.Result.SUCCESS, 0, runIdHash = "h0001")))
     }
 
     @Test fun `a sensitive injection is detected in the emitted line`() {
-        assertFalse(T.noSensitiveFields(T.Record(T.Event.BACKUP_EXPORT,
-            T.Result.SUCCESS, 0, runIdHash = "prompt:secret-sessionId")))
-        assertFalse(T.noSensitiveFields(T.Record(T.Event.BACKUP_IMPORT,
-            T.Result.SUCCESS, 0, runIdHash = "content://user/path")))
+        assertFalse(T.noSensitiveFields(BackupTelemetrySchema.Record(BackupTelemetrySchema.Event.BACKUP_EXPORT,
+            BackupTelemetrySchema.Result.SUCCESS, 0, runIdHash = "prompt:secret-sessionId")))
+        assertFalse(T.noSensitiveFields(BackupTelemetrySchema.Record(BackupTelemetrySchema.Event.BACKUP_IMPORT,
+            BackupTelemetrySchema.Result.SUCCESS, 0, runIdHash = "content://user/path")))
     }
 
     @Test fun `the telemetry line and audit are bounded NDJSON`() {
