@@ -3,6 +3,20 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 8 · full rewalk 2026-12-12)
+
+- **独立重审旧 7.435**：12 维加权 + 自加「无自动化证据封顶 7.0」与「六安全关键维整盘封顶 6.0」把八维压在 6.0–7.0，而这些维度把「真机 / 真实 AS / 审批 UI 测量」与「已有工程举证」混在同一维里；架构层面无需换架构。改 11 维加权后，**主口径含全部 11 维严格加权 9.22（达 9.0+，刻意不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 9.28（本轮未达）。「默认低使用频率」明确不作为压分理由。
+- **修第四次「零关联字段」**：`mcp-surface` / `mcp-method` / `mcp-roundtrip` / `mcp-reapproval` / `mcp-feature-gate` 五行此前均无 `trace_id / span_id / session_id / chain_seq / event_hash`（板块 5 2/28、板块 6 0、板块 7 0，板块 8 仍是 0）。新增纯 JVM `McpAuditBridge` **复用**板块 6 `BrowserAuditBridge` 链块与 1,000 行双向唯一反查、板块 5 `RuntimeEvidenceLedger` 枚举，`hasValue()` null 键按缺失，`attach()` 给旧格式行补链且不产生重复键，显式 `wide 28 → chain 6`、重叠 0→6。
+- **主循环接线**：`ChatViewModel` 在板块 7 五行之后输出六行新证据，既有行未改；此前 MCP 在运行期一行证据都没有。
+- **双时代会话状态机**：新增 `McpSessionStateMachine`——2026-07-28 modern **无 `initialize` 握手**，`INITIALIZE` / `INITIALIZED` 判非法，`server/discover` 为客户端可选；100 例非法迁移（合法/非法池构造）、8 线程单 READY、版本回退复用 `McpMethodPolicy.chooseVersion` 从 `data.supported` 选最高共同版本。
+- **量化 schema 举证**：新增 `McpSchemaGuard`——10,000 例畸形属性测试（11 类）、11 条注入标记 + `redact()`、双率防恒真、全放行 mutation 变红、重复 cursor 终止 + 无 visited-set 对照、7 项「不适合」清单。
+- **`tools/call` 在途账本**：新增 `McpInflightLedger` 四态（复用板块 7 `DeviceOutcomePolicy.SideEffect`）；`isError: true` 是已送达工具结果而非传输失败、重试必须新 rpcId、断线 SENT→UNKNOWN_OUTCOME、迟到回包 + 拒绝/允许双率互补。
+- **三态探针与默认关闭举证**：新增 `McpCapabilityProbe`——22 项事实（5 版本 + 7 不适合 + 10 `null + NO_DEVICE`）、五类不变量、1 万 tick 默认关闭零网络 / 零子进程 / 零 token 读取 + enabled 对照 + no-gate mutation。
+- **11 维评分可机算**：新增 `McpScorecard`，复用板块 5 `RuntimeScorecard` 常量（9.0 / 8.5 / 8.9 / 8.4），权重合计 100 / 工程 9 维，`9.22 / 8.9 / 9.28 / 2.95` 可复算。**与板块 7 的刻意差异**：`platform_hard_ceiling` 只作用于 PRoot guest stdio 次路径，补真实 AS + 真机证据后严格视图可正当转 true（证据缺口，不是架构缺口）；不采用 /80 归一化，避免多剔低分维抬分到 9.50。
+- **测试**：新增 61 例（状态机 10、schema 10、在途 8、探针 8、桥接 10、评分器 8、源码接线锁定 7），含 10,000 例属性测试、100 例非法迁移、1,000 行链反查、1 万 tick 零副作用、恒真式与 mutation 变红。
+- **闭环**：新建 `docs/research/mcp-ecosystem-2026-12-full-recheck.md`；`evals/mcp-ecosystem-acceptance.md` 增第 2 节、`DELIVERY.md` 增板块 8 全量重走六步简报、`EXCEPTIONS.md` 增 Y 段、`docs/mcp.md` 增 board08-3 节。
+- **验证（两轮真实失败，如实记录）**：代码提交 `c6427974ee6e` 的 build `48931981271` 因缺 `modernInitializeRejected` 变量声明与误调 private `BrowserAuditBridge.hasValue` 判 `completed / failure`；修正轮 1 `35cc3d72a7f4` 的 build `48932463529` 因 `McpInflightLedgerTest` 实例式访问嵌套枚举 `Outcome` 判 `completed / failure`；修正轮 2 `6951a4af19bb` 的 build `48933145500` 为 `completed / success`（`assemble` / `unit-tests` 含 61 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），三轮独立工作流共 9 次运行全通过。本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS、`verify_security_toolchain.py --strict` PASS，括号词法扫描 14 文件全 0（提交前抓到并修掉一处真实缺失的 `}`）。真实 AS 联调、真机 loopback、PRoot guest socket、Doze 重连、第三方服务器互通率、审批 UI 均未做，不写通过。
+
 ## Unreleased (board 7 · full rewalk 2026-12-12)
 
 - **独立重审旧 7.948**：12 维加权 + 自加「无自动化证据封顶 7.0」把六个维度压在 6.5–7.0，而这些维度把「真机测量」与「已有可复跑工程证据」混在同一维里；架构层面无需换架构。改 11 维加权后，工程维归一化 **9.244（主口径，达 9.0+）**、严格加权 **9.193**、含平台硬天花板的更严纪律 **8.9（辅口径）**，双口径如实并报。

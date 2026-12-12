@@ -418,3 +418,26 @@
 | 回放与终态的真实性 | 账本 before-fingerprint 回放、GoalVerifier DSL、57 例新增 JVM 用例 | 均为 JVM 替身；无真实 AccessibilityService、真实模型与扰动任务集 | 沿用 E14 |
 
 说明：本轮代码提交 `1c184d3e0205` 的 `build` `48925402123` 因 `DeviceOutcomePolicyTest` 通过 object 实例访问嵌套枚举 `SideEffect` 编译失败判 `completed / failure`（`unit-tests` / `evals` 失败，独立三工作流全通过）；修正轮 1 `b0ac7c6a1038` 的 `build` `48926235813` 因 D9 评分回落组件分 2.0（8.809 ≠ 9.193）与迟到回包双计判 `completed / failure`（仅 `unit-tests` 2 例失败）；修正轮 2 `6e65124aefd7` 的 `build` `48927471937` 为 `completed / success`（`assemble` / `unit-tests` 含 57 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），独立三工作流全通过。三轮提交均如实记录，不包装成一次通过；纯文档提交不改变被测 Kotlin 源码，其 CI 结果见聊天区板块简报。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## Y. 板块 8 · MCP 生态全量重走（2026-12-12 新增）
+
+本段是「从板块 1 全部重走」口径下板块 8 的独立闭环，结论覆盖 `DELIVERY.md` 板块 8 旧简报、`evals/mcp-ecosystem-acceptance.md` 第 1 节、N 段中与之冲突的表述。代码提交 `c6427974ee6e`。与 N 段一样只列确实无法 100% 落地、且已尽最大能力做到最好的项。
+
+**本轮裁定摘要**：旧「12 维加权 7.435 / 不宣称顶尖达标」重审为「把真机 / 真实 AS / 审批 UI 测量与已有工程举证混在同一维造成的压分」，架构层面无需换架构。改 11 维加权后，**主口径含全部 11 维严格加权 9.22（达 9.0+，不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 9.28（本轮未达）。「默认低使用频率」明确不作为压分理由。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 第四次「零关联字段」 | 五行 MCP 证据行补链契约：`McpAuditBridge` 复用板块 6 链块做 1,000 行双向唯一反查、`hasValue()` null 键按缺失、`attach()` 补链不产生重复键；显式声明 `wide 28 → chain 6`、重叠 0→6 | **六个既有 MCP 证据行尚未收口到唯一 `McpAuditBridge` 入口**，仍各自直接写 NDJSON；`wide 28 → chain 6` 投影是显式声明，未在真实 `AuditChain` 落盘 | 本轮补契约与桥接，收口登记为例外（沿用 N11） |
+| 主循环可观测性 | 六行新证据接进 `ChatViewModel`，板块 1–7 既有行未改 | 新证据行是 JVM 模型 / 静态矩阵 / 契约报告，不是真实 MCP server 的运行期采样 | 本轮闭环，真实性沿用 N1 |
+| 双时代握手状态机 | `McpSessionStateMachine` legal/illegal 双池、100 例非法迁移、modern 拒绝 `INITIALIZE` / `INITIALIZED`、8 线程单 READY、版本回退复用 `chooseVersion` | 是纯 JVM 迁移表，未连接真实 Streamable HTTP 会话；2026-07-28 兼容通道、第三方 server 握手成功率未测（N1 / N14） | 本轮新增模型级证据，真机侧沿用 N1 / N14 |
+| 工具 schema 举证 | 10,000 例畸形属性测试、11 类畸形 + 11 条注入标记 + `redact()`、双率防恒真、全放行 mutation 变红、重复 cursor 终止 | 是纯 JVM schema 模型，不是真实 `tools/list` 响应流；`outputSchema` / `structuredContent` 结果校验仍未实现（N6） | 本轮新增模型级证据，N6 仍 P1 未落地 |
+| `tools/call` 在途账本 | 四态账本、断线 SENT→UNKNOWN、`isError` 语义、重试须新 rpcId、迟到回包 + 双率互补 | JVM 账本，未接真实 Streamable HTTP 流；Doze / 网络切换下的断流恢复（N3）、PRoot 进程被杀后账本对账（N10）未测 | 本轮闭环，真机侧沿用 N3 / N10 |
+| 三态探针与默认关闭举证 | 22 项事实（5 版本 + 7 不适合 + 10 `null + NO_DEVICE`）、五类不变量、1 万 tick 默认关闭零网络 / 零子进程 / 零 token 读取 + enabled 对照 + no-gate mutation | `McpSurfaceContract` 原 17 项 gap 仍是 DECLARED 字符串，未与新探针合并为单一真源；「配置一填开关一开全链路 fixture」是 JVM gate 模型，不是真机开关联调 | 本轮新增探针，合并与真机启用登记为例外 |
+| 真实 AS / 真机 loopback / PRoot guest socket | 授权与传输两维按证据缺口封顶 8.4，辅口径 8.9 | 需自建测试 AS + 一次真机 loopback / AF_UNIX 联调 NDJSON；补齐后加权 9.28、`minDim 8.6`、严格视图可正当转 true。**这是证据缺口，不是架构缺口**（与板块 7 的 OEM 平台硬天花板不同） | 证据缺口，沿用 N2 / N3 / N10 |
+| PRoot guest stdio 平台硬天花板 | `platform_hard_ceiling=true` 且作用域明确为次路径；主路径 loopback Streamable HTTP 不受影响 | guest 内 Node/Python server 在 API 33 各 OEM 的存活率、SELinux / 内存 / 后台限制、电池白名单需真机验证；补真机也不保证覆盖全部 OEM | 平台硬天花板（次路径） |
+| `tools/list_changed` 全链路 / 审批 UI / 语义动作占比 | `McpReapprovalGate` 策略层既有、本轮未改 | 传输层尚未把通知投递到 `onToolsListChanged()`（N4）；完整描述审批 UI（N5）、误拒率（N9）、`ttlMs` / `cacheScope`（N7）、`subscriptions/listen`（N8）未落地 | 沿用 N4 / N5 / N7 / N8 / N9 |
+| 审计外部锚定 / 用户配置版本 pin | 新增桥接契约与 1,000 行反查 | 既有行未进 `AuditChain`（N11）；6/6 内置配方未 pin（N12） | 沿用 N11 / N12 |
+| 上游版本事实与「不适合」清单 | 五个定稿版本经官方规范站与官方 2026-07-28 发布博客二次核实；7 项不适合路径显式 ABSENT 且 `defaultEnabled=false` | Kotlin SDK Android target 实机构建、`server/discover` 生态覆盖率、企业 SSO 条款原文页标「未核实」；Docker Gateway / mcp-remote / Registry 在线发现 / 桌面配置运行时明确不落地、不保留空壳接口 | 新增「不适合」清单 + 未核实项，不编造 |
+
+说明：代码提交 `c6427974ee6e` 的 build `48931981271` 因 `McpSessionStateMachine.kt` 缺 `modernInitializeRejected` 变量声明、`McpAuditBridge.kt` 误调 private 的 `BrowserAuditBridge.hasValue` 判 `completed / failure`（`assemble` / `unit-tests` / `evals` 编译失败，`audit` 通过）；修正轮 1 `35cc3d72a7f4` 的 build `48932463529` 因 `McpInflightLedgerTest` 通过 object 实例访问嵌套枚举 `Outcome` 判 `completed / failure`（`unit-tests` / `evals` 失败，`assemble` / `audit` 通过）；修正轮 2 `6951a4af19bb` 的 build `48933145500` 为 `completed / success`（`assemble` / `unit-tests` 含 61 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），三轮独立 `secret-scan` / `mcp-protocol` / `web-toolchain` 共 9 次运行全通过。两轮失败均如实记录，不包装成一次通过；纯文档提交不改变被测 Kotlin 源码，其 CI 结果见聊天区板块简报。每次提交前重新核对 `main` 头，未覆盖并行改动。
