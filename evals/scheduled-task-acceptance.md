@@ -87,8 +87,8 @@
 | `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
 | 括号词法扫描 | 18 个板块 16 新增 / 既有 Kotlin 文件未闭合括号 0 |
 | 本地等价复算 | 回放 51/3/3/0/0、评分 8.57 / 7.44 / 3.04 / 9.24 / 9.31 / 0.72、SLO 0.95/0.02/1000、CSV 11 维贡献逐行复算一致（见 `DELIVERY.md` 板块 16 简报第 7 节） |
-| 代码提交 `abf8de4ebd6f` 的 `build` | BOARD16_CI_CODE |
-| 文档提交 `build` | BOARD16_CI_DOC |
+| 代码提交 `abf8de4ebd6f` 的 `build` | `48983916972` 全绿（代码提交 `62371abdeee6`，此前 4 轮修正已收口） |
+| 文档提交 `build` | `48984963942` 全绿（文档提交 `a3fddbfa0026`） |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 72 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。
 
