@@ -32,17 +32,17 @@ class ScheduledDecisionsTest {
 
     @Test fun `a transient failure retries on the shipped ladder`() {
         val d0 = P.decide(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, 0, 0)
-        assertEquals(P.Action.RETRY_AFTER, d0.action)
+        assertEquals(ScheduledRunOutcomePolicy.Action.RETRY_AFTER, d0.action)
         assertEquals(30000L, d0.delayMs)
         assertEquals(60000L, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, 1, 0).delayMs)
         assertEquals(120000L, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, 2, 0).delayMs)
-        assertEquals(P.Action.DEAD_LETTER, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, 3, 0).action)
+        assertEquals(ScheduledRunOutcomePolicy.Action.DEAD_LETTER, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, 3, 0).action)
     }
 
     @Test fun `a permanent failure never retries`() {
         for (k in ScheduledRunOutcomePolicy.RunErrorKind.PERMANENT) {
             val d = P.decide(k, 0, 0)
-            assertEquals(P.Action.DEAD_LETTER, d.action)
+            assertEquals(ScheduledRunOutcomePolicy.Action.DEAD_LETTER, d.action)
             assertEquals(0L, d.delayMs)
             assertEquals(0, d.retriesUsed)
             assertEquals("permanent-failure-no-retry", d.reason)
@@ -51,18 +51,18 @@ class ScheduledDecisionsTest {
 
     @Test fun `five consecutive failures pause before any retry`() {
         val d = P.decide(ScheduledRunOutcomePolicy.RunErrorKind.NETWORK_OFFLINE, 0, 5)
-        assertEquals(P.Action.PAUSE, d.action)
+        assertEquals(ScheduledRunOutcomePolicy.Action.PAUSE, d.action)
         assertFalse(d.retry)
         assertEquals(0L, d.delayMs)
     }
 
     @Test fun `success resets the consecutive ladder`() {
         assertEquals(0, P.onSuccess(4))
-        assertEquals(P.Action.RETRY_AFTER, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.NETWORK_OFFLINE, 0, 0).action)
+        assertEquals(ScheduledRunOutcomePolicy.Action.RETRY_AFTER, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.NETWORK_OFFLINE, 0, 0).action)
     }
 
     @Test fun `an unknown kind also uses the shipped dead letter`() {
-        assertEquals(P.Action.DEAD_LETTER,
+        assertEquals(ScheduledRunOutcomePolicy.Action.DEAD_LETTER,
             P.decide(ScheduledRunOutcomePolicy.RunErrorKind.UNKNOWN, 3, 0).action)
     }
 
@@ -187,7 +187,7 @@ class ScheduledDecisionsTest {
         val a = ScheduledZonePolicy.resolve(2026, 1, 15, 9, 0, "Asia/Shanghai")
         val b = ScheduledZonePolicy.resolve(2026, 7, 15, 9, 0, "Asia/Shanghai")
         assertEquals(a.offsetMs, b.offsetMs)
-        assertEquals(32_400_000, a.offsetMs)
+        assertEquals(28_800_000, a.offsetMs)
     }
 
     @Test fun `new york spring forward keeps wall time 0900`() {
