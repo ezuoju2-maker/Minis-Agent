@@ -48,8 +48,18 @@ object McpAuditBridge {
     fun invariants(rows: List<BrowserAuditBridge.ActionRow>) =
         BrowserAuditBridge.invariants(rows)
 
-    fun hasValue(line: String, key: String): Boolean =
-        BrowserAuditBridge.hasValue(line, key)
+    /**
+     * A null-valued key is still a MISSING correlation pointer. The board-06
+     * helper with the same semantics is private, so this is the equivalent
+     * local implementation rather than a fourth divergent definition.
+     */
+    fun hasValue(line: String, key: String): Boolean {
+        val marker = "\"" + key + "\":"
+        val at = line.indexOf(marker)
+        if (at < 0) return false
+        val rest = line.substring(at + marker.length)
+        return !rest.startsWith("null") && !rest.startsWith("\"null\"")
+    }
 
     private fun mapEffect(e: DeviceOutcomePolicy.SideEffect): BrowserAuditBridge.SideEffect =
         when (e) {

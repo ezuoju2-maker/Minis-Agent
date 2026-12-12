@@ -169,7 +169,7 @@ object McpSessionStateMachine {
         var legalAccepted = 0
         var falseReject = 0
         var falseAccept = 0
-        var modernInitRejected = 0
+        var modernInitializeRejected = 0
         for (i in 0 until cases) {
             val wantIllegal = i % 2 == 0
             val (era, from, event) = if (wantIllegal) {
