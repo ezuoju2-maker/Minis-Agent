@@ -23,6 +23,7 @@ object ServiceTestInventory {
     const val WITH_USERASK_CONFIG_TESTS = 337
     const val FULL_SUITE_TESTS = 10_588
     const val ADOPTED_SCOPE_TESTS = SERVICE_NOTIFICATION_TESTS
+    const val DRIFT_DELTA = SHIPPED_CONSTANT - ADOPTED_SCOPE_TESTS
 
     /** Offline manifest: directory -> (file count, @Test count). */
     val MANIFEST: List<Entry> = listOf(
