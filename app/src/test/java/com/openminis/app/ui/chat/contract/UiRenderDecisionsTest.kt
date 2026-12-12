@@ -19,12 +19,22 @@ class UiRenderDecisionsTest {
     }
 
     @Test fun `a slow frame backs the sample period off`() {
-        val v = UiFramePacingBridge.decide(UiFramePacingBridge.SITES[0], 40.0, 3)
+        // pending>1 would be BURST in the shipped guard; one pending chunk is
+        // the DEGRADED path.
+        val v = UiFramePacingBridge.decide(UiFramePacingBridge.SITES[0], 40.0, 1)
         assertEquals(UiFramePacingBridge.Site.SCROLL_FOLLOW, v.site)
         assertEquals(StreamFrameBudget.Mode.DEGRADED, v.mode)
+        assertEquals(160L, v.recommendedSampleMs)
         assertTrue(v.recommendedSampleMs > v.shippedSampleMs)
         assertTrue(v.changed)
         assertFalse(v.rewiresProduction)
+    }
+
+    @Test fun `a slow frame with a pending burst is coalesced`() {
+        val v = UiFramePacingBridge.decide(UiFramePacingBridge.SITES[0], 40.0, 3)
+        assertEquals(StreamFrameBudget.Mode.BURST, v.mode)
+        assertEquals(140L, v.recommendedSampleMs)
+        assertTrue(v.changed)
     }
 
     @Test fun `a smooth idle frame keeps the shipped literal`() {
