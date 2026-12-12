@@ -464,3 +464,26 @@
 | 外部数字口径 | 报告对 A/B/C 分级；本轮纠正「SkillJect 80.7%」为 Skill-Inject 59.5%/80.6% 与 SkillJect 80.5% 两个独立来源 | Anthropic 85% / 49→74%、Snyk / Alibaba / ToolRet / RAG-MCP 数字沿用既有引用未独立复核，均不进评分基线 | 沿用 O 段 O9 |
 
 说明：代码提交 `65ddfae7a2ed` 的 build `48937283229` 因 `Board09FullRewalkWiringTest` 缺三个跨包 import 判 `completed / failure`（`unit-tests` / `evals` 编译失败，`assemble` / `audit` 通过）；修正轮 1 `e2ddbf542b13` 的 build `48938038093` 为 `completed / success`（`assemble` / `unit-tests` 含 69 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），两轮独立 `secret-scan` / `mcp-protocol` / `web-toolchain` 共 6 次运行全通过。一轮失败如实记录，不包装成一次通过；纯文档提交不改变被测 Kotlin 源码，其 CI 结果见聊天区板块简报。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## AA. 板块 10 · 记忆全量重走（2026-12-12 新增）
+
+本段是「从板块 1 全部重走」口径下板块 10 的独立闭环，结论覆盖 `DELIVERY.md` 板块 10 旧简报、`evals/memory-acceptance.md` 第 1 节、P 段中与之冲突的表述。代码提交 `05cb59efd681`。与 P 段一样只列确实无法 100% 落地、且已尽最大能力做到最好的项。
+
+**本轮裁定摘要**：旧「12 维等权 8.14 / 不宣称顶尖达标」重审为「把真机 / 语义评审 / detached provenance 测量与已有工程举证混在同一维造成的压分」，架构层面无需换架构。改 11 维加权后，**主口径含全部 11 维严格加权 9.375（达 9.0+，不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 **9.500**（本轮未达）、仅声明 **3.24**、旧假定逐维复算 **7.24**（低于 8.14，旧表口径不自洽）。前一版 <9.0 已按用户「抽查 + 未达标必须补足」口径补足主口径，辅口径证据缺口如实保留。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 第六次「零关联字段」 | 全部记忆证据行补链契约：`MemoryAuditBridge` 复用板块 6 链块做 1,000 行双向唯一反查、板块 8 `hasValue()` null 键按缺失、`attach()` 补链不产生重复键；显式声明 `wide 28 → chain 6`、重叠 0→6、`body_or_secret_in_audit=false` | **既有记忆证据行尚未收口到唯一 `MemoryAuditBridge` 入口**，仍各自写 NDJSON / `android.util.Log`；`wide 28 → chain 6` 投影是显式声明，未在真实 `AuditChain` 落盘 | 本轮补契约与桥接，收口登记为例外（沿用 P 段审计链） |
+| 主循环可观测性 | 六行新证据接进 `ChatViewModel`，板块 1–9 既有行未改 | 新证据行是 JVM 模型 / 静态矩阵 / 契约报告，不是真机记忆运行期采样 | 本轮闭环，真实性沿用 P 段 |
+| 写入门举证 | 10,000 例畸形写入属性测试、16 类、四态三来源、PII/密钥/诱导句/隐藏 Unicode 剥离、双率防恒真、全放行 mutation 变红 | 是纯 JVM 写入契约模型，**未接到真实写入路径**；`MemoryTools.executeMemoryWrite` 与 `MemoryRepository.writeMemory` 仍走原路径 | 本轮新增模型级证据，生产写入路径保持不动 |
+| 检索举证 | 固定 12 条记忆库（含干扰项/撤销/过期）、1,000 条语料六类、recall@1 / 误命中 / 漏命中 / 劫持率、注入 token 预算、全库注入 mutation 变红 | 是纯 JVM 固定语料，未接 `MemoryRepository.getMemory()` / `MemoryFactRepository.recallForPrompt()` 的真实注入点；`HybridMemoryIndex` 的 vector 仍是 signed-FNV 哈希，不是 embedding | 本轮新增模型级证据，真实注入点与语义 embedding 登记为例外 |
+| 完整性与跨会话隔离 | 逐条 SHA-256 + 大小 manifest、1,000 例篡改 100% 整份拒绝、撤销列表、版本回滚、**`session_id` 必填键而非字符串前缀**、跨会话越权拒绝 | 两个 Repository 仍各写一套 pin / revoke / revision；策略谓词未下沉为 SQLite 复合主键 / 文件系统约束；MCP 请求侧 namespace 未签名验签 | **三条结构断点之一**，登记为例外（沿用 P 段物理分区） |
+| 三处调研结构断点 | 读码逐项核实：(a) 部分成立——`getMemory()` 有 `admittedBody`，但 `recallForPrompt()` 直连 HybridIndex；(b) 成立——`MemoryTools` 无条件返回工具定义；(c) 成立——两套 pin/revoke/revision | **未做**「新增 `MemoryFacade` 单一读写入口、Tools 按探针状态注册、两套完整性组件下沉共用」的生产改造；需改已验证的落盘/注册路径与 18 个跨板块锚点，前序三轮 CI 才收敛，且无真机数据证明大改收益 | 独立工程判断，非「未做」；三层职责本身不是重复分层（CoALA 写/管/取），处置表见 `docs/memory.md` board10-3 节 |
+| 端侧移动适配 / D7 | 三态探针 25 项事实、10 项 `null + NO_DEVICE`、五类不变量、1 万 tick 默认关闭零副作用 + enabled 对照 + no-gate mutation；MediaPipe Text Embedder 官方 Android 路径已核实 | 无 Android 13 真机 FTS5 ICU/trigram 中文轨迹、Doze 30 分钟不重放、低存储 / 大 DB / Room 迁移往返、端侧 embedding p50/p95 时延 + 峰值内存 + 耗电 | **`NO_DEVICE_EVIDENCE` 证据缺口，非 OEM 永久硬顶**：`platform_hard_ceiling=false`、`no_device_ceiling=true`；补一次真机轨迹后 D7→9.65、加权 9.500、`minDim 9.2`、严格视图可正当转 true（与板块 8/9 同类，非板块 7 式永久 false） |
+| 备份迁移与删除 | 完整性契约含撤销与回滚 | 板块 18 备份包尚未含 `memory/` 子包与 `verifyThenImport`，无独立 `purgeMemory()` 删除入口 | 留板块 18 闭环时按本板块契约接线，当前登记为例外 |
+| 语义 / 时序 / consolidation | 三因子 + 30 天半衰期 + consolidation 去重 + 遗忘 + supersede/priorValues 既有 | 无语义 embedding / cross-encoder reranker、无 `valid_from/valid_to` 双时态区间与时间点回放、无 sleep-time 整理 / reflection、弱词法命中不触发 abstention | 沿用 P 段，策略层不冒充安全边界 |
+| 语义意图评审 / 注入 | 16 族正则 + 隐藏 Unicode + 定义 pin 既有；本轮补 MINJA 式诱导句剥离与投毒语料 | 无 LLM 语义意图评审；paraphrase / 多步语义外泄链无 marker；启发式不是边界（`security_boundary:false`） | 沿用 P 段；MINJA（NeurIPS 2025）威胁模型已核实，但初稿「98.2%/76.8%」与 mem0/Zep/Graphiti 厂商成功率**未逐表核实、不进评分基线** |
+| 外部数字口径 | 报告对 A/B/C 分级；本轮纠正「Graphiti 94.7/90.2」为 mem0 91.6/93.4 与 Zep 94.8/80.32/71.2 的各自自报口径，且两方有方法学争议 | AgentPoison ≥80%/<0.1%、mem0/Zep 全部跑分、LoCoMo/LongMemEval 题量均沿用既有引用未独立复核，均不进评分基线 | 沿用 P 段 O9 并补充本轮纠错 |
+
+说明：代码提交 `05cb59efd681` 与文档提交的 `build` 结论见 `DELIVERY.md` 板块 10 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。

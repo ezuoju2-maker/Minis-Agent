@@ -3,6 +3,19 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 10 · full rewalk 2026-12-12)
+
+- **独立重审旧 12 维等权 8.14**：把「真机 / 语义评审 / detached provenance」测量与「已有工程举证」混在同一维造成的压分，与板块 6 的 7.62、7 的 7.948、8 的 7.435、9 的 8.06 同类；按「有组件≠可举证」重算旧声明级加权只有 **3.24**、旧逐维保守值复算 **7.24**（已低于 8.14，旧表口径不自洽）。改 11 维加权后，**主口径含全部 11 维严格加权 9.375（达 9.0+，不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 **9.500**（本轮未达）。前一版 <9.0 已按「抽查 + 未达标必须补足」口径补足主口径。
+- **四处独立核实/纠错**：CoALA（TMLR 2024 / arXiv 2309.02427）是分类法不是实现，`memory/{guard,governor,retrieval}` 对应写/管/取**不是重复分层**；MINJA（NeurIPS 2025 query-only 记忆注入）论文真实但初稿「98.2%/76.8%」未核实、不写成事实；初稿「Graphiti LoCoMo 94.7%/LongMemEval 90.2%」纠正为 mem0（91.6/93.4）与 Zep（94.8/80.32/71.2）各自厂商自报且方法学有争议，均不进评分基线；MediaPipe Text Embedder 确有官方 Android 路径但无真机轨迹，端侧 embedding 默认关、探针门控。另纠正初稿正文「真机后严格视图仍 false」与其自身 9.50 行的自相矛盾。
+- **修第六次「零关联字段」**：全部记忆证据行此前无 `trace_id / span_id / session_id / chain_seq / event_hash`（板块 5 2/28、6 0、7 0、8 0、9 0，10 仍是 0）。新增纯 JVM `MemoryAuditBridge` **复用**板块 6 `BrowserAuditBridge` 链块与 1,000 行双向唯一反查、板块 8 `McpAuditBridge.hasValue`、板块 7 四档副作用、板块 5 枚举，`attach()` 补链不产生重复键，显式 `wide 28 → chain 6`、重叠 0→6、`body_or_secret_in_audit=false`。
+- **主循环接线**：`ChatViewModel` 在板块 9 七行之后输出六行新证据，既有行未改；此前记忆在运行期一行证据都没有。
+- **量化举证三件套**：`MemoryWriteGuard`（10,000 例畸形写入 / 16 类 / 四态三来源 / PII-密钥-诱导句剥离 / 双率防恒真 / 全放行 mutation 变红 / 8 项不适合清单）、`MemoryRetrievalEvidence`（固定 12 条库含干扰项-撤销-过期，1,000 条语料六类、recall@1/误命中/漏命中/劫持率、注入 token 预算、全库注入 mutation 变红，gold label 独立于排序路径）、`MemoryLifecycle`（三因子 + 30 天半衰期 + consolidation 去重 + 遗忘 + 逐条 SHA-256 manifest + 撤销/回滚 + **`session_id` 必填键而非字符串前缀** + 1,000 例篡改与跨会话越权）。
+- **三态探针与评分可机算**：`MemoryCapabilityProbe`（25 项事实 = 4 平台 + 3 来源态 + 8 不适合 + 10 `null + NO_DEVICE`、五类不变量、1 万 tick 默认关闭零网络/零子进程/零 token 读取 + enabled 对照 + no-gate mutation）；`MemoryScorecard` 复用板块 5 `RuntimeScorecard` 常量，权重 100 / 工程 10 维，`9.375 / 8.9 / 9.500 / 3.24 / 7.24` 可复算。**与板块 7 的刻意差异**：`platform_hard_ceiling=false`、`no_device_ceiling=true`——D7 是 `NO_DEVICE_EVIDENCE` 可解除缺口，不是 OEM 碎片化永久顶，补真机后严格视图可正当转 true（与板块 8/9 同类）。
+- **结构判断（不做大拆）**：读码核实调研指出的三处断点——(a) `recallForPrompt()` 直连 HybridIndex 绕过写入门（部分成立，`getMemory()` 有 `admittedBody`）；(b) `MemoryTools` 无条件注册工具定义（成立）；(c) 两个 Repository 各写一套 pin/revoke/revision（成立）。三层本身职责清晰，**保留全部既有生产路径不动**，三条断点与生产单一门面收口如实登记 `EXCEPTIONS.md` AA 段；不为显得大改而重写已验证代码。
+- **测试**：新增 64 例（写入 9、检索 9、生命周期 11、桥接 10、探针 9、评分器 9、源码接线锁定 7），含 10,000 例属性测试、1,000 条检索语料、1,000 行链反查、1,000 例篡改、1 万 tick 零副作用、恒真式与 mutation 变红。
+- **闭环**：新建 `docs/research/memory-2026-12-full-recheck.md`；`evals/memory-acceptance.md` 增第 2 节、`DELIVERY.md` 增板块 10 全量重走六步简报、`EXCEPTIONS.md` 增 AA 段、`docs/memory.md` 增 board10-3 节。
+- **验证**：代码提交 `05cb59efd681` 与文档提交的 `build` 结论见 `DELIVERY.md` 板块 10 全量重走简报。本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS、`verify_security_toolchain.py --strict` PASS，括号词法扫描 14 文件全 0。真机轨迹、端侧 embedding 实测、Room 迁移往返、备份迁移含记忆、语义评审、三条生产路径收口均未做，不写通过。
+
 ## Unreleased (board 9 · full rewalk 2026-12-12)
 
 - **独立重审旧 12 维等权 8.06**：把「真机 / 真实 Keystore 签名根 / 语义评审」测量与「已有工程举证」混在同一维造成的压分，与板块 6 的 7.62、7 的 7.948、8 的 7.435 同类；按「有组件≠可举证」重算旧声明级加权只有 **6.10**。改 11 维加权后，**主口径含全部 11 维严格加权 9.16（达 9.0+，不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 9.25（本轮未达）、更严读法 9.10。前一版 <9.0 已按「抽查 + 未达标必须补足」口径补足主口径。

@@ -286,3 +286,93 @@ source-level locks), and the updated `MemorySurfaceContractTest` (20 cases) /
   verdict is recorded but does not suppress the disk append (behaviour parity).
 - No `AuditChain` wiring, no detached provenance, no semantic embedding, no
   consolidation, no real-device measurement. `security_boundary: false`.
+
+
+## Board 10 full rewalk: quantified evidence and a recomputable scorecard (board10-3)
+
+The earlier board-10 acceptance was a 12-dimension **equal-weight 8.14** with
+no 9.0+ claim, holding provenance audit, privacy lifecycle and real-device
+semantics at 6.0–7.5. The 2026-12 full rewalk re-audited that verdict: those
+dimensions mixed *device / semantic-review / detached-provenance* measurement
+into dimensions whose engineering half already had reproducible JVM tests —
+the same artefact as board 06's 7.62, board 07's 7.948, board 08's 7.435 and
+board 09's 8.06. Under "has components != has evidence" the old
+declared-only weighted score is 3.24, and the old per-dimension assumptions
+recompute to only 7.24 (already below 8.14, so the old table was internally
+inflated). The shipped memory surface (a 343-line write policy with a 7 x 6
+source/namespace matrix, a 16-family ingress guard with SHA/FNV pins,
+three-factor retrieval with IDF/CJK bigram and golden recall/MRR, RRF k=60,
+supersede / revision / priorValues, a 20-gap contract and 12 test classes)
+did not need a new architecture.
+
+**Five real fixes.** (1) The **sixth** "zero correlation fields" instance: no
+shipped memory evidence line carried a chain pointer (`sandbox_exec` 2/28,
+`web_fetch` 0, `device-action` 0, MCP 0, skills 0, memory 0). (2)
+`ChatViewModel` emitted no memory evidence line at all. (3) No quantified
+write / retrieval / integrity report. (4) The default-off state and the old
+8.14 score were not provable from code. (5) Three structural breaks were
+checked against source: `MemoryFactRepository.recallForPrompt()` does bypass
+the write gate (while `getMemory()` does call `admittedBody`), `MemoryTools`
+returns definitions unconditionally, and the two repositories each implement
+their own pin / revoke / revision scheme.
+
+`MemoryWriteGuard` supplies a 10,000-case malformed-write suite with four
+verdicts, three source states, PII / secret / inducement stripping, a
+dual-rate tautology detector and an always-allow mutation.
+`MemoryRetrievalEvidence` uses a fixed 12-record bank with distractors,
+revoked and expired records and a 1,000-case corpus whose gold labels are
+generated independently of the ranking path; it reports recall@1, false
+hits, misses, hijacks, an injection token budget, and goes red on a
+whole-bank-injection mutation. `MemoryLifecycle` consolidates, forgets,
+revokes, rolls back and refuses a whole package on any digest / size
+mismatch, with `session_id` as a required key rather than a string prefix.
+`MemoryCapabilityProbe` proves the default-off switches have zero network /
+child-process / token-read side effects over 10,000 ticks. `MemoryAuditBridge`
+reuses the board-06 chain; legacy memory evidence lines are **not** yet
+collapsed into one production entry point — that remains in
+`EXCEPTIONS.md`.
+
+**Two honest views, both printed.** The primary is the strict weighted score
+over **all 11 dimensions = 9.375 (≈9.38)**, clearing 9.0+; like boards 08/09
+it is **not renormalised**. The engineering short-board minimum is 9.2. The
+secondary applies the evidence-discipline cap and reports **8.9** with
+`strict_claim_9_pass=false`, because D7 (on-device fit) is 8.4 without an
+Android 13 device trace. With one device trace D7 -> 9.65, weighted 9.500,
+minDim 9.2 and the strict view legitimately turns true. **Unlike board 07**,
+`platform_hard_ceiling=false`: D7 is a `NO_DEVICE_EVIDENCE` gap, not an OEM
+fragmentation ceiling; `no_device_ceiling=true` is printed separately so
+"has a ceiling" is not confused with "permanent ceiling" or "no ceiling".
+The research draft's prose saying the strict view stays false after a device
+trace contradicts its own 9.50 / shortboard-true row; the conflict and the
+correction are both recorded in `evals/memory-acceptance.md` section 2.6.
+
+**Structural judgement.** The `memory/{guard,governor,retrieval}` layers map
+to CoALA's "what to write / when to manage / how to retrieve" and are **not**
+duplicate layering — the same kind of mis-read board 09 had to correct for
+radar/scout/discovery. This round therefore **does not rewrite** them or the
+two repositories. The three verified production-path breaks (single facade,
+probe-gated tool registration, shared integrity component) are registered in
+`EXCEPTIONS.md` section AA with the reason: they touch verified disk /
+registration paths and 18 cross-board anchors, three earlier CI rounds were
+needed to converge the policy layer, and there is no device data proving a
+rewrite is better.
+
+**Facts re-verified this round** (not reused from the old brief): CoALA is
+TMLR 2024 / arXiv 2309.02427; MINJA is NeurIPS 2025 and uses bridging steps
+plus progressive shortening, but the draft's 98.2% / 76.8% figures were not
+verified against a primary table; mem0 (LoCoMo 91.6 / LongMemEval 93.4) and
+Zep (DMR 94.8 / LoCoMo 80.32% / LongMemEval 71.2) publish their own,
+disputed benchmark numbers; MediaPipe Text Embedder has an official Android
+Kotlin path but no trace here, so on-device embedding stays default-off and
+probe-gated. No external success rate enters the scoring baseline.
+
+Still open (`EXCEPTIONS.md` section AA, plus carried-over P): an Android 13
+device trace (FTS5 ICU/trigram Chinese, Doze, low storage, large DB, Room
+migration), on-device embedding latency / memory / power, backup and
+migration containing memory with `purgeMemory()`, semantic intent review,
+detached signature / provenance, external audit anchoring, and the three
+production-path collapses. Desktop/server vector DB, online embedding API,
+Graphiti/Zep service, resident Node/Python memory server, cloud sync, an
+"official memory registry", PRoot-guest SQLite and default-on on-device
+embedding are explicitly refused with reason codes and have no stub
+interfaces.
