@@ -213,6 +213,8 @@ object ScheduledScorecard {
             append(",\"ceiling_note\":\"D7-D8-need-device-cross-timezone-baseline-D9-needs-telemetry-sink\"")
             append(",\"honesty_note\":\"fourth-board-full-evidence-ceiling-8.57-below-9.0-after-board13-board14-board15\"")
             append(",\"boundary_note\":\"board16-no-production-install-boards-17-24-not-touched\"")
+            append(",\"task_label_in_audit\":false")
+            append(",\"security_boundary\":false")
             append('}')
         }
     }

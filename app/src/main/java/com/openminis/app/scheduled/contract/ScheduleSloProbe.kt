@@ -50,7 +50,8 @@ object ScheduleSloProbe {
 
         fun add(e: Event): Aggregator {
             events++
-            if (e.delayMs <= ON_TIME_WINDOW_MS) onTime++
+            // A duplicate fire is not an on-time delivery.
+            if (e.delayMs <= ON_TIME_WINDOW_MS && !e.duplicate) onTime++
             if (e.success) successes++
             if (e.duplicate) duplicates++
             missed += e.missedOccurrences
