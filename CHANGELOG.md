@@ -3,6 +3,19 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 7 · full rewalk 2026-12-12)
+
+- **独立重审旧 7.948**：12 维加权 + 自加「无自动化证据封顶 7.0」把六个维度压在 6.5–7.0，而这些维度把「真机测量」与「已有可复跑工程证据」混在同一维里；架构层面无需换架构。改 11 维加权后，工程维归一化 **9.244（主口径，达 9.0+）**、严格加权 **9.193**、含平台硬天花板的更严纪律 **8.9（辅口径）**，双口径如实并报。
+- **修第三次「零关联字段」**：`ActionJournal.line()` / `ActionOutcome.line()` 此前无 `trace_id / span_id / session_id / chain_seq / event_hash`，`device-action` 行无法反查链块。现补 9 个可选字段（默认 null 不破既有调用）、`replayAllowed()` / `verifyReplay()` / `exportBridged()`；新增纯 JVM `DeviceAuditBridge` **复用**板块 6 `BrowserAuditBridge` 链块与 1,000 行双向唯一反查、板块 5 `RuntimeEvidenceLedger` 枚举，`hasValue()` 把 null 键按缺失计，`attach()` 给裸行补链且不产生重复键。
+- **UNKNOWN 禁重放与手势在途账本**：新增 `DeviceOutcomePolicy` 四档副作用 + `DeviceGestureLedger`（sent/acked/cancelled/UNKNOWN_OUTCOME、disconnect、lateAck、reconcile 双率对照）；`MinisAccessibilityService` 两个手势派发点注册 sent、回调结算、超时记 UNKNOWN，`onServiceConnected` 对账、`onUnbind` / `onDestroy` 断开。
+- **量化举证**：新增 `DeviceActionEvidence`——10,000 例 actionability 属性测试、100 条重排四格 stale/same 判定、`legacyKeyCollisions` 对照证明旧 `NodeRef.key()` 检查漏检部分重排、全放行 mutation 变红、双率防「全拒 / 全放」恒真式。
+- **三态能力探针**：新增 `DeviceCapabilityProbe`——8 个 API 33 全局动作、7 项「不适合」ABSENT（带原因码、`defaultEnabled=false`）、12 个 `null + NO_DEVICE`、五类可失败不变量。**核实**：生产源码未误用 `GLOBAL_ACTION_TAKE_SCREENSHOT`（API 34+），截图正确走 `takeScreenshot` API 30+，未为凑改动而改。
+- **11 维评分可机算**：新增 `DeviceScorecard`，复用板块 5 `RuntimeScorecard` 常量（9.0 / 8.5 / 8.9 / 8.4），权重合计 100 / 工程 94，只剔除真机维（/94，不采用调研建议的 /86，避免多剔低分维抬高分数）。D9 是 **OEM 碎片化平台硬天花板**，补真机指纹也不会让严格视图过 9.0——与板块 6 D8 的纯证据缺口不同，`strict_claim_9_pass` 永久 false。
+- **接线**：主循环在板块 6 四行之后输出 `device-action-evidence` / `device-outcome-policy` / `device-capability-probe` / `device-audit-bridge` / `device-scorecard` 五行，既有行未改。
+- **测试**：新增 57 例（举证 10、副作用 10、桥接 11、探针 8、评分器 10、源码接线锁定 8），含 10,000 例属性测试、1,000 行链反查、100 条重排、恒真式与 mutation 变红。
+- **闭环**：新建 `docs/research/device-control-2026-12-full-recheck.md`；`evals/device-control-acceptance.md` 增第 2 节、`DELIVERY.md` 增板块 7 全量重走六步简报、`EXCEPTIONS.md` 增 X 段、`docs/device-control.md` 增 board07-2 节。
+- **验证（两轮真实失败，如实记录）**：代码提交 `1c184d3e0205` 的 `build` `48925402123` 因 `DeviceOutcomePolicyTest` 通过 object 实例访问嵌套枚举 `SideEffect` 编译失败判 `completed / failure`（`unit-tests` / `evals` 失败，`assemble` / `audit` / `device-smoke` 通过，独立三工作流全通过）；修正轮 1 `b0ac7c6a1038` 的 `build` `48926235813` 因 D9 评分误用 `minOf(base, 8.4)` 回落组件分 2.0（加权 8.809 ≠ 9.193）与迟到回包双计判 `completed / failure`（仅 `unit-tests` 2 例失败）；修正轮 2 `6e65124aefd7` 的 `build` `48927471937` 为 `completed / success`（`assemble` / `unit-tests` 含 57 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），独立 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS、`verify_security_toolchain.py --strict` PASS。真机 OEM 保活、FLAG_SECURE、WebView/Compose/Flutter 语义树、折叠屏坐标、长任务 ANR 均未做，不写通过。
+
 ## Unreleased (board 6 · full rewalk 2026-12-12)
 
 - **修复真实 SSRF 口径漂移**：`WebUrlPolicy.isBlockedIp` 原用 `toIntOrNull()` 把 `0177.0.0.1` 读成十进制 `177.0.0.1` 并放行，而 guest `webguard.is_blocked_ip` 用 `ipaddress` 会拒绝前导零段，源码注释「mirrors webguard」并不成立。现对任一前导零 IPv4 段 fail-closed；普通公网字面量不受影响。

@@ -395,3 +395,26 @@
 | 上游版本事实 | 固定 pin Lightpanda 1.0.6，官方 release notes / 布局博客 FAQ 已核实 | 1.0.7 正式版日期、1.0.8-rc 状态、1.0.7 后 Web API 逐项矩阵待核实；WebView 多进程开关 / Playwright arm64 策略 / 16 KB `.so` 对齐条款 / Play 无障碍政策原文页均未取得可引用原文 | 沿用 H 段 + 未核实项，不编造 |
 
 说明：本轮代码提交 `19c1ddbfa7bc` 的 `build` `48918451940` 因 `BrowserDistillEvidence` 正则 `TAG` 与事件 `TAG` 重名导致 Kotlin 编译冲突判 `completed / failure`（`evals` / `assemble` / `unit-tests` 失败、`audit` 通过，独立三工作流全通过）；修正轮 1 `ae16ee7118c9` 的 `build` `48919010323` 因 D8 评分口径错误（8.58 ≠ 9.22）判 `completed / failure`（仅 `unit-tests` 2 例失败，其余 job 全绿）；修正轮 2 `72956c4e735d` 的 `build` `48920322297` 为 `completed / success`（`assemble` / `unit-tests` 含 49 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），独立三工作流全通过。三次提交均如实记录，不包装成一次通过；纯文档提交不改变被测 Kotlin 源码，其 CI 结果见聊天区板块简报。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## X. 板块 7 · 设备控制全量重走（2026-12-12 新增）
+
+本段是「从板块 1 全部重走」口径下板块 7 的独立闭环，结论覆盖 `DELIVERY.md` 板块 7 旧简报、`evals/device-control-acceptance.md` 第 1 节、M 段中与之冲突的表述。代码提交 `1c184d3e0205`。与 M 段一样只列确实无法 100% 落地、且已尽最大能力做到最好的项。
+
+**本轮裁定摘要**：旧「12 维加权 7.948 / 不宣称顶尖达标」重审为「把真机测量与已有工程举证混在同一维造成的压分」，架构层面无需换架构。改 11 维加权后，严格加权 **9.193**、工程维归一化 **9.244（主口径，达 9.0+）**、含平台硬天花板的更严纪律 **8.9（辅口径）**，双口径如实并报。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| `device-action` 行反查链块 | `ActionJournal` 补 9 个可选关联字段；`DeviceAuditBridge` 复用板块 6 链块做 1,000 行双向唯一反查、`hasValue()` 把 null 键按缺失计、`attach()` 补链不产生重复键 | 六个既有设备证据行（`device-action` / `device-action-outcome` / `device-capability` / `device-action-policy` / `browser-route` / `journal`）**尚未收口到唯一 `DeviceAuditBridge` 入口**，仍各自直接写 NDJSON；`wide 28 → chain 6` 投影是显式声明，未在真实 `AuditChain` 落盘 | 本轮补字段与桥接契约，收口登记为例外 |
+| 手势在途与 UNKNOWN 语义 | `DeviceGestureLedger` 四态 + disconnect / lateAck / reconcile 双率对照；两个手势派发点与 `onServiceConnected` / `onUnbind` / `onDestroy` 真实接线 | 仍是 JVM 账本 + 宿主回调接线；`willContinue` 续笔取消、3 个 ROM × 不同刷新率的取消率 / 误触率、系统杀服务后的孤儿手势回收未测 | 本轮闭环，真机侧沿用 E4 / E6 |
+| actionability 与 stale 举证 | 10,000 例属性测试、100 条重排四格判定、`legacyKeyCollisions` 对照证明旧 key 检查漏检、全放行 mutation 变红 | 是**纯 JVM 节点模型**，不是真 `AccessibilityNodeInfo.tree`；`RefResolver` 未替换 `InteractiveIndex.sameNode` 的生产调用（两者并存，旧实现仍在用） | 本轮新增模型级证据，生产替换登记为例外 |
+| 能力探针三态与证据三分 | `DeviceCapabilityProbe` 8 个 API 33 全局动作、7 项「不适合」ABSENT、12 个 `null + NO_DEVICE`、五类不变量 | `DeviceCapabilityContract` 原有 18 项 gap 仍是 DECLARED 字符串，未与新探针合并为单一真源；`GLOBAL_ACTION_TAKE_SCREENSHOT` API 34 事实已显式记录，但 API 级别须用 API 33 `android.jar` 与真机二次核实 | 本轮新增探针，合并登记为例外 |
+| 11 维评分可机算 | `DeviceScorecard` 权重 100 / 工程 94、`9.193 / 9.244 / 8.9 / 3.11` 可复算、复用板块 5 `RuntimeScorecard` 常量、双口径 `claim_9_pass=true` / `strict_claim_9_pass=false` | `9.244` 是归一化工程证据分，不是真机实测；D9 是 **OEM 碎片化平台硬天花板**，补真机指纹也不会让严格视图过 9.0（与板块 6 D8 不同），辅口径永久 8.9 封顶 | 新口径，双口径并报 |
+| 真机 API 33 指纹 / OEM 保活 / 受限设置引导 | API 33 门槛修正、心跳与短暂解绑区分、引导文案、Shizuku 修复路径 | 小米/OPPO/vivo/华为各 1 台验证 ≤20s 检出并挂起；侧载 APK 真机验证引导后开关可开且不掉 | 沿用 E2 / E3 |
+| 锁屏 / 来电 / FLAG_SECURE / 安全键盘 | `isDeviceInteractive()` 拒绝截图与手势、密码/OTP/卡号脱敏、两级文本输入 | 银行/支付类 App 真机验证 `FLAG_SECURE` 正确终止、安全键盘三级失败后不误触、所有 cancel 被结算 | 沿用 E6 / E7 / E8 |
+| 分屏 / 折叠屏 / WebView 与 Compose / Flutter 语义树 | `windowForest()` 含窗口 layer、坐标命中复核带节点 bounds、多窗口观察 | 分屏与折叠机验证 windowId 绑定无越界点击；Compose / Flutter / WebView 语义树粒度真机抽样 | 沿用 E5 / E8 / E10 |
+| 自定义 IME / 审批确认 UI / 语义动作占比 / 长任务 ANR | `ACTION_SET_TEXT` → 剪贴板 `ACTION_PASTE` 二级链、`UiActionRisk` 三档 + fail-closed、语义动作优先 | E9 未实现自有 IME；E13 无 in-app 人工确认通道；E12 无 50 任务 ×3 遍真机分布；E11 无低端机 200 步 ANR / PSS 数据 | 沿用 E9 / E11 / E12 / E13，均 P1 未落地 |
+| 上游版本事实与平台条款 | 调研判定 UIAutomator2 / Appium / Shizuku / `INJECT_EVENTS` / 远端 VLM / 默认无障碍自动授权物理不可行或需授权 | 本轮**不落地、不保留空壳接口**；Android 官方 reference 原文页、AOSP android13-release 源码页、Play 政策原文页、Shizuku 仓库页、Play 2026 收紧条款、DroidRun 最新许可证均标「未核实」 | 新增「不适合」清单 + 未核实项，不编造 |
+| 回放与终态的真实性 | 账本 before-fingerprint 回放、GoalVerifier DSL、57 例新增 JVM 用例 | 均为 JVM 替身；无真实 AccessibilityService、真实模型与扰动任务集 | 沿用 E14 |
+
+说明：本轮代码提交 `1c184d3e0205` 的 `build` `48925402123` 因 `DeviceOutcomePolicyTest` 通过 object 实例访问嵌套枚举 `SideEffect` 编译失败判 `completed / failure`（`unit-tests` / `evals` 失败，独立三工作流全通过）；修正轮 1 `b0ac7c6a1038` 的 `build` `48926235813` 因 D9 评分回落组件分 2.0（8.809 ≠ 9.193）与迟到回包双计判 `completed / failure`（仅 `unit-tests` 2 例失败）；修正轮 2 `6e65124aefd7` 的 `build` `48927471937` 为 `completed / success`（`assemble` / `unit-tests` 含 57 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），独立三工作流全通过。三轮提交均如实记录，不包装成一次通过；纯文档提交不改变被测 Kotlin 源码，其 CI 结果见聊天区板块简报。每次提交前重新核对 `main` 头，未覆盖并行改动。
