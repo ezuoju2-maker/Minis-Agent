@@ -2268,3 +2268,92 @@ P1 三项、P2 两项、第十次零关联字段、三态探针与评分的「�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 57 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 120Hz 帧时间、TalkBack 播报时序、adb 进程死亡恢复回放、Macrobenchmark / 截图 golden、编译器稳定性报告、平台 API 安装均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` EE 段记录本轮残留；`evals/ui-streaming-acceptance.md` 为验收正文；`docs/ui-streaming.md` 为软件说明。板块 15–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 15。
+
+
+## 板块 15 · 语言（全量重走，2026-12-12；首次闭环）
+
+板块 14 闭环后 `main` 为 `15d9f037250e`（最终回填修订，build `48974035715` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board15-1` 24 项契约、8 个 shipped guard / 契约对象与 172 个语言相关 `@Test`，但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 15，未改板块 16–24 代码。完整调研报告见交付物与 `docs/research/language-2026-12-full-recheck.md`，验收正文见 `evals/language-acceptance.md`。
+
+### 1. 深度调研要点
+
+独立调研 BCP 47 / `java.util.Locale` / `LocaleList` / CLDR、Android 13 per-app language、UAX #9 与 UTS #35、官方 TTS/ASR locale 行为、LLM 回复语言指令注入与输出侧校验、竞品与反面案例，A/A-/B/C 分级引用清单与九章正文见交付报告。
+
+**结构判断：不做大拆，做四处接缝补装。** 既有底座扎实：`AppLocale` 23 标签与显式布尔键、API 33 `LocaleManager`、API<33 `LocaleWrap` 的 density/fontScale 保真修复、`SoulStore.identitySection()` 真读 `SoulMetadata.lang` 并注入 `ReplyLanguageGuard.directive()`、TTS 9 脚本正则与候选降级、ASR 17 个 BCP-47 标签。真实断点四项：输出侧语言识别 + 重试一次未安装（D6=0.0）；`forceLtr()` 把 `fa` 等 RTL 全压成 LTR 且无 `BidiFormatter` / `LocalLayoutDirection`（D7=0.0）；无 en-XA/ar-XB 伪语言与截图基线（D8=0.0）；`soul.lang` 仅 auto/zh/en 对 23 个 UI 标签，coverageGap=20（D9=2.5）。
+
+**契约零漂移（实测，非照抄）**：`LanguageSurfaceContract`（`board15-1`）24 项能力 = 16 PROVIDED / 2 PARTIAL / 6 ABSENT，`requiredGates()` 46 条；`Gap` 枚举 24 项与 `GAPS` 24 行同名同序、无重复无孤儿。可复算方法：正则取枚举体内标识符、统计 `GapFact(Gap.` 行与 `Status.X,`、函数体内双引号字面量去重。主循环审计行在 `ChatViewModel.kt:5037`，板块 14 的 `UiSurfaceContract.line` 在 5014，顺序与线索一致。四处文案 / 行号校准只登记不改写（0 hits 范围过宽、主循环 bidi 注释超前、标题指令行号 11345 实为 12847、历史板块计数叙述），因为 `LanguageSurfaceWiringTest` 用 `contains("0 hits")` 钉住契约文案。
+
+### 2. 现状清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `LanguageSurfaceContract`（`board15-1`）24 项 = 16 / 2 / 6，`requiredGates()` 46 条 |
+| shipped guard | `ReplyLanguageGuard`（verify / settle / coverageGap）、`BidiLanguageGuard`（五类冲突、图标镜像）、`ScriptLanguageDetector`（前 200 字窗口）、`LocaleWrap`、`AppLocale`、`ResourceCoverageGuard`、`LiteralTextGuard`、`LocaleConfigGuard` |
+| 真接线 | `SoulStore.kt:308` 的 `identitySection()` 真读 `SoulMetadata.lang` 并调用 `directive(soulLang)`，不是注释级声明；`ChatViewModel.kt:5045` 对 system prompt 出一行脚本画像 |
+| 平台 API | `LocalLayoutDirection` / `BidiFormatter` / `unicodeWrap` / `LanguageIdentifier` / `detectLanguage` 在非 contract 生产代码 0 命中（在 contract 文本与测试里作为说明出现） |
+| 主循环 | `ChatViewModel.kt:5037` 每请求一行 `LanguageSurfaceContract.line(...)`，此外无板块 15 运行期证据 |
+| 测试 | 172 个语言相关 `@Test` 源码齐备、断言与实现同语义；本轮未在本地执行 Gradle |
+
+### 3. 改动清单
+
+| 文件 | 内容 |
+|---|---|
+| `i18n/contract/ReplyLanguageVerifier.kt`（新增，纯 JVM） | P0-1：给 shipped `verify()`/`settle()` 装 `LanguageIdProvider` 缝、首/中/尾三段采样 + 多数投票降置信度、重试一次状态机；20 例离线回放注入 5 次 DRIFT → 恰好 5 次重试、17 MATCH / 1 UNVERIFIED / 2 AMBIGUOUS / 0 循环；`installed_in_production=false` |
+| `i18n/contract/ReplyLanguagePolicyGuard.kt`（新增，纯 JVM） | P0-2：文件级边界符号判定，投毒 fixture 必被检出；1,000 文件语料 0 例生产违规、2 例注入命中、重试常量恰为 1 |
+| `i18n/contract/BidiDirectionPolicy.kt`（新增，纯 JVM） | P0-3：23 标签全量决策，RTL 标签恰 1（`fa`）、五类冲突齐全、全能力时仅剩 NO_PSEUDOLOCALE；`degraded_forced_ltr` 非静默，`rtl_installed_in_production=false` |
+| `i18n/contract/ReplyLanguageCatalog.kt`（新增，纯 JVM） | P1-1：23 标签自称与指令渲染、24 条目、旧 `auto/zh/en` 前向兼容；catalogue gap 0、shipped gap 20 |
+| `i18n/contract/ScriptProfileSampler.kt`（新增，纯 JVM） | P1-2：首/中/尾三段同窗口容量，12 条混排 fixture，「中文首窗 + 阿语长尾」盲点被检出；`installed_in_detector=false` |
+| `i18n/contract/LanguageContractCalibration.kt`（新增，纯 JVM） | P3-1 证据：4 项校准并列记录，`contractSelfConsistent()` 可机算，`shipped_contract_rewritten=false` |
+| `i18n/contract/LanguageAuditBridge.kt`（新增，纯 JVM） | **第十一次零关联字段**：委托板块 14→13→12→11→10→6，不造第十一个桥；8 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 |
+| `i18n/contract/LanguageCapabilityProbe.kt`（新增，纯 JVM） | 24 项三态事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零语言 ID 调用 + enabled 对照 |
+| `i18n/contract/LanguageScorecard.kt`（新增，纯 JVM） | 11 维加权（合计 100 / 工程 9 维 / 2 个设备基线维），复用板块 5 常量，`8.36 / 6.44 / 2.895 / 9.36 / 9.45` 可复算，双 claim 均 false、`platform_hard_ceiling=true` |
+| `ui/chat/ChatViewModel.kt` | 主循环在 `LanguageSurfaceContract.line(...)` 与脚本画像之后、板块 16 `ScheduledTaskSurfaceContract.line(...)` 之前输出九行新证据，既有行未改 |
+| 3 个测试文件（新增 **63 例**） | 决策层 33、可观测性与评分 24、源码接线锁定 6 |
+
+**未改**：既有 24 行契约、8 个 shipped guard / 契约对象、`LocaleWrap.forceLtr()`、`SoulStore`、`ConfigBuiltins`、`res/values-*` 与板块 6–14 全部接线。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/language-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 3 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| **主口径：含全部 11 维严格加权** | **8.36** | **< 9.0，未达标**；不归一化，与板块 8–14 同规则 |
+| 全证据（无设备）上限 | **8.36** | 本轮已补齐全部 11 维 JVM 举证件，主口径即取该上限 |
+| 有设备基线推演 | 9.36 | D7/D8 升至 9.0 的**上界推演，未实测、不采信** |
+| 工程维最低分 | 7.5 | D9（soul.lang 覆盖） |
+| 全维最低分 | 4.0 | D7/D8 设备举证硬顶 |
+| **辅口径：证据纪律** | **8.36** | 8.9 封顶未触发；`strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.45 | /80 口径，`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.7083 | 17.0 / 24 |
+| 仅声明加权 | 6.44 | 只有契约与 shipped guard |
+| 保守折算 | 2.895 | 骨架下界 |
+
+**裁定**：这是**继板块 13（8.85）、板块 14（8.775）之后第三个连全证据上限都不足 9.0 的板块**，按用户「无法举证不算达标」要求，`claim_9_pass=false`、`strict_claim_9_pass=false`，登记 `EXCEPTIONS.md` FF 段，不四舍五入、不换口径报达标。硬顶来自 D7 / D8 共 20 权重在无设备条件下只能取 4.0。**与板块 13/14 不同**：本板块硬顶来自**举证形态**而非缺实现——`BidiLanguageGuard` 策略与 `ReplyLanguageGuard.verify()` 语义都已可测，P0–P2 全落地也只到约 8.12，真正跨 9.0 依赖真机 + 截图基线。`LanguageScorecard.line()` 同时输出三视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true`，D9=7.5 短板 + 证据纪律封顶 8.9 仍让严格视图保持 false。
+
+### 5. 调研清单逐条结论
+
+P0 三项、P1 两项、P3-1 校准、第十一次零关联字段、三态探针与评分的「本轮落地 / 未做不虚报」逐条对照见 `evals/language-acceptance.md` 第 4 节。P1-3 `BidiSpanIsolator`、P1-4 `TtsLocaleFallbackNotice`、P1-5 `AsrLocaleReconciler`、P2-1 `PseudolocaleGate`、P2-2 `ScriptTable`、P2-3 60 条 `LanguageDriftCorpus` 与 P3-2 设备清单**全部未做**，逐条登记 FF 段，不写完成。共同边界：决策层为纯 JVM 举证，**不改渲染树、不执行平台 API、不安装进答案 / 配置 / 检测路径**；语言判定不进安全边界由 `ReplyLanguagePolicyGuard` 静态门禁显式拒绝。
+
+### 6. 与相邻板块的边界
+
+板块 22（国际化）负责 `res/values-*/strings.xml`、硬编码字面量迁移、AppCompat 回退与图标资源镜像；板块 14 负责 render path 与 padding start/end；板块 2 负责 prompt token 预算与裁剪；板块 11 负责 provider 请求结构；21 负责配置迁移；16/17 只定义接线点；20 不新增日志 sink。本板块不越界实现；板块 14 的八行证据块位于约 5023–5030 行，板块 15 接线点在其后约 5037–5064 行，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 26 个板块 15 新增 / 既有 Kotlin 文件未闭合括号 0 |
+| 本地等价复算 | 4 个语料与 5 个评分视图逐项复算通过：回放 5/1/0/17/1/2/0、方向 1 RTL / 5 冲突 / 0 违规、目录 0 gap、采样 3 段 198 字、评分 8.36 / 6.44 / 2.895 / 9.36 / 9.45 / 0.7083 |
+| 代码提交 `3f2d8f5e1264` 的 `build` | `48976243118` → **failure**：`BidiDirectionPolicy.tagSetDifference()` 声明 `Set<String>` 但 `Set + Iterable` 得到 `List`，Kotlin 编译红；`assemble` / `unit-tests` / `evals` 因此失败，`audit` success，`device-smoke` / `release` 跳过 |
+| 修正轮 1 `d52c18ecb4b6` 的 `build` | `48976661722` → **success**：`assemble` / 全量 `unit-tests`（含 **63 例新增**）/ `evals` / `audit` / `device-smoke` 全通过，`release` tag-only 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success。仅补一处 `.toSet()`，其余生产逻辑不变 |
+| 文档提交 `build` | BOARD15_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `15d9f037250e`、修正轮 1 前 `3f2d8f5e1264`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 63 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 RTL 方向、`ar-XB` 截图基线、17 标签 TTS 出声、`zh-Hant` ASR 回放、200% 字体波斯语截断、平台 API 安装均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` FF 段记录本轮残留；`evals/language-acceptance.md` 为验收正文；`docs/language.md` 为软件说明。板块 16–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 16。

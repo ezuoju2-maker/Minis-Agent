@@ -3,6 +3,21 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 15 · language full rewalk 2026-12-12)
+
+- **首次为板块 15 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board15-1` 24 项契约（16 PROVIDED / 2 PARTIAL / 6 ABSENT）、46 门禁、8 个 shipped guard / 契约对象与 172 个语言相关 `@Test`（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；6.44 是按既有契约逐维保守折算的仅声明情景分。
+- **如实未达标**：11 维加权主口径 **8.36**、全证据（无设备）上限同为 **8.36**，低于 9.0；`claim_9_pass=false`、`strict_claim_9_pass=false`、`platform_hard_ceiling=true`。这是**继板块 13、14 之后第三个**连上限都不足 9.0 的板块，登记 `EXCEPTIONS.md` FF 段。硬顶来自 D7 / D8 共 20 权重在无设备条件下只能取 4.0；**与板块 13/14 不同，本板块硬顶来自举证形态而非缺实现**，P0–P2 全落地也只到约 8.12，跨 9.0 依赖真机 + 截图基线（推演 9.36，未实测不采信）。归一化对照 9.45 标 `renormalised_not_claimed=true`；能力达成率 0.7083、仅声明 6.44、保守折算 2.895 全部可复算。
+- **独立深度调研**：BCP 47 / `java.util.Locale` / `LocaleList` / CLDR、Android 13 per-app language、UAX #9 与 UTS #35、官方 TTS/ASR locale 行为、LLM 回复语言指令注入与输出侧校验、竞品与反面案例，A/A-/B/C 分级引用；结构判断为「不做大拆，做四处接缝补装」，C 级转述与厂商自报数字不进评分基线。契约零漂移实测：Gap 枚举 24 项与 GAPS 24 行同名同序、`requiredGates()` 46 条。
+- **P0 三项落地**：`ReplyLanguageVerifier`（`LanguageIdProvider` 缝、首/中/尾三段采样、重试一次状态机；20 例离线回放 5 次 DRIFT 恰好 5 次重试、0 循环，`installed_in_production=false`）、`ReplyLanguagePolicyGuard`（文件级边界符号判定，投毒 fixture 必被检出，1,000 文件 0 例生产违规）、`BidiDirectionPolicy`（23 标签中 RTL 恰 1 `fa`、五类冲突齐全、`degraded_forced_ltr` 非静默）。
+- **P1 两项落地**：`ReplyLanguageCatalog`（23 标签自称与指令渲染、旧值前向兼容、catalogue gap 0）、`ScriptProfileSampler`（首/中/尾分段、12 条混排 fixture 检出首窗盲点）。`LanguageContractCalibration` 并列记录 4 项文案 / 行号校准，不改写 `board15-1` 契约。
+- **第十一次「零关联字段」**：`LanguageAuditBridge` **委托**板块 14→13→12→11→10→6，不造第十一个桥，8 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红。语言判定不进安全边界由静态门禁显式拒绝。
+- **三态探针与评分可机算**：`LanguageCapabilityProbe`（24 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零语言 ID 调用）；`LanguageScorecard` 复用板块 5 常量，11 维权重 100 / 工程 9 维 / 2 个设备基线维，三情景与三视图全部可复算。
+- **主循环接线**：`ChatViewModel` 在 `LanguageSurfaceContract.line(...)` 与脚本画像之后、板块 16 `ScheduledTaskSurfaceContract.line(...)` 之前输出九行新证据，既有行未改；决策层为纯 JVM 举证，不改渲染树、不执行平台 API、不安装进生产路径。
+- **结构判断与边界**：既有 24 行契约、8 个 shipped guard、`LocaleWrap.forceLtr()`、`SoulStore`、`ConfigBuiltins` 与 `res/values-*` 均未改；`BidiSpanIsolator`、`TtsLocaleFallbackNotice`、`AsrLocaleReconciler`、`PseudolocaleGate`、`ScriptTable`、60 条漂移语料与设备验证清单全部**未做、不虚报**。
+- **测试**：新增 63 例（决策层 33 / 可观测性与评分 24 / 源码接线锁定 6），含 20 例离线回放、23 标签方向决策、12 条混排 fixture、1,000 文件静态审计、1,000 行链反查、1 万 tick 零副作用、投毒 fixture 变红。
+- **闭环**：新建 `docs/research/language-2026-12-full-recheck.md`、`evals/language-acceptance.md`、`docs/language.md`；`DELIVERY.md` 增板块 15 首次闭环六步简报、`EXCEPTIONS.md` 增 FF 段。
+- **验证**：代码提交 `3f2d8f5e1264` 的 `build` `48976243118` 因 `tagSetDifference()` 返回类型不匹配编译红 failure；修正轮 1 `d52c18ecb4b6` / `48976661722` **success**（`assemble` / 全量 `unit-tests` 含 63 例新增 / `evals` / `audit` / `device-smoke` 全绿，`guest` / `protocol` / `gitleaks` 全绿）。BOARD15_DOC_BUILD 本地静态门禁（`audit-sources.py --strict` none / `check-cli-assets.py` ok / i18n、security、share 三门禁 0 drift）与 26 个文件括号词法 0、4 个语料与 5 个评分视图本地等价复算一致。真机 RTL 方向 / `ar-XB` 截图基线 / 17 标签 TTS 出声 / `zh-Hant` ASR 回放与上述未实施项均不写通过。
+
 ## Unreleased (board 14 · UI and streaming rendering full rewalk 2026-12-12)
 
 - **首次为板块 14 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board14-1` 23 项契约（15 PROVIDED / 2 PARTIAL / 6 ABSENT）、45 门禁、三个 shipped guard 与 96 个既有 `@Test`（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；6.105 是按既有契约逐维保守折算的仅声明情景分。

@@ -572,3 +572,24 @@
 | 相邻板块边界 | 只写 13 / 15 / 17 / 20 / 21 / 2 的接线关系 | saved-state 数据层重建、语言脚本 render path、后台服务、诊断收口、策略阈值配置均未越界实现 | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 14 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## FF. 板块 15 · 语言全量重走（2026-12-12 首次闭环新增）
+
+板块 15 此前有 `board15-1` 24 项契约、8 个 shipped guard / 契约对象与 172 个语言相关 `@Test`，但无评分器、无验收正文、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**主口径严格全维 8.36、全证据（无设备）上限同为 8.36，低于 9.0；`claim_9_pass=false`、`strict_claim_9_pass=false`**。这是继板块 13、14 之后**第三个**连上限都不足 9.0 的板块，按「无法举证不算达标」登记，不换口径报达标。**不存在虚构的「旧 8.xx 分」**；6.44 是按既有契约逐维保守折算的仅声明情景分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器、三情景与三视图复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **全证据上限 8.36 < 9.0**：D7 / D8 共 20 权重在无设备条件下只能取 4.0，全维最低 4.0、工程维最低 7.5 < 8.5。归一化对照视图 9.45 标 `renormalised_not_claimed=true`；有设备基线推演 9.36 未实测、不采信，且严格视图仍因 D9=7.5 与 8.9 证据封顶保持 false | 用户「无法举证不算达标」；**与板块 13/14 不同，硬顶来自举证形态而非缺实现** |
+| D6 输出侧语言校验 | `ReplyLanguageVerifier` 给 shipped `verify()`/`settle()` 装 `LanguageIdProvider` 缝、首/中/尾三段采样 + 多数投票降置信度、重试一次状态机；20 例离线回放注入 5 次 DRIFT 恰好 5 次重试、0 循环 | **未安装进答案产出路径**；无语言 ID 引擎（生产实现属板块 11/20），`zh-Hant` 对 `zh-CN` 按 primary subtag 视为 MATCH 是显式取舍；模型服从度不可本端保证 | `installed_in_production=false`；需板块 11/20 提供 ID 与真实模型回放 |
+| D7 RTL 与 bidi | `BidiDirectionPolicy` 按标签决策，23 标签中 RTL 恰 1（`fa`）、五类冲突齐全，全能力时仅剩 NO_PSEUDOLOCALE；`degraded_forced_ltr` 显式非静默；`ReplyLanguagePolicyGuard` 静态拒绝语言结论进安全边界 | **未安装** `LocalLayoutDirection` / `BidiFormatter` / 图标镜像；`LocaleWrap.forceLtr()` 是 density/fontScale 承重兼容修复，**不可直接删**；放开 LTR 前必须先落 isolate。`BidiSpanIsolator`（P1-3）未做 | 像素级事实无法由 JVM 举证；需真机 RTL 方向实测 + `ar-XB` 伪语言渲染 + 截图基线 |
+| D8 伪语言与 QA 门禁 | 明确列入「未做」边界 | `PseudolocaleGate`（P2-1）未实现；无 en-XA/ar-XB 变体、无截图 golden、无 30% 展开预算的像素断言 | 截图基线归板块 22 与设备侧；需设备验证 |
+| D9 soul.lang 覆盖 | `ReplyLanguageCatalog` 给出 23 标签自称与指令渲染、24 条目、旧 `auto/zh/en` 前向兼容，catalogue gap 0 | `ConfigBuiltins.soul.lang` **未改**，仍是 auto/zh/en，shipped gap 20；与板块 21 的配置迁移约定未落地 | `installed_in_config=false`，不越界改配置系统 |
+| 分段采样 | `ScriptProfileSampler` 首/中/尾三段同窗口容量，12 条混排 fixture 检出「中文首窗 + 阿语长尾」盲点 | shipped `ScriptLanguageDetector.analyse()` 仍只取前 200 字；`ScriptTable`（P2-2）未做，脚本覆盖仍为硬编码区间 | `installed_in_detector=false` |
+| 第十一次「零关联字段」 | `LanguageAuditBridge` 委托板块 14→13→12→11→10→6，不造第十一个桥；8 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 | **既有语言证据行尚未收口到唯一桥接入口**，仍各自写 NDJSON / `android.util.Log`；`wide 28 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘 | 沿用前序板块桥接例外 |
+| 契约校准 | `LanguageContractCalibration` 并列记录 4 项：0-hits 范围过宽、主循环 bidi 注释超前、标题指令行号 11345 实为 12847、历史板块计数叙述；`contractSelfConsistent()` 可机算 | 既有 `board15-1` 版本字符串与 24 行**字节不变**；`LanguageSurfaceWiringTest` 用 `contains("0 hits")` 钉住文案，改文案需同步改已验证测试 | **记录而非重写**，沿用板块 9–14 惯例 |
+| 三态探针与默认关闭 | 24 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零语言 ID 调用 + enabled 对照 | 无 Android 13 / API 28 真机切语言回放、无设备指纹、`MEASURED` 字段数为 0；未在本地实跑 Gradle（172 个既有 `@Test` 只确认源码与实现同构） | `NO_DEVICE_EVIDENCE`；D7/D8 从 4.0 上调必须有 `MEASURED/DEVICE` 证据 |
+| 未实现的改进项 | 全部列入「未做、不虚报」边界，不留空壳接口 | `BidiSpanIsolator`、`TtsLocaleFallbackNotice`、`AsrLocaleReconciler`、`PseudolocaleGate`、`ScriptTable`、60 条 `LanguageDriftCorpus`、设备验证清单（P3-2） | 归各自板块与设备侧协作，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 2 / 11 / 14 / 16 / 17 / 20 / 21 / 22 的接线关系 | 资源与字面量迁移、AppCompat 回退、图标资源镜像、prompt token 预算、provider 请求结构、配置迁移、日志 sink 均未越界实现 | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 15 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
