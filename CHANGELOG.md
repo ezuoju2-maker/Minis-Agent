@@ -3,6 +3,21 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 14 · UI and streaming rendering full rewalk 2026-12-12)
+
+- **首次为板块 14 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board14-1` 23 项契约（15 PROVIDED / 2 PARTIAL / 6 ABSENT）、45 门禁、三个 shipped guard 与 96 个既有 `@Test`（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；6.105 是按既有契约逐维保守折算的仅声明情景分。
+- **如实未达标**：改 11 维加权后，**主口径含全部 11 维严格加权 8.665、全证据情景上限 8.775，均低于 9.0**；`claim_9_pass=false`、`strict_claim_9_pass=false`、`platform_hard_ceiling=true`。这是继板块 13 之后第二个连上限都不足 9.0 的板块，按「无法举证不算达标」登记 `EXCEPTIONS.md` EE 段。硬顶来自 D8 无 SavedStateHandle 接线 + 内存 ViewModelStore 不跨进程死亡 + 用户主动解除天生不恢复；补真机只能抬到 8.775，不能让严格视图转正。归一化对照视图 9.721 标 `renormalised_not_claimed=true`，不作达标依据；能力达成率 0.696、仅声明 6.105、保守折算 6.4775 全部可复算。
+- **独立纠错**：调研初稿称「`Gap` 枚举 22 项 vs `GAPS` 23 行、`UiSurfaceWiringTest` 三条断言必然失败」是计数误判（把 `STREAMING_A11Y_AND_SAVED_STATE` 截成 `STREAMING_A`）；实测枚举 23 项、GAPS 23 行、顺序完全一致，三条断言有效。**不重写一个本来就自洽的契约**，纠正并列记录进 `UiContractCalibration`。
+- **独立深度调研**：Compose 官方性能与稳定性实践、Android 帧预算 / JankStats / Choreographer、官方 saved state 指南、Compose 无障碍 live region、流式 Markdown 增量解析与 token 批处理、竞品与反面案例，A/B/C 分级引用；结构判断为「不做大拆，做局部接缝重构」，C 级竞品转述不进评分基线。
+- **P1 三项落地**：`UiFramePacingBridge`（1,000 帧，160 改期 / 130 退化 / 20 flush / 1,918 DROP_OLDEST 计数 / 0 越界，`sample_literals_rewired=false`）、`UiLiveRegionWiring`（1,000 chunk，159 emit / 799 throttle / 9 flush / 4 次 DOUBLE_RISK 检出 / 77 例超长截断，`semantics_modifier_installed=false`）、`UiSavedStatePlan`（8 key 类型契约 + 12 黑名单，1,000 字段 0 例 FORBIDDEN 被持久化，`saved_state_handle_installed=false`）。
+- **P2 与第十次「零关联字段」**：`UiRecompositionEvidence`（6 位点声明式清单、1,000 tick、`compiler_report_generated=false`）、`UiContractCalibration`（3 项并列校准）；`UiAuditBridge` **委托**板块 13→12→11→10→6，不造第十个桥，7 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红。
+- **三态探针与评分可机算**：`UiCapabilityProbe`（24 项事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零 Compose 提交）；`UiScorecard` 复用板块 5 常量，11 维权重 100 / 工程 10 维 / 3 个设备依赖维，三视图与三情景全部可复算。
+- **主循环接线**：`ChatViewModel` 在 `UiSurfaceContract.line(...)` 之后、板块 15 `LanguageSurfaceContract.line(...)` 之前输出八行新证据，既有行未改；决策层为纯 JVM 举证，不改渲染树、不执行平台 API。
+- **结构判断与边界**：既有 23 行契约、三个 shipped guard、`ChatScreen.kt` 两处 sample 字面量均未改；`semantics` live region、`SavedStateHandle`、帧对齐提交、编译器稳定性报告、重组计数器、Macrobenchmark / 截图 golden、真机回放全部**未做、不虚报**。
+- **测试**：新增 57 例（决策层 26 / 可观测性与评分 25 / 源码接线锁定 6），含 1,000 帧帧节奏、1,000 chunk 播报、1,000 字段 saved state、1,000 tick 重组清单、1,000 行链反查、1 万 tick 零副作用、恒真式与 mutation 变红。
+- **闭环**：新建 `docs/research/ui-streaming-2026-12-full-recheck.md`、`evals/ui-streaming-acceptance.md`、`docs/ui-streaming.md`；`DELIVERY.md` 增板块 14 首次闭环六步简报、`EXCEPTIONS.md` 增 EE 段。
+- **验证**：代码提交 `759dd7cbf0c6` 的 `build` `48970652919` 因 1 处测试断言口径错误（pending>1 应为 BURST）failure；修正轮 1 `d42e70eb940a` / `48971745566` **success**（`assemble` / 全量 `unit-tests` 含 57 例新增 / `evals` / `audit` / `device-smoke` 全绿，`guest` / `protocol` / `gitleaks` 全绿）。BOARD14_DOC_BUILD 本地静态门禁（`audit-sources.py --strict` none / `check-cli-assets.py` ok / i18n、security、share 三门禁 0 drift）与 18 个文件括号词法 0、4 个语料与 4 个评分视图本地等价复算一致。真机 120Hz 帧时间 / TalkBack 时序 / adb 进程死亡回放与上述未实施项均不写通过。
+
 ## Unreleased (board 13 · session persistence full rewalk 2026-12-12)
 
 - **首次为板块 13 建立六步闭环**：此前无 `DELIVERY.md` 章节、无 evals 验收、无自评分，但仓库已有 `board13-1` 22 项契约（14 PROVIDED / 2 PARTIAL / 6 ABSENT）、44 门禁与 102 个既有 `@Test`（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；43.50（0–10 制 4.35）是按既有契约逐维保守折算的现状分。

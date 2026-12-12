@@ -2180,3 +2180,91 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 98 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机断电 / Doze / 进程死亡回放、Room instrumented 迁移测试、v15 迁移、DAO rewire、框架 WAL 启用、JSONL 原子 rollover、前缀分叉复制、保留策略执行、多端同步平面均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` DD 段记录本轮残留；`evals/session-persistence-acceptance.md` 为验收正文；`docs/session-persistence.md` 为软件说明。板块 14–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 14。
+
+
+## 板块 14 · UI 与流式渲染（全量重走，2026-12-12；首次闭环）
+
+板块 13 闭环后 `main` 为 `9a8febefa189`（最终回填修订，build `48968477198` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board14-1` 23 项契约、三个 shipped guard 与 96 个既有 `@Test`，但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 14，未改板块 15–24 代码。完整调研报告见交付物与 `docs/research/ui-streaming-2026-12-full-recheck.md`，验收正文见 `evals/ui-streaming-acceptance.md`。
+
+### 1. 深度调研要点
+
+独立调研 Compose 官方性能与稳定性实践、Android 帧预算 / JankStats / Choreographer、官方 saved state 指南、Compose 无障碍 live region、流式 Markdown 增量解析与 token 批处理、竞品实现与反面案例，A/B/C 分级引用清单与九章正文见交付报告。
+
+**结构判断：不做大拆，做局部接缝重构。** 既有 UI 层不是薄壳：12 组稳定 key/contentType、`derivedStateOf` + `snapshotFlow`、两条真 `conflate().sample(120L/80L)`、封禁前缀增量 Markdown 解析（有全量等价测试）、字素安全分块、`ChatViewModelStore` 双池 NORMAL(8)/CHILD(6) 都是真实资产。真实断点只有四项：`StreamA11yGuard` 未挂 `semantics`、无 `SavedStateHandle`、两条 sample 周期与 16.6ms 帧预算无数据通路、无编译器稳定性报告 / Macrobenchmark。
+
+**独立纠错**：调研初稿称「`Gap` 枚举 22 项 vs `GAPS` 23 行、`UiSurfaceWiringTest` 三条断言必然失败」。逐项复核：枚举 **23** 项、GAPS **23** 行、顺序完全一致，三条断言有效；初稿把 `STREAMING_A11Y_AND_SAVED_STATE` 中的数字截成 `STREAMING_A` 造成假差异。按板块 9–13 惯例**不重写已验证代码以显得忙碌**，纠正并列记录进 `UiContractCalibration`。
+
+### 2. 现状清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `UiSurfaceContract`（`board14-1`）23 项 = 15 PROVIDED / 2 PARTIAL / 6 ABSENT，`requiredGates()` 45 条 |
+| shipped guard | `StreamFrameBudget`（16.6/100ms、coalesceBudget、droppedByConflation、flush）、`StreamA11yGuard`（POLITE/700ms/240 字/首帧/DOUBLE_RISK/FLUSH）、`UiStateRecoveryGuard`（8 SAVED / 12 FORBIDDEN / 8 KiB / 4096 字 / 四来源四恢复态） |
+| 渲染路径 | `ChatScreen.kt:1210` `.sample(120L)`、`:2142` `.sample(80L)`；`ChatFlatItems.kt` 12 组 key/contentType；`StreamingMarkdownText.stableParsePrefixEnd()`；`StreamPerfMonitor` / `JankDiagStats` |
+| 平台 API | `LiveRegionMode` / `SavedStateHandle` / `getStateFlow(` / `recompositionCount` / `Macrobenchmark` / `composables.txt` 在 5 个生产 render 文件 0 命中（在 guard 文本与注释中有命中） |
+| 声明计数 | `UI_CHAT_MAIN_FILES=137` / `UI_CHAT_TESTS=233` 为声明值；实测 136 个 `ui/chat` main `.kt`、171 个 `ui/chat` 测试文件、其中 1,448 个 `@Test` |
+| 主循环 | `ChatViewModel.kt:5014` 每请求一行 `UiSurfaceContract.line(...)`，此外无板块 14 运行期证据 |
+| 测试 | 既有 96 个 `@Test`（28 + 26 + 42）覆盖三个 guard 与契约，均为纯 JVM 状态机测试 |
+
+### 3. 改动清单
+
+| 文件 | 内容 |
+|---|---|
+| `ui/chat/contract/UiFramePacingBridge.kt`（新增，纯 JVM） | P1：命名两个真实 sample 位点，驱动 shipped `StreamFrameBudget` 跑 1,000 帧（160 改期 / 130 退化 / 20 flush / 1,918 DROP_OLDEST 计数 / 0 越界），`sample_literals_rewired=false` |
+| `ui/chat/contract/UiLiveRegionWiring.kt`（新增，纯 JVM） | P1：驱动 shipped `StreamA11yGuard` 跑 1,000 chunk（159 emit / 799 throttle / 9 flush / 33 suppress / 4 次 DOUBLE_RISK 检出 / 77 例超长截断），`semantics_modifier_installed=false` |
+| `ui/chat/contract/UiSavedStatePlan.kt`（新增，纯 JVM） | P1：8 key 类型契约 + 12 黑名单，1,000 字段语料 0 例 FORBIDDEN 被持久化、25 例超 bundle、19 例超文本，`saved_state_handle_installed=false` |
+| `ui/chat/contract/UiRecompositionEvidence.kt`（新增，纯 JVM） | P2：6 位点声明式稳定性清单、1,000 tick、`compiler_report_generated=false` / `recomposition_counter_measured=false` 为头等输出 |
+| `ui/chat/contract/UiContractCalibration.kt`（新增，纯 JVM） | P2：3 项并列校准（声明计数非实测 / 0-hits 范围收窄 / 初稿 22-vs-23 误判纠正），`contractSelfConsistent()` 可机算，`shipped_contract_rewritten=false` |
+| `ui/chat/contract/UiAuditBridge.kt`（新增，纯 JVM） | **第十次零关联字段**：委托板块 13→12→11→10→6，不造第十个桥；7 条新证据行实测 0 关联字段，幂等 attach 后补 6 个、1,000 行双向唯一反查、去 `chain_seq` mutation 变红 |
+| `ui/chat/contract/UiCapabilityProbe.kt`（新增，纯 JVM） | 24 项三态事实、4 项 `null + NO_DEVICE`、1 万 tick 默认关闭零网络 / 零子进程 / 零 token 读取 / **零 Compose 提交** + enabled 对照 |
+| `ui/chat/contract/UiScorecard.kt`（新增，纯 JVM） | 11 维加权（合计 100 / 工程 10 维 / 3 个设备依赖维），复用板块 5 常量，`8.665 / 8.775 / 6.105 / 6.4775 / 9.721` 可复算，双 claim 均 false、`platform_hard_ceiling=true` |
+| `ui/chat/ChatViewModel.kt` | 主循环在 `UiSurfaceContract.line(...)` 之后、板块 15 `LanguageSurfaceContract.line(...)` 之前输出八行新证据，既有行未改 |
+| 3 个测试文件（新增 **57 例**） | 决策层 26、可观测性与评分 25、源码接线锁定 6 |
+
+**未改**：既有 23 行契约、三个 shipped guard、`ChatScreen.kt` 两处 sample 字面量、板块 6–13 全部接线。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/ui-streaming-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 3 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| **主口径：含全部 11 维严格加权** | **8.665** | **< 9.0，未达标**；不归一化，与板块 8–13 同规则 |
+| 全证据情景上限 | **8.775** | 补全部真机轨迹后仍 < 9.0 |
+| 工程维最低分 | 7.0 | D5/D6/D10 设备折损后 |
+| 全维最低分 | 4.0 | D8 永久硬顶 |
+| **辅口径：证据纪律** | **8.665** | 8.9 封顶未触发；`strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.721 | /70 口径，`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.696 | 16.0 / 23 |
+| 仅声明加权 | 6.105 | 只有契约与 shipped guard |
+| 保守折算 | 6.4775 | 同口径逐维保守列 |
+
+**裁定**：这是**继板块 13 之后第二个连全证据上限都不足 9.0 的板块**，按用户「无法举证不算达标」要求，`claim_9_pass=false`、`strict_claim_9_pass=false`，登记 `EXCEPTIONS.md` EE 段，不四舍五入、不换口径报达标。硬顶来自 D8 **无 SavedStateHandle 接线 + 内存 ViewModelStore 不跨进程死亡 + 用户主动解除天生不恢复**（与板块 13 的「缺同步平面」性质不同）。`platform_hard_ceiling=true`，补真机只能把主口径从 8.665 抬到 8.775，**不能**让严格视图转正（与板块 8–12 相反）。`UiScorecard.line()` 同时输出三视图、四条 note 与 `cap_reasons`，不把 9.721 冒充达标、不把 8.775 冒充 9.0。
+
+### 5. 调研清单逐条结论
+
+P1 三项、P2 两项、第十次零关联字段、三态探针与评分的「本轮落地 / 未做不虚报」逐条对照见 `evals/ui-streaming-acceptance.md` 第 4 节。共同边界：全部决策层为纯 JVM 举证，**不改渲染树、不执行平台 API、不安装 semantics / SavedStateHandle**；P3 设备与回归资产全部未做。
+
+### 6. 与相邻板块的边界
+
+板块 13（会话持久化）是 `SavedStateHandle` 重建的数据层；15（语言）的 `TtsLocaleResolver` / `LocaleWrap` 在 render path；17（后台服务与通知）、20（诊断与可观测性）、21（配置系统）、2（上下文工程）只写接线关系。本板块不越界实现；板块 12 八行证据块位于文件更后位置（约 7168 行），与板块 14 接线点（约 5014 行）不在同一处，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 18 个板块 14 新增 / 既有 Kotlin 文件未闭合括号 0 |
+| 本地等价复算 | 4 个语料与 4 个评分视图逐项复算通过：帧节奏 160/130/20/1918/160/16/0；播报 159/799/9/33/967/0/4/77/0；saved state 8/923/69/25/19/0；重组 1222/112/0；评分 8.775 / 6.105 / 8.665 / 9.721 / 0.696 |
+| 代码提交 `759dd7cbf0c6` 的 `build` | `48970652919` → **failure**：`UiRenderDecisionsTest` 慢帧用例把 `pending=3` 误断言为 DEGRADED（shipped guard 在 `pending>1` 时是 BURST），仅 `unit-tests` 失败 1 例；`assemble` / `evals` / `audit` / `device-smoke` / `guest` / `protocol` / `gitleaks` 全 success |
+| 修正轮 1 `d42e70eb940a` 的 `build` | `48971745566` → **success**：`assemble` / 全量 `unit-tests`（含 **57 例新增**）/ `evals` / `audit` / `device-smoke` 全通过，`release` tag-only 跳过；同提交 `guest` / `protocol` / `gitleaks` 全 success。生产代码未变，仅改 1 处测试断言口径并补 1 条 BURST 断言 |
+| 文档提交 `build` | BOARD14_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `9a8febefa189`、修正轮 1 前 `759dd7cbf0c6`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 57 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 120Hz 帧时间、TalkBack 播报时序、adb 进程死亡恢复回放、Macrobenchmark / 截图 golden、编译器稳定性报告、平台 API 安装均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` EE 段记录本轮残留；`evals/ui-streaming-acceptance.md` 为验收正文；`docs/ui-streaming.md` 为软件说明。板块 15–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 15。

@@ -552,3 +552,23 @@
 | 相邻板块边界 | 只写 10 / 14 / 17 / 18 / 20 / 21 的接线关系 | saved-state 恢复、后台触发、JSONL 原子分片、证据行收口、策略阈值配置均未实现 | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 13 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## EE. 板块 14 · UI 与流式渲染全量重走（2026-12-12 首次闭环新增）
+
+板块 14 此前有 `board14-1` 23 项契约、三个 shipped guard 与 96 个既有 `@Test`，但无评分器、无验收正文、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单，代码提交 `759dd7cbf0c6`。**主口径严格全维 8.665、全证据上限 8.775，均低于 9.0；`claim_9_pass=false`、`strict_claim_9_pass=false`**。这是继板块 13 之后第二个连上限都不足 9.0 的板块，按「无法举证不算达标」登记，不换口径报达标。**不存在虚构的「旧 8.xx 分」**；6.105 是按既有契约逐维保守折算的仅声明情景分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器、三视图与三情景复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **严格全维上限 8.775 < 9.0**：D8 永久硬顶 4.0（损 4.8 分）、D5/D6/D10 需真机轨迹；工程维最低 7.0 < 8.5 短板线。补真机只把主口径从 8.665 抬到 8.775，**不能**让严格视图转正（与板块 8–12 相反） | 用户「无法举证不算达标」；归一化对照视图 9.721 标 `renormalised_not_claimed=true`，不作达标依据 |
+| D8 进程死亡恢复 | `UiStateRecoveryGuard` 8 字段白名单 / 12 黑名单 / 8 KiB / 4096 字上限；`UiSavedStatePlan` 给出 8 key 类型契约，1,000 字段语料 0 例 FORBIDDEN 被持久化 | **未安装 `SavedStateHandle` / `getStateFlow(`**；`ChatViewModelStore` 是进程死亡即清零的内存 `LinkedHashMap`；`ChatScreen` 的 8 个 `rememberSaveable` 槽是本地 composable 状态，不是 `activeSessionId` / 滚动位置 / 中断流状态；用户主动解除天生不恢复 | **永久硬顶**，架构边界而非证据缺口；需改已验证的 ViewModel 生命周期路径与 18 个跨板块锚点，且无真机数据证明大改收益 |
+| 帧节奏数据通路 | `UiFramePacingBridge` 命名 `ChatScreen.kt:1210/2142` 两个真实位点，驱动 shipped `StreamFrameBudget` 跑 1,000 帧：160 改期 / 130 退化 / 20 flush / 1,918 次 DROP_OLDEST 计数 / 0 越界 | `ChatScreen.kt` 两条 `.sample(120L)` / `.sample(80L)` 字面量**未改**，与 16.6ms 预算仍无数据通路；无 `withFrameNanos` 驱动的 token 提交、无慢帧自适应响应的生产接线 | `sample_literals_rewired=false`；需改已验证的滚动/拆分收集器路径 |
+| live region 接线 | `UiLiveRegionWiring` 驱动 shipped `StreamA11yGuard` 跑 1,000 chunk：159 emit / 799 throttle / 9 flush / 33 suppress / 4 次 DOUBLE_RISK 检出 / 77 例超长截断 / 0 越界，给出安装位点与首帧效应 | `semantics { liveRegion = LiveRegionMode.Polite }` **未安装**；`LiveRegionMode` / `announceForAccessibility` 在 5 个生产 render 文件 0 命中；TalkBack 断句与双播报时序无真机验证 | `semantics_modifier_installed=false`；官方具体播报时序未取到正文，不作强引用 |
+| 重组与稳定性度量 | `UiRecompositionEvidence` 6 位点声明式清单、1,000 tick 跳过预算，`compiler_report_generated=false` / `recomposition_counter_measured=false` 为头等输出 | 无 `composables.txt` / `classes.txt` 编译器稳定性报告与 CI 解析、无真实重组/跳过计数器；`StreamPerfMonitor` 只测自研 flatten 代码，不是 Compose 重组 | 声明式清单不冒充 Compose 编译器指标 |
+| 第十次「零关联字段」 | `UiAuditBridge` 委托板块 13→12→11→10→6，不造第十个桥；7 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 | **既有 UI 证据行尚未收口到唯一桥接入口**，仍各自写 NDJSON / `android.util.Log`；`wide 28 → chain 6` 投影是显式声明，未在真实 `AuditChain` 落盘 | 沿用前序板块桥接例外 |
+| 契约校准 | `UiContractCalibration` 并列记录 3 项：声明计数 `137/233` 非实测（实测 136 main `.kt` / 171 测试文件）、0-hits 范围收窄到 5 个 render 文件、初稿「22 vs 23」计数误判纠正；`contractSelfConsistent()` 可机算 | 既有 `UiSurfaceContract` 的 `board14-1` 版本字符串与 23 行**字节不变**；两个声明常量不改写，只并列记录 | **独立纠错而非缺陷**：枚举 23 项、GAPS 23 行、顺序完全一致，`UiSurfaceWiringTest` 三条断言有效，不为显得忙碌而重写 |
+| 三态探针与默认关闭 | 24 项事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / **零 Compose 提交** + enabled 对照 | 无 Android 13 真机 120Hz 帧时间、TalkBack 播报时序、adb 杀进程恢复回放、`TransactionTooLarge` 的 OEM 边界 | `NO_DEVICE_EVIDENCE`；D5/D6/D10 的最后 0.5 分不可由纯 JVM 补齐 |
+| P3 设备与回归资产 | 明确列入「未做」边界，不留空壳接口 | Macrobenchmark 帧时间回归、Compose 截图 golden、baseline profile、编译器稳定性报告 CI 解析、TalkBack 自动化 | 归板块 20 与设备侧协作，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 13 / 15 / 17 / 20 / 21 / 2 的接线关系 | saved-state 数据层重建、语言脚本 render path、后台服务、诊断收口、策略阈值配置均未越界实现 | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 14 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
