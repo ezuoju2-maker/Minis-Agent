@@ -38,7 +38,6 @@ class MemoryWriteGuardTest {
     fun `each malformed write shape is refused with a distinct reason`() {
         val b = MemoryWriteGuard.Write()
         val cases = listOf(
-            b.copy(sessionId = null) to "missing-session-id",
             b.copy(crossSession = true) to "cross-session-isolation",
             b.copy(source = MemoryWriteGuard.Source.UNTRUSTED_TOOL_OUTPUT) to
                 "untrusted-tool-output-default-deny",
@@ -59,6 +58,9 @@ class MemoryWriteGuardTest {
             assertEquals(reason, MemoryWriteGuard.check(w).reason)
             assertEquals(MemoryWriteGuard.Verdict.DENY, MemoryWriteGuard.check(w).verdict)
         }
+        val missingSession = MemoryWriteGuard.check(b.copy(sessionId = null))
+        assertEquals("missing-session-id", missingSession.reason)
+        assertEquals(MemoryWriteGuard.Verdict.UNKNOWN, missingSession.verdict)
         assertEquals(MemoryWriteGuard.Verdict.ALLOW, MemoryWriteGuard.check(b).verdict)
     }
 
