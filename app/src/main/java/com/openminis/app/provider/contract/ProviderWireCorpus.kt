@@ -9,7 +9,7 @@ import java.util.Locale
  *
  * `ProviderWireContract` already has a finish-reason normaliser, a usage
  * dialect table and a nine-pattern stream-error classifier; the repo also
- * ships four `provider-corpus/*.json` fixtures. What was missing is a
+ * ships four provider-corpus JSON fixtures. What was missing is a
  * re-runnable >=1,000-case corpus whose gold label is generated
  * **independently of the normaliser**, a double-count proof (Chat
  * Completions / Responses / Gemini count cached tokens inside `input`,
