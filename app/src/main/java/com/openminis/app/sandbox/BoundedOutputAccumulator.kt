@@ -8,6 +8,8 @@ data class StreamStats(
     val keptBytes: Int,
     val truncated: Boolean,
     val capBytes: Int,
+    /** Board 05 full rewalk: was the retained tail decoded without U+FFFD? */
+    val utf8Valid: Boolean = true,
 ) {
     val droppedBytes: Long get() = (totalBytes - keptBytes).coerceAtLeast(0L)
 }
@@ -108,11 +110,16 @@ class BoundedOutputAccumulator(
     }
 
     fun stats(): StreamStats = synchronized(lock) {
+        // `text()` is re-entrant on the same monitor and already applies the
+        // head-skip + tail-walk-back UTF-8 repairs. A replacement character in
+        // the retained window is a real defect signal, not a cosmetic one.
+        val clean = !text().contains('\uFFFD')
         StreamStats(
             totalBytes = total,
             keptBytes = kept,
             truncated = total > kept,
             capBytes = capBytes,
+            utf8Valid = clean,
         )
     }
 

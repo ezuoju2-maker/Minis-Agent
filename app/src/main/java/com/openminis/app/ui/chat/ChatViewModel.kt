@@ -7063,6 +7063,14 @@ class ChatViewModel(
         AppLogger.info(TAG, com.openminis.app.observability.AuditFieldGate.line())
         AppLogger.info(TAG, com.openminis.app.observability.SecurityAcceptance.line())
         AppLogger.info(TAG, com.openminis.app.sandbox.SandboxRuntimeEvidence.line())
+        // Board 05 full rewalk: three-way evidence ledger, UTF-8 truncation
+        // probe, and a machine-recomputable 11-dimension scorecard. These are
+        // measurements/declarations, not a claim that every dimension has a
+        // re-runnable evidence artifact — RuntimeScorecard.line() reports the
+        // missing ones explicitly.
+        AppLogger.info(TAG, com.openminis.app.sandbox.RuntimeEvidenceLedger.line())
+        AppLogger.info(TAG, com.openminis.app.sandbox.OutputTruncationEvidence.line())
+        AppLogger.info(TAG, com.openminis.app.sandbox.RuntimeScorecard.line())
         val turnBudget = com.openminis.app.agent.loop.TurnBudget(
             maxTurns = turnCap,
             maxToolCalls = if (helperConfig != null) {

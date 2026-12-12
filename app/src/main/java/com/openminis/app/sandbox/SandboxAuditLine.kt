@@ -60,6 +60,7 @@ object SandboxAuditLine {
         append(",\"dropped_bytes\":").append(s.droppedBytes)
         append(",\"truncated\":").append(s.truncated)
         append(",\"cap_bytes\":").append(s.capBytes)
+        append(",\"utf8_valid\":").append(s.utf8Valid)
         append('}')
     }
 
