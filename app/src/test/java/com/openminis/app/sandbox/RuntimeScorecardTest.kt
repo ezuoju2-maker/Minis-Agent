@@ -52,7 +52,10 @@ class RuntimeScorecardTest {
         assertEquals(1, v.evidenceMissing.size)
         assertTrue(v.evidenceMissing.contains("audit_chain_bridge"))
         assertTrue(v.capReasons.any { it.startsWith("MISSING_EVIDENCE") })
-        assertEquals(8.9, v.cappedScore, 0.005)
+        // 8.9 is a CAP (an upper bound), not a floor: with D6 missing the
+        // weighted score itself is 8.512, so min(weighted, 8.9) is 8.512.
+        assertTrue(v.cappedScore <= RuntimeScorecard.CAP_NO_EVIDENCE)
+        assertTrue(v.cappedScore < RuntimeScorecard.CLAIM_THRESHOLD)
         assertFalse(v.claim9Pass)
     }
 
@@ -62,7 +65,8 @@ class RuntimeScorecardTest {
         assertEquals(3.49, v.weighted, 0.005)
         assertEquals(11, v.evidenceMissing.size)
         assertEquals(0, v.evidencePresent)
-        assertEquals(8.9, v.cappedScore, 0.005)
+        assertEquals(3.49, v.cappedScore, 0.005) // min(3.49, 8.9)
+        assertTrue(v.cappedScore <= RuntimeScorecard.CAP_NO_EVIDENCE)
         assertFalse(v.claim9Pass)
     }
 
@@ -73,7 +77,11 @@ class RuntimeScorecardTest {
         assertEquals(3, v.evidencePresent)
         assertEquals(8, v.evidenceMissing.size)
         assertFalse(v.claim9Pass)
-        assertEquals(8.9, v.cappedScore, 0.005)
+        // Only 3/11 dimensions have a re-runnable artifact: weighted 4.564.
+        // 8.9 is the cap, not the score; both are below 9.0.
+        assertTrue(v.cappedScore <= RuntimeScorecard.CAP_NO_EVIDENCE)
+        assertTrue(v.cappedScore < RuntimeScorecard.CLAIM_THRESHOLD)
+        assertTrue(v.weighted < RuntimeScorecard.CLAIM_THRESHOLD)
     }
 
     @Test

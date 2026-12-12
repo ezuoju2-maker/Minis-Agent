@@ -60,7 +60,12 @@ class RuntimeEvidenceLedgerTest {
         val zero = fields.first { it.name == "timeout_injections" }
         assertEquals(RuntimeEvidenceLedger.EvidenceClass.MEASURED, zero.evidenceClass)
         assertEquals("test-fingerprint-only", zero.deviceFingerprint)
-        assertTrue(RuntimeEvidenceLedger.invariants(fields).isEmpty())
+        // The default RunEvidence still has -1 / NO_DEVICE fields; keeping
+        // NO_DEVICE on a DEVICE run is correctly flagged by the invariant.
+        // Only the projected MEASURED field must be clean on its own.
+        assertTrue(RuntimeEvidenceLedger.invariants(listOf(zero)).isEmpty())
+        assertTrue(RuntimeEvidenceLedger.invariants(fields)
+            .any { it.startsWith("NO_DEVICE_INCONSISTENT") })
     }
 
     @Test

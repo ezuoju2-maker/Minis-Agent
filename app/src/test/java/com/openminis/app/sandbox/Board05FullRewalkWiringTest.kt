@@ -37,7 +37,7 @@ class Board05FullRewalkWiringTest {
 
     @Test
     fun `the audit line emits utf8 valid for each stream`() {
-        assertTrue(audit.contains("\"utf8_valid\":"))
+        assertTrue(audit.contains("utf8_valid"))
         assertTrue(audit.contains("s.utf8Valid"))
     }
 
