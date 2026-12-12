@@ -14,8 +14,8 @@ class SessionWriteGateTest {
 
     @Test fun `a clean append mandates a DB generated sequence id`() {
         val v = O.decide("S", "m1", 0, 100L, emptyList())
-        assertEquals(O.Decision.INSERT, v.decision)
-        assertEquals(O.SqlAction.INSERT_WITH_SEQUENCE_ID, v.sqlAction)
+        assertEquals(SessionWriteGate.Decision.INSERT, v.decision)
+        assertEquals(SessionWriteGate.SqlAction.INSERT_WITH_SEQUENCE_ID, v.sqlAction)
         assertTrue(v.writesRow)
         assertTrue(v.enforcesSequenceId)
         assertFalse(v.mustReReadMax)
@@ -23,8 +23,8 @@ class SessionWriteGateTest {
 
     @Test fun `an idempotent retry updates in place and preserves the position`() {
         val v = O.decide("S", "m1", 99, 200L, listOf(key("m1", 4, 100L)))
-        assertEquals(O.Decision.UPDATE_IN_PLACE, v.decision)
-        assertEquals(O.SqlAction.UPSERT_IN_PLACE, v.sqlAction)
+        assertEquals(SessionWriteGate.Decision.UPDATE_IN_PLACE, v.decision)
+        assertEquals(SessionWriteGate.SqlAction.UPSERT_IN_PLACE, v.sqlAction)
         assertEquals(4, v.effectiveSortOrder)
         assertTrue(v.preservesOriginalPosition)
         assertFalse(v.enforcesSequenceId)
@@ -33,23 +33,23 @@ class SessionWriteGateTest {
     @Test fun `an unchanged payload writes nothing`() {
         val v = O.decide("S", "m1", 99, 200L,
             listOf(key("m1", 4, 100L)), payloadChanged = false)
-        assertEquals(O.Decision.REUSE_SAME, v.decision)
-        assertEquals(O.SqlAction.NONE, v.sqlAction)
+        assertEquals(SessionWriteGate.Decision.REUSE_SAME, v.decision)
+        assertEquals(SessionWriteGate.SqlAction.NONE, v.sqlAction)
         assertFalse(v.writesRow)
     }
 
     @Test fun `a clock rollback is rejected before the DAO sees it`() {
         val v = O.decide("S", "m1", 99, 5L, listOf(key("m1", 4, 100L)))
-        assertEquals(O.Decision.REJECT_STALE, v.decision)
-        assertEquals(O.SqlAction.NONE, v.sqlAction)
+        assertEquals(SessionWriteGate.Decision.REJECT_STALE, v.decision)
+        assertEquals(SessionWriteGate.SqlAction.NONE, v.sqlAction)
         assertFalse(v.writesRow)
     }
 
     @Test fun `an occupied slot forces a re-read of MAX rather than a tie`() {
         val v = O.decide("S", "new", 4, 100L, listOf(key("other", 4, 90L)))
-        assertEquals(O.Decision.COLLISION_RETRY, v.decision)
+        assertEquals(SessionWriteGate.Decision.COLLISION_RETRY, v.decision)
         assertTrue(v.mustReReadMax)
-        assertEquals(O.SqlAction.NONE, v.sqlAction)
+        assertEquals(SessionWriteGate.SqlAction.NONE, v.sqlAction)
         assertEquals(5, v.effectiveSortOrder)
     }
 

@@ -29,13 +29,13 @@ class SessionReplicaCarrierTest {
     }
 
     @Test fun `concurrent clocks are detected`() {
-        assertEquals(O.Order.CONCURRENT,
+        assertEquals(SessionReplicaCarrier.Order.CONCURRENT,
             O.compare(clock("a" to 2L), clock("b" to 2L)))
-        assertEquals(O.Order.AFTER,
+        assertEquals(SessionReplicaCarrier.Order.AFTER,
             O.compare(clock("a" to 2L, "b" to 1L), clock("a" to 1L, "b" to 1L)))
-        assertEquals(O.Order.BEFORE,
+        assertEquals(SessionReplicaCarrier.Order.BEFORE,
             O.compare(clock("a" to 1L), clock("a" to 2L)))
-        assertEquals(O.Order.EQUAL, O.compare(clock("a" to 1L), clock("a" to 1L)))
+        assertEquals(SessionReplicaCarrier.Order.EQUAL, O.compare(clock("a" to 1L), clock("a" to 1L)))
     }
 
     @Test fun `unknown root fields are tolerated not rejected`() {

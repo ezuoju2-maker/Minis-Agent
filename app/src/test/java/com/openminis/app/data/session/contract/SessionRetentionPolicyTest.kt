@@ -16,40 +16,40 @@ class SessionRetentionPolicyTest {
     ) = O.State("s", age, count, pinned, running, edit, use, marker, writes)
 
     @Test fun `a young session is kept`() {
-        assertEquals(O.Action.KEEP, O.decide(state()).action)
+        assertEquals(SessionRetentionPolicy.Action.KEEP, O.decide(state()).action)
     }
 
     @Test fun `pinned running editing and in use sessions are protected`() {
         for (s in listOf(state(pinned = true), state(running = true),
             state(edit = true), state(use = true))) {
             val v = O.decide(s)
-            assertEquals(O.Action.PROTECT, v.action)
+            assertEquals(SessionRetentionPolicy.Action.PROTECT, v.action)
             assertFalse(v.destructive)
         }
     }
 
     @Test fun `an aged compacted session becomes a trim candidate`() {
         val v = O.decide(state(age = 400, count = 100, marker = true))
-        assertEquals(O.Action.TRIM, v.action)
+        assertEquals(SessionRetentionPolicy.Action.TRIM, v.action)
         assertTrue(v.destructive)
         assertFalse(v.executesHere)
     }
 
     @Test fun `an aged uncompacted session is archived first`() {
-        assertEquals(O.Action.ARCHIVE,
+        assertEquals(SessionRetentionPolicy.Action.ARCHIVE,
             O.decide(state(age = 200, count = 100)).action)
     }
 
     @Test fun `protection outranks the trim threshold`() {
         val v = O.decide(state(age = 499, count = 199, pinned = true, marker = true))
-        assertEquals(O.Action.PROTECT, v.action)
+        assertEquals(SessionRetentionPolicy.Action.PROTECT, v.action)
         assertFalse(v.destructive)
-        assertEquals(O.Protection.PINNED, v.protection)
+        assertEquals(SessionRetentionPolicy.Protection.PINNED, v.protection)
     }
 
     @Test fun `maintenance switches to vacuum at 500 writes`() {
-        assertEquals(O.Action.RECLAIM_WAL, O.maintenance(499))
-        assertEquals(O.Action.VACUUM, O.maintenance(500))
+        assertEquals(SessionRetentionPolicy.Action.RECLAIM_WAL, O.maintenance(499))
+        assertEquals(SessionRetentionPolicy.Action.VACUUM, O.maintenance(500))
     }
 
     @Test fun `the 1000 session corpus never destroys a protected session`() {

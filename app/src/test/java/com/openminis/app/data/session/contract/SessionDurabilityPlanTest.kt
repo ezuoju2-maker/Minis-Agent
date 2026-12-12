@@ -16,16 +16,16 @@ class SessionDurabilityPlanTest {
     }
 
     @Test fun `WAL and sync mode are framework owned`() {
-        for (s in listOf(O.Step.FRAMEWORK_WAL, O.Step.SYNC_MODE)) {
-            assertEquals(O.Owner.FRAMEWORK,
+        for (s in listOf(SessionDurabilityPlan.Step.FRAMEWORK_WAL, SessionDurabilityPlan.Step.SYNC_MODE)) {
+            assertEquals(SessionDurabilityPlan.Owner.FRAMEWORK,
                 O.plan().first { it.step == s }.owner)
         }
-        assertTrue(O.plan().first { it.step == O.Step.FRAMEWORK_WAL }.reason
+        assertTrue(O.plan().first { it.step == SessionDurabilityPlan.Step.FRAMEWORK_WAL }.reason
             .contains("not-raw-PRAGMA"))
     }
 
     @Test fun `the write order is temp then force then rename`() {
-        assertEquals(listOf(O.Step.TEMP_WRITE, O.Step.FORCE_FSYNC, O.Step.ATOMIC_RENAME),
+        assertEquals(listOf(SessionDurabilityPlan.Step.TEMP_WRITE, SessionDurabilityPlan.Step.FORCE_FSYNC, SessionDurabilityPlan.Step.ATOMIC_RENAME),
             O.WRITE_ORDER)
     }
 
@@ -38,7 +38,7 @@ class SessionDurabilityPlanTest {
 
     @Test fun `removing force before rename turns the mutation red`() {
         val r = O.checkSequence(
-            listOf(O.Step.TEMP_WRITE, O.Step.ATOMIC_RENAME), forceFirst = false)
+            listOf(SessionDurabilityPlan.Step.TEMP_WRITE, SessionDurabilityPlan.Step.ATOMIC_RENAME), forceFirst = false)
         assertEquals(0, r.forceBeforeRename)
         assertTrue(r.violations > 0)
     }
@@ -53,7 +53,7 @@ class SessionDurabilityPlanTest {
     }
 
     @Test fun `checkpoint is optional while the write steps are required`() {
-        assertFalse(O.plan().first { it.step == O.Step.CHECKPOINT_TRUNCATE }.required)
+        assertFalse(O.plan().first { it.step == SessionDurabilityPlan.Step.CHECKPOINT_TRUNCATE }.required)
         assertTrue(O.plan().filter { it.step in O.WRITE_ORDER }.all { it.required })
     }
 

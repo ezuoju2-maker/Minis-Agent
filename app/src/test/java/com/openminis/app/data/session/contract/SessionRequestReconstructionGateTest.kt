@@ -12,14 +12,14 @@ class SessionRequestReconstructionGateTest {
 
     @Test fun `identical fingerprints are a checked match`() {
         val v = O.check("S", listOf("a", "b"), listOf("a", "b"))
-        assertEquals(O.Outcome.MATCH, v.outcome)
+        assertEquals(SessionRequestReconstructionGate.Outcome.MATCH, v.outcome)
         assertTrue(v.checked)
         assertFalse(v.desynced)
     }
 
     @Test fun `a cold ledger is an explicit skip and never a match`() {
         val v = O.check("S", emptyList(), listOf("a", "b"), ledgerKnown = false)
-        assertEquals(O.Outcome.SKIPPED_EMPTY_LEDGER, v.outcome)
+        assertEquals(SessionRequestReconstructionGate.Outcome.SKIPPED_EMPTY_LEDGER, v.outcome)
         assertFalse(v.checked)
         assertFalse(v.desynced)
         assertTrue(v.reason.contains("check-not-run"))
@@ -27,7 +27,7 @@ class SessionRequestReconstructionGateTest {
 
     @Test fun `the old size gate now reports a counted skip`() {
         val v = O.check("S", listOf("a", "b"), listOf("a"))
-        assertEquals(O.Outcome.SKIPPED_SIZE_GATE, v.outcome)
+        assertEquals(SessionRequestReconstructionGate.Outcome.SKIPPED_SIZE_GATE, v.outcome)
         assertFalse(v.checked)
         assertTrue(v.reason.contains("explicit-skip"))
         assertEquals(1, v.firstDiffIndex)
@@ -35,7 +35,7 @@ class SessionRequestReconstructionGateTest {
 
     @Test fun `a first element divergence is a plain desync`() {
         val v = O.check("S", listOf("a", "b"), listOf("x", "b"))
-        assertEquals(O.Outcome.DESYNC, v.outcome)
+        assertEquals(SessionRequestReconstructionGate.Outcome.DESYNC, v.outcome)
         assertTrue(v.checked)
         assertTrue(v.desynced)
         assertEquals(0, v.firstDiffIndex)
@@ -43,7 +43,7 @@ class SessionRequestReconstructionGateTest {
 
     @Test fun `a divergence after a common prefix is classified separately`() {
         val v = O.check("S", listOf("a", "b", "c"), listOf("a", "b", "x"))
-        assertEquals(O.Outcome.PREFIX_DESYNC, v.outcome)
+        assertEquals(SessionRequestReconstructionGate.Outcome.PREFIX_DESYNC, v.outcome)
         assertTrue(v.checked)
         assertEquals(2, v.firstDiffIndex)
     }

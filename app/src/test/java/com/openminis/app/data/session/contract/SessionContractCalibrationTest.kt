@@ -31,23 +31,23 @@ class SessionContractCalibrationTest {
     }
 
     @Test fun `the silent skip calibration names the size gate`() {
-        val r = O.ROWS.first { it.item == O.Item.LEDGER_SILENT_SKIP }
+        val r = O.ROWS.first { it.item == SessionContractCalibration.Item.LEDGER_SILENT_SKIP }
         assertTrue(r.calibratedFact.contains("silently"))
         assertTrue(r.sourceFile.contains("ChatRepository"))
     }
 
     @Test fun `the order calibration names the REPLACE strategy`() {
-        val r = O.ROWS.first { it.item == O.Item.ORDER_GUARD_ONLY_ALLOCATE }
+        val r = O.ROWS.first { it.item == SessionContractCalibration.Item.ORDER_GUARD_ONLY_ALLOCATE }
         assertTrue(r.calibratedFact.contains("REPLACE"))
     }
 
     @Test fun `promotion requires explicit evidence`() {
-        assertEquals(O.GateState.DECLARED,
-            O.state(O.Item.FORK_REORDERS_SORT))
-        assertEquals(O.GateState.EVIDENCE_READY,
-            O.state(O.Item.LEDGER_SILENT_SKIP))
-        assertEquals(O.GateState.PROMOTED,
-            O.state(O.Item.FORK_REORDERS_SORT, setOf("parent_session_fork_gap")))
+        assertEquals(SessionContractCalibration.GateState.DECLARED,
+            O.state(SessionContractCalibration.Item.FORK_REORDERS_SORT))
+        assertEquals(SessionContractCalibration.GateState.EVIDENCE_READY,
+            O.state(SessionContractCalibration.Item.LEDGER_SILENT_SKIP))
+        assertEquals(SessionContractCalibration.GateState.PROMOTED,
+            O.state(SessionContractCalibration.Item.FORK_REORDERS_SORT, setOf("parent_session_fork_gap")))
     }
 
     @Test fun `the line is parseable NDJSON and keeps the shipped version`() {

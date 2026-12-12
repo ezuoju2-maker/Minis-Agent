@@ -12,11 +12,11 @@ class SessionScorecardTest {
     private val O = SessionScorecard
 
     @Test fun `nine dimensions sum to one hundred with seven engineering dims`() {
-        assertEquals(9, O.Dim.ALL.size)
-        assertEquals(100, O.Dim.WEIGHT_SUM)
+        assertEquals(9, SessionScorecard.Dim.ALL.size)
+        assertEquals(100, SessionScorecard.Dim.WEIGHT_SUM)
         assertEquals(7, O.ENGINEERING.size)
-        assertFalse(O.Dim.D6 in O.ENGINEERING)
-        assertFalse(O.Dim.D8 in O.ENGINEERING)
+        assertFalse(SessionScorecard.Dim.D6 in O.ENGINEERING)
+        assertFalse(SessionScorecard.Dim.D8 in O.ENGINEERING)
         assertEquals(9, O.BOARD13_EVIDENCE.size)
         assertEquals(RuntimeScorecard.CLAIM_THRESHOLD, 9.0, 0.0)
     }
@@ -72,7 +72,7 @@ class SessionScorecardTest {
     }
 
     @Test fun `one missing engineering dimension adds a cap reason`() {
-        val v = O.evaluate(O.BOARD13_EVIDENCE - O.Dim.D3)
+        val v = O.evaluate(O.BOARD13_EVIDENCE - SessionScorecard.Dim.D3)
         assertTrue(v.capReasons.any { it.contains("canonical_order_and_idempotency") })
         assertTrue(v.weighted < 8.80)
     }
@@ -105,12 +105,12 @@ class SessionScorecardTest {
     }
 
     @Test fun `the ceiling classification is encoded in the dimensions`() {
-        assertEquals(O.CeilingType.HARD_CEILING, O.Dim.D8.ceilingType)
-        assertEquals(O.CeilingType.MIXED, O.Dim.D6.ceilingType)
-        assertEquals(O.CeilingType.HARD_FULL, O.Dim.D1.ceilingType)
-        assertEquals(O.CeilingType.SOFT, O.Dim.D9.ceilingType)
-        assertEquals(2.5, O.Dim.D8.withEvidence, 0.0)
-        assertEquals(7.5, O.Dim.D5.withEvidence, 0.0)
+        assertEquals(SessionScorecard.CeilingType.HARD_CEILING, SessionScorecard.Dim.D8.ceilingType)
+        assertEquals(SessionScorecard.CeilingType.MIXED, SessionScorecard.Dim.D6.ceilingType)
+        assertEquals(SessionScorecard.CeilingType.HARD_FULL, SessionScorecard.Dim.D1.ceilingType)
+        assertEquals(SessionScorecard.CeilingType.SOFT, SessionScorecard.Dim.D9.ceilingType)
+        assertEquals(2.5, SessionScorecard.Dim.D8.withEvidence, 0.0)
+        assertEquals(7.5, SessionScorecard.Dim.D5.withEvidence, 0.0)
     }
 
     @Test fun `the primary note keeps the boards 08 to 12 no renormalisation rule`() {

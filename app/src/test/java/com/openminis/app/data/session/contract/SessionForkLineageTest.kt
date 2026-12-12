@@ -23,7 +23,7 @@ class SessionForkLineageTest {
 
     @Test fun `a closed turn boundary yields durable lineage columns`() {
         val v = O.decide("parent", "child", 5L, events)
-        assertEquals(O.Result.OK, v.result)
+        assertEquals(SessionForkLineage.Result.OK, v.result)
         assertTrue(v.accepted)
         assertEquals("parent", v.row!!.parentSessionId)
         assertEquals("child", v.row.childSessionId)
@@ -34,25 +34,25 @@ class SessionForkLineageTest {
 
     @Test fun `a boundary outside the log is rejected`() {
         val v = O.decide("parent", "child", 99L, events)
-        assertEquals(O.Result.INVALID_BOUNDARY, v.result)
+        assertEquals(SessionForkLineage.Result.INVALID_BOUNDARY, v.result)
         assertFalse(v.accepted)
     }
 
     @Test fun `a boundary inside an open turn is rejected`() {
         val v = O.decide("parent", "child", 8L, events, turnOpenAtBoundary = true)
-        assertEquals(O.Result.OPEN_TURN, v.result)
+        assertEquals(SessionForkLineage.Result.OPEN_TURN, v.result)
         assertFalse(v.accepted)
     }
 
     @Test fun `an empty source log is rejected`() {
-        assertEquals(O.Result.EMPTY_SOURCE,
+        assertEquals(SessionForkLineage.Result.EMPTY_SOURCE,
             O.decide("parent", "child", 1L, emptyList()).result)
     }
 
     @Test fun `a missing or identical parent is rejected before calling fork`() {
-        assertEquals(O.Result.PARENT_MISSING,
+        assertEquals(SessionForkLineage.Result.PARENT_MISSING,
             O.decide("", "child", 5L, events).result)
-        assertEquals(O.Result.PARENT_MISSING,
+        assertEquals(SessionForkLineage.Result.PARENT_MISSING,
             O.decide("same", "same", 5L, events).result)
     }
 
