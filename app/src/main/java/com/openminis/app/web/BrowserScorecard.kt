@@ -100,13 +100,23 @@ object BrowserScorecard {
     ): Verdict {
         val scores = LinkedHashMap<Dim, Double>()
         val missing = ArrayList<String>()
+        // The device dimension is special: a real device fingerprint is the
+        // only thing that earns 9.0. With engineering evidence present but no
+        // fingerprint, the platform baseline (Android 13 WebView + existing
+        // JVM contract cases) is declared evidence, so the dimension is capped
+        // at 8.4 rather than scored as "no evidence at all" (2.0). Only a
+        // fully empty evidence set drops to the components-only value.
+        val hasEngineeringEvidence = Dim.ALL.any {
+            it.ordinal + 1 != DEVICE_DIM && it in evidence
+        }
         for (d in Dim.ALL) {
             val base = if (d in evidence) d.withEvidence else {
                 missing.add(d.wire)
                 d.componentsOnly
             }
             val score = if (d.ordinal + 1 == DEVICE_DIM && deviceFingerprint.isNullOrBlank()) {
-                minOf(base, RuntimeScorecard.D8_NO_DEVICE_CEILING)
+                if (hasEngineeringEvidence) RuntimeScorecard.D8_NO_DEVICE_CEILING
+                else d.componentsOnly
             } else base
             scores[d] = score
         }
