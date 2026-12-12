@@ -5080,6 +5080,20 @@ class ChatViewModel(
                 ))
                 val reliability = com.openminis.app.scheduled.contract.ScheduledRunReliabilityGuard
                 AppLogger.info(TAG, reliability.audit())
+                // Board 16 full rewalk: scheduled-task decision layers are
+                // pure JVM and advisory. No outcome policy, misfire ledger,
+                // zone policy, RRULE expander or SLO probe is installed into
+                // the arm / fire / reschedule / completion paths; these eight
+                // nine lines only make the evidence visible on each request.
+                AppLogger.info(TAG, com.openminis.app.scheduled.contract.ScheduledRunOutcomePolicy.audit())
+                AppLogger.info(TAG, com.openminis.app.scheduled.contract.MisfireLedger.audit())
+                AppLogger.info(TAG, com.openminis.app.scheduled.contract.ScheduledZonePolicy.audit())
+                AppLogger.info(TAG, com.openminis.app.scheduled.contract.RRuleLiteExpander.audit())
+                AppLogger.info(TAG, com.openminis.app.scheduled.contract.ScheduleSloProbe.line())
+                AppLogger.info(TAG, com.openminis.app.scheduled.contract.ScheduledContractCalibration.line())
+                AppLogger.info(TAG, com.openminis.app.scheduled.contract.ScheduledAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.scheduled.contract.ScheduledCapabilityProbe.line())
+                AppLogger.info(TAG, com.openminis.app.scheduled.contract.ScheduledScorecard.line())
                 // Board 17: the background-service + notification surface
                 // contract. Clock / locale re-arm is wired in AlarmReceiver /
                 // AndroidManifest; the capability, start-policy and recovery
