@@ -3,6 +3,16 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 4 · full rewalk 2026-12-12)
+
+- **确认令牌不再脱钩**：`ApprovalCoordinator` 此前丢弃 `open.remove(id)` 返回的登记对象，直接用传入 `Pending.command` 批准并记住，且令牌不带 `args_hash` / `policy_version`、`submit`/`resolve`/`expire` 无同步。现 `Pending` 绑定规范化命令 SHA-256 与 `board04-1`，`resolve()` 以登记对象为唯一权威并做全字段一致性校验（含重算 digest），不匹配即拒绝并计冲突；三个状态操作全部 `@Synchronized`；新增 `approval-claim` NDJSON（不含命令原文）。
+- **SHADOW 灰度与规则上线门禁**：新增纯 JVM `ShadowRuleGate`，把逐条不可变决策事实、`decision_shadow`（记录但不生效）、独立人工复核真值、可失败的 `evaluate()` 门禁与 `promote()` 分成四层。样本数 / shadow 天数 / 复核数 / 误报率 / 漏放率任一不达标即拒绝提升；阈值明确标注为工程建议初值、需真实流量校准。
+- **审计字段完整率逐事件度量**：新增纯 JVM `AuditFieldGate`，`AuditChain.append` 每条真实链行写盘前校验 28 字段契约、累积缺失直方图与 run 级完整率。`ENFORCED=false` 刻意保留并如实披露：生产链仍是 14 字段行（与契约交集 6 个），开闸会丢整条链，`would_reject` 只是「若开闸会拒绝」的计数。
+- **接线**：主循环入口输出 `shadow-rule-gate` / `audit-field-completeness` 两行；`installEventSink` 在链行写盘前 `record(chained.line)`；审批 `resolve()` 后输出 `approval-claim`。既有 `CliAssetManifest.line()` / `PreinstalledToolDirectory.line()` / `SecurityAcceptance.line()` 均未改动。
+- **测试**：新增 37 例（令牌绑定 9、SHADOW 门禁 10、字段完整率 10、源码接线锁定 8），含 8 线程并发 resolve 恰好一个成功、16 线程 submit id 不碰撞、伪造 command / digest / 版本全部被拒、legacy 行实测 6/28、高误报 / 高漏放 / 短窗口拒绝提升等可失败证明。
+- **闭环**：新建 `docs/research/security-audit-2026-12-full-recheck.md`；`evals/security-audit-acceptance.md` 增第 11 节、`DELIVERY.md` 增板块 4 全量重走六步简报、`EXCEPTIONS.md` 增 U 段、`docs/security.md` 增 board04-2 节。11 维归一化加权自评 **9.03**（原表权重合计 92% 的笔误已如实说明）；按本次调研更严的证据纪律（缺真机日志 / attestation 证书链即整板块封顶）为 **8.9**，两种口径与分歧在文档中列明。
+- **验证**：代码提交 `0cddbca75679` 的 `build` 运行 `48901067813`（`completed / success`）：`assemble` / `unit-tests` / `evals` / `audit` / `device-smoke` 全通过，`release` 按条件跳过；独立工作流 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS、`verify_security_toolchain.py --strict` PASS。真机 Keystore attestation、Doze / LMK 封口事件、ASR / 剪贴板 / OCR 三面注入语料、真实模型任务集 A/B、SHADOW 规则真实复核样本均未做，不写通过。
+
 ## Unreleased (board 3 · full rewalk 2026-12-11)
 
 - **预置工具目录真正接入 `tool_search`**：新增纯 JVM `PreinstalledToolDirectory`，合并 `CliAssetManifest` 69 行发货清单与 63 行网安能力矩阵；`tool_search` 命中与未命中两路径都追加有界、稳定的目录段，返回精确命令、可用性档位、所需内核能力与降级路径。此前清单只有 3 处生产引用（路由注释、一行审计、给回放填 domain），Agent 仍要靠 `shell_execute` 猜命令。

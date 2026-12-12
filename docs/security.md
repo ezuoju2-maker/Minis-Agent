@@ -433,3 +433,16 @@ REAUTH_REQUIRED` 单飞机：
 **分层诚实**。25 个 ON_DEVICE 工具是真实纯 JVM 实现、离线开箱即用；15 个 SANDBOX 工具只是**已声明**，需 `minis-sandbox install offsec offsec-py` 显式安装；8 个 EXTERNAL 工具（nuclei / ZAP / trivy / semgrep / YARA / Volatility / Metasploit / Wireshark）返回 `NEEDS_BACKEND`，不假装跑过。这与本文前面各节的 fail-closed 姿态一致，也与板块 04「不把未验证的东西包装成通过」一致。
 
 完整清单见 `docs/security-toolchain.md`；门禁 `python3 scripts/verify_security_toolchain.py --strict`。
+
+## 十四、确认令牌、SHADOW 门禁与字段完整率（board04-2）
+
+板块 4 全量重走补上三处此前只登记在例外清单里的缺口，三者都是「先有可举证的门禁，再谈达标」。
+
+**确认令牌**。`ApprovalCoordinator` 的 `Pending` 现在携带 `argsHash`（规范化命令的 SHA-256）和 `tokenVersion`（`board04-1`）。`resolve()` 不再相信调用方传回的对象：`open.remove(id)` 返回的登记项是唯一权威，传入项与登记项在 id / command / risk / askedAtMs / scope / argsHash / tokenVersion 上必须完全一致，且会重算一遍 digest；任何不一致都拒绝、计入 `conflicts`，并在 `approval-claim` NDJSON 里报告。`submit` / `resolve` / `expireOutstanding` 全部同步，主循环并发调用工具时不会出现 id 碰撞或两个 resolver 同时放行同一令牌。这仍是进程内令牌，不是 Room 事务原子 claim，也不覆盖 UI / Hook / 规则三方竞速与 200ms 防误触。
+
+**SHADOW 门禁**。`SecurityNoiseRollup.falsePositiveCandidates()` 是「deny≥5、allow=0、单工具」的启发式，是复核信号不是真值。`ShadowRuleGate` 把三层分开：逐条不可变的 `Observation`（`decision_shadow` 只记录、不生效）、独立的 `review()` 人工真值（用户点了「允许」不算真值）、`evaluate()` 上线门禁（样本数、shadow 天数、复核数、误报率、漏放率）。`promote()` 只在门禁全通过时把规则置为 ACTIVE；空规则、未复核规则、高误报规则、高漏放规则、短窗口规则都会被拒绝并记录 `promotion_refusals`。阈值 1,000 样本 / 7 天 / 200 复核 / 误报 ≤2% / 漏放 ≤0.1% 是工程建议初值，**未经真实流量校准**；目前没有任何真实规则以 SHADOW 模式运行，门禁对真实规则应当拒绝提升。
+
+**字段完整率**。`AuditIntegrity.REQUIRED_FIELDS` 定义 28 字段 wide event，但生产链 `AuditChain` 实际只发 14 字段（`LEGACY_CHAIN_FIELDS`），与契约交集 6 个。`AuditFieldGate` 在每条链行写盘前校验、累积缺失字段直方图与 run 级完整率，输出 `audit-field-completeness`。`ENFORCED=false` 是刻意状态：现在开启「缺字段即拒绝写入」会丢掉整条审计链，必须先把 producer 扩到 28 字段再开闸。`would_reject` 只是「如果开闸会拒绝」的计数，不是实际拒绝，也不能写进「字段已齐」的结论。
+
+仍未落地：Keystore / StrongBox 签名封口与 attestation 证书链、外部 transparency log 与自存历史树头、Room 事务原子 claim、`assess()` 接真实 cwd、WARN 一律 ASK 的 `ALLOW_COND` 软处置、`ToolTxn` 字节级重放、真机 Doze / LMK 封口事件、ASR / 剪贴板 / OCR 三面注入语料。逐条见 `EXCEPTIONS.md` U 段。调研：`docs/research/security-audit-2026-12-full-recheck.md`。
+

@@ -271,3 +271,84 @@ B 级证据口径不变：只作设计依据，不进入评分基线。
 
 沿用第 9.5 节的 19 维 171.1 / 等权平均 **9.01**，本轮不重新抬高总分；变化的是举证质量：判定精度、决策可解释、误报可观测三维从「有硬闸」升级为「有可重跑误报语料 + 有生产接线 + 有 NDJSON 解释」。残留：WARN/ALLOW_COND 软策略与同 key 去重、SHADOW 门禁、CapabilityProbe、`ToolTxn` 字节重放、确认令牌单次消费、数值化优先级、真机 / 真实模型 ASR / Keystore / 大规模语料，以及 `assess(command)` 未传 cwd、28 个 WARN 工具一律 ASK，逐条见 `EXCEPTIONS.md` K 节，均未宣称通过。
 
+---
+
+## 11. 板块 4 全量重走（2026-12-12；本节结论覆盖第 1–10 节）
+
+用户裁决「24 个板块从板块 1 全部重走」，板块 3 闭环后 `main` 为 `14094b2d96c3`，无并行新提交。本节按该口径重走六步，不沿用第 1–10 节的自评分作为事实。第 1–10 节保留作历史记录，与本节冲突处以本节为准（尤其第 10.4 节把「SHADOW 门禁」「确认令牌单次消费」列为残留，本轮已部分落地，见 11.3 与 11.6）。
+
+### 11.1 深度调研（动手前完成）
+
+`docs/research/security-audit-2026-12-full-recheck.md`（仓库内）+ 完整 6 章 / 20 条分级引用报告《审计与安全边界全量重走深度调研.md》（本次开发工作区）。覆盖：
+
+- 授权谱系：Claude Code 按 deny → ask → allow 求值且 deny 不设例外、Hook 退出码 2 才阻止（hook 自身崩溃不阻止，端侧必须反转默认值）；Codex 把沙盒与审批策略做成两个正交轴；OpenHands EventStream `source ≠ LLM role` 且先落盘再广播；Codex rollout 末行撕裂的真实工程事实。
+- 隔离天花板：PRoot 已占用 ptrace 并模拟 mount / pivot_root，`uid=0` 是模拟结果；seccomp-bpf / Landlock / bwrap / gVisor / Firecracker / 实时 eBPF 在 Android 13 非 root 下物理不可行，唯一强制边界是 Android 应用沙箱 + Kotlin 宿主策略层。
+- 审计可举证三件套：28 字段 wide event（时间戳只进审计、JCS 稳定序列化、五类版本锚点、exit_code 与产物双校验）、哈希链 + Keystore 签名封口 + 外部 transparency log 的 inclusion / consistency proof（须自存历史树头）、三级回放与 `ReplayReport`（UNKNOWN 副作用标 `SIDE_EFFECT_INDETERMINATE`）。
+- 安全边界与反面案例 12 类：弹窗疲劳、确认令牌重放、hook 失败默认放行、审计日志被工具输出回灌、`allowBackup` 把 OAuth token 带到新设备、MCP 批准后服务端改描述（CVE-2025-54136 / CVE-2025-6514 / MCPTox）、取消后审计流与状态流不一致。
+- 明确不做：seccomp / Landlock / bwrap / gVisor / microVM / 实时 eBPF / 本地跑大型内核监控。
+
+事实标 A/B/C 级；Roo Code 令牌实现、Android 13 内核 Landlock 编译情况、Play Integrity 离线分支、MCPTox 原始论文表格口径均标「未核实」。调研先于改动完成。
+
+### 11.2 现状清单（读 `main` 源码核实，不沿用旧简报）
+
+基线逐文件盘点（170 个审计/安全相关生产文件、137 个相关测试）：`ExecutionGate` 执行前硬闸、`AuditChain` 哈希链与 `AuditIntegrity` 28 字段契约 / HeadAnchor / PendingWAL、`SecurityAcceptance` 记分卡、`GuardOrderEvidence` 可失败守卫顺序、`SecurityReplayLedger` 100 条回放 + 5 类变异、`InjectionDefenseSuite` 400 条注入、`TraceRedaction` 200 样本、`PathAccessPolicy` 2,000 路径 + 500 tar 夹具、`CommandIntent` 引号感知判定、`SecurityNoiseRollup` 规则噪声聚合、`ToolDefinitionGuard` 完整定义 FNV pin、`McpReapprovalGate` STALE / REAPPROVAL_REQUIRED 状态机、`BackupExtractionPolicy` 备份排除均已落地。
+
+本轮核实到的三个真实断点：
+
+1. **确认令牌与登记请求脱钩**。`ApprovalCoordinator.resolve()` 丢弃 `open.remove(pending.id)` 返回的登记对象，直接用传入 `Pending.command` 去 `policy.remember()` 并返回 `Resolution.Approved(pending.command, ...)`；令牌不携带 `args_hash` 与 `policy_version`；`submit` / `resolve` / `expireOutstanding` 操作同一 `HashMap` 却无同步，而主循环可并发 10 个工具（`nextId++` 可碰撞、两个 resolver 可同时看到开放令牌）。K 段 P0-5 只登记了「未绑定 + 未原子 claim」，读源码确认还多一层「批准的不是登记的那条命令」。
+2. **SHADOW 灰度与规则上线门禁完全缺失**。`SecurityNoiseRollup.falsePositiveCandidates()` 是启发式（deny≥5、allow==0、单工具）；全仓无 `decision_shadow`、无 `promote`、无「用户复核改判」结构化真值。把启发式候选当真值就会把「五次拒绝」直接当作规则错了。
+3. **审计字段完整率只有单行度量、无写前校验与聚合**。`AuditIntegrity.eventFieldCoverage()` 能测一行，但 `AuditChain.append` 每条真实链事件写盘前没有任何必填校验，也无缺失直方图与 run 级完整率。已核实生产链 14 字段与 28 字段契约交集仅 6 个（21%）。**关键约束**：此时若开启「缺字段即拒绝写入」会丢掉整条链，必须先扩 producer 再开闸，不能靠改开关假装达标。
+
+### 11.3 本轮真实改动（提交 `0cddbca75679`，已在 `main`）
+
+| 文件 | 改动 |
+|---|---|
+| `agent/approval/ApprovalCoordinator.kt` | `Pending` 增 `argsHash`（规范化命令 SHA-256）与 `tokenVersion`（`board04-1`）；`resolve()` 以 `open.remove(id)` 返回的登记对象为唯一权威，全字段一致性校验（含 `supplied.argsHash == argsHash(supplied.command)`），不匹配即拒绝并计 `conflicts`；`submit` / `resolve` / `expireOutstanding` 全部 `@Synchronized`；新增 `claimConflicts()` / `claimCount()` / `line()`（`approval-claim` NDJSON，不含命令原文） |
+| `observability/ShadowRuleGate.kt`（新增，纯 JVM） | 逐条不可变 `Observation`（`decision_shadow` 记录但**不生效**）、独立 `review()` 人工真值、`evaluate()` 按样本数 / shadow 天数 / 复核数 / 误报率 / 漏放率输出可失败 `GateVerdict`、`promote()` 仅达标才置 ACTIVE、`line()` 聚合行；阈值标注「engineering-initial-needs-recalibration」 |
+| `observability/AuditFieldGate.kt`（新增，纯 JVM） | 从 `AuditIntegrity.REQUIRED_FIELDS` 取 28 字段契约；`check()` 逐行写前校验、`record()` 累积缺失直方图与 run 级完整率、`wouldReject` 供写路径使用；`ENFORCED=false` 明确标注「producer 仍是 14 字段行，开闸会丢整条链」 |
+| `ui/chat/ChatViewModel.kt` | 主循环入口输出 `ShadowRuleGate.line()` / `AuditFieldGate.line()`；`installEventSink` 在 `chainFile.appendText(chained.line)` **之前** `AuditFieldGate.record(chained.line)`；`askApprovalForShell` 在 `resolve()` 后输出 `approvalCoordinator.line()` |
+| 4 个测试文件（新增 37 例） | `ApprovalTokenBindingTest` 9 例（含 8 线程并发 resolve 恰好一个成功、16 线程 submit id 不碰撞、伪造 command / digest / 版本 / risk / scope 全部被拒）、`ShadowRuleGateTest` 10 例（空门禁拒绝、真值不可双写、高误报 / 高漏放 / 短窗口拒绝、全达标可提升）、`AuditFieldGateTest` 10 例（legacy 行实测 6/28、enforce 关闭如实披露、请求开启才会拒绝、聚合直方图）、`Board04FullRewalkWiringTest` 8 例源码级接线锁定 |
+
+### 11.4 验证结果
+
+| 项 | 结果 |
+|---|---|
+| 本地 `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))` |
+| `verify_security_toolchain.py --strict` | `RESULT PASS (strict, 0 error(s))`；48 工具 / 16 域 / 57 registry rows 未漂移 |
+| 括号词法扫描 | 8 个改动 / 新增 Kotlin 文件未闭合括号均为 0 |
+| 代码提交 `0cddbca75679` 的 `build` 运行 `48901067813` | `completed / success`：`assemble`（Kotlin 编译 + 16 KB ELF）、`unit-tests`（全量，含 37 条新增用例）、`evals`、`audit`、`device-smoke` 全通过；`release` 按条件跳过 |
+| 同提交独立工作流 | `secret-scan` / `mcp-protocol` / `web-toolchain` 通过 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖。真机 Keystore attestation、Doze / LMK 封口事件、ASR / 剪贴板 / OCR 三面注入、500+500 大规模语料、真实模型任务集 A/B 未跑，不写通过。
+
+### 11.5 顶尖水平验收（11 维加权，自评 9.03）
+
+按本次调研表 7 的 11 维权重评分；原表列值合计 92%（表尾写 100% 系笔误），本轮按**归一化**（各维得分 × 权重 ÷ 0.92）计算，如实说明口径。对照对象：Claude Code / Codex CLI / OpenHands EventStream / Android Keystore / OWASP MCP / OTel GenAI / Trillian CT。
+
+| 维度 | 权重 | 举证 | 分 |
+|---|---:|---|---:|
+| 审计事件模型与字段完整率 | 10% | 28 字段契约 + 逐事件写前度量 + 聚合直方图；真实链仍 6/28 | 9.1 |
+| 哈希链与不可篡改 | 10% | `AuditChain` 链式 + `headAnchor` / `verifyAnchored` + 5 类变异 + PendingWAL；Keystore 封口缺 | 9.1 |
+| 回放与状态一致性 | 10% | 100 条回放 + 5 变异 + `LoopReplayVerifier` + `GuardOrderEvidence`；UNKNOWN 副作用诚实标注 | 9.0 |
+| 授权分级与误报治理 | 10% | `CommandIntent` 25 条误报语料 + SAFE 基线 + 本轮门禁可执行 | 9.2 |
+| 确认令牌与竞态 | 8% | 本轮绑定 + 原子 claim + 8/16 线程并发用例 + `approval-claim` 审计 | 9.3 |
+| 注入防护覆盖面 | 10% | 400 条注入 + `ToolDefinitionGuard` + `McpReapprovalGate` + `WebContentBoundary`；ASR/剪贴板/OCR 三面缺 | 9.0 |
+| 信任根与设备侧安全 | 8% | `BackupExtractionPolicy` / NSC / `SeccompFallbackPolicy`；Keystore attestation 缺 | 8.6 |
+| 决策可观测与灰度门禁 | 8% | 本轮 `ShadowRuleGate` 事实/真值/门禁三层分离 + `SecurityNoiseRollup` + NDJSON | 9.2 |
+| 端侧 aarch64 / Android 13 真实性 | 8% | 静态自检 + API 33 模拟器冒烟；无真机 | 8.5 |
+| 测试覆盖与反面语料 | 8% | 137 个相关测试 + 本轮 37 例 + 四类可失败证明；12 类反面各≥3 变体未齐 | 9.2 |
+| 文档与可发现性 | 2% | 调研入仓 + 本文件 + `DELIVERY.md` 六步 + `EXCEPTIONS.md` U 段 | 9.1 |
+
+加权合计 8.306 / 0.92 = **9.03**，且无单维度低于 8.5，满足「加权 ≥9.0 + 短板规则」。信任根 8.6、端侧真实性 8.5 两个低分维度的缺口逐条登记 `EXCEPTIONS.md` U 段，不靠其他维度补齐。
+
+**口径分歧如实列出**：本次调研给出更严的证据纪律「任一维度无法举证即整板块封顶 8.9」。按该规则，端侧真实性缺真机日志、信任根缺 attestation 证书链，板块 4 只能报 **8.9**；9.03 沿用板块 1 / 2 / 3 的仓库现行口径。两者差异在评分纪律而非实现，本轮不擅自统一，交用户裁决。无论采用哪一口径，`ENFORCED=false`、门禁阈值未经真实流量校准、合成注入集都不冒充真机或真实模型结论。
+
+### 11.6 自评依据与残留
+
+- 9.0+ 的可复现举证：37 例 JVM 用例（含并发、伪造令牌、门禁拒绝、字段完整率四类可失败证明）、8 条源码级接线锁定、四类本地静态门禁全绿、Actions 编译与全量单测、三类新 NDJSON 证据行。
+- 本轮只补三个真实断点，未重写已落地机制，未把文件头锚写成 Keystore 信任根，未把启发式候选写成真值，未把 `ENFORCED=false` 写成「字段已齐」，未把门禁阈值写成实测值。
+- 残留逐条见 `EXCEPTIONS.md` K / U 段：Keystore / StrongBox 签名封口与 attestation 证书链、外部 transparency log 与自存历史树头、28 字段 wide event 在生产链全量落地（`ENFORCED` 开闸前必须先扩 producer）、Room 事务原子 claim、三方竞速 + 200ms 防误触、`assess()` 接真实 cwd、WARN 一律 ASK 与 `ALLOW_COND` 软处置、`ToolTxn` 字节级重放、`Canonical.json` 统一序列化、数值化优先级、真机 Doze / LMK 封口事件、ASR / 剪贴板 / OCR 三面注入语料、500+500 大规模语料、真实模型任务集 A/B、SHADOW 规则的真实用户复核样本与阈值校准。
+
+

@@ -336,3 +336,20 @@
 | `tool_search` 描述变更的缓存影响 | 描述加了一句说明预置目录，工具定义仍按 name 排序、冻结在会话首请求 | 跨版本请求字节哈希未录制；需 golden session 请求字节比对确认前缀未漂移 | 观察项 |
 
 说明：本轮代码提交 `f53e50f45554`，`build` 运行 `48827826506`（`completed / success`，assemble / unit-tests / evals / audit / device-smoke 全通过，release 按条件跳过），独立工作流 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。每次提交前重新核对 `main` 头，未覆盖并行改动。纯文档提交不改变被测 Kotlin 源码，其 CI 结果见 `DELIVERY.md` 板块 3 全量重走简报。
+
+## U. 板块 4 · 审计与安全边界全量重走（2026-12-12 新增）
+
+本段是「从板块 1 全部重走」口径下板块 4 的独立闭环，结论覆盖 `DELIVERY.md` 板块 4 旧简报、`evals/security-audit-acceptance.md` 第 1–10 节与 K 段中与之冲突的表述。代码提交 `0cddbca75679`。与 K 段一样只列确实无法 100% 落地、且已尽最大能力做到最好的项。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 确认令牌绑定与原子 claim | `Pending` 增 `argsHash`（规范化命令 SHA-256）与 `tokenVersion`；`resolve()` 以登记对象为唯一权威、全字段一致性校验、不匹配即拒绝并计冲突；`submit` / `resolve` / `expireOutstanding` 全部 `@Synchronized`；`approval-claim` NDJSON；9 例可失败用例含 8 线程并发恰好一个成功、16 线程 submit id 不碰撞 | 仍是进程内 `HashMap` + JVM 监视器，**不是 Room 事务原子 claim**；进程被杀后令牌不恢复；三方竞速（UI / Hook / 规则）与 200ms 防误触、全面屏口袋误触未做（需 UI 配合） | K 段 P0-5 本轮闭环，P1-8 维持未落地 |
+| SHADOW 灰度与规则上线门禁 | 新增纯 JVM `ShadowRuleGate`：逐条不可变 Observation、`decision_shadow` 记录但不生效、独立 `review()` 人工真值、`evaluate()` 按样本数 / 天数 / 复核数 / 误报率 / 漏放率给出可失败门禁、`promote()` 仅达标才置 ACTIVE；主循环入口输出状态行；10 例含空门禁拒绝、高误报 / 高漏放 / 短窗口拒绝、全达标可提升 | **无一条真实规则以 SHADOW 模式运行，无真实用户复核样本**；阈值（1,000 / 7 天 / 200 / 2% / 0.1%）是工程建议初值，未经真实流量校准；门禁当前对任何真实规则都应正确拒绝提升。需固定规则 + 真实会话复核 + 阈值校准报告 | K 段 P1-3 本轮建口径，效果待真实数据 |
+| 审计字段完整率 | 新增纯 JVM `AuditFieldGate`：`AuditChain.append` 每条真实链行写盘前 `record(chained.line)`，累积缺失直方图与 run 级完整率；28 字段契约取自 `AuditIntegrity.REQUIRED_FIELDS`；`audit-field-completeness` NDJSON | **`ENFORCED=false` 是刻意状态**：生产链仍是 14 字段行、与契约交集仅 6 个（21%），开闸会丢整条链；`would_reject` 只是「如果开闸会拒绝」计数，不是实际拒绝。需先扩 producer 发齐 28 字段，再启用拒绝并给出 ≥99.9% 完整率报告 | 新例外：门禁先于字段落地，不把度量写成达标 |
+| Keystore / StrongBox 签名封口、attestation 证书链、外部 transparency log 与自存历史树头 | 沿用 `AuditChain` 哈希链与 `audit-head.json` 文件头锚、`verifyAnchored` | 文件头锚**不是硬件信任根**；无 Keystore 签名、无 attestation 证书链、无 inclusion / consistency proof。需真机 + StrongBox 可用设备 + 导出 receipt 验真流程 | 沿用 K 段 / 第 9.6 节，本轮未做 |
+| 28 字段 wide event 在生产链全量落地 / `ToolTxn` 字节级重放 / `Canonical.json` 统一序列化 / 数值化优先级 | 本轮未改主路径，逐项复核维持 K 段判定 | 沿用 K 段；仍需真实导出件、重放报告与源码接线 | 沿用 K 段 |
+| Room 事务原子 claim、`assess()` 接真实 cwd、WARN 一律 ASK 与 `ALLOW_COND` 软处置、同 `(rule_id,args_hash,session)` 去重 | 本轮未改主路径。全仓 cwd 仅在 PTY / Shizuku 后端存在，`shell_execute` 路径未暴露真实工作目录，不伪造接线 | 沿用 K 段；需数据库层、执行层与 UI 配合 | 沿用 K 段 |
+| 真机 / 真实模型 ASR / SSRF 真机 / 归档真解包 / 500+500 语料 / LMK / Doze 封口事件 / WAL 派发 / 跨会话串味压测 | 400 条合成注入 + 200 脱敏 + 本轮 37 例 JVM 用例；`InjectionDefenseSuite` 与 `TraceRedaction` 未改 | 仍无真机与真实 provider 数据；ASR / 剪贴板 / OCR 三面注入语料与 Doze 下封口事件是否真写成功未验证；合成注入集不冒充 ASR | 沿用 A / B 类 |
+| `tool_search` / 决策描述变更的缓存影响 | 板块 3 已冻结工具定义并加目录段；本轮新增三行 NDJSON 均不进 prompt | 跨版本请求字节哈希未录制；需 golden session 请求字节比对确认前缀未漂移 | 观察项 |
+
+说明：本轮代码提交 `0cddbca75679`，`build` 运行 `48901067813`（`completed / success`，assemble / unit-tests / evals / audit / device-smoke 全通过，release 按条件跳过），独立工作流 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。每次提交前重新核对 `main` 头，未覆盖并行改动。纯文档提交不改变被测 Kotlin 源码，其 CI 结果见 `DELIVERY.md` 板块 4 全量重走简报。
