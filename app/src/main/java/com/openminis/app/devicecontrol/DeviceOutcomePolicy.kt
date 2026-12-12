@@ -162,8 +162,9 @@ class DeviceGestureLedger(private val clock: () -> Long = { System.currentTimeMi
     private fun settle(id: String, state: State, note: String): Boolean = synchronized(lock) {
         val e = entries[id] ?: return false
         if (e.state != State.SENT) {
-            lateAcks += 1
-            entries[id] = e.copy(note = "late-ack-after-settle")
+            // A duplicate settle is a caller error, not a late ack. Only the
+            // explicit `lateAck()` path counts one; otherwise a single late
+            // callback would be counted twice and the state note overwritten.
             return false
         }
         entries[id] = e.copy(state = state, note = note)

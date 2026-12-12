@@ -110,7 +110,12 @@ object DeviceScorecard {
             // engineering evidence it is declared at 8.4; with none at all it
             // falls to the components-only value.
             val score = if (d.ordinal + 1 == DEVICE_DIM) {
-                if (hasEngineeringEvidence) minOf(base, RuntimeScorecard.D8_NO_DEVICE_CEILING)
+                // D9 is a declared platform ceiling. It is NOT in
+                // BOARD07_EVIDENCE, so `base` would be the components-only
+                // 2.0; a `minOf(base, 8.4)` would keep that 2.0 and understate
+                // the whole board. With any engineering evidence the dimension
+                // is declared at the 8.4 ceiling regardless of membership.
+                if (hasEngineeringEvidence) RuntimeScorecard.D8_NO_DEVICE_CEILING
                 else d.componentsOnly
             } else base
             scores[d] = score
