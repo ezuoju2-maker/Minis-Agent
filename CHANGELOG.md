@@ -3,6 +3,21 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 18 · backup and migration full rewalk 2026-12-13)
+
+- **首次为板块 18 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board18-1` 27 项契约（19 PROVIDED / 2 PARTIAL / 6 ABSENT）、49 门禁、4 个 shipped 对象、两份 `res/xml` 规则文件与 backup 包 559 个 `@Test`（60 文件）（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；8.35 是按既有契约逐维保守折算的仅声明情景分。
+- **如实未达标**：11 维加权主口径 **8.93 原始分**，`CAP_NO_EVIDENCE=8.9` 已触发，**对外可声明 8.90 < 9.0**；`claim_9_pass=false`、`strict_claim_9_pass=false`、`platform_hard_ceiling=true`、`no_device_ceiling=true`。这是**继板块 13、14、15、16、17 之后第六个**同类板块，登记 `EXCEPTIONS.md` II 段。硬顶来自 D8（8 权重，产出侧 verify-by-reopen 零实现）、D10（4 权重，无 SLO 分母）与 D11（4 权重，三项审计常量漂移），**非备份/迁移主体缺陷**：D1–D7 共 76 权重加权 **9.513**，是板块 13–18 中最高的主体分，六维（66 权重）全证据均达 9.5–10.0。与 13–17 不同，本板块是「主体实现最完整、被一块未建能力按权重拖住」的最极端一个；有设备基线推演 9.42 未实测不采信，归一化对照 9.359 标 `renormalised_not_claimed=true`。能力达成率 0.741、仅声明 8.35、保守折算 3.69 全部可复算。
+- **独立深度调研**：Android Auto Backup / `dataExtractionRules`（API 23/31 分界、25 MB 云端配额、D2D 2GB 上限）、自定义格式与版本协商、PBKDF2/AES-GCM/Keystore 密钥边界、Room Migration 与 WAL checkpoint、SAF 与 Scoped Storage、产出侧 verify-by-reopen、恢复后设备态重建、备份遥测 SLO、开源加密备份与反面案例，A/A-/B/C 分级引用；结构判断为「不做大拆，做接缝补装 + 契约校准」，C 级转述与厂商自报数字不进评分基线。契约实测属实：枚举 27 项与 GAPS 27 行同名同序、`requiredGates()` 49 条；`allowBackup="false"` + 两份 XML 各 18+3 排除逐字一致；`rescheduleAll()` 确实接在 `BackupViewModel.startRestore()` 成功路径。三类偏差（48/544/70 常量漂移、`verify-by-reopen` 仍开口、16 条 Migration 描述漏写）并列记录、不改写 shipped 契约。
+- **P0 落地**：`BackupProducerReopenVerifier` 纯 JVM 判定层，一次完整重读内校验 digest/tag/AAD 绑段号/行数/字节；位翻转、换序、缺尾片、行数差 1 全 `REFUSE_EXPORT` 且位翻转给出精确 `failedShardIndex`；1,000 次注入回放 750 拒绝 / 250 接受 / 0 错索引。调研建议把 verifier 接在 `BackupExporter` 末尾，按板块 9–17 惯例只交付决策层与可失败测试，`installed_in_exporter=false`，取舍如实登记。
+- **P1/P2 证据层落地**：`RestoreAtomicityPlan`（chats-last、journal 决策、0 chats 行回放）、`BackupTelemetrySchema`（3 类事件、100 次导出 3 次失败 → 0.97）、`BackupContractCalibration`（4 项漂移并列 + `allowBackupRegressionVerdict()`）、`BackupContentPolicy`（20 条真值表、单一真源复用 18 条排除）、`ImportReplayGuard`（1,000 次重放无双导入）、`SingleFileImportPolicy`（96 条真值表、不取持久 URI 权限）。六者均未安装进生产路径，**未引入任何 WorkManager 或 Android 依赖**；SAF 第二入口需产品确认，本轮只给方案。
+- **第十四次「零关联字段」**：`BackupAuditBridge` **委托**板块 17→16→15→14→13→12→11→10→6，不造第十四个桥，9 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红。所有 NDJSON 均 `security_boundary:false`，不落备份内容、标签、prompt、preview、路径、凭据或 sessionId 原文。
+- **三态探针与评分可机算**：`BackupCapabilityProbe`（24 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零导出）；`BackupScorecard` 复用板块 5 常量，11 维权重 100 / 工程 10 维 / D8 为唯一结构性硬顶，三情景、主体分与全视图可复算。
+- **主循环接线**：`ChatViewModel` 在板块 18 五行之后、板块 19 `DistributionSurfaceContract.line(...)` 之前输出十行新证据，既有行未改；决策层为纯 JVM 举证，不改 `BackupExporter` / `BackupImporter` / `BackupViewModel` / 两份 res/xml / `AndroidManifest.xml` / `BackupSurfaceContract`。
+- **结构判断与边界**：既有 27 行契约、4 个 shipped 对象与板块 6–17 全部接线均未改；19 清理残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单；`enc/2` Argon2id、WorkManager 备份执行体、通知渠道重建、rclone 传输加密、CODE_DB_VERSION 相等断言与契约注释精度全部**未做、不虚报**。
+- **测试**：新增 79 例（决策层 52 / 可观测性与评分 21 / 源码接线锁定 6），含 1,000 次重开注入、96 条导入真值表、20 条内容真值表、100 次导出窗口 0.97、1,000 次重放/链反查、1 万 tick 零副作用与 mutation 变红。
+- **闭环**：新建 `docs/research/backup-migration-2026-12-full-recheck.md`、`evals/backup-migration-acceptance.md`、`docs/backup-migration.md`；`DELIVERY.md` 增板块 18 首次闭环六步简报、`EXCEPTIONS.md` 增 II 段。
+- **验证**：代码提交 `ff922f0bba50` 的 `build` `48998267249` 全绿； 本地静态门禁与 21 个文件括号词法 0、CSV 13 列与 11 维贡献及 8 个评分视图本地等价复算一致。真机 `bmgr`/D2D、64 MiB×4 包回放、真实账号跨机恢复、弱口令 KDF 分布与上述未实施项均不写通过。
+
 ## Unreleased (board 17 · background service and notification full rewalk 2026-12-12)
 
 - **首次为板块 17 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board17-1` 26 项契约（18 PROVIDED / 2 PARTIAL / 6 ABSENT）、48 门禁、4 个 shipped 对象与 290 个 service 包 `@Test`（service+notification 共 308 个）（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；8.12 是按既有契约逐维保守折算的仅声明情景分。

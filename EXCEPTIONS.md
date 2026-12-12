@@ -631,3 +631,22 @@
 | 相邻板块边界 | 只写 16 / 18 / 20 / 21 / 4 / 14 / 15 的接线关系 | 四条时钟/语言广播的豁免与重挂判定归 17，重排执行归 16；渠道创建归 17、18 只复用；日志 sink 归 20；配置常量归 21；模型语义归 11；展示位归 14；多语言文案归 15。均未越界实现 | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 17 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## II. 板块 18 · 备份与迁移全量重走（2026-12-13 首次闭环新增）
+
+板块 18 此前有 `board18-1` 27 项契约、4 个 shipped 对象、两份 `res/xml` 规则文件与 backup 包 559 个 `@Test`（60 文件），但无评分器、无验收正文、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**主口径严格全维加权原始 8.93；`CAP_NO_EVIDENCE=8.9` 已触发，对外可声明分 8.90 < 9.0；`claim_9_pass=false`、`strict_claim_9_pass=false`**。这是继板块 13、14、15、16、17 之后**第六个**同类板块，按「无法举证不算达标」登记，不换口径报达标。**不存在虚构的「旧 8.xx 分」**；8.35 是按既有契约逐维保守折算的仅声明情景分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器、三情景与全视图复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **可声明 8.90 < 9.0**：D8（8 权重）产出侧 verify-by-reopen 零实现、D10（4 权重）无 SLO 分母、D11（4 权重）三项常量漂移；全维最低 4.0、现状最低 1.0。`CAP_NO_EVIDENCE=8.9` 已触发（8.93 > 8.9）；归一化对照 9.359 标 `renormalised_not_claimed=true`；有设备基线推演 9.42 未实测、不采信 | 用户「无法举证不算达标」；**与 13–17 不同，本板块主体实现是 13–18 里最完整的一个**，D1–D7 共 76 权重加权 9.513 |
+| D8 产出侧自证 | `BackupProducerReopenVerifier` 纯 JVM 判定层，1,000 次注入回放 750 拒绝 / 250 接受 / 0 错索引；`BackupRestoreConsistencyGuard` 的 `MISSING_PRODUCER_VERIFY` 与 `CONSISTENT_WITH_GAPS` 已显式建模 | 实现在 `app/src/main` 零命中；`BackupExporter` 末尾未调用、失败不置 `RunResult=Failed`；`VACUUM INTO` / `integrity_check` / `SQLITE_BACKUP_API` 未实现 | `installed_in_exporter=false`；遵 `D8_NO_DEVICE_CEILING` 纪律，无设备封 4.0 |
+| D10 遥测与 SLO | `BackupTelemetrySchema` 3 类事件与窗口聚合（100 次导出 3 次失败 → 0.97、P50/P99 不除零）；主循环 5 行 shipped NDJSON 已在 | 无导出成功率、恢复一致率、verify 失败率、KDF 耗时 P50/P99 的滚动窗口落盘；`installed_in_sink=false`；7 天 SLO 数值需板块 20 与产品共定 | SOFT；落盘聚合与看板归板块 20 |
+| D11 契约与审计一致性 | `BackupContractCalibration` 并列记录 4 项漂移（48 vs 30、544/70 vs 559@60、16 条 Migration 描述、`verify-by-reopen` 仍开口），`contractSelfConsistent()` 与 `staleConstantGuard()` 可机算 | 既有 `board18-1` 版本串与 27 行**字节不变**；`BackupSurfaceWiringTest` 反向固化 48/544/70；docs 与 evidence 文案未改；调研 P3 建议改常量/改名，按板块 9–17 惯例改为**记录而非重写** | **记录而非重写**；`shipped_contract_rewritten=false` |
+| P1/P2 决策层 | `RestoreAtomicityPlan`（chats-last、journal 决策）、`BackupContentPolicy`（20 条真值表、单一真源）、`ImportReplayGuard`（1,000 次重放无双导入）、`SingleFileImportPolicy`（96 条真值表、不取持久 URI 权限）、`allowBackupRegressionVerdict()` | 跨类别 `restore-journal.json` 未落盘、`Decision` 未加 `categoriesCommitted`/`resumable`；导出页无脱敏档位、本地去重表未建；`pickSingleBackup()` UI 未实现；Manifest merge 防回归 fixture 未接 | `installed_in_importer=false` / `installed_in_exporter=false` / `installed_in_ui=false`；SAF 第二入口需产品确认 |
+| 第十四次「零关联字段」 | `BackupAuditBridge` 委托板块 17→16→15→14→13→12→11→10→6，不造第十四个桥；9 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 | **既有 backup 证据行尚未收口到唯一桥接入口**，仍各自写 NDJSON / `android.util.Log`；`wide 28 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘 | 沿用前序板块桥接例外 |
+| 三态探针与默认关闭 | 24 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零导出 + enabled 对照 | 无 `bmgr backupnow` / D2D 真机迁移、无 64 MiB×4 包重开耗时与峰值堆、无 OEM SAF 行为、无弱口令 KDF 耗时分布、无真实账号跨机回放、无设备指纹、`MEASURED@DEVICE` 为 0；未在本地实跑 Gradle（559 个既有 `@Test` 只确认源码与实现同构） | `NO_DEVICE_EVIDENCE`；上调必须有 `MEASURED/DEVICE` 证据 |
+| 未实现的改进项 | 全部列入「未做、不虚报」边界，不留空壳接口 | `enc/2` Argon2id、WorkManager 备份执行体、通知渠道重建、rclone 传输加密、CODE_DB_VERSION 与板块 13 常量相等断言、契约注释精度 | 归各自板块与设备侧协作，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 13 / 12 / 16 / 17 / 19 / 20 / 21 的接线关系 | 导出格式与恢复一致性归 18、Room schema 归 13、凭据策略归 12、重挂执行归 16、FGS/渠道归 17、更新残留清理归 19、遥测落盘归 20、配置默认值归 21；19 清残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单 | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 18 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。

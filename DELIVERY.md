@@ -2537,3 +2537,98 @@ P0 三项、P1 三项、P2-1、第十三次零关联字段、三态探针与评�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 75 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机矩阵、Doze 延迟分布、Play specialUse 审核、平台 API 安装均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` HH 段记录本轮残留；`evals/background-service-acceptance.md` 为验收正文；`docs/background-service.md` 为软件说明。板块 18–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 18。
+
+
+## 板块 18 · 备份与迁移（全量重走，2026-12-13；首次闭环）
+
+板块 17 闭环后 `main` 为 `0614f1b8ede3`（最终回填修订，build `48993796784` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board18-1` 27 项契约、4 个 shipped 对象、两份 `res/xml` 规则文件与 backup 包 559 个 `@Test`（60 文件），但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 18，未改板块 19–24 代码。完整调研报告见交付物与 `docs/research/backup-migration-2026-12-full-recheck.md`，验收正文见 `evals/backup-migration-acceptance.md`。
+
+### 1. 深度调研要点
+
+独立调研 Android Auto Backup / `dataExtractionRules`（API 23/31 分界、25 MB 云端配额、D2D 2GB 上限）、自定义备份格式与版本协商、PBKDF2/AES-GCM/Keystore 密钥边界、Room Migration 与 WAL checkpoint、SAF 与 Scoped Storage、产出侧 verify-by-reopen、恢复后设备态重建、备份遥测 SLO、开源加密备份与反面案例，A/A-/B/C 分级引用清单与七章正文见交付报告。
+
+**结构判断：不做大拆，做接缝补装 + 契约校准。** `allowBackup="false"` + 两份 XML 各 18 条 sharedpref 排除 + 3 条 database 排除、600k PBKDF2 + 独立 salt + HKDF 四密钥 + 分段 GCM + AAD 绑段号 + manifest MAC、consumer `verifyIntegrity` + containment、四类别事务 + 取消清理 + WAL checkpoint、v14 与 16 条 Migration（含 3 条降级）全部源码级落地，属高于常见自制备份基线的实现。真实缺口集中在三处：产出侧 `verify-by-reopen` 零实现（8 权重硬顶）、备份恢复遥测无分母、三项审计常量漂移。
+
+**所有权已写死**：导出格式与恢复一致性归 18；Room schema 版本与 Migration 链归 13；凭据加密存储与 Keystore 策略归 12；恢复后闹钟重挂只调 16 的 `ScheduledTaskManager.rescheduleAll()`；四条时钟广播判定、FGS 与通知渠道归 17；更新残留清理归 19（与本板块的「迁移」不是同一件事）；遥测落盘与看板归 20；配置默认值归 21。19 清理残留时须以 `board18-1` 与 `RULE_FILES=2` 为白名单依据。
+
+**接线属实**：`ScheduledTaskManager.rescheduleAll()` 确实接在 `BackupViewModel.startRestore()` 成功路径（606–621 行）；主循环板块 18 段五条 NDJSON 位于板块 17 之后、19 之前，与 19 完全隔离。
+
+**契约实测属实（可复算，非照抄）**：`Gap` 枚举 27 项与 `GAPS` 27 行同名同序，19 PROVIDED / 2 PARTIAL / 6 ABSENT，`requiredGates()` 实测 49 条无重复，`board18-1` 四处一致；计数按 `GapFact(` 切段。三类偏差（均非功能缺陷）：① 审计常量漂移——`BACKUP_PRODUCTION_FILES=48` 实测 30（宽口径 45）、`EXISTING_BACKUP_TESTS=544` / `EXISTING_BACKUP_TEST_FILES=70` 实测为 backup 包 559@60、+db 566@62、+share 728@78，且被 `WiringTest` 反向固化；② `verify-by-reopen` 仍是真缺口（实现零命中，只有消费侧 `verifyIntegrity`）；③ `AppDatabase` 实际 16 条 Migration（含 3 条降级），契约描述漏写。按板块 17 惯例并列记录、不改写 shipped 契约。
+
+### 2. 现状清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `BackupSurfaceContract`（`board18-1`）27 项 = 19 / 2 / 6，`requiredGates()` 49 条；`BACKUP_PRODUCTION_FILES=48`、`EXISTING_BACKUP_TESTS=544`、`EXISTING_BACKUP_TEST_FILES=70` 为过期叙述 |
+| shipped 对象 | `BackupExtractionPolicy`（23/31 API 分界、25 MB 配额、18+3 排除、两通道）、`BackupMigrationBoundaryGuard`（`minisbak/1`、`minisbak-enc/1`、64 MiB、600k PBKDF2、v14）、`BackupRestoreConsistencyGuard`（6 阶段、9 项 gap、`CONSISTENT_WITH_GAPS`）、契约 `line()` |
+| 真接线 | Manifest 三属性 `allowBackup=false` + 双规则挂载、两份 XML 的 18+3 排除与 `disableIfNoEncryptionCapabilities`、分段 AEAD 与 AAD、consumer verify-before-write、四类别事务与取消清理、`PRAGMA wal_checkpoint(TRUNCATE)`、16 条 Migration、恢复成功路径 `rescheduleAll()` |
+| 平台边界 | `verify-by-reopen` 在 `app/src/main` 零命中；`VACUUM INTO` / `integrity_check` / `SQLITE_BACKUP_API` 未实现；`ACTION_OPEN_DOCUMENT_IMPORT` 为契约 ABSENT 行；`androidx.work` / Argon2id / `enc/2` 无 |
+| 主循环 | `ChatViewModel.kt` 板块 18 段共 5 行（surface contract、extraction line+audit、boundary line+audit、restore consistency audit），紧跟板块 17 十四行之后、板块 19 之前 |
+| 测试 | backup 包 559 个 `@Test`（60 文件）、契约三测试 87 个 `@Test`；源码齐备、本轮未在本地执行 Gradle |
+
+### 3. 改动清单
+
+| 文件 | 内容 |
+|---|---|
+| `backup/contract/BackupProducerReopenVerifier.kt`（新增，纯 JVM） | P0：一次完整重读内校验 digest/tag/AAD 绑段号/行数/字节；位翻转、换序、缺尾片、行数差 1 全 `REFUSE_EXPORT` 且位翻转给出精确 `failedShardIndex`；`minisbak/2` + tolerant → `REOPENED_WITH_TOLERANCE`、空包 NOOP；1,000 次注入回放 750 拒绝 / 250 接受 / 0 错索引；`installed_in_exporter=false` |
+| `backup/contract/RestoreAtomicityPlan.kt`（新增，纯 JVM） | P1：chats-last 提交顺序、4 个 journal key、resumeFrom、rollbackNeeded；providers 失败 → 0 chats 行；取消中途保留 PARTIAL journal；损坏 journal 拒绝续接；乱序提交可检出；`installed_in_importer=false` |
+| `backup/contract/BackupTelemetrySchema.kt`（新增，纯 JVM） | P1：3 类事件、窗口聚合（100 次导出 3 次失败 → 0.97、P50=149/P99=198）、空样本不除零、敏感串注入可检出；`installed_in_sink=false` |
+| `backup/contract/BackupContractCalibration.kt`（新增，纯 JVM） | P0/P3：4 项漂移并列记录，`contractSelfConsistent()`、`allowBackupRegressionVerdict()` 与 `staleConstantGuard()`（当前 false）可机算；`shipped_contract_rewritten=false` |
+| `backup/contract/BackupContentPolicy.kt`（新增，纯 JVM） | P2：4 级 × 5 类 = 20 条真值表、凭据任一级均 OMIT、单一真源复用 `BackupExtractionPolicy.EXCLUDED_SHAREDPREFS`；`installed_in_exporter=false` |
+| `backup/contract/ImportReplayGuard.kt`（新增，纯 JVM） | P2：1,000 次重放无双导入、同包二次导入提示、跨平台强制 `REPLACE_WITH_REAUTH`；`installed_in_importer=false` |
+| `backup/contract/SingleFileImportPolicy.kt`（新增，纯 JVM） | P2：扩展名/MIME 白名单、64 MiB×8 上限、非 openable 拒绝、96 条真值表、不取持久 URI 权限；`installed_in_ui=false` |
+| `backup/contract/BackupAuditBridge.kt`（新增，纯 JVM） | **第十四次零关联字段**：委托板块 17→16→15→14→13→12→11→10→6，不造第十四个桥；9 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 |
+| `backup/contract/BackupCapabilityProbe.kt`（新增，纯 JVM） | 24 项三态事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零导出 + enabled 对照 |
+| `backup/contract/BackupScorecard.kt`（新增，纯 JVM） | 11 维加权（合计 100 / 工程 10 维 / D8 为唯一结构性硬顶），复用板块 5 常量，`8.93 / 8.90 / 8.35 / 3.69 / 9.42 / 9.359 / 0.741 / 9.513` 可复算，双 claim 均 false、`platform_hard_ceiling=true` |
+| `ui/chat/ChatViewModel.kt` | 主循环在板块 18 五行之后、板块 19 `DistributionSurfaceContract.line(...)` 之前输出十行新证据，既有行未改 |
+| 3 个测试文件（新增 **79 例**） | 决策层 52、可观测性与评分 21、源码接线锁定 6 |
+
+**未改**：既有 27 行契约、4 个 shipped 对象、`BackupExporter` / `BackupImporter` / `BackupViewModel`、两份 res/xml、`AndroidManifest.xml`、`ConfigBuiltins` 与板块 6–17 全部接线。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/backup-migration-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 3 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| **主口径：含全部 11 维严格加权（原始）** | **8.93** | 11 维全有可复跑举证件，不归一化 |
+| **证据纪律封顶后可声明分** | **8.90** | **< 9.0，未达标**；`MEASURED@DEVICE=0`，`CAP_NO_EVIDENCE=8.9` 已触发 |
+| 全证据（无设备）上限 | 8.93 原始 / 8.90 封顶 | 本轮已补齐全部 11 维 JVM 举证件 |
+| 有设备基线推演 | 9.42 | D4→9.5、D8→8.5、D9→9.5、D10→8.5、D11→9.0 的**上界推演，未实测、不采信** |
+| **D1–D7 主体分** | **9.513** | 723/76，板块 13–18 中最高的主体分 |
+| 全维最低分 | 4.0（证据视图）/ 1.0（现状） | D8 结构性硬顶 |
+| 工程维最低分 | 7.5 | D10（备份恢复遥测与 SLO） |
+| **辅口径：证据纪律** | **8.90** | `strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.359 | /92 口径，`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.741 | 20.0 / 27 |
+| 仅声明加权 | 8.35 | 只有契约与 shipped 对象 |
+| 保守折算 | 3.69 | 骨架下界 |
+
+**裁定**：这是**继板块 13（8.85）、14（8.775）、15（8.36）、16（8.57）、17（8.95 原始 / 8.90 可声明）之后第六个同类板块**，按用户「无法举证不算达标」要求，`claim_9_pass=false`、`strict_claim_9_pass=false`，登记 `EXCEPTIONS.md` II 段，不四舍五入、不换口径报达标。硬顶来自 D8（8 权重，产出侧 verify-by-reopen 零实现）与 D10（4 权重，无 SLO 分母），另有 D11（4 权重，三项常量漂移）为证据性失分；非备份/迁移主体缺陷。**与 13–17 不同**：本板块主体实现是 13–18 里最完整的一个，D1–D7 共 76 权重加权 9.513，六维（D1/D2/D3/D5/D6/D7，共 66 权重）全证据均达 9.5–10.0，被「产出侧自证」这一块未建能力按权重拖到 9.0 以下。与 17 的差别也写清：17 原始 8.95 > 本板块 8.93，封顶后同为 8.90，但 17 失在 D8（6 权重）+ D9（6 权重），本板块失在 D8（8 权重）+ D10（4 权重）+ D11（4 权重）。把 D8 建成（纯 JVM 策略 + 64 MiB 级真机回放）后全证据可达 9.42 量级，但拿到 `MEASURED@DEVICE` 前对外可声明分固定为 8.90，8.93 只作内部诊断值。`BackupScorecard.line()` 同时输出全视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true`，证据纪律封顶 8.9 与 `EVIDENCE_FORM_CEILING_D8_D10_D11` 仍让严格视图保持 false。
+
+### 5. 调研清单逐条结论
+
+P0 一项、P1 三项、P2 三项、P3 一项、第十四次零关联字段、三态探针与评分的「本轮落地 / 未做不虚报」逐条对照见 `evals/backup-migration-acceptance.md` 第 4 节。**与调研建议的取舍如实登记**：调研 P0 建议把 verifier 接在 `BackupExporter` 成功落盘后的最后一公里、失败置 `RunResult=Failed`；本轮按板块 9–17 惯例只交付纯 JVM 决策层与可失败测试，`installed_in_exporter=false`。调研 P2 的 SAF 入口明确「需产品确认是否要第二导入入口，本轮只给方案不实现」，本轮只落 `SingleFileImportPolicy` 决策层与 96 条真值表，`installed_in_ui=false`。P3 的常量改写建议（改为派生或改名 `*_BASELINE_AT_POLICY_VERSION`）**未执行**，只登记 DRIFT。未做项逐条登记 II 段，不写完成。共同边界：决策层为纯 JVM 举证，**不改生产路径、不引入 WorkManager 或 Android 依赖**；所有 NDJSON 均 `security_boundary:false`，不落备份内容、标签、prompt、preview、路径、凭据或 sessionId 原文。
+
+### 6. 与相邻板块的边界
+
+板块 13：18 通过 `schemaDecision(onDiskVersion, codeVersion)` 消费 13 的 v14，不改 DDL 与 Migration 链；「CODE_DB_VERSION 与 13 常量相等」断言未建，登记为 P3 接线项。板块 12：凭据加密存储与 Keystore 策略归 12，18 只通过 `CredentialPolicy` 决定「包内该槽位写不写、本地已有该不该覆盖」。板块 16/17：恢复后重挂只调 `ScheduledTaskManager.rescheduleAll()`，不碰四条广播判定（归 17）、不碰重排执行（归 16）、不新建 FGS 或渠道（归 17）；进度继续走 17 的 `BackupForegroundService`。板块 19：完全隔离，19 清理残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单依据，不得误删 backup 契约四文件与两份 xml。板块 20：18 产出五条主循环 NDJSON + `BackupTelemetrySchema` 事件定义，落盘/聚合/看板归 20。板块 21：若开放配置，默认值必须仍为 `false` / `FULL` / 本地。主循环板块 17 十四行 → 板块 18 shipped 五行 → 十行新证据 → 板块 19 契约行，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 21 个板块 18 新增 / 既有 Kotlin 文件未闭合括号 0 |
+| 本地等价复算 | CSV 13 列固定表头、11 维贡献逐行 `权重 × 维分 / 100` 复算一致（8.93/8.35/3.69/9.42）；评分 8.93 原始、8.90 封顶、9.513 主体、9.359 归一化、0.741 达成率；1,000 次重开注入、96 条导入真值表、20 条内容真值表、100 次导出窗口 0.97、1,000 次重放/链反查与 1 万 tick 零副作用均与实现同语义 |
+| 代码提交 `build` | `48998267249` 全绿（代码提交 `8e1b2ca4abf8` 的 `48996809491` 编译红、修正轮 1 `5f933ba60b22` 的 `48997252246` 单测编译红，均由修正轮 2 `ff922f0bba50` 收口） |
+| 文档提交 `build` | BOARD18_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `0614f1b8ede3`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 79 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 `bmgr`/D2D、64 MiB×4 包回放、真实账号跨机恢复、弱口令 KDF 分布与平台 API 安装均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` II 段记录本轮残留；`evals/backup-migration-acceptance.md` 为验收正文；`docs/backup-migration.md` 为软件说明。板块 19–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 19。
