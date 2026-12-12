@@ -23,17 +23,17 @@ class McpInflightLedgerTest {
         assertFalse(
             "UNKNOWN outcome must never replay",
             l.replayAllowed(DeviceOutcomePolicy.SideEffect.READ_ONLY,
-                l.Outcome.UNKNOWN_OUTCOME, true, ""),
+                McpInflightLedger.Outcome.UNKNOWN_OUTCOME, true, ""),
         )
         assertTrue(
             "isError is delivered and may be corrected with a NEW rpc id",
             l.replayAllowed(DeviceOutcomePolicy.SideEffect.READ_ONLY,
-                l.Outcome.IS_ERROR, true, ""),
+                McpInflightLedger.Outcome.IS_ERROR, true, ""),
         )
         assertFalse(
             "reusing the old rpc id is forbidden",
             l.replayAllowed(DeviceOutcomePolicy.SideEffect.READ_ONLY,
-                l.Outcome.IS_ERROR, false, ""),
+                McpInflightLedger.Outcome.IS_ERROR, false, ""),
         )
     }
 
@@ -44,12 +44,12 @@ class McpInflightLedgerTest {
             DeviceOutcomePolicy.SideEffect.UNKNOWN,
             DeviceOutcomePolicy.SideEffect.DESTRUCTIVE,
         )) {
-            assertFalse(l.replayAllowed(effect, l.Outcome.OK, true, "k"))
+            assertFalse(l.replayAllowed(effect, McpInflightLedger.Outcome.OK, true, "k"))
         }
         assertFalse(l.replayAllowed(DeviceOutcomePolicy.SideEffect.IDEMPOTENT,
-            l.Outcome.OK, true, ""))
+            McpInflightLedger.Outcome.OK, true, ""))
         assertTrue(l.replayAllowed(DeviceOutcomePolicy.SideEffect.IDEMPOTENT,
-            l.Outcome.OK, true, "business-key"))
+            McpInflightLedger.Outcome.OK, true, "business-key"))
     }
 
     @Test
