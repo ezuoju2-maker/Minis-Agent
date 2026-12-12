@@ -9,7 +9,6 @@ import org.junit.Test
 class ScheduledDecisionsTest {
 
     private val P = ScheduledRunOutcomePolicy
-    private val K = ScheduledRunOutcomePolicy.RunErrorKind
 
     @Test fun `the shipped guard still owns the backoff ladder`() {
         assertEquals(30000L, ScheduledRunReliabilityGuard.backoffMs(1))
@@ -20,28 +19,28 @@ class ScheduledDecisionsTest {
     }
 
     @Test fun `classification covers six machine tags`() {
-        assertEquals(K.PERMISSION_MISSING, P.classify("SecurityException"))
-        assertEquals(K.PERMISSION_MISSING, P.classify("x", canScheduleExact = false))
-        assertEquals(K.DOZE_DEFERRED, P.classify("doze_deferred"))
-        assertEquals(K.MODEL_UNAVAILABLE, P.classify("quota_exceeded"))
-        assertEquals(K.MODEL_UNAVAILABLE, P.classify("x", modelAvailable = false))
-        assertEquals(K.NETWORK_OFFLINE, P.classify("UnknownHostException"))
-        assertEquals(K.NETWORK_OFFLINE, P.classify("x", isNetworkAvailable = false))
-        assertEquals(K.SESSION_LAUNCH_FAILED, P.classify("session_launch_failed"))
-        assertEquals(K.UNKNOWN, P.classify("mystery"))
+        assertEquals(ScheduledRunOutcomePolicy.RunErrorKind.PERMISSION_MISSING, P.classify("SecurityException"))
+        assertEquals(ScheduledRunOutcomePolicy.RunErrorKind.PERMISSION_MISSING, P.classify("x", canScheduleExact = false))
+        assertEquals(ScheduledRunOutcomePolicy.RunErrorKind.DOZE_DEFERRED, P.classify("doze_deferred"))
+        assertEquals(ScheduledRunOutcomePolicy.RunErrorKind.MODEL_UNAVAILABLE, P.classify("quota_exceeded"))
+        assertEquals(ScheduledRunOutcomePolicy.RunErrorKind.MODEL_UNAVAILABLE, P.classify("x", modelAvailable = false))
+        assertEquals(ScheduledRunOutcomePolicy.RunErrorKind.NETWORK_OFFLINE, P.classify("UnknownHostException"))
+        assertEquals(ScheduledRunOutcomePolicy.RunErrorKind.NETWORK_OFFLINE, P.classify("x", isNetworkAvailable = false))
+        assertEquals(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, P.classify("session_launch_failed"))
+        assertEquals(ScheduledRunOutcomePolicy.RunErrorKind.UNKNOWN, P.classify("mystery"))
     }
 
     @Test fun `a transient failure retries on the shipped ladder`() {
-        val d0 = P.decide(K.SESSION_LAUNCH_FAILED, 0, 0)
+        val d0 = P.decide(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, 0, 0)
         assertEquals(P.Action.RETRY_AFTER, d0.action)
         assertEquals(30000L, d0.delayMs)
-        assertEquals(60000L, P.decide(K.SESSION_LAUNCH_FAILED, 1, 0).delayMs)
-        assertEquals(120000L, P.decide(K.SESSION_LAUNCH_FAILED, 2, 0).delayMs)
-        assertEquals(P.Action.DEAD_LETTER, P.decide(K.SESSION_LAUNCH_FAILED, 3, 0).action)
+        assertEquals(60000L, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, 1, 0).delayMs)
+        assertEquals(120000L, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, 2, 0).delayMs)
+        assertEquals(P.Action.DEAD_LETTER, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.SESSION_LAUNCH_FAILED, 3, 0).action)
     }
 
     @Test fun `a permanent failure never retries`() {
-        for (k in K.PERMANENT) {
+        for (k in ScheduledRunOutcomePolicy.RunErrorKind.PERMANENT) {
             val d = P.decide(k, 0, 0)
             assertEquals(P.Action.DEAD_LETTER, d.action)
             assertEquals(0L, d.delayMs)
@@ -51,7 +50,7 @@ class ScheduledDecisionsTest {
     }
 
     @Test fun `five consecutive failures pause before any retry`() {
-        val d = P.decide(K.NETWORK_OFFLINE, 0, 5)
+        val d = P.decide(ScheduledRunOutcomePolicy.RunErrorKind.NETWORK_OFFLINE, 0, 5)
         assertEquals(P.Action.PAUSE, d.action)
         assertFalse(d.retry)
         assertEquals(0L, d.delayMs)
@@ -59,12 +58,12 @@ class ScheduledDecisionsTest {
 
     @Test fun `success resets the consecutive ladder`() {
         assertEquals(0, P.onSuccess(4))
-        assertEquals(P.Action.RETRY_AFTER, P.decide(K.NETWORK_OFFLINE, 0, 0).action)
+        assertEquals(P.Action.RETRY_AFTER, P.decide(ScheduledRunOutcomePolicy.RunErrorKind.NETWORK_OFFLINE, 0, 0).action)
     }
 
     @Test fun `an unknown kind also uses the shipped dead letter`() {
         assertEquals(P.Action.DEAD_LETTER,
-            P.decide(K.UNKNOWN, 3, 0).action)
+            P.decide(ScheduledRunOutcomePolicy.RunErrorKind.UNKNOWN, 3, 0).action)
     }
 
     @Test fun `the 40 case replay issues 51 retries and 3 pauses`() {
@@ -96,7 +95,7 @@ class ScheduledDecisionsTest {
     }
 
     @Test fun `the decision line never carries a session id`() {
-        val line = P.line(P.decide(K.PERMISSION_MISSING, 0, 0))
+        val line = P.line(P.decide(ScheduledRunOutcomePolicy.RunErrorKind.PERMISSION_MISSING, 0, 0))
         val j = JSONObject(line)
         assertEquals("scheduled-run-outcome-policy", j.getString("event"))
         assertEquals("dead_letter", j.getString("action"))
