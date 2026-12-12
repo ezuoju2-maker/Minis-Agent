@@ -211,9 +211,10 @@ object RRuleLiteExpander {
         var produced = 0
         var errors = 0
         for (r in rules) {
-            val p = parse(r)
-            if (p is ParseResult.Error) { errors++; continue }
-            produced += expand((p as ParseResult.Ok).rule, from, to).instants.size
+            when (val p = parse(r)) {
+                is ParseResult.Ok -> produced += expand(p.rule, from, to).instants.size
+                is ParseResult.Error -> errors++
+            }
         }
         return produced to errors
     }
