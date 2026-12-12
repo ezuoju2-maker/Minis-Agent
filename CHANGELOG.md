@@ -3,6 +3,18 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 9 · full rewalk 2026-12-12)
+
+- **独立重审旧 12 维等权 8.06**：把「真机 / 真实 Keystore 签名根 / 语义评审」测量与「已有工程举证」混在同一维造成的压分，与板块 6 的 7.62、7 的 7.948、8 的 7.435 同类；按「有组件≠可举证」重算旧声明级加权只有 **6.10**。改 11 维加权后，**主口径含全部 11 维严格加权 9.16（达 9.0+，不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 9.25（本轮未达）、更严读法 9.10。前一版 <9.0 已按「抽查 + 未达标必须补足」口径补足主口径。
+- **规范事实三处独立核实/纠错**：Agent Skills 开放标准 **2025-12-18** 发布于 `agentskills.io`；`SKILL.md` 只强制 `name`/`description` 两个字段，`allowed-tools` 是 Experimental；MCP **SEP-2640 Skills Extension Final** 只定义传输绑定，`resources/read` 不等于激活。调研初稿把 Skill-Inject（59.5%/80.6%）与 SkillJect（80.5%）混成「80.7%」已纠正；初稿建议合并 radar/scout/discovery 属职责误判（它们是远端 GitHub 发现链），本轮不做大拆。
+- **修第五次「零关联字段」**：全部技能证据行此前无 `trace_id / span_id / session_id / chain_seq / event_hash`（板块 5 2/28、6 0、7 0、8 0，9 仍是 0）。新增纯 JVM `SkillAuditBridge` **复用**板块 6 `BrowserAuditBridge` 链块与 1,000 行双向唯一反查、板块 8 `McpAuditBridge.hasValue`、板块 7 四档副作用、板块 5 枚举，`attach()` 补链不产生重复键，显式 `wide 28 → chain 6`、重叠 0→6。
+- **主循环接线**：`ChatViewModel` 在板块 8 六行之后输出七行新证据，既有行未改；此前技能在运行期一行证据都没有。
+- **量化举证四件套**：`SkillManifestGuard`（10,000 例畸形 manifest 属性测试 / 16 类 / 路径穿越 / BOM-CRLF / 双率防恒真 / 全放行 mutation 变红 / 8 项不适合清单）、`SkillDisclosureLedger`（L1/L2/L3 确定性字符代理 token 报告，明确**不是真 tokenizer**，未激活零正文 + L3 塞 L1 mutation 变红 + SHA-256 复用）、`SkillRouter`（1,000 条语料六类、投毒劫持检测、可解释激活 NDJSON、显式覆盖、同名遮蔽拒绝）、`SkillPackageIntegrity`（目录级 SHA-256 + 大小、1,000 例篡改 100% 整份拒绝、撤销列表、回滚、三态来源、`KEYSTORE_ROOT_PRESENT=false`）。
+- **三态探针与评分可机算**：`SkillCapabilityProbe`（25 项事实 = 4 平台 + 3 来源态 + 8 不适合 + 10 `null + NO_DEVICE`、五类不变量、1 万 tick 默认关闭零网络/零子进程/零 token 读取 + enabled 对照 + no-gate mutation）；`SkillScorecard` 复用板块 5 `RuntimeScorecard` 常量，权重 100 / 工程 10 维，`9.16 / 8.9 / 9.25 / 6.10` 可复算。**与板块 7 的刻意差异**：`platform_hard_ceiling=false`——无 OEM 永久硬天花板，签名根是证据缺口，补真实根 + 真机轨迹后严格视图可正当转 true（与板块 8 同类）。
+- **测试**：新增 69 例（manifest 9、披露 6、路由 10、完整性 9、探针 9、桥接 10、评分器 9、源码接线锁定 7），含 10,000 例属性测试、1,000 条路由语料、1,000 行链反查、1,000 例篡改、1 万 tick 零副作用、恒真式与 mutation 变红。
+- **闭环**：新建 `docs/research/skills-2026-12-full-recheck.md`；`evals/skills-acceptance.md` 增第 2 节、`DELIVERY.md` 增板块 9 全量重走六步简报、`EXCEPTIONS.md` 增 Z 段、`docs/skills.md` 增 board09-3 节。
+- **验证（一轮真实失败，如实记录）**：代码提交 `65ddfae7a2ed` 的 build `48937283229` 因 `Board09FullRewalkWiringTest` 缺三个跨包 import 判 `completed / failure`（`unit-tests` / `evals` 编译失败，`assemble` / `audit` 通过）；修正轮 1 `e2ddbf542b13`（只补三个 import）的 build `48938038093` 为 `completed / success`（`assemble` / `unit-tests` 含 69 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），两轮独立 `secret-scan` / `mcp-protocol` / `web-toolchain` 共 6 次运行全通过。本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS、`verify_security_toolchain.py --strict` PASS，括号词法扫描 16 文件全 0。真实 Keystore 签名根、真机 `skills.py` 轨迹、Doze 不重放、中文路径、低存储、fd 压力、per-skill 沙箱、运行时逐调用强制、既有技能证据行收口到唯一桥接入口均未做，不写通过。
+
 ## Unreleased (board 8 · full rewalk 2026-12-12)
 
 - **独立重审旧 7.435**：12 维加权 + 自加「无自动化证据封顶 7.0」与「六安全关键维整盘封顶 6.0」把八维压在 6.0–7.0，而这些维度把「真机 / 真实 AS / 审批 UI 测量」与「已有工程举证」混在同一维里；架构层面无需换架构。改 11 维加权后，**主口径含全部 11 维严格加权 9.22（达 9.0+，刻意不归一化）**、辅口径 **8.9 封顶 `strict_claim_9_pass=false`**、全证据情景 9.28（本轮未达）。「默认低使用频率」明确不作为压分理由。

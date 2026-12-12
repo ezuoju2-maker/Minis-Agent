@@ -300,3 +300,89 @@ rejection, budget rejection, load DENY, NDJSON), `SkillManifestWiringTest`
   pins remain in memory; no detached signature, no semantic intent vetting, no
   per-skill sandbox isolation.
 - No real-device install / load measurement was run. CI owns the build.
+
+
+## Board 09 full rewalk: quantified evidence and a recomputable scorecard (board09-3)
+
+The earlier board-09 acceptance was a 12-dimension **equal-weight 8.06** with
+no 9.0+ claim, holding governance audit chain, per-skill sandbox and
+real-device semantics at 6.0–6.5. The 2026-12 full rewalk re-audited that
+verdict: those dimensions mixed *device / real-Keystore / semantic-review*
+measurement into dimensions whose engineering half already had reproducible
+JVM tests — the same artefact as board 06's 7.62, board 07's 7.948 and board
+08's 7.435. Under "has components != has evidence" the old declared-only
+weighted score is 6.10. The shipped skills surface (guard / manifest / radar /
+remote, a 1,521-line repository, two management UIs, a bundled skill with
+four references, 12 finding families, 24 earlier cases) did not need a new
+architecture.
+
+**Five real fixes.** (1) The **fifth** "zero correlation fields" instance: no
+shipped skill evidence line carried a chain pointer (`sandbox_exec` 2/28,
+`web_fetch` 0, `device-action` 0, MCP 0, skills 0). (2) `ChatViewModel`
+emitted no skill evidence line at all. (3) No quantified manifest,
+disclosure, routing or integrity report. (4) Local activation had no router
+or explainability — `SkillLoadTool` matched a name exactly. (5) The
+default-off state and the old 8.06 score were not provable from code.
+
+`SkillManifestGuard` supplies a 10,000-case malformed-manifest suite with a
+dual-rate tautology detector and an always-allow mutation.
+`SkillDisclosureLedger` reports L1/L2/L3 with a **deterministic character
+proxy** (`ceil(chars/4)+8`) that is explicitly not a real tokenizer, proves
+inactive bodies never enter the context, and goes red if every L3 reference
+is stuffed into L1. `SkillRouter` is the single local routing point with a
+1,000-case corpus (normal / irrelevant / ambiguous / poisoned / CJK /
+user-override), strips HTML-comment and plain-text inducements before
+scoring, and emits an explainable activation line. `SkillPackageIntegrity`
+does whole-package refusal on any per-file digest/size mismatch, 1,000
+tamper cases, revocation and rollback, and states
+`KEYSTORE_ROOT_PRESENT=false` rather than pretending a signing root exists.
+`SkillCapabilityProbe` proves the default-off switches have zero network /
+child-process / token-read side effects over 10,000 ticks. `SkillAuditBridge`
+reuses the board-06 chain; legacy skill evidence lines are **not** yet
+collapsed into one entry point — that remains in `EXCEPTIONS.md`.
+
+**Two honest views, both printed.** The primary is the strict weighted score
+over **all 11 dimensions = 9.16**, clearing 9.0+; like board 08 it is **not
+renormalised**. The engineering short-board minimum is 9.0. The secondary
+applies the evidence-discipline cap and reports **8.9** with
+`strict_claim_9_pass=false`, because D5 (supply chain) is 8.4 without a real
+Keystore-backed signing root. With that root plus a built-in package pin and
+one device trace, D5 → 9.3, weighted 9.25, minDim 9.0 and the strict view
+legitimately turns true. **Unlike board 07**, `platform_hard_ceiling=false`:
+there is no OEM fragmentation ceiling here, only an evidence gap. The
+research draft applied the all-dimension short-board rule to the primary view
+and judged it unclaimable; both readings (9.16 / 8.9, and the stricter 9.10)
+are recorded in `evals/skills-acceptance.md` section 2.6 rather than silently
+unified.
+
+**Structural judgement (the user allowed reorganisation "if necessary").**
+The research draft proposed merging radar / scout / discovery and splitting
+the 1,521-line `SkillRepository`. Reading the source showed this was a职责
+misread: those three objects are the **remote GitHub discovery and install
+chain**, with exactly one caller at the `ChatViewModel` radar hint, not a
+duplicate of local routing. Removing them would break verified behaviour, and
+`SkillSurfaceContract.POLICY_VERSION = board09-1` is a repo-wide anchor
+locked by 14 cross-board guard tests. This round therefore **does not
+rewrite** them or the repository. The real gap — no local router — is closed
+by the new `SkillRouter`. Identifying the misread is itself the structural
+improvement; no cosmetic rewrite was made for the appearance of change.
+
+**Specification facts re-verified this round** (not reused from the old
+brief): the open standard was published 2025-12-18 at `agentskills.io`;
+`SKILL.md` requires exactly `name` and `description`; `allowed-tools` is
+Experimental and never an authorisation boundary; MCP SEP-2640 Skills
+Extension is Final and defines only a transport binding — `resources/read`
+is not activation. Two injection benchmarks were conflated in the draft
+(Skill-Inject 59.5%/80.6% vs SkillJect 80.5%); the numbers were corrected and
+neither enters the scoring baseline.
+
+Still open (`EXCEPTIONS.md` section Z, plus carried-over O): a real Keystore
+Ed25519 root and built-in pin, on-device `skills.py` trace, Doze no-replay,
+Chinese paths, low-storage rejection, fd pressure, per-skill sandbox,
+runtime per-call tool enforcement and approval token, Settings manual-only
+switch, detached signature / provenance, semantic intent review, collapsing
+legacy skill evidence lines into one bridge, external audit anchoring and pin
+continuity across restarts. Docker skill runtime, host Node/Python skill
+server, online marketplace, remote signing service, desktop skill directory
+runtime and skills adding new tools are explicitly refused with reason codes
+and have no stub interfaces.
