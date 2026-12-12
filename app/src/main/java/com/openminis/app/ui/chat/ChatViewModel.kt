@@ -4990,6 +4990,22 @@ class ChatViewModel(
                 AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionSurfaceContract.line(
                     launchedProvider.model.id,
                 ))
+                // Board 13: the persistence decision layers are pure JVM and
+                // advisory -- no SQL is executed here. These ten lines make the
+                // write precondition, reconstruction invariant, durability
+                // plan, fork lineage, retention policy, replica carrier,
+                // calibration, audit bridge, probe and scorecard visible on
+                // every request without adding a second store.
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionWriteGate.audit())
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionRequestReconstructionGate.audit())
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionDurabilityPlan.line())
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionForkLineage.audit())
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionRetentionPolicy.audit())
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionReplicaCarrier.line())
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionContractCalibration.line())
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionCapabilityProbe.line())
+                AppLogger.info(TAG, com.openminis.app.data.session.contract.SessionScorecard.line())
                 // Board 14: the UI / streaming-rendering surface contract.
                 // Frame pacing, live-region announcements and saved-state
                 // recovery are consumed on the render path (ChatScreen /
