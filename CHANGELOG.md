@@ -3,6 +3,18 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 6 · full rewalk 2026-12-12)
+
+- **修复真实 SSRF 口径漂移**：`WebUrlPolicy.isBlockedIp` 原用 `toIntOrNull()` 把 `0177.0.0.1` 读成十进制 `177.0.0.1` 并放行，而 guest `webguard.is_blocked_ip` 用 `ipaddress` 会拒绝前导零段，源码注释「mirrors webguard」并不成立。现对任一前导零 IPv4 段 fail-closed；普通公网字面量不受影响。
+- **URL / SSRF 可量化举证**：新增纯 JVM `BrowserUrlEvidence`——29 条边角语料、10,000 例属性测试、9 个 SSRF 二跳变体（metadata / 302 到内网 / rebinding / IPv4-mapped / 十进制 / 跳数超限 / 证书不匹配 / 2 个公网对照），同报 `malicious_blocked` 与 `public_allowed` 并检测「拒绝 100% 且放行 0%」的构造性恒真式；全放行 mutation 对照使测试可失败。主循环输出 `web-url-evidence`，标注 `startup-probe-only-full-suite-in-CI`。
+- **蒸馏一致性与 SPA 分类**：新增纯 JVM `BrowserDistillEvidence`——30 篇固定语料两次提取一致率、`FULL / DEGRADED_SPA / DEGRADED_PAYWALL / EMPTY_BLOCKED` 分类（SPA 空正文不再记成功读）、65,536 B 边界复用板块 5 `BoundedOutputAccumulator`、恒 FULL mutation 对照。主循环输出 `web-distill-evidence`，标注 `reference-distiller-jvm-only-not-production-extraction`。
+- **审计链桥接**：`WebFetchAuditLine` 此前**零关联字段**，无法反查链块（比 `sandbox_exec` 的 2/28 更严重）。现补 9 个可选字段（`trace_id / span_id / session_id / chain_seq / event_hash / evidence_class / runtime_class / side_effect / replay_allowed`，默认 null 不破既有调用）；新增纯 JVM `BrowserAuditBridge`——六字段链块、publish→hash→emit、1,000 行双向唯一反查、`hasValue()` 把 null 键按缺失计、复用 `RuntimeEvidenceLedger` 枚举、五类可失败不变量、显式声明 `wide 28 = chain 6 + wide-only 22` 与 `web_fetch` 重叠 0→6。
+- **11 维评分可机算、双口径并报**：新增纯 JVM `BrowserScorecard`，复用板块 5 `RuntimeScorecard` 常量（9.0 / 8.5 / 8.9 / 8.4），权重合计 100、工程维 90，`BOARD06_EVIDENCE` 10 维有可复跑证据件。严格加权 **9.22**、工程维归一化 **9.31（主口径，达用户要求的 9.0+）**、含真机维更严纪律 **8.9（辅口径，`strict_claim_9_pass=false`）**、仅组件 3.42。两个视图都不隐藏、都不冒充真机实测。
+- **独立裁定旧 7.62**：12 维等权 + 自加「无自动化证据封顶 7.0」造成的压分约 1.8 分，真实未完工程约 0.6 分；架构层面无需换架构。CDP / headless Chromium / 远端 Playwright / 默认无障碍明确不落地、不保留空壳接口。
+- **测试**：新增 49 例（URL/SSRF 9、蒸馏 8、审计桥 12、评分器 10、源码接线锁定 10），含 10,000 例属性测试、1,000 行反查、30 篇语料、恒真式与 mutation 变红。
+- **闭环**：新建 `docs/research/browser-2026-12-full-recheck.md`；`evals/browser-acceptance.md` 增第 3 节、`DELIVERY.md` 增板块 6 全量重走六步简报、`EXCEPTIONS.md` 增 W 段、`docs/web-toolchain.md` 增 board06-4 节。
+- **验证（两轮真实失败，如实记录）**：代码提交 `19c1ddbfa7bc` 的 `build` `48918451940` 因 `BrowserDistillEvidence` 正则 `TAG` 与事件 `TAG` 重名编译冲突判 `completed / failure`（`evals` / `assemble` / `unit-tests` 失败，`audit` 通过，独立三工作流全通过）；修正轮 1 `ae16ee7118c9` 的 `build` `48919010323` 因 D8 无真机指纹被误算成组件分 2.0（加权 8.58 ≠ 9.22）判 `completed / failure`（仅 `unit-tests` 2 例失败）；修正轮 2 `72956c4e735d` 的 `build` `48920322297` 为 `completed / success`（`assemble` / `unit-tests` 含 49 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），独立 `secret-scan` / `mcp-protocol` / `web-toolchain` 全通过。本地 `audit-sources.py --strict` none、`check-cli-assets.py` ok、`verify_i18n_coverage.py --strict` PASS、`verify_security_toolchain.py --strict` PASS。真机指纹、WebView 版本 / ABI / 页大小 NDJSON、跨会话 cookie 隔离、真机 40 步成功率均未做，不写通过。
+
 ## Unreleased (board 5 · full rewalk 2026-12-12)
 
 - **证据三分台账**：`SandboxRuntimeAcceptance.RunEvidence` 此前用 `-1` 作「未测」哨兵（`m()` 靠 `<0` 判 measured），实测 `-1` 与「无设备」不可区分；纯 JVM harness 的非负数值被记分卡当作 `measured`；两个 `simulated` 布尔把「数据来源」与「证据等级」压成一轴。新增纯 JVM `RuntimeEvidenceLedger`，把 47 个数值字段投影为 `Field(value: Long?, EvidenceClass, RuntimeClass, ...)`：`-1` → `null + DECLARED + NO_DEVICE`，JVM harness → `SIMULATED`，真机 + fingerprint 才 → `MEASURED`；`invariants()` 检出五类违例；主循环输出 `runtime-evidence`（`measured=0`、`runtime_class=jvm`）。

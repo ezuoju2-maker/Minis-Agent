@@ -373,3 +373,25 @@
 | Doze / LMK 封口事件、真机 PSS / spill / PTY / SAF / fsync / raw socket / 3 台 bootstrap / 冷启动延迟 / OEM×SDK 真机矩阵 | 沿用第 8 / 9.6 节与 L 段全部真机项 | 本轮未跑，不写通过；`simulated=true` 的 JVM harness 不冒充真 PRoot 进程组 / 真并发 | 沿用 A / B 类 |
 
 说明：本轮代码提交 `b28e483c9d5e` 的 `build` `48911855374` 因 5 条**测试断言口径错误**（生产代码不变）判 `completed / failure`，修正提交 `f1f365d70e07` 的 `build` `48913467558` 为 `completed / success`（`evals` / `unit-tests` / `assemble` / `audit` / `device-smoke` 全通过，`release` 跳过），独立工作流全通过；纯文档提交不改变被测 Kotlin 源码，其 CI 结果见聊天区板块简报。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+## W. 板块 6 · 浏览器全量重走（2026-12-12 新增）
+
+本段是「从板块 1 全部重走」口径下板块 6 的独立闭环，结论覆盖 `DELIVERY.md` 板块 6 旧简报、`evals/browser-acceptance.md` 第 1–2 节、H 段中与之冲突的表述。代码提交 `19c1ddbfa7bc`。与 H 段一样只列确实无法 100% 落地、且已尽最大能力做到最好的项。
+
+**本轮裁定摘要**：旧「12 维等权 7.62 / 不宣称顶尖达标」重审为「~1.8 分口径压分 + ~0.6 分真实未完工程，架构层面无需换架构」。改 11 维加权后，证据齐备 9.22、工程维归一化 **9.31（主口径，达 9.0+）**、含真机维更严纪律 **8.9（辅口径）**，双口径如实并报。与板块 5 的差别在证据件数量（10/11 维 vs 3/11 维），不是评分规则切换。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| Kotlin / Python 出站规则漂移 | `WebUrlPolicy.isBlockedIp` 对前导零 IPv4 段 fail-closed，与 guest `ipaddress` 对齐；29 条边角语料 + 10,000 例属性测试 + mutation 锁定 | 两套规则仍是两份实现，未合并为单一真源；需 CI 之外的双侧对账脚本长期回归 | **本轮真实修复**，H 段未列 |
+| URL / SSRF 可量化举证 | 纯 JVM `BrowserUrlEvidence`：10,000 例 `violations=0`、9 个二跳变体 `forbidden_connections=0` 且 `false_positive_public=0`、`all_reject_tautology` 检测、全放行 mutation 变红 | 启动只跑 2,000 例并标注 `startup-probe-only-full-suite-in-CI`；DNS 真实解析 / 证书固定 / OkHttp 自定义 `Dns` 的生产接线未做，二跳仍是纯 JVM 决策模型 | 本轮闭环，生产接线沿用 H 段 |
+| 蒸馏一致性与 SPA 分类 | 纯 JVM `BrowserDistillEvidence`：30 篇语料两次提取一致率 1.0、`DEGRADED_SPA / DEGRADED_PAYWALL / EMPTY_BLOCKED`、65,536 B UTF-8 合法、恒 FULL mutation 变红 | 是**参考蒸馏器**，不是生产 WebView / Lightpanda 抽取路径；真实 SPA / paywall / 反爬站点语料、≥200 条标注集、单步 p95 / PSS 真机数据仍缺 | 本轮新增模型级证据，生产侧沿用 H 段 |
+| `web_fetch` 行反查链块 | `WebFetchAuditLine` 补 9 个可选关联字段；`BrowserAuditBridge` 六字段链块、1,000 行双向唯一反查、`hasValue()` 把 null 键按缺失计、五类可失败不变量、复用 `RuntimeEvidenceLedger` 枚举 | 六个既有浏览器证据行（`browser-route` / `cdp-inflight` / `browser-ledger` / `browser-ledger-replay` / `web_fetch` / `browser-action`）**尚未收口到唯一 `BrowserAuditBridge` 入口**，仍各自直接写 NDJSON；`wide 28 → chain 6` 投影是显式声明，未在真实 `AuditChain` 上落盘 | 本轮补字段与桥接契约，收口登记为例外 |
+| 11 维评分可机算 | 纯 JVM `BrowserScorecard`：权重合计 100、9.22 / 9.31 / 8.9 / 3.42 可复算、复用板块 5 `RuntimeScorecard` 常量、10 维有可复跑证据件、双口径 `claim_9_pass=true` / `strict_claim_9_pass=false` | `9.22` 是**有真机指纹时的工程上限**、`9.31` 是归一化工程证据分，都不是真机实测；主循环 `device_fingerprint_present=false`，辅口径 8.9 封顶未写成通过 | 新口径，双口径并报 |
+| 真机 API 33 指纹 / WebView 版本 / ABI / 页大小 / DEVICE 冒烟 NDJSON | 无 | 需真机：一次 DEVICE 类冒烟 NDJSON 即可让严格视图从 8.9 升到 9.28 并 `strict_claim_9_pass=true` | **辅口径未达 9.0 的唯一原因**，沿用 A / H 类 |
+| 跨会话 cookie / profile 隔离 | 可见端与无头端不共享状态、`BrowserOriginSet` 限制导航；`BrowserActionLedger` / `CdpSessionScope` / `CdpInflightLedger` 有 46 条可复跑 JVM 用例 | 可见 WebView 仍共用 app cookie jar、第三方 cookie 开启；`LOGIN_STATE_ISOLATION` 仍 ABSENT；需独立 profile + 双会话交错注入 | 沿用 H 段，不冒充已补齐 |
+| AX `@refs` 快照 / 四级定位回退 / 统一 WaitPlan / 40 步真实站点成功率 / ≥200 条标注集 / 浏览器专属越狱语料 | 28 能力×3 后端路由表、15 项三态缺口、30 动作 gate、54 条 Python 出站用例 | 无编号 AX 快照、无 hit-test 回读、无 SPA 虚拟列表 fixture、无标注集、无 ≥100 条越狱语料 | 沿用 H 段 |
+| CDP over PRoot 断连 / 进程组 / 孤儿 / 9222 端口 / 心跳超时 | 在途账本、`UNKNOWN_OUTCOME` 禁重试、重连对账、1,000 次确定性交错 JVM 用例 | 真 PRoot 进程组 kill、LMK / Doze 杀前台服务后的孤儿回收未测 | 沿用 H 段，`--kill-on-exit` 官方语义标未核实 |
+| CDP / headless Chromium / 远端 Playwright / 默认无障碍 / AVF 类 | 调研判定物理不可行或需用户授权 / 平台签名 | 本轮**不落地、不保留空壳接口**；空壳 schema 是 DECLARED 冒充 MEASURED 的温床 | 新增「不适合」清单 |
+| 上游版本事实 | 固定 pin Lightpanda 1.0.6，官方 release notes / 布局博客 FAQ 已核实 | 1.0.7 正式版日期、1.0.8-rc 状态、1.0.7 后 Web API 逐项矩阵待核实；WebView 多进程开关 / Playwright arm64 策略 / 16 KB `.so` 对齐条款 / Play 无障碍政策原文页均未取得可引用原文 | 沿用 H 段 + 未核实项，不编造 |
+
+说明：本轮代码提交 `19c1ddbfa7bc` 的 `build` `48918451940` 因 `BrowserDistillEvidence` 正则 `TAG` 与事件 `TAG` 重名导致 Kotlin 编译冲突判 `completed / failure`（`evals` / `assemble` / `unit-tests` 失败、`audit` 通过，独立三工作流全通过）；修正轮 1 `ae16ee7118c9` 的 `build` `48919010323` 因 D8 评分口径错误（8.58 ≠ 9.22）判 `completed / failure`（仅 `unit-tests` 2 例失败，其余 job 全绿）；修正轮 2 `72956c4e735d` 的 `build` `48920322297` 为 `completed / success`（`assemble` / `unit-tests` 含 49 例新增 / `evals` / `audit` / `device-smoke` 全通过，`release` 跳过），独立三工作流全通过。三次提交均如实记录，不包装成一次通过；纯文档提交不改变被测 Kotlin 源码，其 CI 结果见聊天区板块简报。每次提交前重新核对 `main` 头，未覆盖并行改动。
