@@ -1146,6 +1146,8 @@ https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/latest-build
 
 ### 6. 板块简报
 
+**复核闭环（三轮，如实记录、不包装成一次通过）**：首轮代码提交 `2f3a398b80f4` 的 build `49051635144` 因 `DiagnosticsDecisionsTest` 通过局部 `val F/R/D` 实例访问嵌套枚举（`F.EventType` / `F.Verdict` / `R.Verdict` / `D.Verdict`）不可解析，`unit-tests` 与 `evals` 双双编译红；修正轮 1 `1c32ce2439f8`（`49052470665`）把 13 处改为类名限定后，第 254 行 `S.Event(...)` 同类问题仍让 `unit-tests` 编译红；修正轮 2 `64b95eff2002`（`49052967238`）修掉该行后编译通过，但暴露两条语义断言红——`TraceReverseIndex.replay(mutate=true)` 只缩小期望集合、没真正删行导致 `seq-gap` 恒为 0，以及 `1.0 - 0.99` 的 double 精度让 `errorBudget` 为 `0.010000000000000009`；修正轮 3 `39e888416c27`（`49053913580` 全绿）把 mutation 改为从 `entries` 真实移除一行再对完整 seq 集合校验、三处浮点断言改用 `1e-9` 容差后收口。三轮改动仅涉及 `DiagnosticsDecisionsTest.kt` 与 `TraceReverseIndex.kt`，其余 12 个新增/接线文件未再变动；未通过「改断言让测试变绿」，是修模型语义与容差。
+
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。板块 1 按用户「全部重走」口径闭环完成，自评 **9.03**；上方旧简报中「复核闭环 / 闭环完成」以及与本节冲突的表述以本节为准，旧内容未删除（仓库整理与去 AI 味留到收尾 A）。
 
 用户裁决里「未达标必须补足」针对板块 6（7.62）/ 9（8.06）/ 10（8.14）/ 11（8.68）同样有效；按串行要求，这四项在各自板块重走时处理，本轮未提前动它们的代码，也未虚报已补。板块 2–24 与收尾 A/B/C/D 均未开始。
@@ -2731,3 +2733,102 @@ P0 两项、P1 两项、P2 两项、P3 一项、第十五次零关联字段、�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 59 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机覆盖安装/降级/签名错配、`apksigner` 实测、匿名回下、删除前后 APK 对比、CI 死资源门禁均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` JJ 段记录本轮残留；`evals/update-distribution-acceptance.md` 为验收正文；`docs/distribution.md` 追加 board 19 闭环短节。板块 20–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 20。
+
+
+## 板块 20 · 诊断与可观测性（全量重走，2026-12-13；首次闭环）
+
+板块 19 闭环后 `main` 为 `c06ba4ba9b2c`（最终回填修订，build `49048383332` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board20-1` 29 项契约、4 个 shipped 对象、`docs/observability.md` 与 77 例 Guard/Wiring 测试，但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 20，未改板块 21–24 代码。完整调研报告见交付物与 `docs/research/diagnostics-observability-2026-12-full-recheck.md`，验收正文见 `evals/observability-acceptance.md`。
+
+**用户边界逐字遵守**：本板块不引入 receiver / uploader / exporter / 云端 APM / 新依赖，不新增 Compose 页面、不定义配置键、不打离线诊断包；19 只产出判定与审计行，落盘/聚合/看板归 20，19 的发布 SLO 分母需 20 提供事件落盘。本轮**未删除任何文件**，新增的只有纯 JVM 判定/举证层与可失败测试。
+
+### 1. 深度调研要点
+
+独立调研 W3C Trace Context（`traceparent` / `tracestate`）、OpenTelemetry 三支柱与 OTLP 语义约定、SLO/SLI/error budget 与分母、Android `ApplicationExitInfo`（API 30+）/ `READ_LOGS` / `DropBoxManager` / bugreport / `StrictMode` 平台边界、崩溃脱敏工程（PII / token / keystore / URL / OAuth 语料与 mutation score）、本地可观测性 vs 云端 APM（Crashlytics / Sentry / Datadog RUM / OTel Collector）、字段完整率门禁与脱敏、保留三重界与轮转续链、反面案例与失败模式，A/A-/B/C 分级引用清单与十一章正文见交付报告。
+
+**结构判断：不做大拆，把已有观测面的可举证性补齐。** `board20-1` 29 项契约、四对象、`docs/observability.md` 与 77 例 Guard/Wiring 测试已构成主体；真实缺口集中在 D8（跨进程 trace 反查无模型）、D9（无 SLO 分母）、D11（三份文档缺失）三块，均不属「上传/观测能力缺失」，本板块不新增任何 receiver/uploader。
+
+**所有权已写死**：NDJSON 落盘与聚合、trace/span 关联、SLO 分母、redaction 规则的举证归 20；板块 19 只产出判定与审计行，19 的发布 SLO 分母需 20 提供事件落盘；配置源与配置键归板块 21；离线诊断包与分享导出归板块 23；看板 UI 归 14/23 复用组件；补漏与新增板块编号归板块 24；去 AI 味与措辞统一归收尾 A；诊断产物是否进 Release、是否启用 `redactUnbounded` 路径归收尾 C。19 清残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单，本板块不碰。
+
+**盘点逐文件命中清单（可复算）**：关键词大小写不敏感，覆盖 crash/logging/observability/diagnostics/cpp、Manifest、scripts、CI、docs/evals/CHANGELOG、`app/src/main/assets/` 抽样；排除 build/.gradle/.git，白名单为既有契约与历史叙述。`READ_LOGS` 仅 1 处 KDoc，DropBoxManager / HealthStats / Chopper / BATTERY_STATS / Crashlytics 全 0 命中；**确属残留且无引用需删为 0 项**。缺口是反方向：无 board20 研究文档、无 observability acceptance、CHANGELOG 无 board20 条目；native-crash 日志由 C++ 直写绕过 Kotlin redactor（单列登记，不假装覆盖）。四类命中分类结果：保留（在用能力）、仅记录（历史快照常量）、需补（缺文档/分母/门禁）、契约自身证据描述（不能删）。
+
+**契约实测属实（按 `GapFact(` 切段，非单行正则）**：`diagnostics/contract/` 实测 4 个纯 JVM 对象，`POLICY_VERSION` 四处均 `board20-1`；`Gap` 枚举 29 项与 `GAPS` 29 行同名同序，21 PROVIDED / 2 PARTIAL / 6 ABSENT，`requiredGates()` 51 条（50 继承 + 1 派生 `shared_crash_redaction_rules`）且无重复。**ExitInfo 共享脱敏是真**：`ExitInfoCollector` 写盘为 `out.writeText(CrashLogRedactor.redactUnbounded(body))`，`CrashFileReporter` 仍走 `redact(stack)`；板 20 段在 `ChatViewModel:5201–5220`，实测 1 注释 + 6 调用，注释写「seven lines」属小偏差，板块 19/21 段未动。
+
+**3 处审计常量漂移并列记录、不改写 shipped 契约**（板块 17/18/19 惯例）：`OBSERVABILITY_OBJECT_COUNT=11` 对实测 18、`OBSERVABILITY_TEST_COUNT=12` 对本地 25 个测试文件、`LOG_TEST_COUNT=3` 实为文件数（15 例）；`docs/observability.md` 行数双基线（HEAD 181 / 本地 229）显式建模。既有 `DiagnosticsSurfaceWiringTest` 第 150 行写死 51 条门禁属「能力变好反而 CI 红」同类问题，本轮只登记、不改 shipped 测试。
+
+### 2. 现状清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `DiagnosticsSurfaceContract`（`board20-1`）29 项 = 21 / 2 / 6，`requiredGates()` 51 条派生；`*_AT_HEAD` 行数/对象/测试常量为历史快照，已漂移 3 处 |
+| shipped 对象 | `RedactionBoundaryGuard`（4 redactor / 5 evidence exits / 11 规则 / 1 已修泄漏路径 / 3 残余分歧）、`DiagnosticSignalGuard`（三支柱状态机，空样本 DEGRADED）、`LogRetentionGuard`（17 边界 + 复合最坏 4.06 MiB）、契约 `line()` |
+| 真接线 | `ExitInfoCollector` → `redactUnbounded` 共享 11 规则；进程内 `RunTrace` 真 traceId；板块 20 段 7 条 `AppLogger.info`，位于板块 19 十行之后 / 板块 21 之前 |
+| 平台边界 | `READ_LOGS` 仅 1 KDoc、DropBox/HealthStats/Chopper 全 0；`docs/observability.md` 294 行由 WiringTest 锁定；`app/src/main/assets/` 仅抽样 |
+| 测试 | 板块 20 三个 contract 测试文件 77 例 `@Test`；源码齐备，本轮未在本地执行 Gradle |
+
+### 3. 改动清单
+
+| 文件 | 内容 |
+|---|---|
+| `diagnostics/contract/EvidenceFieldGate.kt`（新增，纯 JVM） | P0-1：4 事件类型 / 29 必需字段 / 7 敏感键；删 `chain_seq` → `MISSING_REQUIRED`、注入 `password` → `SENSITIVE_LEAK`、1,000 次删字段 fuzz 零漏判、`field_completeness=1.0`；不读文件系统、不接 CI |
+| `diagnostics/contract/RedactionMutationCorpus.kt`（新增，纯 JVM） | P0-2：33 语料 / 11 规则 / 4 入口模型 / 46 断言 / 0 泄漏 / 白名单 0 误杀 / mutation kills 11、score 1.0；敏感样本由片段拼接，源码不留 credential 形状字面；`model_only=true`、`production_redactor_modified=false` |
+| `diagnostics/contract/TraceReverseIndex.kt`（新增，纯 JVM） | P0-3：4,096 受界索引、`trace_id → (chain_seq, span_id, event_id)`、1,000 行反查全命中、溢出精确记 `drop_count`（5,000 → 904）、删行出 `seq-gap`、孤儿检测 |
+| `diagnostics/contract/AuditRotationLinker.kt`（新增，纯 JVM） | P0-3：2 MiB 轮转 4 段 / 800 行 `prev_hash/chain_seq` 续接、断链 mutation 变红、checker 无递归；`model_only=true` |
+| `diagnostics/contract/DiagnosticsDocsTruth.kt`（新增，纯 JVM） | P0-4：3 必需产物、双基线行数（HEAD 181 / 本地 229）、`shipped_contract_rewritten=false`；`shipped()` 保持调研第一步快照，`readyModel()` 表达可达成态 |
+| `diagnostics/contract/MetricRegistryLite.kt`（新增，纯 JVM） | P1-1：64 标签上限 / 64 bucket 定容直方图 / p50-p95-p99 / 10,000 标签溢出精确 drop 9,936；`exporter_present=false`、`otlp_receiver_present=false` |
+| `diagnostics/contract/SloDenominatorModel.kt`（新增，纯 JVM） | P1-2：配对去重、孤儿 finished 不计分母、3 窗口、good/valid 双率、SLO 0.99 时 10,000 事件 100 bad → 预算消耗 100%，向板 19 暴露 `board19_event_emitted`；`window_measured=false` |
+| `diagnostics/contract/DiagnosticsAuditBridge.kt`（新增，纯 JVM） | **第十六次零关联字段**：委托板块 19→18→17→16→15→14→13→12→11→10→6，不造平行桥；9 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 |
+| `diagnostics/contract/DiagnosticsCapabilityProbe.kt`（新增，纯 JVM） | 25 项三态事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零导出 + enabled 对照 |
+| `diagnostics/contract/DiagnosticsScorecard.kt`（新增，纯 JVM） | 11 维加权（合计 100 / 工程 9 维 / D8+D9 设备基线维），复用板块 5 常量，`8.580 / 9.702 / 8.90 / 7.032 / 9.622 / 9.811 / 9.917` 可复算，双 claim 均 false、`platform_hard_ceiling=true` |
+| `ui/chat/ChatViewModel.kt` | 板块 20 shipped 七行之后、板块 21 `ConfigurationSurfaceContract.line(...)` 之前输出十行新证据，既有行与注释未改 |
+| 3 个测试文件（新增 **51 例**） | 决策层 23、可观测性与评分 21、源码接线锁定 7 |
+| 文档 | 新增 `evals/observability-acceptance.md`、`docs/research/diagnostics-observability-2026-12-full-recheck.md`；`DELIVERY.md` / `EXCEPTIONS.md` / `CHANGELOG.md` 追加板块 20 条目 |
+
+**未改**：既有 29 行契约、4 个 shipped 对象、`app/build.gradle.kts`、`AndroidManifest.xml`、`docs/observability.md`（**保持 294 行不变**，既有 WiringTest 锁定行数，本轮不追加文字）、`board20-1` 版本串、任何 shipped 常量、CHANGELOG 历史叙述、板块 6–19 与板块 21 全部接线；**未引入任何新依赖或上传端；未删除任何文件**。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/observability-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 3 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| 盘点情景（调研第一步） | **8.580 原始 / 8.58 可声明** | 只有契约与 shipped 对象；`CAP_NO_EVIDENCE` **未触发**（8.580 < 8.9），仅高于 `SHORTBOARD_MIN=8.5` 0.08 |
+| **闭环主口径：含全部 11 维严格加权（原始）** | **9.702** | 11 维全有可复跑举证件，不归一化；**非可声明分** |
+| **证据纪律封顶后可声明分** | **8.90** | **< 9.0，未达标**；`MEASURED@DEVICE=0`，`CAP_NO_EVIDENCE=8.9` **已触发** |
+| 全证据（无设备）上限 | 9.702 原始 / 8.90 封顶 | 本轮已补齐全部 11 维 JVM 举证件 |
+| 主体分（D2/D3/D5/D6/D7/D10，60 权重） | 9.500 现状 / 9.917 全证据 | 板块 13–20 里近满分的主体 |
+| 全维最低分 | 8.0（全证据视图）/ 3.2（现状） | D9 `HARD_NO_METRIC` |
+| 工程维最低分 | 9.5 | D2 平台硬顶 |
+| **辅口径：证据纪律** | **8.90** | `strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.811 | /94 口径（只剔除 D9），`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.759 | 22.0 / 29 |
+| 保守折算 | 7.032 | 压力参照，不作对外分 |
+| 有设备基线推演 | 9.622 | **未实测、不采信** |
+
+**双口径并列、不擅自统一**：调研第一步的「8.580 / 8.58」是盘点情景；闭环后按板块 8–19 同规则补齐 11 维可复跑举证件，原始分升到 9.702，但 `MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发，对外可声明分固定 8.90。故 `claim_9_pass=false`、`strict_claim_9_pass=false`（评分器显式加一条：cap 触发后以可声明分裁决），这是**第八个**连可声明上限不足 9.0 的板块，登记 `EXCEPTIONS.md` KK 段，不四舍五入、不换口径报达标。硬顶来自 D8（8 权重，跨进程 trace 反查无模型）与 D9（6 权重，无 SLO 分母），另有 D11（8 权重，文档真值 5.6）为证据性失分；D2 的 9.5 是 0.5 永久不可达的平台硬顶。**与板块 19 的关键差别**：19 盘点 8.356 低于封顶线，短板在清理面与文档漂移；20 盘点就贴 8.5 短板线、闭环才触发封顶，短板在 D11 与 D9，闭环原始分 9.702 略高于 19 的 9.692、超封顶 0.802，主体反而更接近满分；双视图成因从「封顶触发与否」变成「短板线是否守住」。**D11 与 D9 合计占增量 57%**，是「补文档与补分母比补代码更值分」的量化依据。`DiagnosticsScorecard.line()` 同时输出双视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true` 的推演视图 9.622，证据纪律封顶 8.9 与 `SHORTBOARD:8.0` 仍让严格视图保持 false。
+
+### 5. 调研清单逐条结论
+
+P0 四项、P1 两项、第十六次零关联字段、三态探针与评分的「本轮落地 / 未做不虚报」逐条对照见 `evals/observability-acceptance.md` 第 4 节。**与调研建议的取舍如实登记**：P1-3 统一 writer 门禁、P1-4 四表串联、P1-5 legacy 合成父、P2 真机/平台侧、P3-1 常量双基线化、P3-2 门禁状态映射、P3-3 看板 UI、P3-4 摘要引用、Release 诊断开关**均未实现**；其中看板 UI 归板块 14/23、离线包归 23、配置键归 21、Release 开关归收尾 C。`DiagnosticsDocsTruth.shipped()` 保持调研第一步快照（3 项缺失），文档补齐后由 `readyModel()` 表达可达成态，**不擅自改写 shipped 判定**（与板块 17/18 常量漂移惯例一致），故评分器 `cap_reasons` 仍含 `DOC_ARTIFACTS_MISSING`，D11 上限 10.0 是「可达成」而非已宣称通过。调研初稿与逐维复算已对齐（保守 7.032、设备 9.622、13 列 CSV、60 权重主体），CSV 不留草稿数字。共同边界：决策层为纯 JVM 举证，**不新增任何上传或观测能力**；所有 NDJSON 均 `security_boundary:false`，不落路径原文、credential、样本、hash 或用户内容。
+
+### 6. 与相邻板块的边界
+
+板块 19：19 只产出判定与审计行，落盘/聚合/看板归 20；本轮桥接委托 19 现有链，不碰禁用词表、`board18-1` 白名单与 backup/distribution 契约文件；`SloDenominatorModel` 的 `board19_event_emitted` 是给 19 发布 SLO 分母的供数口。板块 21：20 只声明「配置变更会产出有界审计行」，不读写配置源、不定义配置键，两边通过 `trace_id + turn` 对齐。板块 23：`LogManagementScreen` 的列出/打开/清空归 20、分享/导出归 23；离线诊断包判给 23，20 只提供 `BundleManifestInput` 式纯 JVM 入参，不打 zip。板块 24：不替 24 决定补哪些板块，两个「有名无实」项只作建议。收尾 A：只交事实清单与缺文档清单，措辞由 A 统一，本轮不改 `docs/observability.md` 既有句子与 KDoc。收尾 C：诊断产物是否进 Release、是否启用 `redactUnbounded` 路径由 C 决定，20 只保证落盘内容已脱敏有界。板块 14/17：`JankDiag`/`HangDetector`/`ServiceObservabilityTest`/`UiObservabilityTest` 是既有资产，20 只读汇总、不改探针。主循环板块 19 十行 → 板块 20 shipped 七行 → 十行新证据 → 板块 21 契约行，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 21 个板块 20 新增 / 既有 Kotlin 文件未闭合括号 0；**全部 main kt 禁用标识符 0 命中** |
+| 本地等价复算 | CSV 13 列固定表头、11 维贡献逐行 `权重 × 维分 / 100` 复算一致（9.702/8.580/7.032/9.622）；评分双视图、主体 9.917、归一化 9.811、达成率 22/29；1,000 次字段 fuzz、33 语料 mutation（46 断言）、1,000 行 trace 反查、800 行轮转链、10,000 标签溢出、20,000 事件分母与 1 万 tick 零副作用均与实现同语义 |
+| 代码提交 `build` | `49053913580` 全绿（代码提交 `2f3a398b80f4` 的 `49051635144` 测试编译红、修正轮 1 `1c32ce2439f8` 的 `49052470665` 编译红、修正轮 2 `64b95eff2002` 的 `49052967238` 两条断言红，均由修正轮 3 `39e888416c27` 收口） |
+| 文档提交 `build` | BOARD20_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `c06ba4ba9b2c`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 51 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 ExitInfo 实采、64 MiB/15 天裁剪、FileProvider OEM fallback、Doze/LMK 事件存活、native-crash C++ 回放、跨进程 W3C 传播、统一 writer 门禁、四表串联、CI 常驻字段门禁均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` KK 段记录本轮残留；`evals/observability-acceptance.md` 为验收正文；`docs/research/diagnostics-observability-2026-12-full-recheck.md` 为仓库内调研精简版。板块 21–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 21。

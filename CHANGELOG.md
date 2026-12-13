@@ -3,6 +3,23 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 20 · diagnostics and observability full rewalk 2026-12-13)
+
+- **首次为板块 20 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board20-1` 29 项契约（21 PROVIDED / 2 PARTIAL / 6 ABSENT）、51 条派生门禁（50 继承 + 1 `shared_crash_redaction_rules`）、4 个 shipped 对象、`docs/observability.md` 与 77 例 Guard/Wiring 测试（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；8.580 是按既有契约逐维复算的盘点分。
+- **边界逐字遵守**：不引入 receiver / uploader / exporter / 云端 APM / 新依赖，不新增 Compose 页面、不定义配置键、不打离线诊断包、不改 `app/build.gradle.kts` / Manifest / shipped 契约与常量、不改板块 19/21 接线，**未删除任何文件**。新增的只有纯 JVM 判定/举证层与可失败测试。
+- **如实未达标，双口径并列不擅自统一**：盘点情景 8.580 原始 / 8.58 可声明（`CAP_NO_EVIDENCE` 未触发，仅高于 `SHORTBOARD_MIN=8.5` 0.08）；闭环情景按板块 8–19 同规则补齐 11 维举证件后原始 **9.702**，但 `MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE=8.9` 触发，**对外可声明 8.90 < 9.0**，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第八个**同类板块，登记 `EXCEPTIONS.md` KK 段。硬顶来自 D8（8 权重，跨进程 trace 反查无模型）、D9（6 权重，无 SLO 分母）、D11（8 权重，文档真值 5.6）与 D2 平台硬顶（10 权重，永久 −0.5）；**非主体缺陷**：D2/D3/D5/D6/D7/D10 共 60 权重盘点 9.500 / 全证据 9.917。与板 19 的差别：板 20 盘点就贴短板线、闭环才触发封顶，双视图成因从「封顶触发与否」变成「短板线是否守住」。归一化对照 9.811 标 `renormalised_not_claimed=true`、有设备推演 9.622 未实测不采信、能力达成率 0.759（22/29）、保守折算 7.032；D11 与 D9 合计占增量 57%。
+- **独立深度调研**：W3C Trace Context、OpenTelemetry 三支柱与 OTLP、SLO/SLI/error budget、Android `ApplicationExitInfo` / `READ_LOGS` / DropBox 平台边界、崩溃脱敏工程（PII/token/keystore/URL/OAuth 语料与 mutation score）、本地可观测性 vs 云端 APM、字段完整率门禁、保留与轮转、反面案例与失败模式，A/A-/B/C 分级引用；结构判断为「不做大拆，把已有观测面的可举证性补齐」，C 级转述与厂商自报数字不进评分基线。
+- **契约实测属实、3 处漂移并列记录**：`Gap` 枚举 29 项与 `GAPS` 29 行同名同序、21/2/6、`requiredGates()` 51 条唯一、`board20-1` 四处一致；`ExitInfoCollector` 写盘为 `redactUnbounded` 走同一 11 规则属实。3 处审计常量漂移（`OBSERVABILITY_OBJECT_COUNT=11` 对 18、`OBSERVABILITY_TEST_COUNT=12` 对 25 个测试文件、`LOG_TEST_COUNT=3` 实为文件数/15 例）按板块 17/18/19 惯例**不改写 shipped 契约**；`docs/observability.md` 行数双基线（HEAD 181 / 本地 229）显式建模。
+- **P0 落地**：`EvidenceFieldGate`（4 事件类型 / 29 必需字段 / 1,000 次删字段 fuzz 零漏判 / `field_completeness=1.0`）、`RedactionMutationCorpus`（33 语料 / 11 规则 / 4 入口模型 / 46 断言 / 0 泄漏 / mutation kills 11、score 1.0；敏感样本由片段拼接，源码不留 credential 形状字面）、`TraceReverseIndex` + `AuditRotationLinker`（4,096 受界索引、1,000 行反查全命中、溢出精确 `drop_count`、2 MiB 轮转 4 段连续与断链 mutation 变红）、`DiagnosticsDocsTruth`（3 必需产物、双基线行数、`shipped_contract_rewritten=false`）。
+- **P1 落地**：`MetricRegistryLite`（64 标签上限 / 64 bucket 直方图 / p50-p95-p99 / 10,000 标签溢出精确 drop，`exporter_present=false`）、`SloDenominatorModel`（配对去重、孤儿 finished 不计分母、3 窗口、SLO 0.99 时 10,000 事件 100 bad → 预算消耗 100%，向板 19 暴露 `board19_event_emitted`，`window_measured=false`）。二者均为 `model_only=true`，不接 OTLP 接收端、不宣称真实窗口数据。
+- **第十六次「零关联字段」**：`DiagnosticsAuditBridge` **委托**板块 19→18→17→16→15→14→13→12→11→10→6，不造平行桥；9 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红。所有 NDJSON 均 `security_boundary:false`，不落路径原文、credential、样本、hash 或用户内容。
+- **三态探针与评分可机算**：`DiagnosticsCapabilityProbe`（25 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络/子进程/token 读取/导出 + enabled 对照）；`DiagnosticsScorecard` 复用板块 5 常量，11 维权重 100 / 工程 9 维 / D8+D9 设备基线维，双视图、主体分与 `cap_reasons` 一行输出。
+- **主循环接线**：`ChatViewModel` 在板块 20 shipped 七行之后、板块 21 `ConfigurationSurfaceContract.line(...)` 之前输出十行新证据；不改既有行与注释。`docs/observability.md` 保持 294 行不变——既有 `DiagnosticsSurfaceWiringTest` 锁定该文件行数，本轮不追加任何文字，board 20 闭环说明落在 `docs/research/` 与 `evals/`，`*_AT_HEAD` 历史快照只登记不改写（板块 15 计数类教训的应用）。
+- **结构判断与边界**：落盘/聚合/看板归 20；19 发布 SLO 分母由 `board19_event_emitted` 供数；配置源与配置键归 21；离线诊断包与分享导出归 23；看板 UI 归 14/23；补漏归 24；去 AI 味归收尾 A；Release 诊断开关归收尾 C。统一 writer 门禁、四表串联、legacy 合成父、常量双基线化、门禁状态映射、真机/平台侧 P2 全部**未做、不虚报**。
+- **测试**：新增 51 例（决策层 23 / 可观测性与评分 21 / 源码接线锁定 7），含 1,000 次字段 fuzz、33 语料 mutation、1,000 行 trace 反查、800 行轮转链、10,000 标签溢出、20,000 事件分母与 1 万 tick 零副作用。
+- **闭环**：新建 `docs/research/diagnostics-observability-2026-12-full-recheck.md`、`evals/observability-acceptance.md`；`DELIVERY.md` 增板块 20 首次闭环六步简报、`EXCEPTIONS.md` 增 KK 段。
+- **验证**：`49053913580` 全绿（修正轮 3 收口）； 本地静态门禁与 21 个文件括号词法 0、全部 main kt 禁用标识符 0、CSV 13 列与 11 维贡献及 8 个评分视图本地等价复算一致。真机 ExitInfo 实采、64 MiB/15 天裁剪、native-crash C++ 回放与上述未实施项均不写通过。
+
 ## Unreleased (board 19 · update and distribution full rewalk 2026-12-13)
 
 - **首次为板块 19 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board19-1` 28 项契约（20 PROVIDED / 2 PARTIAL / 6 ABSENT）、50 条派生门禁、4 个 shipped 对象、`docs/distribution.md` 与 81 个 `@Test`（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；8.356 是按既有契约逐维复算的盘点分。

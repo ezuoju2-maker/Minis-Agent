@@ -677,3 +677,31 @@
 | 相邻板块边界 | 只写 18 / 20 / 21 / 23 / 24 / 收尾 C 的接线关系 | `versionCode`/`versionName` 归 gradle 与 About、禁用面不做配置开关归 21、Release 资产与签名校验归收尾 C、落盘聚合归 20、补漏归 24；19 清残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单 | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 19 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖（含 WorkManager / play-core / firebase），未实现任何更新检查、下载、安装、版本分发、上架或市场元数据。**
+
+
+## KK. 板块 20 · 诊断与可观测性全量重走（2026-12-13 首次闭环新增）
+
+板块 20 此前有 `board20-1` 29 项契约、4 个 shipped 对象、`docs/observability.md` 与 77 例 Guard/Wiring 测试，但无评分器、无 evals 验收、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**边界：不引入 receiver/uploader/exporter/云端 APM/新依赖，不新增 Compose 页面、不定义配置键、不打离线诊断包、不改 shipped 契约与常量，未删除任何文件。**
+
+| 口径 | 数值 | 结论 |
+|---|---:|---|
+| 盘点情景（调研第一步） | 8.580 原始 / 8.58 可声明 | `CAP_NO_EVIDENCE=8.9` 未触发，仅高于 `SHORTBOARD_MIN=8.5` 0.08 |
+| 闭环情景（板块 8–19 同规则） | 9.702 原始 / **8.90 可声明** | `CAP_NO_EVIDENCE` 已触发，**< 9.0 未达标** |
+
+**双口径并列、不擅自统一**；对外可声明分以 **8.90** 为准，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第八个**连可声明上限不足 9.0 的板块（13–19 之后），按「无法举证不算达标」登记。**不存在虚构的「旧 8.xx 分」**；8.580 是按既有契约逐维复算的盘点分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器、双情景与全视图复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **可声明 8.90 < 9.0**：D8（8 权重）跨进程 trace 反查无模型、D9（6 权重）无 SLO 分母、D11（8 权重）文档真值 5.6、D2（10 权重）平台硬顶 9.5；`MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发（9.702 > 8.9）；归一化对照 9.811 标 `renormalised_not_claimed=true`；有设备推演 9.622 未实测不采信；`SHORTBOARD:8.0` 低于 8.5 | 用户「无法举证不算达标」；**与板 19 差别**：板 20 盘点就贴 8.5 短板线、闭环才触发封顶，短板在 D11/D9 而非清理面；主体 60 权重盘点 9.500 / 全证据 9.917 |
+| 契约与脱敏真值 | 29/29 同名同序、21/2/6、51 条门禁唯一、`board20-1` 四处一致；`ExitInfoCollector` 的 `redactUnbounded` 共享 11 规则属实 | 3 处审计常量漂移（`OBSERVABILITY_OBJECT_COUNT=11` 对 18、`OBSERVABILITY_TEST_COUNT=12` 对 25 个测试文件、`LOG_TEST_COUNT=3` 实为文件数/15 例）按惯例并列记录、**不改写 shipped 契约**；`docs/observability.md` 行数双基线（HEAD 181 / 本地 229）显式建模 | 计数类结论按 `GapFact(` 切段复算，非推测 |
+| P0 字段完整率 | `EvidenceFieldGate` 4 事件类型 / 29 必需字段 / 7 敏感键 / 1,000 次删字段 fuzz 零漏判 / `field_completeness=1.0` | 类不读文件系统、不接 CI；既有 diagnostics 证据行尚未收口到唯一门禁入口 | `line_in_audit=false`、`no_uploader=true` |
+| P0 脱敏 mutation | `RedactionMutationCorpus` 33 语料 / 11 规则 / 4 入口模型 / 46 断言 / 0 泄漏 / mutation kills 11、score 1.0；样本由片段拼接，源码不留 credential 形状字面 | `model_only=true`、`production_redactor_modified=false`；四 redactor 表独立、native-crash 由 C++ 直写绕过 Kotlin redactor 仍属实 | 不虚报「修好了生产脱敏」；统一 writer 门禁与 C++ 白名单化归 P1-3/P2-2 |
+| P0 trace 反查与轮转 | `TraceReverseIndex` 4,096 受界索引、1,000 行反查全命中、溢出精确 `drop_count`、删行出 `seq-gap`；`AuditRotationLinker` 2 MiB 轮转 4 段连续、断链 mutation 变红 | 均为纯 JVM 模型，不改 `AuditChain` / 落盘 writer；跨进程 W3C 传播（sandbox guest `TRACEPARENT`、MCP `meta.trace`）需评审后实施 | `HARD_NO_MODEL`；`model_only=true` |
+| P0 文档真值 | `DiagnosticsDocsTruth` 3 必需产物、双基线行数、`shipped_contract_rewritten=false`；本轮产出研究文档、acceptance 与 CHANGELOG 条目 | `shipped()` 保持调研第一步快照（3 项缺失），文档补齐后由 `readyModel()` 表达可达成态，**不擅自改写 shipped 判定**，故评分器 `cap_reasons` 仍含 `DOC_ARTIFACTS_MISSING`；D11 上限 10.0 是「可达成」，非已宣称通过 | 与板块 17/18 常量漂移惯例一致 |
+| P1 指标与分母 | `MetricRegistryLite` 64 标签/64 bucket/p50-p95-p99/10,000 标签溢出精确 drop；`SloDenominatorModel` 配对去重、孤儿不计、3 窗口、预算消耗 100%、向板 19 暴露 `board19_event_emitted` | `exporter_present=false`、`otlp_receiver_present=false`、`window_measured=false`、`model_only=true`；真实长任务事件窗口需真机 | `HARD_NO_METRIC`，不是 20 自己能补完的 |
+| 第十六次「零关联字段」 | `DiagnosticsAuditBridge` 委托板块 19→18→…→6，不造平行桥；9 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 | 既有 diagnostics 证据行尚未收口到唯一桥接入口；`wide 29 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘 | 沿用前序板块桥接例外 |
+| 三态探针与默认关闭 | 25 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络/子进程/token 读取/导出 + enabled 对照 | 无真机 ExitInfo 实采、64 MiB/15 天裁剪、FileProvider OEM fallback、Doze/LMK 事件存活、native-crash C++ 回放、设备指纹、`MEASURED@DEVICE=0`；未在本地实跑 Gradle（77 例既有 `@Test` 只确认源码与实现同构） | `NO_DEVICE_EVIDENCE`；上调必须有 `MEASURED/DEVICE` 证据 |
+| 调研建议未采纳项 | 全部列入「未做、不虚报」边界，不留空壳接口 | P1-3 统一 writer 门禁、P1-4 四表串联、P1-5 legacy 合成父、P2 真机/平台侧、P3-1 常量双基线化、P3-2 门禁状态映射、P3-3 看板 UI、P3-4 摘要引用、Release 诊断开关 | 归各自板块与收尾步骤，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 19 / 21 / 23 / 24 / 收尾 A / C 的接线关系 | 落盘聚合归 20、`board19_event_emitted` 供 19 分母；配置键归 21、离线包归 23、看板 UI 归 14/23、补漏归 24、措辞归收尾 A、Release 诊断产物归收尾 C | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 20 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、上传端、receiver 或 exporter，未删除任何文件。**
