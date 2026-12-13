@@ -2832,3 +2832,104 @@ P0 四项、P1 两项、第十六次零关联字段、三态探针与评分的�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 51 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 ExitInfo 实采、64 MiB/15 天裁剪、FileProvider OEM fallback、Doze/LMK 事件存活、native-crash C++ 回放、跨进程 W3C 传播、统一 writer 门禁、四表串联、CI 常驻字段门禁均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` KK 段记录本轮残留；`evals/observability-acceptance.md` 为验收正文；`docs/research/diagnostics-observability-2026-12-full-recheck.md` 为仓库内调研精简版。板块 21–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 21。
+
+
+## 板块 21 · 配置系统（全量重走，2026-12-13；首次闭环）
+
+板块 20 闭环后 `main` 为 `313af68e036e`（最终回填修订，build `49055998497` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board21-1` 30 项契约、4 个 shipped 对象、`docs/config.md` 166 行与 `ConfigurationSurfaceWiringTest`，但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 21，未改板块 22–24 代码。完整调研报告见交付物与 `docs/research/config-system-2026-12-full-recheck.md`，验收正文见 `evals/config-acceptance.md`。
+
+**用户重点关注「配置能力要足够好，能支撑大型任务乃至超大型任务稳定完成」作为主线贯穿六步**；边界逐字遵守：不引入 receiver / uploader / exporter / 云端配置 SDK / 新依赖 / Compose 配置页，不新增未翻译显示 key，落盘/聚合/看板归 20，19 清残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单。本轮**未删除任何文件**。
+
+### 1. 深度调研要点
+
+独立调研 Android `SharedPreferences`/`apply`/`commit`、DataStore 事务与迁移、`EncryptedSharedPreferences` 弃用路、`AtomicFile`/fsync、`allowBackup`/`dataExtractionRules`、Doze/LMK 下配置存活、12-factor 与 CLI 优先级链、LangGraph checkpointer 的 `recursion_limit`、Agent 长任务预算与检查点、epoch/version pin、配置漂移/迁移/回滚、密钥脱敏 allow/deny 启发式、反面案例与失败模式，A/A-/B/C 分级引用清单与十章正文见交付报告。
+
+**结构判断：不做大拆，补齐运行期一致性与预算的表达层。** `board21-1` 30 项契约、四对象、`docs/config.md` 与 `ConfigurationSurfaceWiringTest` 已构成静态配置面主体；真实缺口集中在 D5（原子写）、D8（大型预算）、D9（热更一致性）、D7（完整性/回滚）、D4（优先级链）五块，均不属「上传/云端能力缺失」，本板块不新增任何 receiver/uploader。
+
+**所有权已写死**：配置真源、优先级链、完整性/回滚与大型任务预算的判定与举证归 21；NDJSON 落盘/聚合/轮转、trace/span 关联与 SLO 分母归 20（`DiagnosticsAuditBridge` 委托链，`SloDenominatorModel.board19_event_emitted` 是供数计数）；资源覆盖与 locale-config 归 22；配置导出与备份迁移归 23；补漏与新增板块编号归 24；去 AI 味与措辞统一归收尾 A；Release 配置基线归收尾 C。config_audit 业务表归 21，但链化落库与 SQLite 迁移由 20 协同评审。
+
+**盘点逐文件命中清单（可复算）**：关键词大小写不敏感，覆盖 config 33 文件、SharedPreferences 74 文件逐域归属、17 个 config 测试文件 / 202 个 `@Test`、`app/src/main/assets/` 抽样、`scripts/`、`.github/workflows/`、`app/build.gradle.kts`、`AndroidManifest.xml`、`docs/` 与 `evals/`、`CHANGELOG.md`；排除 build/.gradle/.git，白名单为既有契约与历史叙述。**确属残留无引用 0 条，删除登记 0 条；禁用标识符全 main kt 零命中**。`docs/config.md` 166 行与常量一致且被 WiringTest 锁定，`evals/` 无 config-acceptance、CHANGELOG 无 board21 独立条目（均属「需补」而非「需删」）。`CONFIG_TEST_FILES=14` 对实测 17 个测试文件属审计常量漂移，按板块 17–20 惯例**并列记录、不改写 shipped 契约**。
+
+### 2. 独立复核纠错（不沿用调研初稿）
+
+调研第一步给出两处计数/算术结论，第二步逐项复算后**不成立**，本轮如实纠正、不据此改 shipped 契约：
+
+1. **「`Gap` 枚举 30 项、`GAPS` 只有 29 行，缺 `ACCUMULATED_BOARD20_CONTRACT`；`counts()` 实返 21/2/6；`WiringTest` 两条断言必红」为误判**。初稿用逐行正则解析多行多条目的枚举块造成漏计；按 `GapFact(` 切段并用跨行正则双向校验：`Gap` 枚举 30 项、`GAPS` 30 行**同名同序**、`counts()` = 22/2/6、`requiredGates()` 52 条唯一、四文件 `POLICY_VERSION` 全为 `board21-1`，`ConfigurationSurfaceWiringTest` 第 20/24/32/142 行断言与 `build 49055998497` 全绿一致。`Board21FullRewalkWiringTest` 新增一条锁定该真值，并遍历 `BY_GAP.getValue()` 证明不抛。**P0-1「补 GAPS 行」因此不实施**；D10 的 4.2 分维持不抬高，扣分依据更正为「`CONFIG_TEST_FILES` 审计常量漂移 + 门禁缺 mutation 变红举证」。
+2. **「归一化对照视图 10.000」为误算**。剔除 D5（10 权重）+ D9（8 权重）后 82 权重的实际上限加权 = (936.6 − 84 − 68.8)/82 = **9.559**，并非 10.000（初稿把其余 9 维上限都当成 10）。评分器与 CSV 复算一致，验收以 9.559 为准，仍标 `renormalised_not_claimed=true`。
+
+这是板块 15「计数类断言必须逐项复核实测」与板块 16「CSV 表头语义与数据列一致」教训的直接应用：调研第一步可给出候选结论，第二步必须独立复核后才进入改动清单。**契约实测属实**：30/30 同名同序、22/2/6、52 条门禁唯一、`board21-1` 四处一致；四审计 writer 共享 `ConfigBridge.auditSafe` → `ConfigValue.redactingSecrets()` 属实；板块 21 段 7 行（1+2+2+2）与相邻段边界完好。**用户主线是真正短板**：config 包 11 处 `edit().apply()`、原子写原语 0；`SubAgentBudgetPolicy`（60，8–200 turns）、`LoopErrorPolicy`（3 次重试，500→2000ms）、`AgentJobRegistry`（并发 3，上限 32）、`CheckpointLedger`（512 阶段）全是编译期常量、与 `ConfigRegistry` 零交叉引用；无 epoch/version pin、无 schema 版本与 checksum，config_audit 有 6 个可变面且无哈希链。
+
+### 3. 现状清单与改动清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `ConfigurationSurfaceContract`（`board21-1`）30 项 = 22 / 2 / 6，`requiredGates()` 52 条派生；`CONFIG_TEST_FILES=14` 为历史快照、已漂移至 17 |
+| shipped 对象 | `ConfigAuditRedactionGuard`（4 writer / 5 evidence exits / 5 键）、`ConfigSourcePrecedenceGuard`（5 源、优先级隐式）、`ConfigIntegrityGuard`（13 列审计、补偿式单字段 revert）、契约 `line()` |
+| 真接线 | `ConfigBridge.auditSafe/auditNewOf/auditOldOf` 共享脱敏边界；`docs/config.md` 166 行由 WiringTest 锁定；板块 21 段 7 条 `AppLogger.info`，位于板块 20 十行之后 / 板块 22 之前 |
+| 平台边界 | `allowBackup=false` + 双备份规则 + Keystore 降级不落明文；`EncryptedSharedPreferences` 弃用路与 targetSdk 36 兼容需真机 |
+
+| 文件 | 内容 |
+|---|---|
+| `config/contract/ConfigContractScorecard.kt`（新增，纯 JVM） | P0：11 维权重 100 / 工程 9 维 / D5+D8 设备基线维，复现 5.822 / 9.366 / 8.90 / 5.382，双视图、主体 9.776、归一化 9.559 与 `cap_reasons` 一行输出 |
+| `config/contract/TaskBudgetPolicy.kt`（新增，纯 JVM） | 用户主线：三档 SMALL/LARGE/XLARGE、7 字段、复用 `SubAgentBudgetPolicy` 8–200 与 `AgentJobRegistry` 1–32 夹取、越界 fail-closed、200 次 pin 热更忽略、未 pin 回落 100 次 |
+| `config/contract/ConfigSourcePrecedenceTable.kt`（新增，纯 JVM） | 五级公开优先级（CLI_WRITE 50 > ENV_VAR_REFERENCE 40 > ROOM_DB 30 > SHARED_PREFS 20 > BUILTIN_DEFAULT 10）、1,000 例回放证明用户覆盖不被默认值吞、轨迹不含值、未知路径 fail-closed、登记第 6 隐式源**只登记不接管** |
+| `config/contract/ConfigEpochStore.kt`（新增，纯 JVM） | 不可变快照、两次 publish 仍在途读原 epoch、retire 在途拒、5×2 恢复真值表全覆盖、混合源重载拒 |
+| `config/contract/ConfigDriftVerifier.kt`（新增，纯 JVM） | SHA-256 三层漂移（结构/值/策略版本）、4 步迁移链含 1 不可逆步、断链拒绝、64 条回滚批次幂等重放 |
+| `config/contract/SecretKeyClassifier.kt`（新增，纯 JVM） | 不改 shipped 5 键语义，9 个新键名全遮、8 个正常字段（`host`/`model`/`name` 等）零误删、5 条启发式 mutation 全杀、`ciGate` 可失败；呼应板块 4 精准化判断 |
+| `config/contract/ConfigIntegrityVerifier.kt`（新增，纯 JVM） | 5 类链破坏（值篡改/删行/重排/prev_hash 篡改/空链）全部变红，纯算法 |
+| `config/contract/ConfigWriteDurabilityPolicy.kt`（新增，纯 JVM） | 11 写入口判定表、1,000 次 ack 回放、审计行 1,024 字符 / 512 行有界、同 key 合并窗口 8；`file_rotation_owned_by_board20=true` |
+| `config/contract/ConfigDocsTruth.kt`（新增，纯 JVM） | 3 必需产物、166 行双基线、`shipped_contract_rewritten=false`、`observability_lock_untouched=true` |
+| `config/contract/ConfigAuditBridge.kt`（新增，纯 JVM） | **第十七次零关联字段**：委托 `DiagnosticsAuditBridge`（→19→…→6），`bridge_depth=17`、`parallel_bridge_created=false`；10 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 |
+| `config/contract/ConfigCapabilityProbe.kt`（新增，纯 JVM） | 25 项三态事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零导出 + enabled 对照 |
+| `ui/chat/ChatViewModel.kt` | 板块 21 shipped 七行之后、板块 22 `I18nSurfaceContract.line(...)` 之前输出**十一行新证据**，既有行与注释未改 |
+| 3 个测试文件（新增 **54 例**） | 决策层 26、桥接探针与评分 21、源码接线锁定 7 |
+| 文档 | 新增 `evals/config-acceptance.md`、`docs/research/config-system-2026-12-full-recheck.md`；`DELIVERY.md` / `EXCEPTIONS.md` / `CHANGELOG.md` 追加板块 21 条目 |
+
+**未改**：既有 30 行契约、4 个 shipped 对象、`app/build.gradle.kts`、`AndroidManifest.xml`、`docs/config.md`（**保持 166 行不变**，WiringTest 锁定行数）、`docs/observability.md`（294 行）、`board21-1` 版本串、任何 shipped 常量、CHANGELOG 历史叙述、板块 6–20 与板块 22 全部接线；**未引入任何新依赖或上传端；未删除任何文件**。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/config-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 4 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| 盘点情景（调研第一步） | **5.822 原始 / 5.82 可声明** | 只有契约与 shipped 对象；`CAP_NO_EVIDENCE` **未触发**，**远低于 `SHORTBOARD_MIN=8.5` 共 2.678** |
+| **闭环主口径：含全部 11 维严格加权（原始）** | **9.366** | 11 维全有可复跑举证件，不归一化；**非可声明分** |
+| **证据纪律封顶后可声明分** | **8.90** | **< 9.0，未达标**；`MEASURED@DEVICE=0`，`CAP_NO_EVIDENCE=8.9` **已触发** |
+| 主体分（D1/D2/D3/D6，42 权重） | 9.776 | 近满分的静态配置面 |
+| 全维最低分 | 1.5（现状）/ 8.4（全证据） | D9 热更一致性 / D5+D8 |
+| 工程维最低分 | 8.6 | D9 |
+| **辅口径：证据纪律** | **8.90** | `strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.559 | /82 口径（剔除 D5+D9），`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.767 | 23.0 / 30 |
+| 保守折算 | 5.382 | 压力参照，不作对外分 |
+| 有设备基线推演 | 9.366 | **未实测、不采信**；设备只解锁验证不解锁能力 |
+
+**双口径并列、不擅自统一**：调研第一步的「5.822 / 5.82」是盘点情景；闭环后按板块 8–20 同规则补齐 11 维可复跑举证件，原始分升到 9.366，但 `MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发，对外可声明分固定 8.90。故 `claim_9_pass=false`、`strict_claim_9_pass=false`（评分器显式加一条：cap 触发后以可声明分裁决），这是**第九个**连可声明上限不足 9.0 的板块，登记 `EXCEPTIONS.md` LL 段，不四舍五入、不换口径报达标。硬顶来自 D5（10 权重，跨进程 `apply()` 丢写窗口需 kill -9 回放）与 D8（10 权重，分级预算真实收益需小时级任务数据），另有 D2 的 9.3 是 0.7 永久不可达的平台硬顶。**第三种双视图成因**：板块 19 是「盘点 8.356 未触封顶、闭环 9.692 触封顶」，板块 20 是「盘点 8.580 贴短板线、闭环 9.702 触封顶」，两者都是「已建能力的证据补齐问题」；板块 21 是「盘点 5.822 远低于短板线、闭环 9.366 触封顶」，属「能力表达层尚未建、但建的成本可控」，且是唯一盘点分低于 6 的板块。低分是真实状态，不通过归一化剔除 D5/D9 掩盖。`ConfigContractScorecard.line()` 同时输出双视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true` 的推演视图 9.366，封顶 8.9 与 `SHORTBOARD:8.4` 仍让严格视图保持 false。
+
+### 5. 调研清单逐条结论
+
+P0 两项、P1 五项、P2 三项、三态探针与文档真值的「本轮落地 / 未做不虚报」逐条对照见 `evals/config-acceptance.md` 第 5 节。**与调研建议的取舍如实登记**：P0-1 补 GAPS 行（误判，不实施）、P0-2 常量双基线化、P3 `ConfigInjectionCorpus/Eval`、`scripts/verify_board21_config.py`、SQLite 落链与 `onUpgrade()` 迁移、`commit()`/DataStore 切换、主循环预算调用点接线、真机/平台侧 P2 **均未实现**；其中看板 UI 归 14/23、离线包归 23、配置基线进 Release 归收尾 C。`ConfigDocsTruth.shipped()` 保持调研第一步快照，`readyModel()` 只表达可达成态，**不擅自改写 shipped 判定**（与板块 20 `DiagnosticsDocsTruth` 惯例一致），故评分器 `cap_reasons` 仍含 `DOC_ARTIFACTS_MISSING`，D11 上限 10.0 是「可达成」而非已宣称通过。调研初稿与逐维复算已对齐（保守 5.382、设备 9.366、13 列 CSV、42 权重主体、归一化 9.559 纠错），CSV 不留草稿数字。共同边界：决策层为纯 JVM 举证，**不新增任何上传或云端配置能力**；所有 NDJSON 均 `security_boundary:false`，不落路径原文、credential、样本、hash 或用户内容。
+
+### 6. 与相邻板块的边界
+
+板块 20：21 的每条 NDJSON 经 `DiagnosticsAuditBridge` 补零关联字段后进入 20 的落盘/轮转/`AuditRotationLinker`，21 不写文件、不建 Room 表、不算 SLO 分母；`SloDenominatorModel.board19_event_emitted` 是供数计数，21 的「有界审计行」是被计数的事件之一，二者不是同一分母。板块 19：不碰禁用词表、`board18-1` 白名单与 backup/distribution 契约文件。板块 22：消费 `ConfigReadableStrings` 的 key，21 不新增未翻译显示 key。板块 23：导出配置前须过 `ConfigAuditRedactionGuard` / `SecretKeyClassifier`，23 不自建第二套脱敏规则。板块 24：不接手补漏与新增板块事项。收尾 A：只交事实清单与缺文档清单，措辞由 A 统一。收尾 C：Release 是否携带 `CONFIG_SCHEMA_VERSION` / 基线指纹作为 `buildConfigField` 由 C 决定，21 只提供指纹算法与真值，不碰 gradle。主循环板块 20 十行 → 板块 21 shipped 七行 → 十一行新证据 → 板块 22 契约行，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 22 个板块 21 新增 / 既有 Kotlin 文件未闭合括号 0；**全部 main kt 禁用标识符 0 命中** |
+| 本地等价复算 | CSV 13 列固定表头、11 维贡献逐行 `权重 × 维分 / 100` 复算一致（9.366/5.822/5.382/9.366）；评分双视图、主体 9.776、归一化 9.559、达成率 23/30；1,000 例优先级回放、200 次 pin 忽略、5×2 epoch 真值表、4 步迁移链、22 例密钥语料、200 行审计链五类破坏、1,000 次 ack 与审计预算、1 万 tick 零副作用均与实现同语义 |
+| 代码提交 `build` | `49058997844` 全绿（代码提交 `f3dd455e034a` 一次通过，无修正轮） |
+| 文档提交 `build` | BOARD21_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `313af68e036e`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 54 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 kill -9 / LMK / Doze 唤醒后配置重载、Keystore 失效路径、小时级 epoch 稳定性、`apply()` 丢写窗口实测、SQLite 迁移、调用点切换与既有 config 证据行收口均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` LL 段记录本轮残留；`evals/config-acceptance.md` 为验收正文；`docs/research/config-system-2026-12-full-recheck.md` 为仓库内调研精简版。板块 22–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 22。

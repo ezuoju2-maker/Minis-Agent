@@ -3,6 +3,22 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 21 · configuration system full rewalk 2026-12-13)
+
+- **首次为板块 21 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board21-1` 30 项契约（22 PROVIDED / 2 PARTIAL / 6 ABSENT）、52 条派生门禁、4 个 shipped 对象、`docs/config.md` 166 行与 `ConfigurationSurfaceWiringTest`（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；5.822 是按既有契约逐维复算的盘点分。
+- **用户主线「配置能力要足够好，能支撑大型任务乃至超大型任务稳定完成」落到真实模型**：三档 SMALL/LARGE/XLARGE 分级预算（7 字段、硬上限不可被覆盖突破）、`EpochPin`（pin 后热更不改在途值）、不可变配置快照与 5×2 恢复真值表、五级优先级链、三层漂移与有序迁移/回滚、11 个写入口的持久化判定。这些机制此前是编译期常量、与 `ConfigRegistry` 零交叉引用。
+- **独立复核纠正调研初稿两处错误，不沿用误判**：① 初稿称「`Gap` 枚举 30 项而 `GAPS` 只有 29 行、缺 `ACCUMULATED_BOARD20_CONTRACT`、`counts()` 实返 21/2/6、WiringTest 必红」，实为逐行正则漏计多行多条目枚举；按 `GapFact(` 切段 + 跨行正则双向校验证实 **30/30 同名同序、22/2/6、52 条门禁唯一、`board21-1` 四处一致**，与 `build 49055998497` 全绿一致，故 P0-1「补 GAPS 行」不实施、未改写 shipped 契约，D10 扣分依据更正为审计常量漂移与门禁缺 mutation 举证。② 初稿「归一化对照视图 10.000」为误算，剔除 D5+D9 后 82 权重真实上限 **9.559**。
+- **如实未达标，双口径并列不擅自统一**：盘点情景 5.822 原始 / 5.82 可声明（`CAP_NO_EVIDENCE` 未触发，**首次远低于 `SHORTBOARD_MIN=8.5` 共 2.678**）；闭环情景按板块 8–20 同规则补齐 11 维举证件后原始 **9.366**，但 `MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE=8.9` 触发，**对外可声明 8.90 < 9.0**，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第九个**同类板块，登记 `EXCEPTIONS.md` LL 段，且是**第三种双视图成因**：19/20 是「已建能力的证据补齐」，21 是「能力表达层尚未建、但建的成本可控」，唯一盘点分低于 6 的板块；不靠归一化掩盖。硬顶来自 D5（10 权重，`apply()` 异步无 fsync）、D8（10 权重，预算不可配置）、D2 平台硬顶（10 权重，9.3 永久不可达 10）；主体 D1/D2/D3/D6 共 42 权重全证据 9.776。归一化对照 9.559 标 `renormalised_not_claimed=true`、有设备推演 9.366 未实测不采信、能力达成率 0.767（23/30）、保守折算 5.382。
+- **独立深度调研**：Android `SharedPreferences`/`apply`/`commit`、DataStore 事务与迁移、`EncryptedSharedPreferences` 弃用路、`AtomicFile`/fsync、`allowBackup`/`dataExtractionRules`、Doze/LMK 下配置存活、12-factor 与 CLI 优先级链、LangGraph checkpointer 的 `recursion_limit`、Agent 长任务预算与检查点、epoch/version pin、配置漂移/迁移/回滚、密钥脱敏的 allow/deny 启发式、反面案例与失败模式，A/A-/B/C 分级引用；结构判断为「不做大拆，补齐运行期一致性与预算的表达层」，C 级转述与厂商自报数字不进评分基线。
+- **P0 落地**：`ConfigContractScorecard`（11 维权重 100、工程 9 维、D5+D8 设备基线维，复现 5.822/9.366/8.90/5.382，双视图、主体分与 `cap_reasons` 一行输出）、`ConfigAuditBridge`（**第十七次零关联字段**，委托 `DiagnosticsAuditBridge` →19→18→…→6、不造平行桥；10 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红）。
+- **P1 落地**：`TaskBudgetPolicy`（三档 7 字段、复用 `SubAgentBudgetPolicy` 8–200 与 `AgentJobRegistry` 1–32 夹取、越界 fail-closed、200 次 pin 热更忽略）、`ConfigSourcePrecedenceTable`（五级公开优先级、1,000 例回放证明用户覆盖不被默认值吞、轨迹不含值、未知路径 fail-closed、登记第 6 隐式源只登记不接管）、`ConfigEpochStore`（不可变快照、retire 在途拒、5×2 真值表）、`ConfigDriftVerifier`（SHA-256 三层漂移、4 步迁移链含 1 不可逆步、64 条回滚批次幂等）、`SecretKeyClassifier`（不改 shipped 5 键语义，9 个新键名全遮、8 个正常字段零误删、5 条启发式 mutation 全杀、ciGate 可失败）。
+- **P2 落地**：`ConfigIntegrityVerifier`（5 类链破坏全部变红，纯算法）、`ConfigWriteDurabilityPolicy`（11 写入口判定表、1,000 次 ack 回放、审计行 1,024 字符 / 512 行有界，文件轮转仍归板块 20）、`ConfigCapabilityProbe`（25 项事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络/子进程/token 读取/导出 + enabled 对照）、`ConfigDocsTruth`（3 必需产物、166 行双基线、`shipped_contract_rewritten=false`、`observability_lock_untouched=true`）。
+- **主循环接线**：`ChatViewModel` 在板块 21 shipped 七行之后、板块 22 `I18nSurfaceContract.line(...)` 之前输出十一行新证据；不改既有行与注释。`docs/config.md`（166 行由 WiringTest 锁定）与 `docs/observability.md`（294 行）**一字未追加**，说明落在 `docs/research/` 与 `evals/`。
+- **边界逐字遵守**：不引入 receiver / uploader / exporter / 云端配置 SDK / 新依赖 / Compose 配置页，不新增未翻译显示 key，不改 `app/build.gradle.kts` / Manifest / shipped 契约与常量 / 板块 20/22 接线，**未删除任何文件**。所有 NDJSON 均 `security_boundary:false`，不落路径原文、credential、样本、hash 或用户内容；调研建议未采纳项（常量双基线化、注入语料评测、只读 CI 脚本、SQLite 落链、调用点切换、真机 P2）如实登记、不写通过。
+- **测试**：新增 54 例（决策层 26 / 桥接探针与评分 21 / 源码接线锁定 7），含 1,000 例优先级回放、200 次 pin 忽略、5×2 epoch 真值表、22 例密钥语料、200 行审计链五类破坏、1,000 次 ack 与审计预算、1 万 tick 零副作用，以及一条锁定「30/30 契约真值、调研初稿缺行结论为误判」的独立复核用例。
+- **闭环**：新建 `docs/research/config-system-2026-12-full-recheck.md`、`evals/config-acceptance.md`；`DELIVERY.md` 增板块 21 首次闭环六步简报、`EXCEPTIONS.md` 增 LL 段。
+- **验证**：`49058997844` 全绿（代码提交一次通过）； 本地静态门禁与 22 个文件括号词法 0、全部 main kt 禁用标识符 0、CSV 13 列与 11 维贡献及 8 个评分视图本地等价复算一致。真机 kill -9 / Doze / LMK / Keystore 失效回放、小时级 epoch 稳定性、SQLite 迁移与上述未实施项均不写通过。
+
 ## Unreleased (board 20 · diagnostics and observability full rewalk 2026-12-13)
 
 - **首次为板块 20 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board20-1` 29 项契约（21 PROVIDED / 2 PARTIAL / 6 ABSENT）、51 条派生门禁（50 继承 + 1 `shared_crash_redaction_rules`）、4 个 shipped 对象、`docs/observability.md` 与 77 例 Guard/Wiring 测试（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；8.580 是按既有契约逐维复算的盘点分。

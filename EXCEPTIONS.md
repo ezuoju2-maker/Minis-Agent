@@ -705,3 +705,29 @@
 | 相邻板块边界 | 只写 19 / 21 / 23 / 24 / 收尾 A / C 的接线关系 | 落盘聚合归 20、`board19_event_emitted` 供 19 分母；配置键归 21、离线包归 23、看板 UI 归 14/23、补漏归 24、措辞归收尾 A、Release 诊断产物归收尾 C | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 20 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、上传端、receiver 或 exporter，未删除任何文件。**
+
+
+## LL. 板块 21 · 配置系统全量重走（2026-12-13 首次闭环新增）
+
+板块 21 此前有 `board21-1` 30 项契约、4 个 shipped 对象、`docs/config.md` 166 行与 `ConfigurationSurfaceWiringTest`，但无评分器、无 evals 验收、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**边界：不引入 receiver/uploader/exporter/云端配置 SDK/新依赖/Compose 配置页，不新增未翻译显示 key，不改 shipped 契约与常量，未删除任何文件。**
+
+| 口径 | 数值 | 结论 |
+|---|---:|---|
+| 盘点情景（调研第一步） | 5.822 原始 / 5.82 可声明 | `CAP_NO_EVIDENCE=8.9` 未触发，**远低于 `SHORTBOARD_MIN=8.5` 共 2.678** |
+| 闭环情景（板块 8–20 同规则） | 9.366 原始 / **8.90 可声明** | `CAP_NO_EVIDENCE` 已触发，**< 9.0 未达标** |
+
+**双口径并列、不擅自统一**；对外可声明分以 **8.90** 为准，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第九个**连可声明上限不足 9.0 的板块（13–20 之后），按「无法举证不算达标」登记。**不存在虚构的「旧 8.xx 分」**；5.822 是按既有契约逐维复算的盘点分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器、双情景与全视图复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **可声明 8.90 < 9.0**：D5（10 权重）`apply()` 异步无 fsync、D8（10 权重）大型预算不可配置、D2（10 权重）平台硬顶 9.3；`MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发（9.366 > 8.9）；归一化对照 9.559 标 `renormalised_not_claimed=true`；有设备推演 9.366 未实测不采信；`SHORTBOARD:8.4` 低于 8.5 | 用户「无法举证不算达标」；**第三种双视图成因**：19/20 是已建能力的证据补齐，21 是能力表达层尚未建、但建的成本可控，唯一盘点分低于 6 的板块；主体 42 权重全证据 9.776 |
+| 调研初稿计数结论 | 独立复核：枚举 30 项、`GAPS` 30 行同名同序、22/2/6、52 条门禁唯一、`board21-1` 四处一致、`BY_GAP` 全枚举可取 | 初稿「GAPS 只有 29 行、缺 `ACCUMULATED_BOARD20_CONTRACT`、WiringTest 必红」为逐行正则漏计多行多条目枚举的**误判**；初稿「归一化视图 10.000」为误算，真实 9.559。P0-1 不实施、未改写 shipped 契约；D10 4.2 分不抬高但扣分依据更正 | 板块 15/16 计数类教训；`Board21FullRewalkWiringTest` 新增锁定用例 |
+| P0 评分器与桥接 | `ConfigContractScorecard` 复现 5.822/9.366/8.90，`cap_reasons` 一行输出；`ConfigAuditBridge` 委托板块 20（→19→…→6）、`bridge_depth=17`、`parallel_bridge_created=false`、10 条新证据行 0 关联字段、1,000 行双向唯一反查、mutation 变红 | 既有 config 证据行尚未收口到唯一桥接入口；`wide 30 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘；**未修改板块 20 的桥** | 沿用前序板块桥接例外 |
+| P1 用户主线（大型任务） | 三档 7 字段预算、越界 fail-closed、200 次 pin 热更忽略、XLARGE 并发不超 `AgentJobRegistry` 32；五级优先级公开表 + 1,000 例回放；不可变快照、5×2 恢复真值表、retire 在途拒 | `model_only=true`、`loop_call_sites_modified=false`；真正把 turns/并发/退避应用到 `LoopErrorPolicy`/`AgentJobRegistry` 的调用点归主循环/板块 1 交接，`prefs_or_room_modified=false`，`write_path_modified=false` | `HARD_NO_MODEL`；小时级任务 epoch 不漂移需真机 |
+| P1 漂移/迁移/回滚与密钥 | SHA-256 三层漂移、4 步迁移链标记 1 不可逆步、64 条回滚批次幂等；9 个新键名全遮、8 个正常字段零误删、5 条启发式 mutation 全杀、ciGate 可失败 | `sqlite_migration_deferred=true`、`shipped_key_semantics_modified=false`、`json_payload_validator_modified=false`（`ConfigSchema.Json.validate()` 仍空实现） | 不虚报「修好了生产脱敏/迁移」 |
+| P2 完整性与持久化 | 5 类链破坏全部变红；11 写入口判定表、1,000 次 ack 回放、审计行 1,024 字符/512 行有界 | `chain_sinks_config=0`、`call_sites_switched=0`、`main_thread_commit_risk=DEFERRED`、`file_rotation_owned_by_board20=true`；`commit()`/DataStore 切换需真机 ANR 评估 | `HARD_NO_DEVICE` |
+| 三态探针与文档真值 | 25 项事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络/子进程/token 读取/导出 + enabled 对照；3 必需产物、166 行双基线、`observability_lock_untouched=true` | 无真机 kill -9 / LMK / Doze 唤醒后重载、Keystore 失效路径、`apply()` 丢写窗口实测、设备指纹、`MEASURED@DEVICE=0`；未在本地实跑 Gradle（202 例既有 `@Test` 只确认源码与实现同构） | `NO_DEVICE_EVIDENCE`；`shipped()` 保持调研快照，`readyModel()` 只表达可达成态，故 `cap_reasons` 仍含 `DOC_ARTIFACTS_MISSING` |
+| 调研建议未采纳项 | 全部列入「未做、不虚报」边界，不留空壳接口 | 常量双基线化、`ConfigInjectionCorpus/Eval`、`scripts/verify_board21_config.py`、SQLite 落链与 `onUpgrade()` 迁移、`commit()`/DataStore 切换、主循环预算调用点接线、真机/平台侧 P2 | 归各自板块与收尾步骤，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 20 / 19 / 22 / 23 / 24 / 收尾 A、C 的接线关系 | 落盘聚合归 20、`board19_event_emitted` 是 20 的供数计数；config_audit 业务表归 21 但链化落库由 20 协同；预算调用点归主循环/板块 1、资源 key 归 22、导出脱敏归 23、补漏归 24、措辞归收尾 A、Release 配置基线归收尾 C | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 21 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、上传端、receiver 或 exporter，未删除任何文件；`docs/config.md` 166 行与 `docs/observability.md` 294 行均未追加文字。**
