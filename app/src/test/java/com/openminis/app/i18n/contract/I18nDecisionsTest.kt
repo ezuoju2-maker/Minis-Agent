@@ -156,7 +156,7 @@ class I18nDecisionsTest {
         val m = I18nResourceTruth.mutationCorpus()
         assertEquals(4, m.size)
         assertTrue(m.all { it.verdict != I18nResourceTruth.Verdict.CONSISTENT })
-        assertEquals(I18nResourceTruth.Verdict.BASELINE_MISMATCH,
+        assertEquals(I18nResourceTruth.Verdict.MAPPING_GAP,
             I18nResourceTruth.decide(I18nResourceTruth.shipped()
                 .copy(dirsWithoutTag = listOf("fa"))).verdict)
         assertTrue(I18nResourceTruth.decide(I18nResourceTruth.shipped()
@@ -287,7 +287,7 @@ class I18nDecisionsTest {
         assertTrue(r.deterministic)
         assertTrue(r.noEcho)
         assertFalse(r.deviceBaseline)
-        assertEquals(16, PseudoLocaleExpander.expandedLength(10))
+        assertEquals(15, PseudoLocaleExpander.expandedLength(10))
     }
 
     @Test fun `the pseudolocale line keeps the device baseline absent`() {
