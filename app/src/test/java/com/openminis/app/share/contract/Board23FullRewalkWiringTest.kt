@@ -169,6 +169,6 @@ class Board23FullRewalkWiringTest {
     }
 
     private fun String.splitLines(): List<String> = split("\n").let {
-        if (last().isEmpty()) it.dropLast(1) else it
+        if (it.last().isEmpty()) it.dropLast(1) else it
     }
 }
