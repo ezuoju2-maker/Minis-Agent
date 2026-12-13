@@ -5374,6 +5374,27 @@ class ChatViewModel(
                     "{\"event\":\"security-definitions\",\"policy_version\":\"board24-1\"," +
                         "\"published\":" + secDefinitions.count() +
                         ",\"security_boundary\":false}")
+                // Board 24 full rewalk: bounded evidence for the gap
+                // inventory, shipped-contract freeze, four new surfaces,
+                // seven added units and the twentieth audit bridge. No root,
+                // no market distribution, no cloud dependency, no wrap-up.
+                AppLogger.info(TAG, com.openminis.app.board24.contract.Board24SurfaceContract.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.Board24Scorecard.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.Board24TruthSnapshot.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.Board24DocsTruth.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.Board24CapabilityProbe.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.Board24AuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.SpeechCapabilityNegotiator.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.DataAssetRetentionPolicy.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.OffloadDegradePolicy.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.DebugSurfaceGate.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.TrustOriginPolicy.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.UrlMarkerPolicy.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.CleanupCandidateLedger.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.ReplayVerifier.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.CacheGovernanceGate.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.OutputCodec.line())
+                AppLogger.info(TAG, com.openminis.app.board24.contract.ResourceBudgetLedger.line())
                 val fallbackProviders = buildFallbackProviders(launchedProvider)
                 try {
                     AppLogger.info(TAG_STREAM, "$label runAgentLoop CALL")
