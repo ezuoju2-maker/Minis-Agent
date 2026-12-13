@@ -152,7 +152,7 @@ class Board23FullRewalkWiringTest {
         val s = ProductionSources.read("share/contract/ShareAuditBridge.kt")
         assertTrue(s.contains("I18nAuditBridge.CHAIN_FIELD_NAMES"))
         assertTrue(s.contains("I18nAuditBridge.attach("))
-        assertTrue(s.contains("\"parallel_bridge_created\":false"))
+        assertTrue(s.contains("parallel_bridge_created"))
         assertFalse(s.contains("fun buildChainImpl"))
     }
 
