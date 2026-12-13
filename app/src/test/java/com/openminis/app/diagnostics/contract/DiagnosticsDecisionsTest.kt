@@ -251,7 +251,7 @@ class DiagnosticsDecisionsTest {
     @Test fun `duplicates and orphan finishes do not enter the denominator`() {
         val base = S.corpus(100, 5).toMutableList()
         base.add(base.first().copy())
-        base.add(S.Event("orphan-000001", 10L, "request_finished", true))
+        base.add(SloDenominatorModel.Event("orphan-000001", 10L, "request_finished", true))
         val r = S.fold(base)
         assertEquals(1, r.duplicates)
         assertEquals(1, r.orphans)
