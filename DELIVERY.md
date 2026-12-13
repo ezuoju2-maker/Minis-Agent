@@ -2933,3 +2933,108 @@ P0 两项、P1 五项、P2 三项、三态探针与文档真值的「本轮落�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 54 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 kill -9 / LMK / Doze 唤醒后配置重载、Keystore 失效路径、小时级 epoch 稳定性、`apply()` 丢写窗口实测、SQLite 迁移、调用点切换与既有 config 证据行收口均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` LL 段记录本轮残留；`evals/config-acceptance.md` 为验收正文；`docs/research/config-system-2026-12-full-recheck.md` 为仓库内调研精简版。板块 22–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 22。
+
+
+## 板块 22 · 国际化（全量重走，2026-12-13；首次闭环）
+
+板块 21 闭环后 `main` 为 `2938fd7e6323`（最终回填修订，build `49061292710` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board22-1` 31 项契约、4 个 shipped 对象、`docs/i18n.md` 252 行与 `verify_i18n_coverage.py` 真解析门禁，但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 22，未改板块 23–24 代码。完整调研报告见交付物与 `docs/research/i18n-2026-12-full-recheck.md`，验收正文见 `evals/i18n-acceptance.md`。
+
+用户未给本板块括号重点，故按「重点关注只是方向、不是范围上限；未点名部分同样必须严格按闭环全流程深度优化完善」处理，全范围深调研。边界逐字遵守：不引入 receiver / uploader / exporter / 云端翻译 SDK / 新依赖 / Compose 文案大改 / 在线翻译服务，不新增未翻译显示 key，落盘/聚合/看板归 20，19 清残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单。本轮**未删除任何文件**。
+
+### 1. 深度调研要点
+
+独立调研 Android 资源限定符与最佳匹配、`localeConfig` 与 API 33 `LocaleManager`、`AppCompatDelegate` 回迁、伪本地化、CLDR 复数与格式化占位符、Unicode bidi 与 RTL、Compose/XML 双轨文案、动态语言切换与配置变更、未翻译 key 回退、跨板块文案所有权、反面案例与失败模式，A/A-/B/C 分级引用清单与十章正文见交付报告。
+
+**结构判断：不做大拆，补齐验证层与运行期一致性的表达层。** `board22-1` 31 项契约、四对象、`docs/i18n.md` 与 `verify_i18n_coverage.py` 已构成资源与配置层主体；真实缺口集中在 D3（真解析双口径）、D6/D7（RTL/伪本地化）、D8（切换一致性）、D10（门禁恒真）五块，均不属「上传/云端能力缺失」，本板块不新增任何 receiver/uploader。
+
+**所有权已写死**：资源真源、localeConfig、覆盖校验、运行时语言切换的判定与举证归 22；NDJSON 落盘/聚合/轮转、trace/span 关联与 SLO 分母归 20；配置 key 与 `ConfigAuditBridge` 归 21；语言行为归 15；Compose 文案渲染归 14；通知文案语言归 17；分享与导出归 23；补漏与新增板块编号归 24；去 AI 味与措辞统一归收尾 A；Release 语言拆分由收尾 C 决定。
+
+**盘点逐文件命中清单（可复算）**：关键词大小写不敏感，覆盖 `i18n/contract/` 17 个对象、`res/values*/strings*.xml`（23 基准分片、22 语言目录）、`res/xml/locales_config.xml`、`AndroidManifest.xml`、`app/build.gradle.kts`、`scripts/verify_i18n_coverage.py`、`docs/i18n.md`（252 行）、`docs/config.md`（166 行）、`docs/observability.md`（294 行）、`evals/`、`CHANGELOG.md`；排除 build/.gradle/.git，白名单为既有契约与历史叙述。**确属残留无引用 0 条，删除登记 0 条；禁用标识符全 main kt 零命中**。`evals/` 无 i18n-acceptance、CHANGELOG 无 board22 全量重走条目（均属「需补」而非「需删」）。7 项审计常量漂移按板块 17–21 惯例**并列记录、不改写 shipped 契约**。
+
+### 2. 独立复核纠错（不沿用调研初稿）
+
+调研第一步给出两处算术结论，第二步逐项复算后**不成立**，本轮如实纠正、不据此改 shipped 契约：
+
+1. **「11 维权重合计 100」与 CSV 不符**：初稿 CSV 的 `weight` 列实测求和 **98**，而表 8 写「合计 100」，加权仍固定除以 100，违反板块 16「CSV 表头语义与数据列必须一致」教训。本轮把缺的 2 权重补给真实短板 **D10（契约真值与门禁防恒真，5→7）**，使权重和 100，并全量重算所有分数。
+2. **「归一化对照视图 9.463」为混合口径**：初稿用 98 权重的分子除以 82 的分母，且未计入 D10 的校准增量。正确口径为剔除 D6（10）+ D7（8）后 82 权重的 `(947.2 − 84 − 67.2)/82 = 9.707`，评分器与校准 CSV 一致，仍标 `renormalised_not_claimed=true`。
+
+**契约复核成立、无板块 21 式缺行误判**：三种切分法（`GapFact(` 切段、跨行正则、枚举体按逗号切分）交叉校验得 `Gap` 枚举 31 项、`GAPS` 31 行**同名同序**、`counts()` = 23/2/6、`requiredGates()` 53 条唯一、四文件 `POLICY_VERSION` 全为 `board22-1`、`BY_GAP.getValue()` 全枚举可取；板块 22 段 7 行与相邻段边界完好。故本轮**不实施**任何「补 GAPS 行」动作，shipped 契约一字未改；`Board22FullRewalkWiringTest` 新增一条锁定该真值。
+
+**读出的真实短板**：`verify_i18n_coverage.py` 真用 `ET.parse` 但 `iter("string")` 丢弃 15 个 `<plurals>`，基线由被检资源自算后与脚本内写死值比对，资源真增 `<plurals>` 也不会变红——门禁在「资源漂移」维度恒真；且只反向查「标签无目录」，不查「目录无标签」，`strings_usage.xml` 仅 2/22 语言目录存在完全不报告。`LocaleWrap.forceLtr()` 在 API 33+ 与旧版一律钉 LTR，`supportsRtl=true` 但 `values-fa`（2,710 条译文）永不右向；`en-XA`/`ar-XB`、AndroidX `setApplicationLocales`、`generateLocaleConfig` 生产零命中。API 33 `LocaleManager` 真相源语义与「`configChanges` 不吞 locale」正确，但无三态一致性模型、无后台 context 来源断言、无进程重启回放；无跨语言占位符一致性校验、无 CLDR 类别完整性。
+
+### 3. 现状清单与改动清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `I18nSurfaceContract`（`board22-1`）31 项 = 23 / 2 / 6，`requiredGates()` 53 条派生；`I18N_DOC_LINES=200` 为历史快照、已漂移至 252 |
+| shipped 对象 | `ResourceCoverageGuard`（2499/2979 双基线）、`LiteralTextGuard`（102/13 字面量）、`LocaleConfigGuard`（23 标签 / 22 目录）、契约 `line()`；`i18n/contract/` 共 17 对象，其余属板块 15 语言行为 |
+| 真接线 | `verify_i18n_coverage.py` 由 `.github/workflows/android.yml` 以 `--strict` 调用、真 `ET.parse`；`docs/i18n.md` 252 行含双基线表与历史快照标注；板块 22 段 7 条 `AppLogger.info`，位于板块 21 十一行之后 / 板块 23 之前 |
+| 平台边界 | Manifest 声明 `localeConfig`、API 33 `LocaleManager` 系统为真相源、`configChanges` 不含 locale、`allowBackup=false` |
+
+| 文件 | 内容 |
+|---|---|
+| `i18n/contract/I18nContractScorecard.kt`（新增，纯 JVM） | P0：11 维权重 100（D10 校准 5→7）/ 工程 9 维 / D6+D7 设备基线维，复现 6.218 / 9.472 / 8.90 / 5.898 / 9.580 / 9.707，双视图、主体 9.710、归一化 9.707 与 `cap_reasons` 一行输出 |
+| `i18n/contract/I18nTruthSnapshot.kt`（新增，纯 JVM） | 13 项常量逐条绑定 `scope`/`collector`，`shipped` 与 `calibrated` 并列，7 项漂移，缺 collector 即红 |
+| `i18n/contract/I18nResourceTruth.kt`（新增，纯 JVM） | 消费解析快照不解析 Android XML；string-only 2499/2979 与 all-tags 2512/2994、15 plurals、2 目录 usage 分片，4 类 mutation 变红 |
+| `i18n/contract/FormatStringGuard.kt`（新增，纯 JVM） | 位置参数多重集、顺序参数/裸 `%` 判红、CLDR 六类别与 `other` 强制，10 例语料 + 3 mutation 全杀，不扫描真实资源树 |
+| `i18n/contract/BidiTextPolicy.kt`（新增，纯 JVM） | 5 类文本 × 2 基向的隔离策略，不回显文本，`RTL_FORCED_LTR` 作 DEGRADED 已知违规 |
+| `i18n/contract/LocaleSwitchConsistencyModel.kt`（新增，纯 JVM） | 6 转移 / 4 不变量三态模型，boot 不覆盖 system、后台 context 来源判红，7 例回放 |
+| `i18n/contract/PseudoLocaleExpander.kt`（新增，纯 JVM） | 1.3 倍确定性膨胀、10 例溢出候选、不回显原文，`needs_device=true` |
+| `i18n/contract/I18nDocsTruth.kt`（新增，纯 JVM） | 3 必需产物、252 行双基线、`shipped_contract_rewritten=false`、两处锁定文件未触碰 |
+| `i18n/contract/I18nCoverageGate.kt`（新增，纯 JVM） | 四 mutation 判定与「门禁曾恒真 / 现在不再恒真」双标记 |
+| `i18n/contract/I18nAuditBridge.kt`（新增，纯 JVM） | **第十八次零关联字段**：委托 `ConfigAuditBridge`（→20→…→6），`bridge_depth=18`、`parallel_bridge_created=false`；10 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 |
+| `i18n/contract/I18nCapabilityProbe.kt`（新增，纯 JVM） | 25 项三态事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零导出 + enabled 对照 |
+| `scripts/verify_i18n_coverage.py` | **修复恒真门禁**：新增 `tag_keys()` 与 `all_tags_baseline`/`single_tags_baseline`/`plurals_base`/`shard_usage_dirs`/`dirs_without_tag` 五项双口径检查、`errors_for()` 抽取、`--mutation SELFTEST` 四种文件级注入；真树 `--strict` 仍 `PASS (strict, 0 error(s))`，selftest `mutation_red=4/4` |
+| `ui/chat/ChatViewModel.kt` | 板块 22 shipped 七行之后、板块 23 注释之前输出**十一行新证据**，既有行与注释未改 |
+| 3 个测试文件（新增 **51 例**） | 决策层 25、桥接探针与评分 18、源码接线锁定 8 |
+| 文档 | 新增 `evals/i18n-acceptance.md`、`docs/research/i18n-2026-12-full-recheck.md`；`DELIVERY.md` / `EXCEPTIONS.md` / `CHANGELOG.md` 追加板块 22 条目；校准 CSV 另存交付目录 |
+
+**未改**：既有 31 行契约、4 个 shipped 对象、`app/build.gradle.kts`、`AndroidManifest.xml`、`docs/i18n.md`（**保持 252 行不变**）、`docs/config.md`（166 行锁定）、`docs/observability.md`（294 行锁定）、`board22-1` 版本串、任何 shipped 常量、CHANGELOG 历史叙述、板块 6–21 与板块 23 全部接线；**未引入任何新依赖或上传端；未删除任何文件**。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/i18n-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 4 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| 盘点情景（调研第一步） | **6.218 原始 / 6.22 可声明** | 只有契约与 shipped 对象；`CAP_NO_EVIDENCE` **未触发**，**远低于 `SHORTBOARD_MIN=8.5` 共 2.282** |
+| **闭环主口径：含全部 11 维严格加权（原始）** | **9.472** | 11 维全有可复跑举证件，不归一化；**非可声明分** |
+| **证据纪律封顶后可声明分** | **8.90** | **< 9.0，未达标**；`MEASURED@DEVICE=0`，`CAP_NO_EVIDENCE=8.9` **已触发** |
+| 主体分（D1/D2/D5/D9，40 权重） | 9.710 | 近满分的资源与配置面 |
+| 全维最低分 | 1.5（现状）/ 8.4（全证据） | D7 伪本地化 / D6+D7 |
+| 工程维最低分 | 9.4 | D8 切换一致性 |
+| **辅口径：证据纪律** | **8.90** | `strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.707 | /82 口径（剔除 D6+D7），`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.774 | 24.0 / 31 |
+| 保守折算 | 5.898 | 压力参照，不作对外分 |
+| 有设备基线推演 | 9.580 | **未实测、不采信**；封顶后仍只能声明 8.90 |
+
+**双口径并列、不擅自统一**：调研第一步的「6.218 / 6.22」是盘点情景；闭环后按板块 8–21 同规则补齐 11 维可复跑举证件，原始分升到 9.472，但 `MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发，对外可声明分固定 8.90。故 `claim_9_pass=false`、`strict_claim_9_pass=false`（评分器沿用板块 21 的「cap 触发后以可声明分裁决」），这是**第十个**连可声明上限不足 9.0 的板块，登记 `EXCEPTIONS.md` MM 段，不四舍五入、不换口径报达标。硬顶来自 D6（10 权重，RTL 像素镜像需真机）、D7（8 权重，伪本地化截图需真机），另有 D2 的 9.5 是 0.5 永久不可达的平台硬顶。**第四种叠加成因**：板块 19 是「盘点未触封顶/闭环触封顶」，板块 20 是「盘点贴 8.5 短板线」，板块 21 是「盘点远低于短板线且能力表达层未建」，板块 22 是「盘点远低于短板线 + 闭环触封顶 + D6/D7 同时是能力未实现与设备受限」，比 19 更重；低分是真实状态，不通过归一化剔除 D6/D7 掩盖。`I18nContractScorecard.line()` 同时输出双视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true` 的推演视图 9.580，封顶 8.9 与其余 cap reasons 仍让严格视图保持 false。
+
+### 5. 调研清单逐条结论
+
+P0 五项、P1 三项、P2 三项、三态探针的「本轮落地 / 未做不虚报」逐条对照见 `evals/i18n-acceptance.md` 第 5 节。**与调研建议的取舍如实登记**：`docs/i18n.md` 追加章节（P2-2 文档修订）、`ReplySurfaceCopyBoundary`、RTL 放开（P3-1）、AndroidX 回迁（P3-2）、AGP `generateLocaleConfig`（P3-3）、伪本地化截图（P3-4）、13→21 自然语字面量迁移（P3-5）、后台/通知/分享切换回放（P3-6）、AAPT2 最佳匹配模拟**均未实现**；其中新依赖与 AGP 配置决策归板块 24 / 收尾 C，渲染归 14，语言行为会签归 15，通知归 17，分享归 23。`I18nDocsTruth.shipped()` 保持调研第一步快照，`readyModel()` 只表达可达成态，**不擅自改写 shipped 判定**（与板块 20/21 惯例一致），故评分器 `cap_reasons` 仍含 `DOC_ARTIFACTS_MISSING`，D11 上限 10.0 是「可达成」而非已宣称通过。调研初稿与逐维复算已对齐（保守 5.898、设备 9.580、13 列校准 CSV、40 权重主体、归一化 9.707 纠错），初稿 CSV 保留为第一步快照、校准 CSV 不留草稿数字。共同边界：决策层为纯 JVM 举证，**不新增任何上传或云端翻译能力**；所有 NDJSON 均 `security_boundary:false`，不落译文、key、路径、hash 或用户内容。
+
+### 6. 与相邻板块的边界
+
+板块 20：22 的每条 NDJSON 经 `ConfigAuditBridge` → `DiagnosticsAuditBridge` 补零关联字段后进入 20 的落盘/轮转，22 不写文件、不建 Room 表、不算 SLO 分母；`board19_event_emitted` 是 20 的供数计数。板块 21：`I18nAuditBridge` 委托 `ConfigAuditBridge`；`ConfigReadableStrings` 232 key ↔ `strings_config_readable.xml` 对齐断言未实现；`docs/config.md` 166 行不动。板块 15：语言行为归 15，资源覆盖归 22，`BidiLanguageGuard`/`BidiDirectionPolicy` 由 22 复用不复制，`forceLtr` 放开需 15 会签。板块 14：本轮只报硬方向位点，不改渲染组件。板块 17：通知文案资源存在性归 22、channel 归 17。板块 23：分享/导出文案资源归 22、行为归 23，导出结构键名不国际化。板块 24：P3-2/P3-3 的新依赖与 AGP 配置决策只提需求。收尾 A：只交事实清单与缺文档清单，措辞由 A 统一。收尾 C：语言拆分 / `resConfigs` 取舍由 C 决定。主循环板块 21 十一行 → 板块 22 shipped 七行 → 十一行新证据 → 板块 23 注释，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))`；`--strict` = `PASS (strict, 0 error(s))` |
+| `verify_i18n_coverage.py --mutation SELFTEST` | 四种注入全 `RED`，`mutation_red=4/4`，`RESULT PASS (selftest, 4 mutation(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 16 个板块 22 新增 / 既有 Kotlin 文件未闭合括号 0；**全部 main kt 禁用标识符 0 命中** |
+| 本地等价复算 | 校准 CSV 13 列固定表头、11 维贡献逐行 `权重 × 维分 / 100` 复算一致（9.472/6.218/5.898/9.580）；权重和 100；归一化 9.707、主体 9.710、达成率 24/31；1,000 行反查、10 例格式语料、10 例 bidi、7 例切换回放、10 例膨胀、1 万 tick 零副作用均与实现同语义 |
+| 代码提交 `build` | `49065575253` 全绿（最终代码提交 `ac8dcf32c749`；修正轮 `779633ad8abe`→`d8c6bd4308aa`→`ac8dcf32c749`） |
+| 文档提交 `build` | BOARD22_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `2938fd7e6323`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 51 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 RTL 像素 / 伪本地化截图 / API 33 切换回放 / AAPT2 最佳匹配实测、全部 key 的占位符一致性、既有 i18n 证据行收口与 `docs/i18n.md` 追加章节均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` MM 段记录本轮残留；`evals/i18n-acceptance.md` 为验收正文；`docs/research/i18n-2026-12-full-recheck.md` 为仓库内调研精简版。板块 23–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 23。

@@ -731,3 +731,30 @@
 | 相邻板块边界 | 只写 20 / 19 / 22 / 23 / 24 / 收尾 A、C 的接线关系 | 落盘聚合归 20、`board19_event_emitted` 是 20 的供数计数；config_audit 业务表归 21 但链化落库由 20 协同；预算调用点归主循环/板块 1、资源 key 归 22、导出脱敏归 23、补漏归 24、措辞归收尾 A、Release 配置基线归收尾 C | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 21 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、上传端、receiver 或 exporter，未删除任何文件；`docs/config.md` 166 行与 `docs/observability.md` 294 行均未追加文字。**
+
+
+## MM. 板块 22 · 国际化全量重走（2026-12-13 首次闭环新增）
+
+板块 22 此前有 `board22-1` 31 项契约、4 个 shipped 对象、`docs/i18n.md` 252 行与 `verify_i18n_coverage.py` 真解析门禁，但无评分器、无 evals 验收、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**边界：不引入 receiver/uploader/exporter/云端翻译 SDK/新依赖/Compose 文案大改/在线翻译服务，不新增未翻译显示 key，不改 shipped 契约与常量，未删除任何文件。**
+
+| 口径 | 数值 | 结论 |
+|---|---:|---|
+| 盘点情景（调研第一步） | 6.218 原始 / 6.22 可声明 | `CAP_NO_EVIDENCE=8.9` 未触发，**远低于 `SHORTBOARD_MIN=8.5` 共 2.282** |
+| 闭环情景（板块 8–21 同规则） | 9.472 原始 / **8.90 可声明** | `CAP_NO_EVIDENCE` 已触发，**< 9.0 未达标** |
+
+**双口径并列、不擅自统一**；对外可声明分以 **8.90** 为准，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第十个**连可声明上限不足 9.0 的板块（13–21 之后），按「无法举证不算达标」登记。**不存在虚构的「旧 8.xx 分」**；6.218 是按既有契约逐维复算的盘点分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器（校准权重 100）、双情景与全视图复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **可声明 8.90 < 9.0**：D6（10 权重）RTL 像素镜像、D7（8 权重）伪本地化截图基线、D2（12 权重）平台硬顶 9.5；`MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发（9.472 > 8.9）；归一化对照 9.707 标 `renormalised_not_claimed=true`；有设备推演 9.580 未实测不采信；`SHORTBOARD:8.4` 低于 8.5 | 用户「无法举证不算达标」；**第四种叠加成因**：19 盘点未触封顶/闭环触封顶、20 盘点贴 8.5 短板线、21 盘点远低于短板线且能力表达层未建、22 为「盘点远低于短板线 + 闭环触封顶 + D6/D7 同时能力未实现与设备受限」；主体 40 权重全证据 9.710 |
+| 调研初稿算术结论 | 独立复核：初稿 CSV 权重和 98 与「合计 100」不符；归一化 9.463 为 98 分子/82 分母混合口径 | 校准 D10 5→7 使权重和 100，全量重算 6.218/9.472/5.898/9.580/9.707；初稿「10.000 类」误算不再沿用；校准 CSV 另存，初稿 CSV 保留为第一步快照 | 板块 15/16/21 计数与算术教训；`Board22FullRewalkWiringTest` 锁定 31/31 契约真值 |
+| 契约与常量 | 三向校验 31/31 同名同序、23/2/6、53 门禁、`board22-1` 四处一致、`BY_GAP` 全枚举可取 | 7 项审计常量漂移（200 对 252 行、102/13 对 132/21、128 对 129、16 对 9 文件/16 次调用、string-only 与 all-tags 未声明）由 `I18nTruthSnapshot` 逐条绑定 `scope`/`collector`，**并列记录、不改写 shipped 契约** | 板块 17–21 惯例；无板块 21 式缺行误判 |
+| P0 恒真门禁 | 脚本新增全标签双口径、`errors_for()` 与 `--mutation SELFTEST`；四种文件级注入全部 RED，真树 `--strict` PASS 0 error | 只修「资源真增 `<plurals>` 也不变红」这一维恒真；`strings_usage.xml` 仅 2/22 语言目录作为报告字段、不判红；JVM 不解析 Android XML | 真实落地，不虚报「全资源内容守卫已完备」 |
+| P0 桥接与评分 | `I18nContractScorecard` 复现 6.218/9.472/8.90，`cap_reasons` 一行输出；`I18nAuditBridge` 委托板块 21、`bridge_depth=18`、`parallel_bridge_created=false`、10 条新证据行 0 关联字段、1,000 行双向唯一反查、mutation 变红 | 既有 i18n 证据行尚未收口到唯一桥接入口；`wide 31 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘；**未修改板块 21 的桥** | 沿用前序板块桥接例外 |
+| P1 格式串 / bidi / 切换 | 位置参数多重集 + CLDR 6 类 + 3 mutation 全杀；5 类文本 × 2 基向隔离策略、不回显文本；6 转移 / 4 不变量三态模型、boot 不覆盖 system | `model_only=true`；未扫真实资源树的全部 2,979 个 key 占位符一致性、未逐条展开 15 个 `<plurals>` 的 CLDR 类别、未改 `LocaleWrap`/`AppLocale`/Compose 文案、未放开 RTL（`RTL_FORCED_LTR` 作 DEGRADED 已知违规） | `HARD_NO_DEVICE` 与跨板块会签 |
+| P2 伪本地化 / 文档真值 | 1.3 倍确定性膨胀、10 例溢出候选、不回显原文；3 必需产物、252 行双基线、`observability_lock_untouched=true`、`config_lock_untouched=true` | `screenshot_baseline=false`、`needs_device=true`；`shipped()` 保持调研第一步快照、`readyModel()` 只表达可达成态，故 `cap_reasons` 仍含 `DOC_ARTIFACTS_MISSING`；`docs/i18n.md` 252 行一字未追加 | 与板块 20/21 文档真值惯例一致 |
+| 三态探针 | 25 项事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络/子进程/token 读取/导出 + enabled 对照，7 项漂移显式计数 | 无真机 RTL 截图、伪本地化 variant、Activity 重建回放、设备指纹、`MEASURED@DEVICE=0` | `NO_DEVICE_EVIDENCE` |
+| 调研建议未采纳项 | 全部列入「未做、不虚报」边界，不留空壳接口 | `docs/i18n.md` 追加章节、`ReplySurfaceCopyBoundary`、RTL 放开（P3-1）、AndroidX 回迁（P3-2）、AGP 生成 localeConfig（P3-3）、伪本地化截图（P3-4）、13→21 自然语字面量迁移（P3-5）、后台/通知/分享切换回放（P3-6）、AAPT2 最佳匹配模拟 | 归各自板块与收尾步骤，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 14/15/17/20/21/23/24 与收尾 A、C 的接线关系 | 落盘聚合归 20、`board19_event_emitted` 是 20 的供数计数；`ConfigReadableStrings` 232 key 归 21、语言行为归 15、`Text` live region 归 14、通知 channel 归 17、分享行为归 23、补漏归 24、措辞归收尾 A、语言拆分归收尾 C | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 22 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、上传端、receiver 或 exporter，未删除任何文件；`docs/i18n.md` 252 行、`docs/config.md` 166 行与 `docs/observability.md` 294 行均未追加文字。**
