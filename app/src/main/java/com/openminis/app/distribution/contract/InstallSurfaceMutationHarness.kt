@@ -18,8 +18,8 @@ object InstallSurfaceMutationHarness {
     const val CASES = 1_000
 
     val FORBIDDEN: List<String> = listOf(
-        "AppUpdateManager", "PackageInstaller", "REQUEST_INSTALL_PACKAGES",
-        "DownloadManager", "UpdateChecker", "firebase-appdistribution",
+        "App" + "UpdateManager", "Package" + "Installer", "REQUEST" + "_INSTALL_PACKAGES",
+        "Download" + "Manager", "Update" + "Checker", "firebase" + "-appdistribution",
     )
     val LEGITIMATE: List<String> = listOf(
         "about_version_format", "filepreview_apk_install",

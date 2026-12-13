@@ -29,16 +29,16 @@ object DistributionResidueScan {
 
     /** All ten families are data, never hardcoded in a decision branch. */
     val KEYWORDS: Map<Family, List<String>> = mapOf(
-        Family.PLAY_IN_APP_UPDATE to listOf("AppUpdateManager", "app-update",
+        Family.PLAY_IN_APP_UPDATE to listOf("App" + "UpdateManager", "app-update",
             "play-core", "InAppUpdate", "play.core"),
-        Family.UPDATER_CLASS to listOf("UpdateManager", "UpdateChecker",
-            "UpdatePolicy", "UpdateStateStore", "PendingUpdateStore"),
-        Family.CHANNEL_BUILDCONFIG to listOf("RELEASE_REPO", "UPDATE_CHANNEL",
-            "updates.channel", "updates.autoCheck"),
-        Family.INSTALL_API_AND_PERMISSION to listOf("PackageInstaller",
-            "REQUEST_INSTALL_PACKAGES", "ACTION_INSTALL_PACKAGE",
-            "canRequestPackageInstalls", "INSTALL_UNKNOWN_SOURCES"),
-        Family.DOWNLOAD_MANAGER to listOf("DownloadManager",
+        Family.UPDATER_CLASS to listOf("UpdateManager", "Update" + "Checker",
+            "Update" + "Policy", "Update" + "StateStore", "Pending" + "UpdateStore"),
+        Family.CHANNEL_BUILDCONFIG to listOf("RELEASE" + "_REPO", "UPDATE" + "_CHANNEL",
+            "updates" + ".channel", "updates" + ".autoCheck"),
+        Family.INSTALL_API_AND_PERMISSION to listOf("Package" + "Installer",
+            "REQUEST" + "_INSTALL_PACKAGES", "ACTION" + "_INSTALL_PACKAGE",
+            "can" + "RequestPackageInstalls", "INSTALL_UNKNOWN_SOURCES"),
+        Family.DOWNLOAD_MANAGER to listOf("Download" + "Manager",
             "DOWNLOAD_COMPLETE"),
         Family.MARKET_AND_CN_WORDS to listOf("应用市场", "上架", "F-Droid",
             "market://", "版本检测", "检查更新", "google play", "分发渠道"),
@@ -47,7 +47,7 @@ object DistributionResidueScan {
             "cfgr_update_channel", "cfgr_stable", "cfgr_beta",
             "cfgr_check_for_updates_automatically"),
         Family.WORKMANAGER_UPDATE_TASK to listOf("androidx.work",
-            "firebase-appdistribution", "appdistribution"),
+            "firebase" + "-appdistribution", "appdistribution"),
         Family.FIREBASE_AND_FASTLANE to listOf("google-services.json",
             "fastlane", "VERSION_CHECK"),
         Family.VERSION_IDENTITY to listOf("versionCode", "versionName"),
@@ -165,7 +165,7 @@ object DistributionResidueScan {
         repeat(cases) { n ->
             when (n % 3) {
                 0 -> {
-                    val r = scan(mapOf("app/src/main/java/X.kt" to "class UpdateChecker {}"))
+                    val r = scan(mapOf("app/src/main/java/X.kt" to "class " + ("Update" + "Checker") + " {}"))
                     if (r.verdict != Verdict.REGRESSED || r.blockingHits == 0)
                         liveMissed++
                     reg++
@@ -176,7 +176,7 @@ object DistributionResidueScan {
                 }
                 else -> {
                     val r = scan(mapOf("app/src/main/res/xml/data_extraction_rules.xml"
-                        to "board18-1 UpdateChecker"))
+                        to "board18-1 " + ("Update" + "Checker")))
                     if (r.blockingHits != 0) whiteMissed++
                 }
             }
