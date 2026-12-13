@@ -5257,6 +5257,23 @@ class ChatViewModel(
                     com.openminis.app.config.contract.ConfigIntegrityGuard
                 AppLogger.info(TAG, configIntegrity.line(configIntegrity.shipped()))
                 AppLogger.info(TAG, configIntegrity.audit())
+                // Board 21 full rewalk: bounded evidence for the precedence
+                // table, tiered task budgets, epoch pins, drift / migration /
+                // rollback, secret-key coverage, chain integrity, write
+                // durability, document truth and the 11-dimension scorecard.
+                // These eleven lines add no receiver, uploader, exporter,
+                // cloud config SDK or dependency.
+                AppLogger.info(TAG, com.openminis.app.config.contract.ConfigContractScorecard.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.TaskBudgetPolicy.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.ConfigSourcePrecedenceTable.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.ConfigEpochStore.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.ConfigDriftVerifier.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.SecretKeyClassifier.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.ConfigIntegrityVerifier.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.ConfigWriteDurabilityPolicy.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.ConfigDocsTruth.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.ConfigAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.config.contract.ConfigCapabilityProbe.line())
                 // Board 22: resource coverage is now verified by a real XML
                 // parser in CI. These seven lines expose the two baselines,
                 // the literal split and the locale-config alignment on every
