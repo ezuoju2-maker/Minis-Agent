@@ -5295,6 +5295,23 @@ class ChatViewModel(
                     com.openminis.app.i18n.contract.LocaleConfigGuard
                 AppLogger.info(TAG, i18nLocale.line(i18nLocale.shipped()))
                 AppLogger.info(TAG, i18nLocale.audit())
+                // Board 22 full rewalk: bounded evidence for the dual-scope
+                // resource truth, format-string parity, bidi policy, locale
+                // switch consistency, pseudolocale expansion, calibrated
+                // constants, document truth, the CI mutation gate and the
+                // 11-dimension scorecard. These eleven lines add no receiver,
+                // uploader, exporter, cloud translation SDK or dependency.
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.I18nContractScorecard.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.I18nTruthSnapshot.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.I18nResourceTruth.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.FormatStringGuard.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.BidiTextPolicy.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.LocaleSwitchConsistencyModel.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.PseudoLocaleExpander.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.I18nDocsTruth.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.I18nCoverageGate.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.I18nAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.i18n.contract.I18nCapabilityProbe.line())
                 // Board 23: the share surface now has an ingress verdict,
                 // a precision clipboard policy and a provider-path policy.
                 // All lines are redacted NDJSON — no text, URI or path.

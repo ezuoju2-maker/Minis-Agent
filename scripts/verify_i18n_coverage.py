@@ -77,8 +77,22 @@ def string_keys(path: Path) -> set[str]:
     }
 
 
-def collect() -> dict:
-    base_dir = RES / "values"
+def tag_keys(path: Path) -> set[str]:
+    """All localisable name-bearing tags, not just <string> (board 22 P0-2)."""
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as exc:
+        raise SystemExit(f"XML parse failed for {path}: {exc}")
+    return {
+        e.attrib["name"]
+        for e in root.iter()
+        if e.tag in ("string", "plurals", "string-array") and "name" in e.attrib
+    }
+
+
+def collect(res: Path = RES, doc_path: Path = DOC, java: Path = JAVA,
+            locale_config: Path = LOCALE_CONFIG) -> dict:
+    base_dir = res / "values"
     base_files = sorted(base_dir.glob("strings*.xml"))
     single = string_keys(base_dir / "strings.xml")
     all_base: set[str] = set()
@@ -89,7 +103,7 @@ def collect() -> dict:
         all_base |= k
 
     langs = []
-    for d in sorted(RES.glob("values-*")):
+    for d in sorted(res.glob("values-*")):
         if not d.is_dir():
             continue
         # values-night/ is a theme variant, not a language. Counting it as a
@@ -124,19 +138,27 @@ def collect() -> dict:
     for l in langs:
         orphan |= set(l["orphan"])
     src = ""
-    if JAVA.is_dir():
-        for p in JAVA.rglob("*.kt"):
+    if java.is_dir():
+        for p in java.rglob("*.kt"):
             src += p.read_text(encoding="utf-8", errors="replace")
     referenced = {k for k in orphan if re.search(r"R\.string\." + re.escape(k) + r"\b", src)}
 
     tags: list[str] = []
-    if LOCALE_CONFIG.is_file():
-        tags = re.findall(r'android:name="([^"]+)"', LOCALE_CONFIG.read_text(encoding="utf-8"))
+    if locale_config.is_file():
+        tags = re.findall(r'android:name="([^"]+)"', locale_config.read_text(encoding="utf-8"))
 
-    doc = DOC.read_text(encoding="utf-8") if DOC.is_file() else ""
+    doc = doc_path.read_text(encoding="utf-8") if doc_path.is_file() else ""
     return {
         "single_baseline": len(single),
         "all_baseline": len(all_base),
+        "all_tags_baseline": len(set().union(*[tag_keys(f) for f in base_files])),
+        "single_tags_baseline": len(tag_keys(base_dir / "strings.xml")),
+        "plurals_base": sum(1 for f in base_files
+                            for _ in ET.parse(f).getroot().iter("plurals")),
+        "shard_usage_dirs": sum(1 for l in langs
+                                if (res / ("values-" + l["dir"]) / "strings_usage.xml").is_file()),
+        "dirs_without_tag": [x for x in [l["dir"] for l in langs]
+                             if x not in TAG_TO_DIR.values()],
         "base_shards": shards,
         "langs": langs,
         "orphan_total": len(orphan),
@@ -154,6 +176,11 @@ def ndjson(d: dict) -> str:
         "policy_version": "board22-1",
         "single_baseline": d["single_baseline"],
         "all_baseline": d["all_baseline"],
+        "all_tags_baseline": d["all_tags_baseline"],
+        "single_tags_baseline": d["single_tags_baseline"],
+        "plurals_base": d["plurals_base"],
+        "shard_usage_dirs": d["shard_usage_dirs"],
+        "dirs_without_tag": d["dirs_without_tag"],
         "base_shards": d["base_shards"],
         "language_dirs": len(d["langs"]),
         "locale_tags": len(d["locale_tags"]),
@@ -174,6 +201,11 @@ def main() -> int:
 
     print(f"DEFAULT RESOURCE SET  single(strings.xml)={d['single_baseline']}"
           f"  all(strings*.xml)={d['all_baseline']}  shards={d['base_shards']}")
+    print(f"DUAL SCOPE            all_tags={d['all_tags_baseline']}"
+          f"  single_tags={d['single_tags_baseline']}"
+          f"  plurals={d['plurals_base']}"
+          f"  usage_shard_dirs={d['shard_usage_dirs']}"
+          f"  dirs_without_tag={d['dirs_without_tag']}")
     print(f"LOCALE CONFIG         tags={len(d['locale_tags'])} dirs={len(d['dirs'])}")
     print(f"ORPHAN KEYS           total={d['orphan_total']}"
           f" referenced_by_R_string={d['orphan_referenced']}"
@@ -186,11 +218,37 @@ def main() -> int:
               f"  files={l['files']}")
     print(ndjson(d))
 
+    errors: list[str] = errors_for(d)
+    if args.strict:
+        for e in errors:
+            print("FAIL: " + e)
+        print(f"RESULT {'FAIL' if errors else 'PASS'}"
+              f" (strict, {len(errors)} error(s))")
+        return 1 if errors else 0
+    for e in errors:
+        print("WARN: " + e)
+    print(f"RESULT {'PASS' if not errors else 'DRIFT'}"
+          f" (report only, {len(errors)} drift(s))")
+    return 0
+
+
+def errors_for(d: dict) -> list[str]:
+    """All strict rules; reused by --mutation SELFTEST (board 22 P0-2)."""
     errors: list[str] = []
     if d["single_baseline"] != 2499:
         errors.append(f"strings.xml baseline changed: {d['single_baseline']} != 2499")
     if d["all_baseline"] != 2979:
         errors.append(f"all-strings baseline changed: {d['all_baseline']} != 2979")
+    if d["all_tags_baseline"] != 2994:
+        errors.append(f"all-tags baseline changed: {d['all_tags_baseline']} != 2994")
+    if d["single_tags_baseline"] != 2512:
+        errors.append(f"single-file all-tags baseline changed: "
+                      f"{d['single_tags_baseline']} != 2512")
+    if d["plurals_base"] != 15:
+        errors.append(f"plurals baseline changed: {d['plurals_base']} != 15")
+    if d["dirs_without_tag"]:
+        errors.append("values dirs without a localeConfig tag: "
+                      + ",".join(d["dirs_without_tag"]))
     if len(d["langs"]) != EXPECTED_DIRS:
         errors.append(f"language dirs = {len(d['langs'])}, expected {EXPECTED_DIRS}")
     if len(d["locale_tags"]) != EXPECTED_TAGS:
@@ -229,18 +287,57 @@ def main() -> int:
         if marker not in d["doc"]:
             errors.append(f"docs/i18n.md is missing the {why}: {marker!r}")
 
-    if args.strict:
-        for e in errors:
-            print("FAIL: " + e)
-        print(f"RESULT {'FAIL' if errors else 'PASS'}"
-              f" (strict, {len(errors)} error(s))")
-        return 1 if errors else 0
-    for e in errors:
-        print("WARN: " + e)
-    print(f"RESULT {'PASS' if not errors else 'DRIFT'}"
-          f" (report only, {len(errors)} drift(s))")
-    return 0
+    return errors
+
+
+def mutation_selftest() -> int:
+    """Four file-level mutations must each make the strict gate RED."""
+    import shutil
+    import tempfile
+
+    results: list[tuple[str, bool]] = []
+
+    def inject_xml(tmp: Path, fragment: str) -> None:
+        f = tmp / "values" / "strings.xml"
+        t = f.read_text(encoding="utf-8")
+        assert "</resources>" in t
+        f.write_text(t.replace("</resources>", fragment + "</resources>"),
+                     encoding="utf-8")
+
+    def run(name: str, mutate) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td) / "res"
+            shutil.copytree(RES, tmp)
+            mutate(tmp)
+            d = collect(res=tmp, doc_path=DOC, java=JAVA,
+                        locale_config=tmp / "xml" / "locales_config.xml")
+            results.append((name, bool(errors_for(d))))
+
+    run("NEW_DEFAULT_STRING",
+        lambda t: inject_xml(t, '<string name="board22_selftest">selftest</string>'))
+    run("EXTRA_PLURALS",
+        lambda t: inject_xml(t, '<plurals name="board22_selftest_pl">'
+                                '<item quantity="one">x</item></plurals>'))
+    run("MISSING_LANG_DIR",
+        lambda t: shutil.rmtree(t / "values-fa"))
+    def drop_tag(t: Path) -> None:
+        f = t / "xml" / "locales_config.xml"
+        lines = f.read_text(encoding="utf-8").splitlines(keepends=True)
+        kept = [x for i, x in enumerate(lines) if 'android:name="fa"' not in x]
+        assert len(kept) == len(lines) - 1
+        f.write_text("".join(kept), encoding="utf-8")
+    run("MISSING_LOCALE_TAG", drop_tag)
+
+    red = sum(1 for _, ok in results if ok)
+    for name, ok in results:
+        print(f"  {name:<22} {'RED' if ok else 'TAUTOLOGICAL_PASS'}")
+    print(f"MUTATION SELFTEST      mutation_red={red}/{len(results)}")
+    print(f"RESULT {'PASS' if red == len(results) else 'FAIL'}"
+          f" (selftest, {len(results)} mutation(s))")
+    return 0 if red == len(results) else 1
 
 
 if __name__ == "__main__":
+    if "--mutation" in sys.argv and "SELFTEST" in sys.argv:
+        sys.exit(mutation_selftest())
     sys.exit(main())
