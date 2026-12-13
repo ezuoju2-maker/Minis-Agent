@@ -332,7 +332,7 @@ dependencies {
 
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    implementation("com.mikepenz:multiplatform-markdown-renderer-android:0.33.0")
+    implementation("com.mikepenz:multiplatform-markdown-renderer-android:0.46.0")
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3-android:0.33.0")
 
     implementation("androidx.browser:browser:1.8.0")
