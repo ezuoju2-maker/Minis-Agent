@@ -3038,3 +3038,109 @@ P0 五项、P1 三项、P2 三项、三态探针的「本轮落地 / 未做不�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 51 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 RTL 像素 / 伪本地化截图 / API 33 切换回放 / AAPT2 最佳匹配实测、全部 key 的占位符一致性、既有 i18n 证据行收口与 `docs/i18n.md` 追加章节均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` MM 段记录本轮残留；`evals/i18n-acceptance.md` 为验收正文；`docs/research/i18n-2026-12-full-recheck.md` 为仓库内调研精简版。板块 23–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 23。
+
+
+## 板块 23 · 分享（全量重走，2026-12-13；首次闭环）
+
+板块 22 闭环后 `main` 为 `80aedca835e9`（最终回填修订，build `49067779910` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board23-1` 32 项契约、4 个 shipped 对象、`docs/sharing.md` 106 行与 `verify_share_clipdata.py` 门禁，但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 23，未改板块 24 代码。完整调研报告见交付物与 `docs/research/share-2026-12-full-recheck.md`，验收正文见 `evals/share-acceptance.md`。
+
+用户未给本板块括号重点，故按「重点关注只是方向、不是范围上限；未点名部分同样必须严格按闭环全流程深度优化完善」处理，全范围深调研。边界逐字遵守：不引入 receiver / uploader / exporter / 云端分享 SDK / 新依赖 / Compose 文案大改 / 在线上传服务，落盘/聚合/看板归 20，19 清残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单。本轮**未删除任何文件**。
+
+### 1. 深度调研要点
+
+独立调研 `ACTION_SEND`/`ACTION_SEND_MULTIPLE` 与 ShareSheet、`ClipData` 授权、`FileProvider` 与 `content://`、READ-only URI 授权、分区存储/照片选择器、入站裁决与提示注入、provider-path canonical、剪贴板敏感标记、导出格式与脱敏、intent 劫持与 ClipData 注入、跨板块所有权、反面案例与失败模式，A/B/C 分级引用清单与十章正文见交付报告。
+
+**结构判断：不做大拆，补齐验证层与运行期一致性的表达层。** `board23-1` 32 项契约、四对象、`docs/sharing.md` 与 `verify_share_clipdata.py` 已构成分享面主体；真实缺口集中在 D3（入站裁决未接热路径）、D7/D9（导出预检与审计桥接）、D10（门禁无 mutation 自证）、D8/D11（设备级回放），均不属「上传/云端能力缺失」，本板块不新增任何 receiver/uploader。
+
+**所有权已写死**：入站唯一入口 `ShareReceiverActivity`、出站唯一入口 `FileSharing.uriFor()` + `attachStream()`、剪贴板唯一入口 `MarkdownClipboard.setClip()`；四项的判定与举证归 23；NDJSON 落盘/聚合/轮转、trace/span 关联与 SLO 分母归 20；配置导出与 `ConfigAuditBridge` 归 21；分享文案资源化、结构键不国际化与 `I18nAuditBridge` 归 22；语言行为归 15；Compose 文案渲染归 14；通知侧入口归 17；备份包归 18；补漏归 24；去 AI 味与措辞统一归收尾 A；Release 产物清单由收尾 C 决定。
+
+**盘点逐文件命中清单（可复算）**：关键词大小写不敏感，覆盖 `share/contract/` 4 个 shipped 对象、`share/*.kt`、`ui/chat/share/*.kt`、`file_provider_paths.xml`、`AndroidManifest.xml`、`scripts/verify_share_clipdata.py`、`docs/sharing.md`（106 行）、`evals/`、`CHANGELOG.md`；排除 build/.gradle/.git，白名单为既有契约与历史叙述。**确属残留无引用 0 条，删除登记 0 条；禁用标识符全 main kt 零命中**。`evals/` 无 share-acceptance、CHANGELOG 无 board23 全量重走条目（均属「需补」而非「需删」）。6 组审计常量漂移按板块 17–22 惯例**并列记录、不改写 shipped 契约**。
+
+### 2. 独立复核纠错（不沿用调研初稿）
+
+调研第一步给出若干算术结论，第二步逐项复算后**不成立**，本轮如实纠正、不据此改 shipped 契约：
+
+1. **CSV 的 D1 `ceiling_no_device` 错填 6.0（应为 10.0）**：其余十维都是表 7 的「无设备上限」，只有 D1 是 6.0（低于其现状 9.6）。它让 `contribution_full` 从 0.800 变 0.480，全证据原始分被算成 **9.310**；正文表 7 上限贡献合计 **9.630**、表 8 归一化视图 `8.514/88×100=9.675` 两处独立反证 9.630 为真。本轮校准 D1 并全量重算，**对外可声明分仍为 8.90**（cap 触发更明显）。
+2. **`conservative` 与 `ceiling_with_device_baseline` 两列语义错位**：初稿两列都填成各维上限，于是「保守折算」「有设备推演」与全证据同为 9.630，而表 8 另写 9.415 无复算依据。按「各维取现状与上限中值」重算 **9.081**，按「D8/D11 提至 9.5」重算 **9.654**（仅多 D8 的 0.024）。校准 CSV 只留一个定稿设备列、不留草稿值，两情景均标未实测/不采信。
+3. **表 7 TOTAL 与表 8「全证据 9.310」随之上行纠错**为 9.630；初稿 CSV 保留为第一步快照。另把报告要求「窗口分离注入必须 RED」独立复核后**改为应保持 PASS 的控制组**——文件级 cover 判定下它若变红恰说明盲区未修。
+
+**契约与权重复核成立、无板块 21/22 式缺行或权重误判**：三种切分法（`GapFact(` 切段、跨行正则、枚举体按逗号切分）交叉校验得 `Gap` 枚举 32 项、`GAPS` 32 行**同名同序**、`counts()` = 25/1/6、`requiredGates()` 54 条唯一、四文件 `POLICY_VERSION` 全为 `board23-1`、`BY_GAP.getValue()` 全枚举可取；初稿 CSV 权重和恰为 100 且与正文一致；板块 23 段 7 行与板块 24 段边界完好。故本轮**不实施**任何「补 GAPS 行 / 调权重」动作，shipped 契约一字未改；`Board23FullRewalkWiringTest` 新增一条锁定该真值。
+
+**读出的真实短板**：`ShareIngressPolicy.inspect()` 未接真实入站热路径、主循环只打 `shipped()` 样例；`ShareClipboardPolicy.decide()` 超 200,000 字符仍 `maskPreview=false`（fail-open）且赋值正则在示例代码块误报；`verify_share_clipdata.py` 非恒真且 `--strict` fail-closed，但 cover 判定用 ±14 行文本窗有漏报型盲区、无 mutation 自证；板块 23 无 AuditBridge，若无桥接将成为第十九次零关联字段断点；`<root-path storage/>` 与 inode 级判定未闭环；导出缺 NDJSON 与凭据预检、zip 非 `.part` 原子、无 golden 比对。
+
+### 3. 现状清单与改动清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `ShareSurfaceContract`（`board23-1`）32 项 = 25 / 1 / 6，`requiredGates()` 54 条；`SHARING_DOC_LINES=106` 与实测一致，但 `SHARE_MODULE_FILES=19` 等 6 组常量已漂移 |
+| shipped 对象 | `ShareIngressPolicy`（四态 verdict / 11 家族）、`ShareClipboardPolicy`（5 类凭据规则 / API 33 敏感标记）、`SharePathPolicy`（11 path 元素 / 7 敏感目录）、契约 `line()` |
+| 真接线 | `verify_share_clipdata.py` 由 CI 以 `--strict` 调用，13/13 chooser 站点 READ-only + clipData；`docs/sharing.md` 106 行；板块 23 段 7 条 `AppLogger.info`，位于板块 22 十一行之后 / 板块 24 注释之前 |
+| 平台边界 | `ShareReceiverActivity` exported 三 action、`FileSharing.attachStream()` 唯一出站、`FileProvider` 不 exported、`configChanges`/Manifest 未改 |
+
+| 文件 | 内容 |
+|---|---|
+| `share/contract/ShareScorecard.kt`（新增，纯 JVM） | P0：11 维权重 100 / 工程 9 维 / D8+D11 设备基线维，复现 8.532 / 9.630 / 8.90 / 9.081 / 9.654 / 9.675，双视图、主体 9.576、归一化 9.675 与 `cap_reasons` 一行输出 |
+| `share/contract/ShareTruthSnapshot.kt`（新增，纯 JVM） | 13 项常量逐条绑定 `scope`/`collector`，`shipped` 与 `calibrated` 并列，6 组漂移，缺 collector 即红 |
+| `share/contract/ShareContractCalibrated.kt`（新增，纯 JVM） | 6 组漂移的可机算记录，`shipped_contract_rewritten=false`、`test_name_renamed=false` |
+| `share/contract/ShareIngressBridge.kt`（新增，纯 JVM） | P0-1 形状：无状态裁决门面，委托 `ShareIngressPolicy.inspect()`，5 例语料，注入 CONFIRM / 超窗 DEGRADED，`hot_path_call_sites=0` 如实记录 |
+| `share/contract/ShareClipboardGuard.kt`（新增，纯 JVM） | P0-2 判定层：超窗 `FAIL_CLOSED_MASK`、示例上下文降权，`shipped_policy_modified=false` |
+| `share/contract/ShareClipdataGate.kt`（新增，纯 JVM） | P0-3：四 mutation 判定 + 窗口分离控制组，`window_blindspot_fixed=true` |
+| `share/contract/SharePathGuard.kt`（新增，纯 JVM） | P1-1：8 例 canonical 语料，前缀形近/遍历/相对路径 DENY，`inode_level_check=false` |
+| `share/contract/ShareExportGuard.kt`（新增，纯 JVM） | P1-2：凭据预检 `confirmRequired`、3 个 ASCII NDJSON 键、结构键不国际化，`ndjson_format_installed=false` |
+| `share/contract/ShareDocsTruth.kt`（新增，纯 JVM） | 3 必需产物、106 行双基线、`shipped_contract_rewritten=false`、三处锁定文档未触碰 |
+| `share/contract/ShareAuditBridge.kt`（新增，纯 JVM） | P0-4 **第十九次零关联字段**：委托 `I18nAuditBridge`（→22→…→6），`bridge_depth=19`、`parallel_bridge_created=false`；10 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 |
+| `share/contract/ShareCapabilityProbe.kt`（新增，纯 JVM） | 25 项三态事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零导出 + enabled 对照 |
+| `scripts/verify_share_clipdata.py` | **修复漏报型盲区**：cover 判定升级为文件级集合（站点定位保留窗口）、`errors_for()` 抽取、`--mutation SELFTEST` 四种文件级注入 4/4 RED + `WINDOW_SEPARATION_CONTROL` 控制组 PASS；真树 `--strict` 仍 0 error，既有 10 条 checks 与 NDJSON 保留 |
+| `ui/chat/ChatViewModel.kt` | 板块 23 shipped 七行之后、板块 24 注释之前输出**十一行新证据**，既有行与板块 24 段字节未改 |
+| 3 个测试文件（新增 **51 例**） | 决策层 23、桥接探针与评分 18、源码接线锁定 10 |
+| 文档 | 新增 `evals/share-acceptance.md`、`docs/research/share-2026-12-full-recheck.md`；`DELIVERY.md` / `EXCEPTIONS.md` / `CHANGELOG.md` 追加板块 23 条目；校准 CSV 另存交付目录 |
+
+**未改**：既有 32 行契约、4 个 shipped 对象、`app/build.gradle.kts`、`AndroidManifest.xml`、`file_provider_paths.xml`、`docs/sharing.md`（**保持 106 行不变**）、`docs/config.md`（166 行锁定）、`docs/observability.md`（294 行锁定）、`docs/i18n.md`（252 行）、`board23-1` 版本串、任何 shipped 常量、CHANGELOG 历史叙述、板块 6–22 与板块 24 全部接线；**未引入任何新依赖或上传端；未删除任何文件**。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/share-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 4 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| 盘点情景（调研第一步） | **8.532 原始 / 8.53 可声明** | 只有契约与 shipped 对象；`CAP_NO_EVIDENCE` **未触发**，已越过 `SHORTBOARD_MIN=8.5` 仅 0.032 |
+| **闭环主口径：含全部 11 维严格加权（原始）** | **9.630** | 11 维全有可复跑举证件，不归一化；**非可声明分** |
+| **证据纪律封顶后可声明分** | **8.90** | **< 9.0，未达标**；`MEASURED@DEVICE=0`，`CAP_NO_EVIDENCE=8.9` **已触发** |
+| 主体分（D2/D5/D6/D7，42 权重） | 9.576 | 出站与 provider 面 |
+| 全维最低分 | 6.5（现状）/ 9.2（全证据） | D11 文档真值 / D8 设备受限 |
+| 工程维最低分 | 9.4 | D7 导出格式 |
+| **辅口径：证据纪律** | **8.90** | `strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.675 | /88 口径（剔除 D8+D11），`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.797 | 25.5 / 32 |
+| 中值推演（保守） | 9.081 | 各维取现状与上限中值，仅推演不采信 |
+| 有设备基线推演 | 9.654 | **未实测、不采信**；封顶后仍只能声明 8.90 |
+
+**双口径并列、不擅自统一**：调研第一步的「8.532 / 8.53」是盘点情景；闭环后按板块 8–22 同规则补齐 11 维可复跑举证件，原始分升到 9.630，但 `MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发，对外可声明分固定 8.90。故 `claim_9_pass=false`、`strict_claim_9_pass=false`（评分器沿用板块 21 的「cap 触发后以可声明分裁决」），这是**第十一个**连可声明上限不足 9.0 的板块，登记 `EXCEPTIONS.md` NN 段，不四舍五入、不换口径报达标。硬顶来自 D8（8 权重，大文件/Binder/回退设备受限）、D11（4 权重，设备级验收），另有 D2 的 9.6 是平台硬顶。**第五种叠加成因**：板块 19 是「盘点未触封顶/闭环触封顶」，20 是「盘点贴 8.5 短板线」，21 是「盘点远低于短板线且能力表达层未建」，22 是「盘点远低于短板线 + 闭环触封顶 + 双设备受限维」，23 是「盘点已过短板线但多维短板更深 + 闭环触封顶 + D8/D11 同时能力未补齐与设备受限」，且能力表达层四对象齐备、主循环已接 7 行；低分是真实状态，不通过归一化剔除 D8/D11 掩盖。`ShareScorecard.line()` 同时输出双视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true` 的推演视图 9.654，封顶 8.9 与其余 cap reasons 仍让严格视图保持 false。
+
+### 5. 调研清单逐条结论
+
+P0 四项、P1 四项、P2/P3 与三态探针的「本轮落地 / 未做不虚报」逐条对照见 `evals/share-acceptance.md` 第 5 节。**与调研建议的取舍如实登记**：入站裁决接 `ShareCoordinator` 热路径、剪贴板超窗生产 fail-closed、NDJSON 导出格式、zip 原子写、`.part` 启动回收、三级回退、ClipData 入站 MIME 校验、Direct Share、UI 二次确认、测试名「twenty four→twenty five」改名、`docs/sharing.md` 追加章节、workflow 自动加 selftest 步骤、真机回放矩阵**均未实现**；其中新依赖与设备回放归板块 24 / 收尾 C，渲染归 14，通知归 17，egress 裁决归 4。`ShareDocsTruth.shipped()` 保持调研第一步快照，`readyModel()` 只表达可达成态，**不擅自改写 shipped 判定**（与板块 20/21/22 惯例一致），故评分器 `cap_reasons` 仍含 `DOC_ARTIFACTS_MISSING`，D11 上限 9.5 是「可达成」而非已宣称通过。调研初稿与逐维复算已对齐（9.081 中值、9.654 设备、13 列校准 CSV、42 权重主体、9.675 归一化纠错），初稿 CSV 保留为第一步快照、校准 CSV 不留草稿数字。共同边界：决策层为纯 JVM 举证，**不新增任何上传或云端分享能力**；所有 NDJSON 均 `security_boundary:false`，不落文本、URI、路径、key、hash 或用户内容。
+
+### 6. 与相邻板块的边界
+
+板块 20：23 的每条 NDJSON 经 `I18nAuditBridge` → `ConfigAuditBridge` → `DiagnosticsAuditBridge` 补零关联字段后进入 20 的落盘/轮转，23 不写文件、不建 Room 表、不算 SLO 分母。板块 21：`ConfigAuditBridge` 与 `ConfigReadableStrings` 不动。板块 22：`ShareAuditBridge` 委托 `I18nAuditBridge`；分享文案资源化与导出结构键不国际化由 22 拥有。板块 4：egress 账本与白名单裁决不实现。板块 17：通知里的分享入口归 17，23 只提供 helper。板块 18：备份包经 `FileSharing` 出站只做路径裁决，不重新序列化。板块 24：安全工具链结果分享走同一入口，不另开 chooser 封装；板块 24 段字节不变。收尾 A：只交事实清单与缺文档清单，措辞由 A 统一。收尾 C：只确认 `share-clipdata.txt` 与 mutation selftest 日志进入 Release 审计产物清单，不参与签名与分发。主循环板块 22 十一行 → 板块 23 shipped 七行 → 十一行新证据 → 板块 24 注释，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))`；`--strict` = `PASS (strict, 0 error(s))` |
+| `verify_share_clipdata.py --mutation SELFTEST` | 四注入全 `RED`，`mutation_red=4/4`，`WINDOW_SEPARATION_CONTROL` = `CONTROL_PASS`，`window_control_pass=true` |
+| `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))`（板块 22 门禁未回归） |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号禁用串扫描 | 16 个板块 23 新增 / 既有 Kotlin 文件未闭合括号 0；**全部 main kt 禁用标识符 0 命中** |
+| 本地等价复算 | 校准 CSV 13 列固定表头、11 维贡献逐行 `权重 × 维分 / 100` 复算一致（9.630/8.532/9.081/9.654）；权重和 100；归一化 9.675、主体 9.576、达成率 25.5/32；1,000 行反查、5 例入站语料、6 例剪贴板、8 例路径、5 例导出、1 万 tick 零副作用均与实现同语义 |
+| 代码提交 `build` | `49072784607` 全绿（最终代码提交 `2fd93db54f53`；首轮 `ce8f1bfdad8f` 编译红，修正轮 `a591bcc7dd56`→`2fd93db54f53`） |
+| 文档提交 `build` | BOARD23_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `80aedca835e9`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 51 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 Sharesheet 预览 / 剪贴板遮罩 / 跨进程 URI / Work Profile / 大图 Binder、入站热路径接线、生产超窗 fail-closed、既有分享证据行收口与 `docs/sharing.md` 追加章节均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` NN 段记录本轮残留；`evals/share-acceptance.md` 为验收正文；`docs/research/share-2026-12-full-recheck.md` 为仓库内调研精简版。板块 24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 24。

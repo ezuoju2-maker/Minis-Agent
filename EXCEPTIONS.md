@@ -758,3 +758,29 @@
 | 相邻板块边界 | 只写 14/15/17/20/21/23/24 与收尾 A、C 的接线关系 | 落盘聚合归 20、`board19_event_emitted` 是 20 的供数计数；`ConfigReadableStrings` 232 key 归 21、语言行为归 15、`Text` live region 归 14、通知 channel 归 17、分享行为归 23、补漏归 24、措辞归收尾 A、语言拆分归收尾 C | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 22 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、上传端、receiver 或 exporter，未删除任何文件；`docs/i18n.md` 252 行、`docs/config.md` 166 行与 `docs/observability.md` 294 行均未追加文字。**
+
+
+## NN. 板块 23 · 分享全量重走（2026-12-13 首次闭环新增）
+
+板块 23 此前有 `board23-1` 32 项契约、4 个 shipped 对象、`docs/sharing.md` 106 行与 `verify_share_clipdata.py` chooser/ClipData 门禁，但无评分器、无 evals 验收、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**边界：不引入 receiver/uploader/exporter/云端分享 SDK/新依赖/Compose 文案大改/在线上传服务，不改 shipped 契约与常量，未删除任何文件。**
+
+| 口径 | 数值 | 结论 |
+|---|---:|---|
+| 盘点情景（调研第一步） | 8.532 原始 / 8.53 可声明 | `CAP_NO_EVIDENCE=8.9` 未触发，**已越过 `SHORTBOARD_MIN=8.5` 仅 0.032，但最低维 D11 6.5** |
+| 闭环情景（板块 8–22 同规则） | 9.630 原始 / **8.90 可声明** | `CAP_NO_EVIDENCE` 已触发，**< 9.0 未达标** |
+
+**双口径并列、不擅自统一**；对外可声明分以 **8.90** 为准，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第十一个**连可声明上限不足 9.0 的板块（13–22 之后），按「无法举证不算达标」登记。**不存在虚构的「旧 8.xx 分」**；8.532 是按既有契约逐维复算的盘点分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器（权重 100）、双情景与全视图复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **可声明 8.90 < 9.0**：D8（8 权重）大文件/Binder/回退、D11（4 权重）设备级验收、D2（10 权重）平台硬顶 9.6；`MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发（9.630 > 8.9）；归一化对照 9.675 标 `renormalised_not_claimed=true`；有设备推演 9.654 未实测不采信；最低维 9.2 仍低于 9.0 | 用户「无法举证不算达标」；**第五种成因**：19 盘点未触封顶/闭环触封顶、20 盘点贴 8.5 短板线、21 盘点远低于短板线且能力表达层未建、22 盘点远低于短板线 + 闭环触封顶 + 双设备受限维、23 为「盘点已过短板线但多维短板更深 + 闭环触封顶 + D8/D11 同时能力未补齐与设备受限」；主体 42 权重全证据 9.576 |
+| 调研初稿算术/语义结论 | 独立复核：初稿 CSV 的 D1 上限错填 6.0 使全证据原始分误算 9.310；表 7 上限贡献 9.630 与归一化 8.514/88 两处反证 9.630；`conservative`/device 两列填成上限 | 校准 D1=10.0，全量重算 9.630/8.532/9.081/9.654/9.675；初稿「9.415 设备推演」无复算依据不再沿用；校准 CSV 另存，初稿 CSV 保留为第一步快照 | 板块 15/16/21/22 计数与算术教训；`Board23FullRewalkWiringTest` 锁定 32/32 契约真值与权重 100 |
+| 契约与常量 | 三向校验 32/32 同名同序、25/1/6、54 门禁、`board23-1` 四处一致、`BY_GAP` 全枚举可取 | 6 组审计常量漂移（20/16 对 21/17、11 对 10、19 对 22、502 对 504、测试名「twenty four」对 25、`@Test` 0 对 141 源码计数）由 `ShareTruthSnapshot` 与 `ShareContractCalibrated` 逐条绑定 `scope`/`collector`，**并列记录、不改写 shipped 契约** | 板块 17–22 惯例；无板块 21/22 式缺行或权重误判 |
+| P0 CI 漏报盲区 | 脚本覆盖判定升级为文件级集合、`errors_for()` 与 `--mutation SELFTEST`；四种文件级注入全部 RED + 窗口分离控制组 PASS，真树 `--strict` 0 error | 站点定位仍保留 ±14 行窗口（只修 cover 漏报），不宣称「全文件级站点扫描」；报告原要求「窗口分离注入必须 RED」经独立复核改为**应保持 PASS 的控制组**（文件级 cover 下它若变红恰说明盲区未修）；workflow 未自动加 selftest 步骤 | 真实落地 + 报告口径纠偏，不虚报「全资源内容守卫已完备」 |
+| P0 桥接与评分 | `ShareScorecard` 复现 8.532/9.630/8.90，`cap_reasons` 一行输出；`ShareAuditBridge` 委托板块 22、`bridge_depth=19`、`parallel_bridge_created=false`、10 条新证据行 0 关联字段、1,000 行双向唯一反查、mutation 变红 | 既有分享证据行尚未收口到唯一桥接入口；`wide 32 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘；**未修改板块 22 的桥** | 沿用前序板块桥接例外 |
+| P1 入站 / 剪贴板 / 路径 / 导出 | 无状态裁决门面 5 例语料；超窗 fail-closed 与示例降权 6 例；canonical 8 例；导出预检 5 例 + 3 个 ASCII 键；文档真值 3 产物、106 行双基线 | `model_only=true`；`hot_path_call_sites=0`（未接 `ShareCoordinator`）、`shipped_policy_modified=false`（超窗生产仍 fail-open）、`inode_level_check=false`、`ndjson_format_installed=false`、`chat_exporter_modified=false`、无 golden 文件比对 | 生产路径改造需真机/跨板块会签，本轮只做判定层 |
+| 三态探针 | 25 项事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络/子进程/token 读取/导出 + enabled 对照，6 组漂移显式计数 | 无真机 Sharesheet 预览、剪贴板遮罩 UI、跨进程 URI 授权、Work Profile、大图 Binder 回放，`MEASURED@DEVICE=0` | `NO_DEVICE_EVIDENCE` |
+| 调研建议未采纳项 | 全部列入「未做、不虚报」边界，不留空壳接口 | `.part` 启动回收、zip 原子写、三级回退、ClipData 入站 MIME 校验、Direct Share 登记、`docs/sharing.md` 追加章节、测试名「twenty four→twenty five」改名、UI 二次确认、通知侧分享入口、真机回放矩阵、workflow 自动加 selftest、AAPT/构建工具链改动 | 归各自板块与收尾步骤，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 4/14/15/17/18/20/21/22/24 与收尾 A、C 的接线关系 | 落盘聚合归 20、配置导出归 21、分享文案与结构键归 22、语言行为归 15、`Text` live region 归 14、通知 channel 归 17、备份包归 18、egress 裁决归 4、补漏归 24、措辞归收尾 A、Release 产物清单归收尾 C | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 23 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、上传端、receiver 或 exporter，未删除任何文件；`docs/sharing.md` 106 行、`docs/config.md` 166 行、`docs/observability.md` 294 行与 `docs/i18n.md` 252 行均未追加文字。**
