@@ -5161,10 +5161,11 @@ class ChatViewModel(
                 AppLogger.info(TAG, com.openminis.app.backup.contract.BackupScorecard.line())
                 // Board 19: the update / distribution surface. The updater
                 // residue is cleaned in build config, CHANGELOG and locale
-                // resources; these four lines make the 28-capability state,
-                // the residue verdict and the release-identity / install-
-                // surface boundaries visible on every request without adding
-                // a store, a channel or a second source of truth.
+                // resources; these six log lines (seven source lines) make
+                // the 28-capability state, the residue verdict and the
+                // release-identity / install-surface boundaries visible on
+                // every request without adding a store, a channel or a
+                // second source of truth.
                 AppLogger.info(TAG,
                     com.openminis.app.distribution.contract.DistributionSurfaceContract.line(
                         launchedProvider.model.id,
@@ -5182,6 +5183,21 @@ class ChatViewModel(
                     com.openminis.app.distribution.contract.InstallSurfaceGuard
                 AppLogger.info(TAG, installSurface.line(installSurface.shipped()))
                 AppLogger.info(TAG, installSurface.audit())
+                // Board 19 full rewalk: the removal list is empty. These ten
+                // lines only make the residue scan, the seven audit drifts,
+                // the reference counter, the mutation harness, the release
+                // asset checklist and the scorecard visible. Nothing here
+                // implements an updater, a channel, a download or an install.
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.DistributionResidueScan.line())
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.DistributionResidueScan.audit())
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.DistributionAuditCalibration.line())
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.ResidueReferenceCounter.line())
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.InstallSurfaceMutationHarness.line())
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.ReleaseAssetChecklist.audit())
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.VersionIdentitySourceOfTruth.line())
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.DistributionAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.DistributionCapabilityProbe.line())
+                AppLogger.info(TAG, com.openminis.app.distribution.contract.DistributionScorecard.line())
                 // Board 20: the diagnostics / observability boundary. The
                 // exit-info crash report now shares the crash redactor's
                 // rules; these seven lines make the 29-capability state and
