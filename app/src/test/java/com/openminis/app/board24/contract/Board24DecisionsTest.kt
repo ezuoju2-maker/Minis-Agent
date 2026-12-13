@@ -213,15 +213,15 @@ class Board24DecisionsTest {
 
     @Test fun `board24 gap contract is aligned by three splits`() {
         val c = Board24SurfaceContract
-        assertEquals(36, c.Gap.values().size)
+        assertEquals(36, Board24SurfaceContract.Gap.values().size)
         assertEquals(33, c.GAPS.size)
-        assertEquals(c.Gap.values().take(c.GAPS.size).toList(),
+        assertEquals(Board24SurfaceContract.Gap.values().take(c.GAPS.size).toList(),
             c.GAPS.map { it.gap })
         val (p, part, a) = c.counts()
         assertEquals(31, p); assertEquals(2, part); assertEquals(3, a)
         assertEquals(8, c.requiredGates().size)
         assertEquals(8, c.requiredGates().toSet().size)
-        assertEquals(11, c.Group.values().size)
+        assertEquals(11, Board24SurfaceContract.Group.values().size)
         for (g in c.GAPS) assertTrue(g.evidence.isNotBlank())
     }
 

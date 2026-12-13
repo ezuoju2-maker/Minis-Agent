@@ -104,17 +104,17 @@ class Board24ObservabilityTest {
 
     @Test fun `eleven dimensions sum to one hundred`() {
         val S = Board24Scorecard
-        assertEquals(11, S.Dim.ALL.size)
-        assertEquals(100, S.Dim.WEIGHT_SUM)
+        assertEquals(11, Board24Scorecard.Dim.ALL.size)
+        assertEquals(100, Board24Scorecard.Dim.WEIGHT_SUM)
         assertEquals(11, S.BOARD24_EVIDENCE.size)
         assertEquals(3, S.DEVICE_BASELINE_DIMS.size)
         assertEquals(8, S.ENGINEERING.size)
         assertEquals(88, S.NORMALISED_WEIGHT)
         assertEquals(42, S.BODY_WEIGHT)
-        assertEquals(S.CeilingType.HARD_PLATFORM_AND_NO_DEVICE,
-            S.Dim.D8.ceilingType)
-        assertEquals(S.CeilingType.HARD_NO_DEVICE,
-            S.Dim.D11.ceilingType)
+        assertEquals(Board24Scorecard.CeilingType.HARD_PLATFORM_AND_NO_DEVICE,
+            Board24Scorecard.Dim.D8.ceilingType)
+        assertEquals(Board24Scorecard.CeilingType.HARD_NO_DEVICE,
+            Board24Scorecard.Dim.D11.ceilingType)
     }
 
     @Test fun `the recomputable scenarios agree with the calibrated csv`() {

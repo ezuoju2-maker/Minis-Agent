@@ -175,9 +175,9 @@ class Board24FullRewalkWiringTest {
 
     @Test fun `gap contract enum and rows align by three splits`() {
         val c = Board24SurfaceContract
-        assertEquals(36, c.Gap.values().size)
+        assertEquals(36, Board24SurfaceContract.Gap.values().size)
         assertEquals(33, c.GAPS.size)
-        assertEquals(c.Gap.values().take(c.GAPS.size).toList(),
+        assertEquals(Board24SurfaceContract.Gap.values().take(c.GAPS.size).toList(),
             c.GAPS.map { it.gap })
         val (p, part, a) = c.counts()
         assertEquals(31, p); assertEquals(2, part); assertEquals(3, a)
