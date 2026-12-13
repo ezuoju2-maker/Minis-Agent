@@ -5220,6 +5220,21 @@ class ChatViewModel(
                     com.openminis.app.diagnostics.contract.LogRetentionGuard
                 AppLogger.info(TAG, retention.line(retention.shipped()))
                 AppLogger.info(TAG, retention.audit())
+                // Board 20 full rewalk: bounded, redaction-safe evidence for
+                // field completeness, redaction mutation, reverse lookup,
+                // rotation continuity, document truth, metrics, the SLO
+                // denominator and the 11-dimension scorecard. These ten
+                // lines add no receiver, uploader, exporter or dependency.
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.EvidenceFieldGate.line())
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.RedactionMutationCorpus.line())
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.TraceReverseIndex.line())
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.AuditRotationLinker.line())
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.DiagnosticsDocsTruth.line())
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.MetricRegistryLite.line())
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.SloDenominatorModel.line())
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.DiagnosticsAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.DiagnosticsCapabilityProbe.line())
+                AppLogger.info(TAG, com.openminis.app.diagnostics.contract.DiagnosticsScorecard.line())
                 // Board 21: the configuration audit boundary. Four audit
                 // writers now share one redaction path; these seven lines
                 // make the 30-capability state and the redaction / source /
