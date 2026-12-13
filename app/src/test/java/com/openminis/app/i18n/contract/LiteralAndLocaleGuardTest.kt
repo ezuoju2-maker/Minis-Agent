@@ -265,8 +265,10 @@ class LiteralAndLocaleGuardTest {
             .firstOrNull { it.isDirectory } ?: return
         val n = root.walkTopDown().filter { it.isFile && it.extension == "kt" }
             .sumOf { it.readText().split("Text(\"").size - 1 }
-        // Six of the original 84 Text("...") sites have since been
-        // migrated to stringResource; pin the current count.
-        assertEquals(78, n)
+        // Six of the original 84 Text("...") sites were migrated to
+        // stringResource; wrap-up B then removed the dead Composable
+        // ThinkingRulesSection.kt, which held one more Text("...") site.
+        // Pin the current count so no literal is silently rewritten.
+        assertEquals(77, n)
     }
 }
