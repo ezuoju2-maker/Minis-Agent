@@ -3248,3 +3248,45 @@ P0 四项、P1 四项、P2/P3 与三态探针的「本轮落地 / 未做不虚�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 76 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 ASR/TTS/唤醒锁/Doze/ANR/Keystore、工作流自动加 selftest 步骤、11 个判定对象安装进生产热路径、收尾 A/B/C/D 均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` OO 段记录本轮残留；`evals/board24-other-acceptance.md` 为验收正文；`docs/research/board24-other-2026-12-full-recheck.md` 为仓库内调研精简版。**24 个板块至此全部闭环**；收尾 A/B/C/D 未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入收尾 A。
+
+---
+
+# 收尾记录（A / B / C / D）
+
+## A · 仓库检查与整理
+
+`main` 上按顺序完成，无分支。
+
+- `docs/overview.md`（28 行）、`README.md`（75 行）保持「是什么 / 能做什么 / 边界」三件事，未追加过程性叙述。
+- 关闭 GitHub 官方 Dependabot 版本更新机器人：`.github/dependabot.yml` 设 `open-pull-requests-limit: 0` 并删掉三段自述式长注释；`automated-security-fixes` 从 `enabled: true` 改为 `false`；关闭 `dependabot[bot]` 的 3 个开放 PR（#14/#15/#16）。
+- 删除 3 个 dependabot 分支，仓库只剩 `main`；开放 PR 0。
+- 修正 `DELIVERY.md` 头部「签名 secrets 未注入」过时表述与 `EXCEPTIONS.md` 头部日期（2026-12-11 → 2026-12-13）和覆盖范围（板块 1–6 → 1–24）。
+- **未删改**逐板块简报、验收文档与调研报告：它们是任务书第六节要求的交付证据，且被多处 `WiringTest` 锁定（含 `docs/roadmap.md` 被多份契约注明 NOT renamed）。登记收尾例外。
+
+## B · 全源代码扫描与修复
+
+第一轮扫描 2436 个文件（1209 main kt / 1134 test kt / 72 docs md / 6 root md / 8 py / 7 yml）：空文件 0、尾部空白行 0、`TODO`/`FIXME` 9 处均为测试夹具或源码门禁词表而非遗留任务、`XXX` 23 处为 IP/命令示例字面量；注释密度 3.5%，未闭合括号词法复核 0。删除 2 个被证实的死代码 Composable——`ThinkingRulesSection.kt`（288 行）与 `TerminalCanvasView.kt`（268 行）：顶层符号全仓仅定义处 1 次命中、0 调用点、0 测试引用、0 manifest 声明，合计 556 行。
+
+第二轮深度检查以符号级引用计数复核零引用候选（仅上述 2 个），并检查文件数硬编码断言、契约冻结常量与门禁语义。删除死代码后 `LiteralAndLocaleGuardTest` 的 `Text("` 字面量 pin 从 78 变 77，校准为 77 并写明原因，保持防改写语义不变（这是真值变化，不是改断言让测试变绿）。
+
+本地静态门禁全过：`audit-sources.py --strict` none、`check-cli-assets.py` ok（23 python module / 39 wrapper）、`verify_board24_other.py --strict` 0 error、`verify_security_toolchain.py --strict` 0 error、`verify_i18n_coverage.py --strict` 0 error、`verify_share_clipdata.py --strict` 0 error。
+
+**A/B 提交**：`51b1e8a10135`（build `49087230898`，unit-tests 因 pin 失败如实记录）→ 修正轮 `58a1f18ce32d`（build `49088449585` 全绿，6 个作业：assemble / unit-tests / audit / evals / device-smoke 全过，release 按条件跳过）。
+
+## C · 构建与交付
+
+签名 Release 走 GitHub Actions，4 个签名 secrets 已注入并由 `Decode keystore` step 验证。
+
+| 轮次 | tag / build | 结果 |
+|---|---|---|
+| 1 | `v2.2.23-final` / `49090288155` | `Assemble release` 失败，注解仅 exit code 1，如实记录 |
+| 2 | `v2.2.23-final-2` / `49092396834` | 加 `pipefail` + `tee` + 失败诊断 step 后重跑；注解定位真因为 `D8: java.lang.OutOfMemoryError: GC overhead limit exceeded`（`gradle.properties` 的 `org.gradle.jvmargs=-Xmx1400m` 不足以做全量 release dexing） |
+| 3 | `v2.2.23-final-3` / `49094923267` | 仅给 release job 命令行加 `-Dorg.gradle.jvmargs="-Xmx4g ..."`，**全绿**：6 个作业成功，`Assemble release` 与 `Publish release` 均 success |
+
+前两个失败 tag 已删除。**Release 链接**：https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/v2.2.23-final-3
+
+产物 `app-github-release.apk`，88,579,889 字节，API 元数据 `state: uploaded`，构建提交 `0f09ef92ff0e`（versionCode 254 / versionName 2.2.23，签名 keystore 来自 secrets，非开发 key）。本环境对 `release-assets.githubusercontent.com` 出站返回 403 `Request denied`，无法在此完成字节下载验证；用户侧浏览器或手机可获取，见收尾例外。
+
+## D · 停止
+
+交付完成，不再追加改动。`main` 停在 `0f09ef92ff0e`，分支只剩 `main`，开放 PR 0，版本更新机器人与自动安全修复均关闭。

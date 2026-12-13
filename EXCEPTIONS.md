@@ -809,3 +809,13 @@
 | 收尾交接 | 24-G 清单交给 A/B，`DistributionSurfaceTest` 禁用词白名单移交 C，D 只在简报签字后 | 收尾 A（去 AI 味与冗余）、B（全源扫描修复）、C（Release 构建分发）、D（停止）**均未在板块 24 执行** | 用户收尾顺序，本板块不越界 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 24 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、root/Shizuku 新用法、云端服务或上架分发逻辑，未删除任何文件；`docs/sharing.md` 106 行、`docs/security-toolchain.md` 110 行、`docs/config.md` 166 行、`docs/observability.md` 294 行与 `docs/i18n.md` 252 行均未追加文字。**
+
+## 收尾例外（A/B/C/D）
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 官方机器人关闭 | Dependabot 版本更新 `open-pull-requests-limit: 0`、自动安全修复 `enabled: false`、3 个机器人 PR 关闭、3 个 dependabot 分支与 2 个失败 tag 删除；`branches` 与 `pulls?state=open` 复核为只剩 main / 0 PR | 动态 workflow `Dependabot Updates`（id 442880823，`dynamic/dependabot/dependabot-updates`）通过 API disable 返回 422 `Unable to disable this workflow`，无法从本端将其 state 置为 disabled；实际产出已由配置停掉，若需连该动态条目一并消失，需仓库设置页操作 | GitHub 托管动态 workflow，非权限不足于配置层 |
+| 文档去 AI 味 | `docs/overview.md` / `README.md` 只讲是什么与能做什么；删 `.github/dependabot.yml` 三段长注释；修正 2 处过时头部 | `DELIVERY.md` / `EXCEPTIONS.md` / `evals/*` / `docs/research/*` 含大量「全量重走 / 六步简报 / 自评」等过程性文字：它们是任务书第六节要求的逐板块验证证据，且被多份 `WiringTest` 与冻结契约锁定（`docs/roadmap.md` 被多处注明 NOT renamed、行数与 pin 被断言），删改会使 CI 变红并抹掉举证链，故未删 | 交付证据与「去冗余」的口径冲突，按任务书「简报与验证证据」优先 |
+| 全源去死代码 | 两轮扫描 + 符号级复核，删除 2 个死代码 Composable（556 行），校准 1 处字面量 pin | 39 个「文件名级零引用」候选中其余 37 个的顶层符号均有引用，属文件名不等于符号名，不构成死代码；`ChatViewModel` 过大、Android lint 不可用、release 未开 R8 等是 `docs/roadmap.md` 已记录的产品决策，未在本轮重写 | 已登记而非遗漏 |
+| Release 产物可获取 | `Publish release` step success；API 资产 `state: uploaded`、88,579,889 字节；Release 页面存在 | 本环境对 `release-assets.githubusercontent.com` 的 GET/HEAD 均 403 `Request denied`（出站策略），未能下载字节校验 SHA-256 与 ZIP 头；换网络环境或用户侧浏览器/手机即可确认 | 环境出站限制，非产物缺失 |
+| 签名与真机 | 4 个签名 secrets 注入、`Decode keystore` 成功、release 构建用注入 keystore | 未做 `apksigner` 签名链校验、未做覆盖安装与 Android 13+ 不同厂商 ROM 真机验证 | 沿用板块 19 与全局「真机检验」例外 |

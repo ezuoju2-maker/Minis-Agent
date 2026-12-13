@@ -3,6 +3,13 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## 收尾（2026-12-13）
+
+- **A 仓库整理**：关闭官方 Dependabot 版本更新机器人（`open-pull-requests-limit: 0`）与自动安全修复，关闭 3 个机器人 PR、删除 3 个 dependabot 分支；修正 `DELIVERY.md` / `EXCEPTIONS.md` 头部过时表述；`docs/overview.md` 与 `README.md` 保持「是什么 / 能做什么 / 边界」。
+- **B 全源扫描修复**：扫描 2436 个文件，删除 2 个零引用死代码 Composable（556 行）、校准 1 处字面量 pin；6 个本地静态门禁全过。A/B 提交 `51b1e8a10135` 的 unit-tests 因 pin 失败如实记录，修正轮 `58a1f18ce32d`（`49088449585`）全绿。
+- **C 构建与交付**：三轮真实 release 构建，前两轮失败并定位为 D8 OOM（Gradle 堆 1400m 不足），第三轮仅给 release job 加大堆到 4g 后全绿。Release：https://github.com/ezuoju2-maker/Minis-Agent/releases/tag/v2.2.23-final-3 ，产物 `app-github-release.apk` 88,579,889 字节 `state: uploaded`。前两个失败 tag 已删除；动态 `Dependabot Updates` workflow 无法通过 API 禁用、本环境无法下载 release-assets 字节，均登记 `EXCEPTIONS.md`「收尾例外」。
+- **D 停止**：`main` 停在 `0f09ef92ff0e`，不再追加改动。
+
 ## Unreleased (board 24 · other boards full rewalk 2026-12-13)
 
 - **首次为板块 24 建立六步闭环，24 个板块至此全部闭环**：此前有 shipped 的 `SecuritySurfaceContract`（`board24-1`，33 Gap / 25-2-6 / 55 gates / 48 工具 / 16 域）与主循环 9 条日志，但无评分器、无 evals 验收、无六步简报，属「已做但从未闭环」。本轮纳入现状盘点，不虚构「旧 8.xx 分」；7.594 是按既有契约逐维复算的盘点分。
