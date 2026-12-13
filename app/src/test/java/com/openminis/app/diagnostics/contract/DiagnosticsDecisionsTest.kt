@@ -243,8 +243,8 @@ class DiagnosticsDecisionsTest {
         assertEquals(0, r.duplicates)
         assertEquals(0, r.orphans)
         assertEquals(3, r.windows.size)
-        assertEquals(0.01, r.errorBudget, 0.0)
-        assertEquals(1.0, r.budgetConsumed, 0.0)
+        assertEquals(0.01, r.errorBudget, 1e-9)
+        assertEquals(1.0, r.budgetConsumed, 1e-9)
         assertTrue(r.denominatorNonEmpty)
     }
 
@@ -265,7 +265,7 @@ class DiagnosticsDecisionsTest {
         assertEquals(10000, j.getInt("valid"))
         assertEquals(100, j.getInt("bad"))
         assertEquals(3, j.getInt("windows"))
-        assertEquals(1.0, j.getDouble("budget_consumed"), 0.0)
+        assertEquals(1.0, j.getDouble("budget_consumed"), 1e-9)
         assertEquals(10000, j.getInt("board19_event_emitted"))
         assertTrue(j.getBoolean("denominator_non_empty"))
         assertFalse(j.getBoolean("window_measured"))

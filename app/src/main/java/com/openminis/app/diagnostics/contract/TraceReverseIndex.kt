@@ -68,16 +68,19 @@ object TraceReverseIndex {
 
     fun replay(n: Int = CHAIN_ROWS, mutate: Boolean = false): Replay {
         val idx = build(n)
+        // A mutation really removes one row from the chain; merely shrinking
+        // the expectation set would report zero gaps and prove nothing.
+        val entries = if (mutate) idx.entries.toMutableList()
+            .apply { removeAt(n / 2) } else idx.entries
+        val probe = idx.copy(entries = entries)
         var hits = 0; var gaps = 0
-        val expectedSeq = (0 until n).toSet().toMutableSet()
-        if (mutate) expectedSeq.remove(n / 2)
-        for (e in idx.entries) {
-            if (idx.lookup(e.traceId).any { it.eventId == e.eventId }) hits++
+        for (e in entries) {
+            if (probe.lookup(e.traceId).any { it.eventId == e.eventId }) hits++
         }
-        for (s in expectedSeq) {
-            if (idx.entries.none { it.chainSeq == s }) gaps++
+        for (s in 0 until n) {
+            if (entries.none { it.chainSeq == s }) gaps++
         }
-        return Replay(idx.entries.size, hits, gaps,
+        return Replay(entries.size, hits, gaps,
             !mutate && hits == n && gaps == 0)
     }
 
