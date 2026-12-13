@@ -112,3 +112,24 @@ Every audit line is redacted NDJSON with `security_boundary: false`; no keystore
 - The 6 ABSENT rows are repo-wide zero hits: asset manifest, signer digest publication, key-rotation lineage, real-device over-install test, dead-resource CI gate and release-checklist automation. `docs/roadmap.md` also carries the R8 full mode / Baseline Profile / APK-size debt; none of it is touched here.
 - The extended `DistributionSurfaceTest` is a **targeted** regression net for the five specific dead keys, not a general unused-resource scanner.
 - **No real Kotlin build locally.** Only JRE 11 is available — no kotlinc, gradle or Android SDK. The four new objects get lexical delimiter balance, a pure-JVM dependency scan and manual semantic review; the residue matrix, release-identity decisions, install-surface matrix and 28/50 arithmetic are **really compiled and run on a JVM** and checked line-by-line against an independent Python replica. All 31 touched locale XML files are additionally parsed as real XML. Kotlin compilation, the JVM unit-test suite, manifest merge, a Gradle build and real-device install behaviour are left to the account-side Actions run after the final atomic commit. These claims must not be conflated.
+
+### Board 19 full rewalk (2026-12-13)
+
+The full-rewalk residue scan found **no file to delete**: ten keyword families
+over main sources, Manifest, gradle, the version catalog, CI, proguard and the
+locale resources produced zero blocking hits. All hits are in one of four
+preserved quadrants — test denylists, historical documentation, contract
+evidence and live version identity. Zero declarations and zero `R.string`
+references remain for the seven dead keys; the disabled surface is pinned by
+the existing tests. No build config, Manifest, res/xml, shipped contract or
+version constant was changed, and no updater, channel, download or installer
+was added.
+
+Nine pure-JVM decision/evidence objects and 59 failing-capable tests now make
+that scan, the seven audit drifts, the reference counter, a two-way mutation
+harness, the release-asset checklist and an 11-dimension scorecard
+re-runnable. Their verdicts are visible on each request; the removal list is
+empty (`removal_list_size=0`). Real-device over-install, `apksigner` checks,
+SHA256SUMS publication and the CI dead-resource gate remain with the final
+delivery step. The `*_AT_HEAD` snapshot constants above are historical and
+will drift further as this doc grows; they are recorded, not rewritten.

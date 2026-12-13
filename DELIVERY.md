@@ -2632,3 +2632,102 @@ P0 一项、P1 三项、P2 三项、P3 一项、第十四次零关联字段、�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 79 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 `bmgr`/D2D、64 MiB×4 包回放、真实账号跨机恢复、弱口令 KDF 分布与平台 API 安装均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` II 段记录本轮残留；`evals/backup-migration-acceptance.md` 为验收正文；`docs/backup-migration.md` 为软件说明。板块 19–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 19。
+
+
+## 板块 19 · 更新与分发（全量重走，2026-12-13；首次闭环）
+
+板块 18 闭环后 `main` 为 `7c836f3c3ef2`（最终回填修订，build `49000521412` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；此前该板块有 `board19-1` 28 项契约、4 个 shipped 对象、`docs/distribution.md` 与 81 个 `@Test`，但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。本轮只动板块 19，未改板块 20–24 代码。完整调研报告见交付物与 `docs/research/update-distribution-2026-12-full-recheck.md`，验收正文见 `evals/update-distribution-acceptance.md`。
+
+**用户硬要求逐字遵守**：不新增功能；软件不上架应用市场，上游更新相关部分已删除；清理残留代码/配置/文档，确认无引用后移除，不实现上架分发逻辑。本轮**移除清单为空、未删除任何文件**，新增的只有纯 JVM 判定/举证层与可失败测试。
+
+### 1. 深度调研要点
+
+独立调研 Play In-App Updates / `AppUpdateManager` 的平台前提、`PackageInstaller` 与 `REQUEST_INSTALL_PACKAGES` 安装面、`versionCode`/`versionName` 本地身份、apksigner v2/v3/v4 与 16 KB 页对齐、F-Droid / 市场元数据 / GitHub Releases 的渠道差异、**残留清理的顶尖工程方法**（引用计数、Lint `UnusedResources`、依赖分析、删除前后构建对比、merge 报告 diff、mutation 反证）、发布产物可验证性与反面案例，A/A-/B/C 分级引用清单与八章正文见交付报告。
+
+**结构判断：不做大拆，把一次性的 `rg` 结论固化成可复跑判定。** `board19-1` 28 项契约、4 个 shipped 对象、`docs/distribution.md` 与 81 个 `@Test` 已构成主体；真实缺口集中在 D8（发布产物校验 0 实现）、D9（无 SLO 分母）、D11（七项审计漂移）三块，均不属「更新/分发能力缺失」，本板块不新增任何功能。
+
+**所有权已写死**：`versionCode`/`versionName` 归 gradle 与 About 展示、禁用面不做配置开关归板块 21；GitHub Release 构建与资产上传归收尾 C；残留扫描门禁的 CI 常态化归收尾 C；落盘聚合与看板归板块 20；`file_provider_paths.xml` 与 `filepreview_apk_install` 归板块 14/23；补漏与新增板块编号归板块 24。19 清理残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单，不得误删 backup 契约四文件与两份 res/xml。
+
+**残留扫描逐文件命中清单（可复算）**：十类关键词（含中文「应用市场/上架/检查更新/分发渠道」）大小写不敏感，覆盖 main `.kt`、Manifest、两根 gradle、version catalog、CI、proguard、签名配置、31 个资源 XML、23 个 locale 目录、CHANGELOG/README/docs/evals/scripts；排除 build/.gradle/.git，`app/src/main/assets/` 单独抽样。`AppUpdateManager`/`app-update`/`play-core`/`PackageInstaller`/`REQUEST_INSTALL_PACKAGES`/`DownloadManager`/`UPDATE_CHANNEL`/`updates.channel` 在活代码层全部 0 命中；七个死资源键在 31 个 XML 中 0 声明、`R.string` 0 引用；firebase / App Distribution / fastlane / `google-services.json` 全仓 0 命中。命中只落在四个**保留象限**：测试禁止清单、历史文档叙述（已改写为「手动安装 APK、不上架、无应用内更新器」）、契约自身证据描述、在用配置（单一 `github` flavor、gradle 254 / 2.2.23、`usesCleartextTraffic` 属全局网络栈）。**源码级判定「上游更新相关部分已删除」成立，处置结论为「无需删除」**，未制造删除动作。字节码/依赖传递层与真实设备覆盖安装层未验证，不宣称已确认。
+
+**契约实测属实（按 `GapFact(` 切段，非单行正则）**：`Gap` 枚举 28 项与 `GAPS` 28 行同名同序，20 PROVIDED / 2 PARTIAL / 6 ABSENT，`requiredGates()` 50 条无重复（常驻 34 + 两处条件各 8），`board19-1` 四处一致；主循环板块 19 段实际是 **6 条 `AppLogger.info`（7 行源码）**，非注释所称「four lines」。
+
+**七项漂移并列记录、不改写 shipped 契约**（板块 17/18 惯例）：`ReleaseIdentityGuard.VERSION_CODE=250` 对 gradle 254（delta 4）、`VERSION_NAME=2.2.19-security-2026-12-07` 对 2.2.23；`SURFACE_TEST_LINES_AT_HEAD=64` 对 143；`CHANGELOG_LINES_AT_HEAD=459` 对 811；`DISTRIBUTION_DOC_LINES_AT_HEAD=42` 对 114；`ROADMAP_DOC_LINES_AT_HEAD=91` 对 60；`Gap.CHANGELOG_VERSION_CONSISTENCY=PROVIDED` 的证据前提已不成立（语义漂移）。其中版本镜像被 `shipped()`/`audit()` 当作当前发布身份输出，会误导读审计行的人，优先级最高，但归收尾 C 决定注入或改名，本板块不擅自改数值。`requiredGates()` 的 50 是派生条件常量，WiringTest 第 142 行写死 50 属「能力变好反而 CI 红」同类问题，本轮给出 `derivedGateCount(34+8×partial)` 模型与模拟测试，**未改既有 shipped 测试**（如实登记取舍）。
+
+### 2. 现状清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 契约 | `DistributionSurfaceContract`（`board19-1`）28 项 = 20 / 2 / 6，`requiredGates()` 50 条派生；5 个 `*_AT_HEAD` 行数/版本常量为历史快照，已漂移 |
+| shipped 对象 | `DistributionResiduePolicy`（6 清理类 / 4 保留类、23+8 locale、101 行、31 XML）、`ReleaseIdentityGuard`（v14 之外的 250 / 2.2.19…、v2/v3/v4、16 KB、fail-closed）、`InstallSurfaceGuard`（6 禁用面 / 2 合法面 / 5 通道 / `latest-build`）、契约 `line()` |
+| 真接线 | 单一 `github` flavor `isDefault=true`、`GradleException` 签名 fail-closed、CI secrets 注入、16 KB ELF 校验、7 行 shipped NDJSON、板块 19 段在板块 18 十行之后 / 板块 20 之前 |
+| 平台边界 | 禁用面 0 命中且由 8 个 `@Test` 锁定；`SHA256SUMS`/签名摘要/匿名回下/覆盖安装四行 ABSENT；`androidx.work`/`play-core`/firebase 0；`assets/` 仅抽样 |
+| 主循环 | 板块 19 段 6 条 `AppLogger.info`（7 行源码），注释误称「four lines」 |
+| 测试 | distribution 包 81 个 `@Test`；源码齐备，本轮未在本地执行 Gradle |
+
+### 3. 改动清单
+
+| 文件 | 内容 |
+|---|---|
+| `distribution/contract/DistributionResidueScan.kt`（新增，纯 JVM） | P0：十类关键词与白名单全部数据化、六象限判定；注入 `UpdateChecker` 到伪造 main kt → `REGRESSED`/blockingHits=1，docs → `DOCUMENTED_HISTORY` 不阻断，白名单路径 → `WHITELISTED` 不阻断；1,000 次注入 334 回归注入 / 0 误杀白名单 / 0 漏判；`removal_list_size=0`，不读文件系统、不接 CI |
+| `distribution/contract/DistributionAuditCalibration.kt`（新增，纯 JVM） | P0：7 项漂移（6 快照 + 1 语义）并列记录；`contractSelfConsistent()`、`derivedGateCount()`（34+8×2=50）、`releaseIdentityMirrorMatchesGradle()`（false）、`snapshotConstantsCurrent()`（false）可机算；`shipped_contract_rewritten=false` |
+| `distribution/contract/ResidueReferenceCounter.kt`（新增，纯 JVM） | P1：七个死键全 `ALREADY_ABSENT`，`about_version_format` → REVIEW，`filepreview_apk_install` → KEEP（1 处 `R.string`），0 删除候选；`no_deletion_performed=true` |
+| `distribution/contract/InstallSurfaceMutationHarness.kt`（新增，纯 JVM） | P1：六个禁用标识符逐个注入必须全红、两个合法面移除必须全红（防过度删除）、1,000 次组合 0 漏判 0 误红；合成源码文本模型 |
+| `distribution/contract/ReleaseAssetChecklist.kt`（新增，纯 JVM） | P2：缺 SHA256SUMS → `MISSING_MANIFEST`、坏 SHA / 缺签名摘要 / 匿名回下不符 → `BLOCKED`、四项齐全 → `READY`；`shipped()` 如实 `NOOP`；`installed_in_release_flow=false`，只判定不实现 |
+| `distribution/contract/VersionIdentitySourceOfTruth.kt`（新增，纯 JVM） | P2：`MIRROR_DRIFT(delta=4)`、两条策略的纯函数投影、`chosenStrategy=UNDECIDED`、`strategy_owner=final-delivery-step` |
+| `distribution/contract/DistributionAuditBridge.kt`（新增，纯 JVM） | **第十五次零关联字段**：委托板块 18→17→16→15→14→13→12→11→10→6，不造第十五个桥；8 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 |
+| `distribution/contract/DistributionCapabilityProbe.kt`（新增，纯 JVM） | 25 项三态事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零下载 + enabled 对照 |
+| `distribution/contract/DistributionScorecard.kt`（新增，纯 JVM） | 11 维加权（合计 100 / 工程 9 维 / D8+D9 为设备基线维），复用板块 5 常量，`8.356 / 9.692 / 8.90 / 7.096 / 9.592 / 9.930 / 0.750 / 9.900` 可复算，双 claim 均 false、`platform_hard_ceiling=true` |
+| `ui/chat/ChatViewModel.kt` | 注释「these four lines」改「these six log lines (seven source lines)」；板块 19 六行之后、板块 20 `DiagnosticsSurfaceContract.line(...)` 之前输出十行新证据，既有行未改 |
+| `docs/distribution.md` | 追加「Board 19 full rewalk」短节：本轮未删除任何文件、清单实测为零、禁用面由测试锁死；并说明 `*_AT_HEAD` 是历史快照、只登记不改写 |
+| 3 个测试文件（新增 **59 例**） | 决策层 31、可观测性与评分 21、源码接线锁定 7 |
+
+**未改**：既有 28 行契约、4 个 shipped 对象、`app/build.gradle.kts`（flavor/签名/versionCode）、`AndroidManifest.xml`、两份 res/xml、`ReleaseIdentityGuard.VERSION_CODE/NAME`、CHANGELOG 历史叙述、任何 shipped 常量、板块 6–18 与板块 20 全部接线；**未引入任何新依赖**（含 WorkManager / play-core / firebase）；**未删除任何文件**。
+
+### 4. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/update-distribution-acceptance.md` 第 2 节，与主流同类顶尖实现的逐项对照见第 3 节。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| 盘点情景（调研第一步） | **8.356 原始 / 8.36 可声明** | 只有契约与 shipped 对象；`CAP_NO_EVIDENCE` **未触发**（8.356 < 8.9） |
+| **闭环主口径：含全部 11 维严格加权（原始）** | **9.692** | 11 维全有可复跑举证件，不归一化；**非可声明分** |
+| **证据纪律封顶后可声明分** | **8.90** | **< 9.0，未达标**；`MEASURED@DEVICE=0`，`CAP_NO_EVIDENCE=8.9` **已触发** |
+| 全证据（无设备）上限 | 9.692 原始 / 8.90 封顶 | 本轮已补齐全部 11 维 JVM 举证件 |
+| 主体分（D1/D2/D3/D5/D7/D10，60 权重） | 9.467 现状 / 9.900 全证据 | 板块 13–19 里近满分的主体 |
+| 全维最低分 | 8.0（全证据视图）/ 3.0（现状） | D9 `HARD_NO_METRIC` |
+| 工程维最低分 | 9.4 | D2 平台硬顶 |
+| **辅口径：证据纪律** | **8.90** | `strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.930 | /86 口径，`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.750 | 21.0 / 28 |
+| 保守折算 | 7.096 | 压力参照，不作对外分 |
+| 有设备基线推演 | 9.592 | **未实测、不采信** |
+
+**双口径并列、不擅自统一**：调研第一步的「8.356 / 8.36」是盘点情景；闭环后按板块 8–18 同规则补齐 11 维可复跑举证件，原始分升到 9.692，但 `MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发，对外可声明分固定 8.90。故 `claim_9_pass=false`、`strict_claim_9_pass=false`（评分器显式加一条：cap 触发后以可声明分裁决），这是**第七个**连可声明上限不足 9.0 的板块（13:8.85、14:8.775、15:8.36、16:8.57、17:8.95 原始/8.90、18:8.93 原始/8.90），登记 `EXCEPTIONS.md` JJ 段，不四舍五入、不换口径报达标。硬顶来自 D8（8 权重，发布产物校验 0 实现）与 D9（6 权重，无 SLO 分母），另有 D11（10 权重，七项漂移）为证据性失分；D2 的 9.4 是 0.6 永久不可达的平台硬顶。**与板块 17/18 的关键差别**：那两个板块原始分 8.95/8.93 略高于封顶线，问题是「证据太硬被纪律封顶」；本板块原始分 9.692 远高于封顶线，问题是「三块能力根本没建 + 无设备证据」，主体（60 权重）反而更接近满分。`DistributionScorecard.line()` 同时输出双视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true` 的推演视图 9.592，证据纪律封顶 8.9 与 `SHORTBOARD:8.0` 仍让严格视图保持 false。
+
+### 5. 调研清单逐条结论
+
+P0 两项、P1 两项、P2 两项、P3 一项、第十五次零关联字段、三态探针与评分的「本轮落地 / 未做不虚报」逐条对照见 `evals/update-distribution-acceptance.md` 第 4 节。**与调研建议的取舍如实登记**：调研 P0-3 建议把 WiringTest 第 142 行 `assertEquals(50, gates.size)` 改为派生式断言，本轮以 `DistributionAuditCalibration.derivedGateCount()` 与两条模拟测试给出等价模型，**未改既有 shipped 测试**；调研 P1-2 的删除前后回归剧本需 Gradle 环境，本轮未跑，只登记；调研 P2-1 强调「只判定不实现」，本轮 `ReleaseAssetChecklist` 严格 `installed_in_release_flow=false`；调研 P3-2 的契约 KDoc 板号元叙述压缩交收尾 A，本轮只登记。调研初稿的「保守折算 6.83」「有设备基线 9.228」「16 列 CSV」「58 权重主体」与逐维复算不一致，按板块 16 教训定稿为 7.096 / 9.592 / 13 列同构 / 60 权重，CSV 不留草稿数字。共同边界：决策层为纯 JVM 举证，**不新增任何更新/分发功能**；所有 NDJSON 均 `security_boundary:false`，不落路径原文、keystore/密码/URL、资产名或 SHA 原文。
+
+### 6. 与相邻板块的边界
+
+板块 18：白名单 `board18-1` + `RULE_FILES=2` + backup 契约四文件 + 两份 res/xml + `about_version_format` + `filepreview_apk_install` + 两条 legacy 存储 flag + `usesCleartextTraffic` 全部编码进 `DistributionResidueScan.WHITELIST_MARKERS`，禁删。板块 20：19 只产出判定与审计行，落盘/聚合/看板归 20；D9 的 SLO 分母需 20 提供事件落盘后才可能建立。板块 21：禁用面不得做成可配置开关，默认值必须保持 `github` / sideload-only / 无更新。板块 23 与 14：`file_provider_paths.xml` 与 `filepreview_apk_install` 归它们，19 只保证不误删。收尾 C：GitHub Actions 构建 + Release 资产上传、`SHA256SUMS`/签名摘要/匿名回下/覆盖安装、`ReleaseIdentityGuard.VERSION_CODE` 注入或改名、CI 死资源门禁全部归 C。板块 24：本轮不代劳补漏、不新增板块编号。主循环板块 18 十行 → 板块 19 shipped 六行 → 十行新证据 → 板块 20 契约行，接线测试锚点已按真实位置锁定。
+
+### 7. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok (23 python module(s), 39 wrapper(s))` |
+| `verify_i18n_coverage.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_security_toolchain.py` | `RESULT PASS (report only, 0 drift(s))` |
+| `verify_share_clipdata.py` | `RESULT PASS (report only, 0 drift(s))` |
+| 括号词法扫描 | 20 个板块 19 新增 / 既有 Kotlin 文件未闭合括号 0 |
+| 本地等价复算 | CSV 13 列固定表头、11 维贡献逐行 `权重 × 维分 / 100` 复算一致（9.692/8.356/7.096/9.592）；评分双视图、主体 9.900、归一化 9.930、达成率 0.750；1,000 次残留注入（334 回归注入 / 0 误杀 / 0 漏判）、1,000 次双向 mutation、9 键引用计数、7 项漂移、1,000 行链反查与 1 万 tick 零副作用均与实现同语义 |
+| 代码提交 `build` | `49044931039` 全绿（代码提交 `2d317d0bfd27` 的 `49043494340` 单测红，由修正轮 1 `e28b6342c7e0` 收口） |
+| 文档提交 `build` | BOARD19_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `7c836f3c3ef2`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 59 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机覆盖安装/降级/签名错配、`apksigner` 实测、匿名回下、删除前后 APK 对比、CI 死资源门禁均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` JJ 段记录本轮残留；`evals/update-distribution-acceptance.md` 为验收正文；`docs/distribution.md` 追加 board 19 闭环短节。板块 20–24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 20。

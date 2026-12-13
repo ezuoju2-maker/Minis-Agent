@@ -650,3 +650,30 @@
 | 相邻板块边界 | 只写 13 / 12 / 16 / 17 / 19 / 20 / 21 的接线关系 | 导出格式与恢复一致性归 18、Room schema 归 13、凭据策略归 12、重挂执行归 16、FGS/渠道归 17、更新残留清理归 19、遥测落盘归 20、配置默认值归 21；19 清残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单 | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 18 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。
+
+
+## JJ. 板块 19 · 更新与分发全量重走（2026-12-13 首次闭环新增）
+
+板块 19 此前有 `board19-1` 28 项契约、4 个 shipped 对象、`docs/distribution.md` 与 81 个 `@Test`，但无评分器、无验收正文、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**用户硬要求：不新增功能、不上架应用市场、清理残留并在确认无引用后移除、不实现上架分发逻辑。** 本轮十类关键词全仓扫描后**移除清单为空、未删除任何文件**，源码级判定「上游更新相关部分已删除」成立；新增的只有纯 JVM 判定/举证层与可失败测试，不是更新或分发能力。
+
+| 口径 | 数值 | 结论 |
+|---|---:|---|
+| 盘点情景（调研第一步） | 8.356 原始 / 8.36 可声明 | `CAP_NO_EVIDENCE=8.9` 未触发 |
+| 闭环情景（板块 8–18 同规则） | 9.692 原始 / **8.90 可声明** | `CAP_NO_EVIDENCE` 已触发，**< 9.0 未达标** |
+
+**双口径并列、不擅自统一**；对外可声明分以 **8.90** 为准，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第七个**连可声明上限不足 9.0 的板块（13:8.85、14:8.775、15:8.36、16:8.57、17、18），按「无法举证不算达标」登记，不换口径报达标。**不存在虚构的「旧 8.xx 分」**；8.356 是按既有契约逐维复算的盘点分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器、双情景与全视图复算、与主流同类顶尖实现逐项对照、`platform_hard_ceiling=true` 显式输出 | **可声明 8.90 < 9.0**：D8（8 权重）发布产物校验 0 实现、D9（6 权重）无 SLO 分母、D11（10 权重）七项漂移；`MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发（9.692 > 8.9）；归一化对照 9.930 标 `renormalised_not_claimed=true`；有设备推演 9.592 未实测不采信；`SHORTBOARD:8.0` 低于 8.5，是本序列唯一低于 8.5 的闭环短板的延续项之一 | 用户「无法举证不算达标」；**与 13–16 不同**，主体 60 权重近满分（9.467 现状 / 9.900 全证据）；**与 17/18 不同**，原始分远高于封顶线而非略高 |
+| 硬要求「清理残留、确认无引用后移除」 | 十类关键词（含中文）大小写不敏感扫描 20+ 路径：禁用 API / 依赖族 0 命中，七个死资源键 31 个 XML 中 0 声明 / `R.string` 0 引用，firebase / fastlane / 市场词 0 命中；`DistributionResidueScan` 把十类关键词、六象限与白名单全部数据化，1,000 次注入 0 误杀白名单 / 0 漏判；`ResidueReferenceCounter` 7 个死键全 `ALREADY_ABSENT`、0 删除候选 | `app/src/main/assets/` 仅文件名与文本快照抽样、非逐字节全文；字节码 / 依赖传递层静态穷尽不到；git 历史回溯无元数据可做，**不宣称「历史上从未存在过」**；删除前后 Gradle 对比与 `resources.arsc` 差集未跑 | `removal_list_size=0`、`no_deletion_performed=true`；命中只落在四个保留象限 |
+| D8 发布产物校验 | `ReleaseAssetChecklist` 只判定不实现：缺清单 / 坏 SHA / 缺签名摘要 / 匿名回下不符全 `BLOCKED`，`shipped()` 如实 `NOOP` | `SHA256SUMS` 与机器可读资产清单、签名证书摘要发布、v3 key-rotation lineage、匿名回下校验、真机覆盖安装全部 ABSENT；CI 只在 release notes 打印一行 `SHA-256` | `HARD_NO_MODEL`；`installed_in_release_flow=false`，归收尾 C |
+| D9 发布与清理 SLO | `DistributionScorecard` 显式输出 `PUBLICATION_SLO_NO_DENOMINATOR` | 无 CI 死资源门禁 / `UnusedResources`、无删除前后 `assembleGithubDebug` 对比、无 manifest/resource merge 报告 diff、无发布成功率 / 覆盖安装成功率分母；需板块 20 事件落盘后才可能建立 | `HARD_NO_METRIC`，不是 19 自己能补的 |
+| D11 七项漂移 | `DistributionAuditCalibration` 并列记录 6 项快照漂移 + 1 项语义漂移，`contractSelfConsistent()` 与 `derivedGateCount()` 可机算 | **不改写** `board19-1` 版本串与 shipped 常量：`ReleaseIdentityGuard.VERSION_CODE=250` 对 gradle 254（delta 4）、`VERSION_NAME` 落后、5 个 `*_AT_HEAD` 行数快照、以及 `CHANGELOG_VERSION_CONSISTENCY=PROVIDED` 证据前提不成立；版本镜像被审计行当作当前身份输出，会误导读审计行的人 | **记录而非重写**；注入或改名由收尾 C 决定；调研初稿「保守 6.83 / 设备 9.228 / 16 列 CSV / 58 权重」按板块 16 教训定稿为 7.096 / 9.592 / 13 列 / 60 权重 |
+| P0-3 门禁断言 | `derivedGateCount(34+8×partial)=50` 模型与两条模拟测试 | 调研建议把 `DistributionSurfaceWiringTest` 第 142 行 `assertEquals(50, gates.size)` 改为派生式；本轮**未改既有 shipped 测试**，只给等价模型，避免改动 shipped 测试文件 | 如实登记取舍，不写成已修 |
+| 第十五次「零关联字段」 | `DistributionAuditBridge` 委托板块 18→17→16→15→14→13→12→11→10→6，不造第十五个桥；8 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红 | **既有 distribution 证据行尚未收口到唯一桥接入口**；`wide 28 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘 | 沿用前序板块桥接例外 |
+| 三态探针与默认关闭 | 25 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络 / 零子进程 / 零 token 读取 / 零下载 + enabled 对照 | 无真机覆盖安装 / 降级 / 签名错配、`apksigner verify --verbose` 实测、匿名回下、设备指纹、`MEASURED@DEVICE=0`；未在本地实跑 Gradle（81 个既有 `@Test` 只确认源码与实现同构） | `NO_DEVICE_EVIDENCE`；上调必须有 `MEASURED/DEVICE` 证据 |
+| 未实现的改进项 | 全部列入「未做、不虚报」边界，不留空壳接口 | `InstallSurfaceMutationHarness` 为合成源码模型，未替换既有断言式测试；`VersionIdentitySourceOfTruth` 策略 `UNDECIDED`；契约 KDoc 板号元叙述压缩交收尾 A；`docs/distribution.md` 追加短节会使 `*_AT_HEAD` 继续漂移（已注明只登记不改写） | 归各自板块与收尾步骤，本板块不实现、不计分 |
+| 相邻板块边界 | 只写 18 / 20 / 21 / 23 / 24 / 收尾 C 的接线关系 | `versionCode`/`versionName` 归 gradle 与 About、禁用面不做配置开关归 21、Release 资产与签名校验归收尾 C、落盘聚合归 20、补漏归 24；19 清残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单 | 不越界实现，归各自板块闭环 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 19 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖（含 WorkManager / play-core / firebase），未实现任何更新检查、下载、安装、版本分发、上架或市场元数据。**

@@ -3,6 +3,23 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 19 · update and distribution full rewalk 2026-12-13)
+
+- **首次为板块 19 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board19-1` 28 项契约（20 PROVIDED / 2 PARTIAL / 6 ABSENT）、50 条派生门禁、4 个 shipped 对象、`docs/distribution.md` 与 81 个 `@Test`（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；8.356 是按既有契约逐维复算的盘点分。
+- **硬要求逐字遵守**：不新增功能、不上架应用市场、清理残留并在确认无引用后移除、不实现上架分发逻辑。十类关键词（含中文）大小写不敏感扫描 20+ 路径后，**移除清单为空、本轮未删除任何文件**，源码级判定「上游更新相关部分已删除」成立；命中只落在测试禁止清单、历史文档叙述、契约举证与在用版本身份四个保留象限。新增的只有纯 JVM 判定/举证层与可失败测试，未引入任何新依赖，未实现任何更新检查/下载/安装/上架逻辑。
+- **如实未达标，双口径并列不擅自统一**：盘点情景 8.356 原始 / 8.36 可声明（`CAP_NO_EVIDENCE` 未触发）；闭环情景按板块 8–18 同规则补齐 11 维举证件后原始 **9.692**，但 `MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE=8.9` 触发，**对外可声明 8.90 < 9.0**，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第七个**同类板块，登记 `EXCEPTIONS.md` JJ 段。硬顶来自 D8（8 权重，发布产物校验 0 实现）、D9（6 权重，无 SLO 分母）、D11（10 权重，七项漂移），**非主体缺陷**：D1/D2/D3/D5/D7/D10 共 60 权重盘点 9.467 / 全证据 9.900。与 17/18 不同，本板块原始分远高于封顶线，问题是「三块能力根本没建 + 无设备证据」。归一化对照 9.930 标 `renormalised_not_claimed=true`、有设备推演 9.592 未实测不采信、能力达成率 0.750、保守折算 7.096。
+- **独立深度调研**：Play In-App Updates 的平台前提、`PackageInstaller` 与未知来源权限安装面、本地版本身份、apksigner v2/v3/v4 与 16 KB 页对齐、F-Droid / 市场元数据 / GitHub Releases 渠道差异、残留清理的顶尖工程方法（引用计数 / Lint `UnusedResources` / 删除前后构建对比 / merge 报告 diff / mutation 反证）、发布产物可验证性与反面案例，A/A-/B/C 分级引用；结构判断为「不做大拆，把一次性 `rg` 结论固化成可复跑判定」，C 级转述与厂商自报数字不进评分基线。
+- **契约实测属实、七项漂移并列记录**：枚举 28 项与 GAPS 28 行同名同序、20/2/6、`requiredGates()` 50 条（34 + 8×2）、`board19-1` 四处一致；主循环实际是 6 条 `AppLogger.info`（7 行源码），非注释所称「four lines」。7 项漂移（6 快照 + 1 语义）含 `ReleaseIdentityGuard.VERSION_CODE=250` 对 gradle 254、`VERSION_NAME` 落后、5 个 `*_AT_HEAD` 行数快照与 `CHANGELOG_VERSION_CONSISTENCY=PROVIDED` 证据前提不成立；按板块 17/18 惯例**不改写 shipped 契约**，注入或改名由收尾 C 决定。
+- **P0 落地**：`DistributionResidueScan`（十类关键词与白名单数据化、六象限判定、1,000 次注入 334 回归注入 / 0 误杀白名单 / 0 漏判、`removal_list_size=0`）、`DistributionAuditCalibration`（7 项漂移、`derivedGateCount()`、`contractSelfConsistent()`，两个镜像守卫如实 false）。调研 P0-3 建议改 WiringTest 第 142 行断言，本轮给等价模型但**未改既有 shipped 测试**，取舍如实登记。
+- **P1/P2 证据层落地**：`ResidueReferenceCounter`（7 死键全 `ALREADY_ABSENT`、0 删除候选）、`InstallSurfaceMutationHarness`（双向 1,000 次组合 0 漏判 0 误红）、`ReleaseAssetChecklist`（只判定不实现，`shipped()` 如实 `NOOP`）、`VersionIdentitySourceOfTruth`（`MIRROR_DRIFT(delta=4)`、策略 `UNDECIDED`）。四者均不生成/上传/校验真实文件、不实现分发。
+- **第十五次「零关联字段」**：`DistributionAuditBridge` **委托**板块 18→17→16→15→14→13→12→11→10→6，不造第十五个桥，8 条新证据行实测 0 关联字段，幂等 attach 补 6 个、1,000 行双向唯一反查、mutation 变红。所有 NDJSON 均 `security_boundary:false`，不落路径原文、keystore/密码/URL、资产名或 SHA 原文。
+- **三态探针与评分可机算**：`DistributionCapabilityProbe`（25 项事实、5 项 `null + NO_DEVICE`、1 万 tick 零网络/零子进程/零 token 读取/零下载）；`DistributionScorecard` 复用板块 5 常量，11 维权重 100 / 工程 9 维 / D8+D9 设备基线维，双视图、主体分与 `cap_reasons` 一行输出。
+- **主循环接线与注释精度**：`ChatViewModel` 注释改「these six log lines (seven source lines)」，在板块 19 六行之后、板块 20 `DiagnosticsSurfaceContract.line(...)` 之前输出十行新证据；不改 `app/build.gradle.kts` / Manifest / 两份 res/xml / `board19-1` 契约 / 任何 shipped 常量 / CHANGELOG 历史叙述 / 板块 18 与 20 接线。`docs/distribution.md` 追加闭环短节，注明 `*_AT_HEAD` 是历史快照、只登记不改写。
+- **结构判断与边界**：`versionCode`/`versionName` 归 gradle 与 About、禁用面不做配置开关归板块 21、Release 资产与签名校验归收尾 C、落盘聚合归板块 20、补漏归板块 24；19 清残留须以 `board18-1` 与 `RULE_FILES=2` 为白名单。SHA256SUMS / 签名摘要 / 匿名回下 / 覆盖安装 / CI 死资源门禁 / 删除前后 Gradle 对比全部**未做、不虚报**。
+- **测试**：新增 59 例（决策层 31 / 可观测性与评分 21 / 源码接线锁定 7），含 1,000 次残留注入、1,000 次双向 mutation、9 键引用计数、1,000 行链反查与 1 万 tick 零副作用。
+- **闭环**：新建 `docs/research/update-distribution-2026-12-full-recheck.md`、`evals/update-distribution-acceptance.md`；`DELIVERY.md` 增板块 19 首次闭环六步简报、`EXCEPTIONS.md` 增 JJ 段。
+- **验证**：`49044931039` 全绿（修正轮 1 收口）； 本地静态门禁与 20 个文件括号词法 0、CSV 13 列与 11 维贡献及 8 个评分视图本地等价复算一致。真机覆盖安装/降级/签名错配、`apksigner` 实测、匿名回下、删除前后 APK 对比与上述未实施项均不写通过。
+
 ## Unreleased (board 18 · backup and migration full rewalk 2026-12-13)
 
 - **首次为板块 18 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board18-1` 27 项契约（19 PROVIDED / 2 PARTIAL / 6 ABSENT）、49 门禁、4 个 shipped 对象、两份 `res/xml` 规则文件与 backup 包 559 个 `@Test`（60 文件）（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；8.35 是按既有契约逐维保守折算的仅声明情景分。
