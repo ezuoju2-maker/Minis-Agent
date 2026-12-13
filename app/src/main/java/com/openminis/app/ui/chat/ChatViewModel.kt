@@ -5332,6 +5332,23 @@ class ChatViewModel(
                     com.openminis.app.share.contract.SharePathPolicy
                 AppLogger.info(TAG, sharePath.line(sharePath.shipped()))
                 AppLogger.info(TAG, sharePath.audit())
+                // Board 23 full rewalk: bounded evidence for the calibrated
+                // 11-dimension scorecard, dual-scope constants, ingress
+                // verdict facade, clipboard oversize guard, CI mutation gate,
+                // provider-path corpus, export egress precheck, document
+                // truth, the nineteenth audit bridge and the three-state
+                // probe. No receiver, uploader, cloud share SDK or dependency.
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareScorecard.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareTruthSnapshot.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareIngressBridge.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareClipboardGuard.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareClipdataGate.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.SharePathGuard.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareExportGuard.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareContractCalibrated.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareDocsTruth.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareAuditBridge.line())
+                AppLogger.info(TAG, com.openminis.app.share.contract.ShareCapabilityProbe.line())
                 // Board 24 (final board): the network-security toolchain is
                 // now a first-class, agent-callable surface. All lines are
                 // redacted NDJSON — no token, target, key or payload value.
