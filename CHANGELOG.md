@@ -3,6 +3,17 @@
 All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
 
+## Unreleased (board 24 · other boards full rewalk 2026-12-13)
+
+- **首次为板块 24 建立六步闭环，24 个板块至此全部闭环**：此前有 shipped 的 `SecuritySurfaceContract`（`board24-1`，33 Gap / 25-2-6 / 55 gates / 48 工具 / 16 域）与主循环 9 条日志，但无评分器、无 evals 验收、无六步简报，属「已做但从未闭环」。本轮纳入现状盘点，不虚构「旧 8.xx 分」；7.594 是按既有契约逐维复算的盘点分。
+- **两类任务均按六步闭环**：补入 1–23 板块表遗漏的 7 个子项（24-A 语音与能力协商、24-B 数据面非会话资产、24-C 卸载与闹钟续跑、24-D 调试入口与工具结果、24-E 入站与本地信任、24-F 弱引用微工具、24-G 收尾 A/B 候选登记），以及经全球深度调研主动新增的 4 个板块（24-H 可验证回放/黄金轨迹、24-I 响应缓存治理、24-J 结构化输出与有界自修复、24-K 资源预算与全局取消回收）。组织为「板块 24 一次六步、11 子项逐条举证」。
+- **如实未达标，双口径并列不擅自统一**：盘点 7.594 原始 / 7.59 可声明（`CAP_NO_EVIDENCE` 未触发，远低于 `SHORTBOARD_MIN=8.5`）；闭环 11 维全举证后原始 **9.533**，但 `MEASURED@DEVICE=0` 触发 `CAP_NO_EVIDENCE=8.9`，**对外可声明 8.90 < 9.0**，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第十二个**同类板块，登记 `EXCEPTIONS.md` OO 段，且是**第七种成因**：D4/D5/D9 是能力对象本身未建（非仅缺证据）、D2 独有「不许改 shipped 契约」反向约束，叠加 D7/D8/D11 三维设备受限。主体 42 权重全证据 9.457，归一化对照 9.587 标 `renormalised_not_claimed=true`、有设备推演 9.577 未实测不采信、能力达成率 0.889（32/36）。
+- **独立复核纠正调研初稿四处**：权重初稿 98 被 `assert weight_sum == 100` 拦截并定稿 100；行数 291843 对实测 291845（2 行口径漂移并列记录）；`ResourceBudgetLedger` 初稿 `... || true` 恒真门禁改为真实逆序序列比较；归一化 8.437/88 口径统一。契约三法交叉校验 33 Gap 同名同序、25/2/6、55 gates、48=25+15+8、16 域，**无板块 21/22 式缺行或权重误判**，shipped 契约一字未改。
+- **落地**：17 个纯 JVM 判定/举证对象（总契约 36 Gap / 33 行 / 31-2-3、11 维评分器、14 项常量双基线、文档真值、三态探针、第二十次零关联字段桥接委托 `ShareAuditBridge`；补漏 7 个；新增 4 个）+ 76 例可失败用例；`verify_board24_other.py --strict` 10/10 与 `--mutation SELFTEST` 四注入 4/4 RED + 注释控制组 PASS；主循环在板块 24 shipped 九行之后、`fallbackProviders` 之前接十七行证据。
+- **边界逐字遵守**：不引入 root / Shizuku 新用法 / 上架分发 / 云端服务依赖 / 新 Gradle 依赖，不改 Manifest、gradle、shipped 契约与常量、板块 6–23 接线，**未删除任何文件**；收尾 A/B/C/D 只做清单交接、不提前执行。P3（端侧 RAG、UI 自动回归、硬件密钥证明、在线 LLM-as-Judge）只登记不落地、不留空壳接口。
+- **闭环**：新建 `docs/research/board24-other-2026-12-full-recheck.md`、`evals/board24-other-acceptance.md`；`DELIVERY.md` 增板块 24 首次闭环六步简报、`EXCEPTIONS.md` 增 OO 段。
+- **验证**：代码提交 `49080626573`（最终 `beda33f9632f`，2 次修正轮后全绿）与文档提交 CI 结论见 `DELIVERY.md` 板块 24 简报； 本地静态门禁、全部 main kt 禁用标识符 0、CSV 13 列与 11 维贡献及全视图本地等价复算一致、`--strict` 0 error 与 `--mutation SELFTEST` 4/4 RED + 控制组 PASS。真机 ASR/唤醒锁/Doze/ANR/Keystore、工作流自动加 selftest 步骤、判定对象安装进生产热路径与收尾 A/B/C/D 均不写通过。
+
 ## Unreleased (board 23 · share full rewalk 2026-12-13)
 
 - **首次为板块 23 建立六步闭环**：此前无评分器、无 evals 验收、无六步简报，但仓库已有 `board23-1` 32 项契约（25 PROVIDED / 1 PARTIAL / 6 ABSENT）、54 条门禁、4 个 shipped 对象、`docs/sharing.md` 106 行与 `verify_share_clipdata.py` 的 chooser/ClipData 门禁（「已做但从未闭环」）。本轮纳入现状盘点，不虚构「旧 8.xx 分」；8.532 是按既有契约逐维复算的盘点分。

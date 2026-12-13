@@ -88,13 +88,13 @@
 |---|---|
 | `audit-sources.py --strict` | `strict rules failing: none` |
 | `check-cli-assets.py` | `ok` |
-| `verify_board24_other.py --strict` | BOARD24_CI_STRICT |
+| `verify_board24_other.py --strict` | `RESULT PASS (strict, 0 error(s))`（10/10） |
 | `verify_board24_other.py --mutation SELFTEST` | 四注入（删判定对象 / 篡改冻结契约 / 删主循环证据行 / 删验收文档）全 RED，`mutation_red=4/4`，`COMMENT_ONLY_CONTROL` = `CONTROL_PASS` |
 | `verify_share_clipdata.py --strict` | `PASS (strict, 0 error(s))`（板块 23 门禁未回归） |
 | `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))` |
-| 括号禁用串扫描 | 17 个板块 24 新增 Kotlin 文件未闭合括号 0；**全部 main kt 禁用标识符 0 命中** |
+| 括号禁用串扫描 | 21 个板块 24 新增 Kotlin 文件（17 生产 + 4 测试）未闭合括号 0；**全部 main kt 禁用标识符 0 命中** |
 | 本地等价复算 | CSV 13 列固定表头、11 维贡献逐行复算一致（9.533/7.594/8.5635/9.577），权重和 100；归一化 9.587、主体 9.457、达成率 32/36；1,000 行反查、108 组合降级真值表、8 例回放突变、8 例缓存、8 例 codec、6 例资源、1 万 tick 零副作用见 `DELIVERY.md` 板块 24 简报第 7 节 |
-| 代码提交 `build` | BOARD24_CI_CODE |
+| 代码提交 `build` | `49080626573` 全绿（最终代码提交 `beda33f9632f`；首轮 `24745a9a8df` 编译红，修正轮 1 `886037140420` 4 条断言红，修正轮 2 全绿） |
 | 文档提交 `build` | BOARD24_CI_DOC |
 
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含约 83 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。
