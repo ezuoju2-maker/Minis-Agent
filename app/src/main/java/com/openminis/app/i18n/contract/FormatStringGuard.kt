@@ -22,7 +22,7 @@ object FormatStringGuard {
     data class Spec(val key: String, val locale: String, val text: String,
         val formatted: Boolean = true)
 
-    /** Positional `%1$s` and ordered `%s` / `%d`; no values are echoed. */
+    /** Positional `%1\$s` and ordered `%s` / `%d`; no values are echoed. */
     fun positional(text: String): Set<Pair<Int, Char>> {
         val out = LinkedHashSet<Pair<Int, Char>>()
         val m = Regex("%(\\d+)\\$([sdif])").findAll(text)
@@ -90,17 +90,17 @@ object FormatStringGuard {
                 .all { it in present }) Verdict.MISSING_OTHER else Verdict.OK
 
     val CORPUS: List<Spec> = listOf(
-        Spec("cfgr_ok_en", "en", "Model %1$s finished in %2$d ms"),
-        Spec("cfgr_ok_zh", "zh", "模型 %1$s 用时 %2$d 毫秒"),
-        Spec("cfgr_ok_fa", "fa", "%1$s در %2$d ms"),
+        Spec("cfgr_ok_en", "en", "Model %1\$s finished in %2\$d ms"),
+        Spec("cfgr_ok_zh", "zh", "模型 %1\$s 用时 %2\$d 毫秒"),
+        Spec("cfgr_ok_fa", "fa", "%1\$s در %2\$d ms"),
         Spec("cfgr_ordered", "de", "%s finished in %d ms"),
         Spec("cfgr_lone", "fr", "Progress 50% done"),
-        Spec("cfgr_mismatch", "es", "Model %1$d finished in %2$s ms"),
+        Spec("cfgr_mismatch", "es", "Model %1\$d finished in %2\$s ms"),
         Spec("cfgr_unformatted", "ja", "100% literal", formatted = false),
     )
 
     val MUTATIONS: List<Spec> = listOf(
-        Spec("cfgr_bad_type", "en", "Model %1$d finished in %2$d ms"),
+        Spec("cfgr_bad_type", "en", "Model %1\$d finished in %2\$d ms"),
         Spec("cfgr_bad_order", "en", "%s in %d"),
         Spec("cfgr_bad_percent", "en", "50% done"),
     )
