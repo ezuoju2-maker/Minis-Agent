@@ -18,11 +18,11 @@ class DiagnosticsDecisionsTest {
 
     @Test fun `four event types define their required fields`() {
         assertEquals(4, F.EVENT_TYPES)
-        assertEquals(4, F.EventType.ALL.size)
+        assertEquals(4, EvidenceFieldGate.EventType.ALL.size)
         assertEquals(4, F.samples().size)
-        assertTrue(F.EventType.ALL.all { it.required.contains("event") })
-        assertTrue(F.EventType.ALL.all { it.required.contains("security_boundary") })
-        assertEquals(29, F.EventType.ALL.sumOf { it.required.size })
+        assertTrue(EvidenceFieldGate.EventType.ALL.all { it.required.contains("event") })
+        assertTrue(EvidenceFieldGate.EventType.ALL.all { it.required.contains("security_boundary") })
+        assertEquals(29, EvidenceFieldGate.EventType.ALL.sumOf { it.required.size })
     }
 
     @Test fun `every sample line passes the completeness gate`() {
@@ -36,24 +36,24 @@ class DiagnosticsDecisionsTest {
     }
 
     @Test fun `dropping chain_seq is reported as missing required`() {
-        val line = F.sample(F.EventType.REQUEST_FINISHED)
+        val line = F.sample(EvidenceFieldGate.EventType.REQUEST_FINISHED)
             .replace("\"chain_seq\":", "\"zz_chain_seq\":")
         val r = F.verify(line)
-        assertEquals(F.Verdict.MISSING_REQUIRED, r.verdict)
+        assertEquals(EvidenceFieldGate.Verdict.MISSING_REQUIRED, r.verdict)
         assertTrue(r.missing.contains("chain_seq"))
         assertFalse(r.pass)
     }
 
     @Test fun `a sensitive key is a leak even when other fields are present`() {
-        val line = F.sample(F.EventType.SURFACE).removeSuffix("}") +
+        val line = F.sample(EvidenceFieldGate.EventType.SURFACE).removeSuffix("}") +
             ",\"password\":\"sample\"}"
         val r = F.verify(line)
-        assertEquals(F.Verdict.SENSITIVE_LEAK, r.verdict)
+        assertEquals(EvidenceFieldGate.Verdict.SENSITIVE_LEAK, r.verdict)
         assertTrue(r.sensitiveFound.contains("password"))
     }
 
     @Test fun `unknown events are not silently accepted`() {
-        assertEquals(F.Verdict.UNKNOWN_EVENT, F.verify("{\"event\":\"other\"}").verdict)
+        assertEquals(EvidenceFieldGate.Verdict.UNKNOWN_EVENT, F.verify("{\"event\":\"other\"}").verdict)
     }
 
     @Test fun `one thousand field fuzz cases have zero missed detections`() {
@@ -148,7 +148,7 @@ class DiagnosticsDecisionsTest {
 
     @Test fun `the rotation chain is continuous and a tamper turns red`() {
         val r = R.verify(R.build())
-        assertEquals(R.Verdict.CONTINUOUS, r.verdict)
+        assertEquals(AuditRotationLinker.Verdict.CONTINUOUS, r.verdict)
         assertEquals(800, r.rows)
         assertEquals(4, r.segments)
         assertEquals(0, r.gaps)
@@ -156,7 +156,7 @@ class DiagnosticsDecisionsTest {
         assertTrue(r.continued)
         assertTrue(R.mutationRed())
         val bad = R.verify(R.build(mutate = true))
-        assertTrue(bad.verdict != R.Verdict.CONTINUOUS)
+        assertTrue(bad.verdict != AuditRotationLinker.Verdict.CONTINUOUS)
         assertTrue(bad.gaps > 0 || bad.breaks > 0)
     }
 
@@ -177,14 +177,14 @@ class DiagnosticsDecisionsTest {
 
     @Test fun `the doc truth gate reports the three missing artifacts`() {
         val d = D.shipped()
-        assertEquals(D.Verdict.MISSING_ARTIFACT, d.verdict)
+        assertEquals(DiagnosticsDocsTruth.Verdict.MISSING_ARTIFACT, d.verdict)
         assertEquals(3, D.REQUIRED_ARTIFACTS)
         assertEquals(3, d.missing.size)
         assertEquals(181, d.docLinesAtHead)
         assertEquals(229, d.docLinesLocal)
         assertTrue(d.driftRecorded)
         assertFalse(d.contractRewritten)
-        assertEquals(D.Verdict.DOC_LINE_DRIFT, D.readyModel().verdict)
+        assertEquals(DiagnosticsDocsTruth.Verdict.DOC_LINE_DRIFT, D.readyModel().verdict)
     }
 
     @Test fun `the doc truth line never rewrites the shipped contract`() {
