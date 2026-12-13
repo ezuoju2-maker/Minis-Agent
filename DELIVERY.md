@@ -2,7 +2,7 @@
 
 仓库：`ezuoju2-maker/Minis-Agent`，分支 `main`。本文件按用户给定的板块顺序，逐板块记录调研要点、现状清单、改动清单、验证结果、自评依据与例外说明。未验证的项目不写成"通过"。
 
-Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行的静态检查、脚本门禁与源码级核对单独列明。构建与测试以 `main` 分支对应提交的 Actions 运行记录为准。滚动 debug 构建随 `main` 的 push 自动更新；正式签名 Release 需 `refs/tags/v*` 与 4 个签名 secrets，未注入前不写签名版链接。
+Kotlin 编译与 JVM 单元测试在 GitHub Actions 上执行；可本地执行的静态检查、脚本门禁与源码级核对单独列明。构建与测试以 `main` 分支对应提交的 Actions 运行记录为准。滚动 debug 构建随 `main` 的 push 自动更新；正式签名 Release 需 `refs/tags/v*` 与 4 个签名 secrets，构建结果记在收尾简报。
 
 ---
 

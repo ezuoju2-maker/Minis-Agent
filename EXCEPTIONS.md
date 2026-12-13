@@ -1,8 +1,8 @@
 # 全局例外清单
 
-仓库 `ezuoju2-maker/Minis-Agent`，分支 `main`，汇总至 **2026-12-11**。
+仓库 `ezuoju2-maker/Minis-Agent`，分支 `main`，汇总至 **2026-12-13**（收尾）。
 
-本清单汇总板块 1–6 验收文档中所有「登记到全局例外清单」的未覆盖项，以及各板块本轮复核新增的例外。逐板块的调研、现状、改动、验证与自评见 [`DELIVERY.md`](DELIVERY.md)，可重跑举证见 `evals/*-acceptance.md`。
+本清单汇总板块 1–24 验收文档中所有「登记到全局例外清单」的未覆盖项，以及各板块复核新增的例外。逐板块的调研、现状、改动、验证与自评见 [`DELIVERY.md`](DELIVERY.md)，可重跑举证见 `evals/*-acceptance.md`。
 
 **口径约定**（所有板块共用）：
 
