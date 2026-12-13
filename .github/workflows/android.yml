@@ -296,6 +296,7 @@ jobs:
           chmod +x gradlew
           set -o pipefail
           ./gradlew --no-daemon --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m -XX:+UseParallelGC -Dfile.encoding=UTF-8" \
             -Pkotlin.daemon.jvmargs="-Xmx4g -Xss16m -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
             assembleGithubRelease 2>&1 | tee /tmp/gradle-release.log
