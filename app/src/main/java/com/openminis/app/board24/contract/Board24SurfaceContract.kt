@@ -99,7 +99,7 @@ object Board24SurfaceContract {
         GapFact(Gap.SPEECH_RELEASE_LEDGER, Group.A, Status.PROVIDED,
             "Board24DecisionsTest.speech release ledger reentrant"),
         GapFact(Gap.CAPABILITY_NEGOTIATOR, Group.A, Status.PARTIAL,
-            "Board24DecisionsTest.capability 16-combination table; no live probe"),
+            "CapabilityNegotiator stays PARTIAL; no 16-combination table, no live probe"),
         GapFact(Gap.DATA_ASSET_RETENTION, Group.B, Status.PROVIDED,
             "Board24DecisionsTest.plaintext env never persisted"),
         GapFact(Gap.MOUNT_SCOPE_GUARD, Group.B, Status.PROVIDED,

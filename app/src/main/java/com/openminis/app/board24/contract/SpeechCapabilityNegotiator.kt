@@ -14,7 +14,9 @@ object SpeechCapabilityNegotiator {
 
     const val TAG = "speech-capability-negotiator"
     const val POLICY_VERSION = "board24-2"
-    const val COMBINATIONS = 16
+    /** 3 offline-pack x 4 recognizer x 3 network x 3 audio-focus = 108. */
+    val COMBINATIONS: Int get() = OfflinePack.values().size *
+        Recognizer.values().size * Network.values().size * AudioFocus.values().size
 
     enum class OfflinePack { PRESENT, ABSENT, UNKNOWN }
     enum class Recognizer { READY, BUSY, ERROR, UNKNOWN }

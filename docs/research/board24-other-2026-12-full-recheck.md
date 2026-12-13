@@ -25,7 +25,7 @@
 ## 四、官方与行业对标
 
 - **后台与能力协商**（A）：WorkManager/AlarmManager/FGS/Doze/App Standby、精确闹钟权限、结构化并发的取消级联与 `NonCancellable` 只包挂起式释放；本仓 `AgentJobRegistry`（06）、`PowerOptimizationManager` 与 `ProviderDegradationPlan` 局部正确，缺统一 `CapabilityNegotiator` 与跨资源账本。
-- **语音**（A）：`SpeechRecognizer`/`TextToSpeech`/`RecognitionService` 在非 root Android 13 可用，但离线包缺失时不得静默走云；本仓 speech 42 文件 7194 行，缺 16 组合降级真值表与重入释放账本。
+- **语音**（A）：`SpeechRecognizer`/`TextToSpeech`/`RecognitionService` 在非 root Android 13 可用，但离线包缺失时不得静默走云；本仓 speech 42 文件 7194 行，缺 108 组合降级真值表（3×4×3×3）与重入释放账本；P2 `CapabilityNegotiator` 的 16 组合汇总表仍标 PARTIAL 未落地。
 - **数据层**（A）：Room/SQLite WAL 与迁移、`EncryptedSharedPreferences`/Keystore；本仓 data 109 文件 18615 行，明文 env 凭据落盘、挂载白名单与尺寸上限未统一判定。
 - **网络/入站**（A）：`NetworkCallback`/ConnectivityManager、`WebViewAssetLoader`、App Links/Deep Links、`<queries>` 包可见性；本仓 webapp/deeplink/preview 缺统一 origin 信任判定。
 - **评测与缓存**（C 只释动机）：agent harness 与 eval harness 分离、黄金轨迹含工具名与入参顺序、回放只在 REPLAY 模式挂门禁；缓存键须含系统提示/工具定义/温度，投毒与陈旧策略是主流失败模式；结构化输出至多一次有界修复，禁止无限自修复。C 级与厂商自报数字不进评分基线。

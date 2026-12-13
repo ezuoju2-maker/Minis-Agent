@@ -9,9 +9,10 @@ import org.junit.Test
 /** 24-A..24-G added units: every verdict has a re-runnable failing case. */
 class Board24DecisionsTest {
 
-    @Test fun `24-A offline degrade truth table has all 16 combinations`() {
+    @Test fun `24-A offline degrade truth table covers the 108-state product`() {
         val c = SpeechCapabilityNegotiator.allCombinations()
-        assertEquals(16, c.size)
+        assertEquals(108, SpeechCapabilityNegotiator.COMBINATIONS)
+        assertEquals(SpeechCapabilityNegotiator.COMBINATIONS, c.size)
         assertTrue(SpeechCapabilityNegotiator.invariants().isEmpty())
         assertTrue(c.any { it.state == SpeechCapabilityNegotiator.State.NEEDS_EVIDENCE })
         assertTrue(c.any { it.state == SpeechCapabilityNegotiator.State.BLOCKED })
@@ -49,7 +50,7 @@ class Board24DecisionsTest {
 
     @Test fun `24-A negotiator line is bounded NDJSON`() {
         val j = JSONObject(SpeechCapabilityNegotiator.line())
-        assertEquals(16, j.getInt("combinations"))
+        assertEquals(108, j.getInt("combinations"))
         assertEquals(0, j.getInt("release_balance_after_error"))
         assertTrue(j.getBoolean("duplicate_release_rejected"))
         assertEquals(0, j.getInt("invariant_violations"))

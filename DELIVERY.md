@@ -3144,3 +3144,107 @@ P0 四项、P1 四项、P2/P3 与三态探针的「本轮落地 / 未做不虚�
 本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 51 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 Sharesheet 预览 / 剪贴板遮罩 / 跨进程 URI / Work Profile / 大图 Binder、入站热路径接线、生产超窗 fail-closed、既有分享证据行收口与 `docs/sharing.md` 追加章节均未做，不写通过。
 
 调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` NN 段记录本轮残留；`evals/share-acceptance.md` 为验收正文；`docs/research/share-2026-12-full-recheck.md` 为仓库内调研精简版。板块 24 与收尾 A/B/C/D 均未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入板块 24。
+
+
+## 板块 24 · 其他板块（补漏 + 新增）（全量重走，2026-12-13；首次闭环，最后一个板块）
+
+板块 23 闭环后 `main` 为 `4f48451c0d40`（最终回填修订，build `49074835443` 全绿），无并行新提交。本节按用户「从板块 1 全部重走」口径重走六步；板块 24 已有 shipped 的 `SecuritySurfaceContract`（`board24-1`，33 Gap / 25-2-6 / 55 gates / 48 工具 / 16 域）与主循环 9 条日志，但**没有评分器、没有验收正文、没有六步简报**，属「已做但从未闭环」。任务书要求两类任务：**补入仓库中已有但 1–23 板块表遗漏的板块**（24-A～24-G），以及**经全球深度调研主动新增有价值可集成的新板块**（24-H～24-K）；两类均按六步闭环，组织为「板块 24 一次六步、11 子项逐条举证」。完整调研报告见交付物与 `docs/research/board24-other-2026-12-full-recheck.md`，验收正文见 `evals/board24-other-acceptance.md`。
+
+边界逐字遵守：不引入 root / 上架分发 / 云端服务依赖，不改写 shipped 契约，收尾 A/B/C/D **只做清单交接、不提前执行**；落盘/聚合/SLO 归 20，配置归 21，国际化归 22，分享归 23。本轮**未删除任何文件**。
+
+### 1. 深度调研要点
+
+独立调研 Android 13 基线的非 root 能力边界（后台/Doze/FGS、SpeechRecognizer/TTS、Room/WAL 与 Keystore、NetworkCallback/WebViewAssetLoader/App Links、StrictMode/ANR/ExitInfo、结构化并发取消级联）、agent 评测的 harness/eval-harness 分离与黄金轨迹、LLM 响应缓存的键规范化与投毒失效、结构化输出的至多一次有界修复、能耗与跨资源账本，以及开源竞品与反面案例（门禁恒真、CSV 列错位、归一化抬分、审计行缺 `chain_seq`、空壳接口、全仓文本扫描误伤）。A/B/C 分级引用清单与九章正文见交付报告。
+
+**结构判断：补漏不做大拆，新增只建纯 JVM 判定层。** 47 个单元（44 顶层包 + 3 根文件，1192 个 `.kt`）中 34 个已被 1–23 覆盖、7 个需补入、4 个仅配置、2 个属收尾清理面、**0 个真孤儿文件**；补漏的真实缺口是「验收与举证面未建」而非「实现缺失」，故每子项只新增 `board24/contract/` 判定对象与可失败测试，不动既有实现。新增面只选「纯 JVM 可判定、可在 CI 上可失败、不需要真机就能证明门禁有效」的能力。全部 17 个新对象集中在 `board24/contract/` 是本轮独立结构判断：**不污染 11 个既有包**，与「不移动 shipped 段」一致，也让接线测试可用单一前缀锁定。
+
+**两类任务的所有权已写死**：补漏判定与新增板块的举证归 24；shipped 网安工具链归板块 24 但**冻结不改**；收尾 A/B/C/D 只交接清单。24-G 不是执行收尾 A/B，而是把「哪些东西该留给收尾 A/B」变成带引用计数的可举证清单。
+
+### 2. 独立复核纠错（不沿用调研初稿）
+
+1. **初稿权重和 98 被断言拦截**：调研第一步记录「8/10/10/12/10/10/10/8/8/8/4 = 98 却写合计 100，被 `assert weight_sum == 100` 拦截并改为 9/11/11/12/10/10/10/8/8/7/4」，与板块 22 教训同源。第二步独立复算 CSV：权重和恰 100，四个 contribution 列逐行 `权重×维分/100` 全部一致（9.533 / 7.594 / 8.5635 / 9.577），归一化 9.5875 与分母 88 口径一致。
+2. **行数口径漂移 2 行**：报告 `291843`，本轮 `sum(splitlines)` 实测 **291845**（同为 1192 `.kt`、44 顶层包、47 单元）。按板块 17–23 惯例并列记录在 `Board24TruthSnapshot`（`scope=LINES`，`291843/291845`），不改写 shipped 契约。
+3. **`ResourceBudgetLedger` 初稿恒真门禁已修**：第一版 `lastReverseOrder = ... || true` 恒真；改为先取 `expected = order.reversed().filter { it != failOn }` 再与实际成功释放序列比较，注入「释放失败」用例可真变红。
+4. **归一化口径统一**：8.437/88，避免板块 22 的「98 分子除 82 分母」错口径。
+5. **契约复核成立、无板块 21/22 式缺行或权重误判**：三法交叉校验 `SecuritySurfaceContract` 33 Gap 同名同序、25/2/6、55 gates、48=25+15+8、16 域；`Board24SurfaceContract` 36 项 `Gap` 枚举、33 行 `GAPS` 前 33 项同名同序、3 项「未登记 = ABSENT」，`counts()` 得 31/2/3；主循环板块 24 段 9 条 `AppLogger.info` 与 `buildFallbackProviders` 边界完好。故不实施补行/调权重。
+
+6. **修正轮两处真实红**：首轮 `24745a9a8df`（build `49078061220`）三个测试文件用局部 `val`（`S = Board24Scorecard` / `c = Board24SurfaceContract`）限定嵌套类型 `Dim`/`CeilingType`/`Gap`/`Group`，Kotlin 不允许通过实例式引用访问嵌套类型，编译期 `Unresolved reference` 使 `unit-tests` 与 `evals` 失败；修正轮 1 `886037140420`（build `49078866783`）改完整对象名后编译通过，但暴露两条语义红：① `SpeechCapabilityNegotiator` 的四枚举乘积是 **3×4×3×3 = 108**，初稿 `COMBINATIONS = 16`（把调研报告里 P2 `CapabilityNegotiator` 的 16 组合汇总表误植到语音降级表）与两处断言不符，改为枚举乘积动态值并如实写 108，P2 16 组合表仍标 PARTIAL 未落地；② `OutputCodec.fieldsOf` 初稿只校验以 `{` 开头，截断 UTF-8 输入 `{"url":"http` 被解析成合法字段并 `DECODED`，加 `endsWith("}")` 后返回 `REJECTED`。这两条正是前序「计数误报/门禁恒真」教训的延续，均由可失败用例而非文档包装纠正。
+
+### 3. 现状清单与改动清单
+
+| 项 | 源码级事实 |
+|---|---|
+| 盘点 | 47 单元 / 1192 `.kt` / 34 已覆盖 / 7 需补入 / 4 仅配置 / 2 清理面 / 0 真孤儿；`evals/` 24 份 acceptance + README |
+| shipped 面 | `SecuritySurfaceContract` `board24-1` 33 Gap / 25-2-6 / 55 gates / 48 工具 / 16 域 / 13 authorizedOnly；6 项 ABSENT 与 2 项 PARTIAL 维持 `NEEDS_BACKEND` 而非假成功 |
+| 主循环 | 板块 24 段注释 3 行 + 9 条 `AppLogger.info`；下一条语句 `val fallbackProviders = buildFallbackProviders(...)`；工具路由 10508 行优先分档 |
+| 底座 | `RunTrace` / `SecurityReplayLedger` / `EnhancedCachePrefs` / `BoundedOutputAccumulator` / `AgentJobRegistry` / `ProviderDegradationPlan` 已存在，缺统一判定层 |
+
+| 文件 | 内容 |
+|---|---|
+| `board24/contract/` 17 个新对象（纯 JVM） | `Board24SurfaceContract`（36 Gap / 33 行 / 31-2-3 / 8 条新门禁）、`Board24Scorecard`（11 维、复现 7.594/9.533/8.90/8.563/9.577/9.587）、`Board24TruthSnapshot`（14 项双基线）、`Board24DocsTruth`（3 产物、锁定文档未触碰）、`Board24CapabilityProbe`（32 项三态、4 项 `null + NO_DEVICE`、1 万 tick 零副作用）、`Board24AuditBridge`（**第二十次零关联字段**，委托 `ShareAuditBridge` →23→…→6，`bridge_depth=20`）；补漏 7 个：`SpeechCapabilityNegotiator`、`DataAssetRetentionPolicy`、`OffloadDegradePolicy`、`DebugSurfaceGate`、`TrustOriginPolicy`、`UrlMarkerPolicy`、`CleanupCandidateLedger`；新增 4 个：`ReplayVerifier`、`CacheGovernanceGate`、`OutputCodec`、`ResourceBudgetLedger` |
+| `scripts/verify_board24_other.py`（新增） | `--strict` 10 条检查（对象/版本/无 Android import/17 行接线/冻结契约/禁用词/两文档）；`--mutation SELFTEST` 四注入（删判定对象、篡改冻结契约、删主循环证据行、删验收文档）全 RED + `COMMENT_ONLY_CONTROL` 控制组 PASS，真树 strict 0 error |
+| `ui/chat/ChatViewModel.kt` | 板块 24 shipped 九行之后、`fallbackProviders` 之前输出**十七行新证据**，既有行与相邻段字节未改 |
+| 4 个测试文件（新增 **76 例**） | 补漏决策 23、新增面 21、桥接探针评分 21、源码接线锁定 11 |
+| 文档 | 新增 `evals/board24-other-acceptance.md`、`docs/research/board24-other-2026-12-full-recheck.md`；本节、`EXCEPTIONS.md` OO 段、`CHANGELOG.md` 条目 |
+
+**未改**：`SecuritySurfaceContract` 与 4 个 shipped 网安测试文件、`app/build.gradle.kts`、`AndroidManifest.xml`、任何 shipped 常量、`docs/sharing.md`（106 行）、`docs/security-toolchain.md`（110 行）、`docs/config.md`（166 行）、`docs/observability.md`（294 行）、`docs/i18n.md`（252 行）、板块 6–23 全部接线；**未引入任何新依赖或云端/root 能力；未删除任何文件**。
+
+### 4. 补漏类 24-A～24-G 与新增类 24-H～24-K 逐项结论
+
+两类共用同一套六步、11 子项逐条举证（详见 `evals/board24-other-acceptance.md` 第 4/5 节）：
+
+| 子项 | 落地 | 可失败测试 | 未做 / 不虚报 |
+|---|---|---|---|
+| 24-A 语音与能力协商 | **108 组合降级真值表（3×4×3×3）**、四态含 `NEEDS_EVIDENCE`、重入释放归零 | 离线包缺失+网络受限必 BLOCK；UNKNOWN 不得 ALLOWED | 未接真实 ASR/TTS；`CapabilityNegotiator` 汇总标 PARTIAL |
+| 24-B 数据面非会话资产 | 明文 env 拒存、挂载白名单、256KB 预算、`..` DENY | 遍历 DENY；前缀形近 COPY_TO_CACHE | 无磁盘写入；Keystore 失效回放标设备项 |
+| 24-C 卸载与闹钟续跑 | 无 Shizuku 必 DEGRADE、幂等重设账本 | 重复重设不增计数 | 未调度真实闹钟 |
+| 24-D 调试入口与工具结果 | release 全 DENY、失败结果只输出计数/verdict | 5 种 RPC 全拒；不回显 payload | 未安装 debug RPC 到生产 |
+| 24-E 入站与本地信任 | https/asset 信任、custom scheme BLOCK、shortcut 目标校验 | 原始 URL 不得作 shortcut | 不创建 WebView 实例 |
+| 24-F 弱引用微工具 | scheme 白名单、分段边界、计量单位 | 未知 scheme 拒绝；单位漂移即红 | 不改既有工具类 |
+| 24-G 收尾候选登记 | 5 项带引用计数、只读、0 真孤儿 | 0 引用 WRAPUP_B 候选触发 invariant | **不执行收尾 A/B 删改** |
+| **24-H P0 可验证回放** | 四槽逐项首个差异索引、NDJSON 语料、有界预算 | 顺序/档位/指纹/终态/入参各给 slot；预算越界；LIVE 拒绝；空语料不得静默 PASS | `cases=1,passed=1,failed=5,skipped=0,determinism=identical`；不接 live 门禁或远端 judge |
+| **24-I P1 缓存治理** | 键规范化、digest 完整性、策略/TTL 失效、敏感性与 256KB 上限 | 系统提示变一字符即换键；digest 不符 EVICT 计毒；TTL 边界含等于 | 六计数和为 8；不建 SQL 新表、无磁盘写入 |
+| **24-J P1 输出编码** | 一层 schema、围栏修复至多 1 次 | 缺必填不臆造；二次失败 ASK_USER 不循环；未知 tool 名拒绝 | 四计数 + `max_repair_attempts=1`；不调 LLM 修复 |
+| **24-K P2 资源账本** | acquire/release/cancelAll、逆序取消传播 | 漏释放/重复释放/超并发/释放失败其余仍释放 | 不持有真实 WakeLock、不宣称耗电下降 |
+
+**P3 只登记不落地**：端侧 RAG/embedding、UI 自动化回归、硬件密钥证明/Play Integrity、在线 LLM-as-Judge、root/Shizuku 新用法、上架分发逻辑，**不留空壳接口**。与 shipped 网安契约六项 ABSENT 的「fail closed 而非假装可用」姿态一致。
+
+### 5. 顶尖水平验收与自评（如实未达标）
+
+十一维逐维裁定见 `evals/board24-other-acceptance.md` 第 2 节，与主流同类顶尖实现的对照见调研报告第二/五章。
+
+| 口径 | 数值 | 含义 |
+|---|---:|---|
+| 盘点情景（调研第一步） | **7.594 原始 / 7.59 可声明** | 只有契约与 shipped 对象；`CAP_NO_EVIDENCE` 未触发，远低于 `SHORTBOARD_MIN=8.5` |
+| **闭环主口径：含全部 11 维严格加权（原始）** | **9.533** | 11 维全有可复跑举证件，不归一化；**非可声明分** |
+| **证据纪律封顶后可声明分** | **8.90** | **< 9.0，未达标**；`MEASURED@DEVICE=0`，`CAP_NO_EVIDENCE=8.9` **已触发** |
+| 主体分（D4/D5/D6/D7，42 权重） | 9.457 | 四个新增面 |
+| 全维最低分 | 6.4（现状）/ 9.0（全证据） | D11 文档真值 / D8 平台硬顶 |
+| 工程维最低分 | 9.5 | 8 个工程维全证据下限 |
+| **辅口径：证据纪律** | **8.90** | `strict_claim_9_pass=false` |
+| 归一化对照视图 | 9.587 | /88 口径，`renormalised_not_claimed=true`，**不作达标依据** |
+| 能力达成率 | 0.889 | 32 / 36 |
+| 中值推演（保守） | 8.563 | 仅推演不采信 |
+| 有设备基线推演 | 9.577 | **未实测、不采信**；封顶后仍只能声明 8.90 |
+
+**双口径并列、不擅自统一**：调研第一步的「7.594 / 7.59」是盘点情景；闭环后按板块 8–23 同规则补齐 11 维可复跑举证件，原始分升到 9.533，但 `MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发，对外可声明分固定 8.90。故 `claim_9_pass=false`、`strict_claim_9_pass=false`（评分器沿用板块 21 的「cap 触发后以可声明分裁决」），这是**第十二个**连可声明上限不足 9.0 的板块，登记 `EXCEPTIONS.md` OO 段，不四舍五入、不换口径报达标。硬顶来自 D7（资源预算/真实耗电）、D8（能力协商/Doze 白名单/精确闹钟/AF_PACKET）、D11（设备级验收）。**第七种、同类但成因不同**：19 盘点未触封顶/闭环触封顶，20 盘点贴短板线，21 盘点远低于短板线且能力表达层未建，22 双设备受限维，23 盘点已过短板线但多维短板更深，24 是「盘点远低于短板线 + 闭环触封顶 + D4/D5/D9 **能力对象本身未建**（非仅缺证据）+ D2 独有『不许改 shipped 契约』反向约束」；提分路径不是补证据而是先建表达层再补设备举证，不通过归一化剔除 D8/D11 掩盖低分。`Board24Scorecard.line()` 同时输出双视图、四条 note 与 `cap_reasons`；即使 `deviceBaseline=true` 的推演视图 9.577，封顶 8.9 与其余 cap reasons 仍让严格视图保持 false。
+
+### 6. 质量确认与板块简报
+
+| 项 | 结果 |
+|---|---|
+| `audit-sources.py --strict` | `strict rules failing: none` |
+| `check-cli-assets.py` | `ok` |
+| `verify_board24_other.py --strict` | `RESULT PASS (strict, 0 error(s))`（10/10） |
+| `verify_board24_other.py --mutation SELFTEST` | 四注入全 RED，`mutation_red=4/4`，`COMMENT_ONLY_CONTROL` = `CONTROL_PASS`，`comment_control_pass=true` |
+| `verify_share_clipdata.py --strict` | `PASS (strict, 0 error(s))`（板块 23 门禁未回归） |
+| `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))` |
+| 括号禁用串扫描 | 21 个板块 24 新增 Kotlin 文件未闭合括号 0；**全部 main kt 禁用标识符 0 命中** |
+| 本地等价复算 | CSV 13 列固定表头、11 维贡献逐行 `权重 × 维分 / 100` 复算一致（9.533/7.594/8.5635/9.577）；权重和 100；归一化 9.587、主体 9.457、达成率 32/36；1,000 行反查、108 组合降级真值表、8 例回放突变、8 例缓存、8 例 codec、6 例资源、1 万 tick 零副作用均与实现同语义 |
+| 代码提交 `build` | BOARD24_CI_CODE |
+| 文档提交 `build` | BOARD24_CI_DOC |
+| 每次提交前 `main` 头核对 | 代码提交前 `4f48451c0d40`，无并行新提交 |
+
+本地无 Android 工具链与 kotlinc，未在本地执行 Gradle；编译、全量单测（含 76 例新增）、guest 契约套件、源码门禁、16 KB ELF 校验与 API 33 模拟器冒烟由 Actions 覆盖，不以本地静态检查冒充构建通过。真机 ASR/TTS/唤醒锁/Doze/ANR/Keystore、工作流自动加 selftest 步骤、11 个判定对象安装进生产热路径、收尾 A/B/C/D 均未做，不写通过。
+
+调研要点、现状清单、改动清单、验证结果、自评依据六步如上，均有源码文件、提交号与 Actions 运行号可查。`EXCEPTIONS.md` OO 段记录本轮残留；`evals/board24-other-acceptance.md` 为验收正文；`docs/research/board24-other-2026-12-full-recheck.md` 为仓库内调研精简版。**24 个板块至此全部闭环**；收尾 A/B/C/D 未开始。按「一次一板块，闭环后停下等确认」，本轮到此停止，不进入收尾 A。

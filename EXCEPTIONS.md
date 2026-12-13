@@ -784,3 +784,28 @@
 | 相邻板块边界 | 只写 4/14/15/17/18/20/21/22/24 与收尾 A、C 的接线关系 | 落盘聚合归 20、配置导出归 21、分享文案与结构键归 22、语言行为归 15、`Text` live region 归 14、通知 channel 归 17、备份包归 18、egress 裁决归 4、补漏归 24、措辞归收尾 A、Release 产物清单归收尾 C | 不越界实现，归各自板块闭环 |
 
 说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 23 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、上传端、receiver 或 exporter，未删除任何文件；`docs/sharing.md` 106 行、`docs/config.md` 166 行、`docs/observability.md` 294 行与 `docs/i18n.md` 252 行均未追加文字。**
+
+
+## OO. 板块 24 · 其他板块（补漏 + 新增）全量重走（2026-12-13 首次闭环新增）
+
+板块 24 此前有 shipped 的 `SecuritySurfaceContract`（`board24-1`，33 Gap / 25-2-6 / 55 gates / 48 工具 / 16 域）与主循环 9 条日志，但无评分器、无验收正文、无六步简报，属「已做但从未闭环」。本段是六步闭环的例外清单。**边界：不引入 root / 上架分发 / 云端服务依赖，不改写 shipped 契约，未删除任何文件；收尾 A/B/C/D 只交接清单、不提前执行。**
+
+| 口径 | 数值 | 结论 |
+|---|---:|---|
+| 盘点情景（调研第一步） | 7.594 原始 / 7.59 可声明 | `CAP_NO_EVIDENCE=8.9` 未触发，远低于 `SHORTBOARD_MIN=8.5`，最低维 D11 6.4 |
+| 闭环情景（板块 8–23 同规则） | 9.533 原始 / **8.90 可声明** | `CAP_NO_EVIDENCE` 已触发，**< 9.0 未达标** |
+
+**双口径并列、不擅自统一**；对外可声明分以 **8.90** 为准，`claim_9_pass=false`、`strict_claim_9_pass=false`。这是**第十二个**连可声明上限不足 9.0 的板块（13–23 之后），按「无法举证不算达标」登记。**不存在虚构的「旧 8.xx 分」**；7.594 是按既有契约逐维复算的盘点分。
+
+| 项 | 已做到 | 差距与所需验证 | 性质 |
+|---|---|---|---|
+| 9.0+ 达标 | 11 维可机算评分器（权重 100）、双情景与全视图复算、`platform_hard_ceiling=true` 显式输出 | **可声明 8.90 < 9.0**：D7/D8/D11 三维设备受限，`MEASURED@DEVICE=0` 让 `CAP_NO_EVIDENCE` 触发（9.533 > 8.9）；归一化对照 9.587 标 `renormalised_not_claimed=true`；有设备推演 9.577 未实测不采信；D8 平台硬顶 9.0 | 用户「无法举证不算达标」；**第七种成因**：与 22 相似在「盘点远低于短板线 + 闭环触封顶 + 多设备受限维」，不同在 D4/D5/D9 是能力对象本身未建而非证据缺失，且 D2 是「已有 shipped 必须保真」反向约束；主体 42 权重全证据 9.457 |
+| 调研初稿算术/口径 | 独立复核：初稿权重和 98 被 `assert weight_sum == 100` 拦截并定稿 100；报告行数 291843 对实测 291845；归一化 8.437/88 口径统一；`ResourceBudgetLedger` 初稿 `... || true` 恒真门禁改为真实逆序序列比较；修正轮 1 再纠两条：`COMBINATIONS` 误植 16（真实枚举乘积 3×4×3×3=108，16 属未落地的 P2 `CapabilityNegotiator`）、`OutputCodec.fieldsOf` 漏 `endsWith("}")` 致截断输入被误判 DECODED | 2 行口径漂移由 `Board24TruthSnapshot` 绑定 `scope=LINES` 并列记录，不改写 shipped 契约；CSV 四列贡献逐行复算一致 | 板块 15/16/21/22/23 计数与算术教训 |
+| 契约与 shipped 保真 | 三法交叉校验 33 Gap 同名同序、25/2/6、55 gates、48=25+15+8、16 域；`Board24SurfaceContract` 36 枚举 / 33 行 / 31-2-3 / 8 门禁；主循环 24 段与 `buildFallbackProviders` 边界实测 | 6 项 ABSENT 与 2 项 PARTIAL 维持 `NEEDS_BACKEND` 不动；`Board24FullRewalkWiringTest` 锁定冻结常量 | **无板块 21/22 式缺行或权重误判**，不实施补行或调权重 |
+| 补漏 24-A～24-G | 7 个纯 JVM 判定对象 + 23 例可失败测试；47 单元盘点、34 已覆盖 / 7 需补入 / 4 仅配置 / 2 清理面 / **0 真孤儿**；24-G 只读清单带引用计数 | `CapabilityNegotiator` 汇总标 PARTIAL；未接真实 ASR/TTS、未调度闹钟、不创建 WebView、不改既有工具类；**不执行收尾 A/B 删改** | 判定层 `model_only`，生产接线需跨板块会签 |
+| 新增 24-H～24-K | 4 个纯 JVM 判定对象 + 21 例可失败测试；回放四槽/缓存六计数/输出四计数/资源逆序取消，全部可失败且 NDJSON 举证 | 不接 live 模式门禁、不接远端 judge、不建 SQL 新表、不调 LLM 修复、不持有真实 WakeLock、不宣称耗电下降；回放夹具尚未接入真实 CI 回归 | P3（端侧 RAG、UI 自动回归、硬件证明、在线 Judge）**只登记不落地、不留空壳接口** |
+| P0 桥接与 CI 门禁 | `Board24AuditBridge` 委托 `ShareAuditBridge`（`bridge_depth=20`）、16 条新证据行 0 关联字段、1,000 行双向唯一反查；`verify_board24_other.py --strict` 10/10 + `--mutation SELFTEST` 四注入 4/4 RED + 注释控制组 PASS | 既有网安证据行尚未收口到唯一桥接入口；`wide 36 → chain 6` 是显式声明，未在真实 `AuditChain` 落盘；**workflow 未自动加 selftest 步骤** | 沿用前序板块桥接与门禁例外 |
+| 三态探针 | 32 项事实、4 项 `null + NO_DEVICE`、1 万 tick 零网络/子进程/token 读取/导出 + enabled 对照，1 组常量漂移显式计数 | 无真机 ASR 准确率、唤醒锁/Battery Historian、Doze 续跑、`ExitInfo` ANR trace、Keystore 失效回放，`MEASURED@DEVICE=0` | `NO_DEVICE_EVIDENCE` |
+| 收尾交接 | 24-G 清单交给 A/B，`DistributionSurfaceTest` 禁用词白名单移交 C，D 只在简报签字后 | 收尾 A（去 AI 味与冗余）、B（全源扫描修复）、C（Release 构建分发）、D（停止）**均未在板块 24 执行** | 用户收尾顺序，本板块不越界 |
+
+说明：代码提交与文档提交的 `build` 结论见 `DELIVERY.md` 板块 24 全量重走简报；纯文档提交不改变被测 Kotlin 源码。每次提交前重新核对 `main` 头，未覆盖并行改动。**本轮未引入任何新依赖、root/Shizuku 新用法、云端服务或上架分发逻辑，未删除任何文件；`docs/sharing.md` 106 行、`docs/security-toolchain.md` 110 行、`docs/config.md` 166 行、`docs/observability.md` 294 行与 `docs/i18n.md` 252 行均未追加文字。**

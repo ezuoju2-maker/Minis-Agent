@@ -29,8 +29,9 @@ object OutputCodec {
         Field("url", "string", true), Field("method", "enum", false)))
 
     private fun fieldsOf(raw: String): Map<String, String>? {
-        if (!raw.trimStart().startsWith("{")) return null
-        val body = raw.trim().removePrefix("{").removeSuffix("}")
+        val trimmed = raw.trim()
+        if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null
+        val body = trimmed.removePrefix("{").removeSuffix("}")
         val out = LinkedHashMap<String, String>()
         for (part in body.split(",")) {
             val kv = part.split(":", limit = 2)

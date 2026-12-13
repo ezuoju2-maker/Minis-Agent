@@ -61,7 +61,7 @@
 
 | 子项 | 覆盖包 | 本轮落地（纯 JVM 判定对象） | 可失败测试 | 未做 / 不虚报 |
 |---|---|---|---|---|
-| 24-A 语音与能力协商 | speech(42) | `SpeechCapabilityNegotiator`（16 组合真值表、四态含 NEEDS_EVIDENCE）、`ReleaseLedger`（onError 归零） | 离线包缺失+网络受限必 BLOCK；UNKNOWN 不得 ALLOWED；重入释放归零 | 未接真实 `SpeechRecognizer`/TTS；`CapabilityNegotiator` 汇总标 PARTIAL |
+| 24-A 语音与能力协商 | speech(42) | `SpeechCapabilityNegotiator`（**108 组合降级真值表（3×4×3×3）**、四态含 NEEDS_EVIDENCE）、`ReleaseLedger`（onError 归零） | 离线包缺失+网络受限必 BLOCK；UNKNOWN 不得 ALLOWED；重入释放归零 | 未接真实 `SpeechRecognizer`/TTS；`CapabilityNegotiator` 汇总标 PARTIAL |
 | 24-B 数据面非会话资产 | data 非 session + util | `DataAssetRetentionPolicy`（明文 env 拒存、挂载白名单、256KB 预算、`..` DENY、前缀形近 COPY_TO_CACHE） | 明文 env 不得落盘；遍历 DENY；预算越界 | 无磁盘写入；Keystore 失效回放标设备项 |
 | 24-C 卸载与闹钟续跑 | offload(14) | `OffloadDegradePolicy`（无 Shizuku 必 DEGRADE、UNKNOWN 为 NEEDS_EVIDENCE）、`AlarmRearmLedger`（幂等） | 重复重设不增计数 | 未调度真实闹钟、未引入 Shizuku 新用法 |
 | 24-D 调试入口与工具结果呈现 | debug(16) + 路由尾部 | `DebugSurfaceGate`（release 全 DENY、零字段）、`redactFailedResult`（只输出计数/verdict） | release 态 5 种 RPC 全拒；失败结果不回显 payload | 未安装 debug RPC 到生产 |
@@ -93,7 +93,7 @@
 | `verify_share_clipdata.py --strict` | `PASS (strict, 0 error(s))`（板块 23 门禁未回归） |
 | `verify_i18n_coverage.py --strict` | `PASS (strict, 0 error(s))` |
 | 括号禁用串扫描 | 17 个板块 24 新增 Kotlin 文件未闭合括号 0；**全部 main kt 禁用标识符 0 命中** |
-| 本地等价复算 | CSV 13 列固定表头、11 维贡献逐行复算一致（9.533/7.594/8.5635/9.577），权重和 100；归一化 9.587、主体 9.457、达成率 32/36；1,000 行反查、16 组合真值表、8 例回放突变、8 例缓存、8 例 codec、6 例资源、1 万 tick 零副作用见 `DELIVERY.md` 板块 24 简报第 7 节 |
+| 本地等价复算 | CSV 13 列固定表头、11 维贡献逐行复算一致（9.533/7.594/8.5635/9.577），权重和 100；归一化 9.587、主体 9.457、达成率 32/36；1,000 行反查、108 组合降级真值表、8 例回放突变、8 例缓存、8 例 codec、6 例资源、1 万 tick 零副作用见 `DELIVERY.md` 板块 24 简报第 7 节 |
 | 代码提交 `build` | BOARD24_CI_CODE |
 | 文档提交 `build` | BOARD24_CI_DOC |
 
