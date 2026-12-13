@@ -294,10 +294,26 @@ jobs:
           MINIS_KEY_PASSWORD: ${{ secrets.MINIS_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
+          set -o pipefail
           ./gradlew --no-daemon --stacktrace \
             -Pkotlin.daemon.jvmargs="-Xmx4g -Xss16m -XX:MaxMetaspaceSize=768m" \
             -Porg.gradle.workers.max=1 \
-            assembleGithubRelease
+            assembleGithubRelease 2>&1 | tee /tmp/gradle-release.log
+      - name: Surface release build errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          try:
+              lines = open('/tmp/gradle-release.log', encoding='utf-8', errors='replace').read().splitlines()
+          except OSError:
+              lines = []
+          keys = ('FAILURE:', 'What went wrong', 'e: ', 'error:', 'Caused by:',
+                  'CMake Error', 'Execution failed', 'GradleException',
+                  'daemon disappeared', 'OutOfMemory', 'Killed', 'A problem occurred')
+          picked = [l for l in lines if any(k in l for k in keys)]
+          for line in (picked[-60:] if picked else lines[-40:]):
+              print('::error::' + line.strip()[:900])
+          PY
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
