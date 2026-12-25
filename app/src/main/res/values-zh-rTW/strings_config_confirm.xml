@@ -1,0 +1,9 @@
+<resources>
+    <string name="config_confirm_title_one">確認變更</string>
+    <string name="config_confirm_title_many">確認 %1$d 項變更</string>
+    <string name="config_confirm_cancel">取消</string>
+    <string name="config_confirm_apply">套用</string>
+    <string name="config_confirm_reject_all">全部拒絕</string>
+    <string name="config_confirm_risk_destructive">此操作可能影響後續工具呼叫。</string>
+    <string name="config_confirm_risk_sensitive">可撤銷，但建議快速確認一下。</string>
+</resources>

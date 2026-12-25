@@ -1,0 +1,86 @@
+package com.openminis.app.auth
+
+import androidx.lifecycle.Lifecycle
+import java.io.File
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OAuthForegroundExchangeTest {
+
+    @Test
+    fun `only STARTED or RESUMED counts as foreground`() {
+        assertTrue(OAuthForegroundGate.isForeground(Lifecycle.State.STARTED))
+        assertTrue(OAuthForegroundGate.isForeground(Lifecycle.State.RESUMED))
+        assertFalse(OAuthForegroundGate.isForeground(Lifecycle.State.CREATED))
+        assertFalse(OAuthForegroundGate.isForeground(Lifecycle.State.INITIALIZED))
+    }
+
+    @Test
+    fun `the wait is bounded so a sign-in can never hang forever`() {
+        assertTrue(OAuthForegroundGate.MAX_WAIT_MS in 60_000L..30 * 60_000L)
+    }
+
+
+    private fun src(path: String): String {
+        val f = File(path)
+        assertTrue("missing ${f.absolutePath}", f.exists())
+        return f.readText()
+    }
+
+    private fun code(s: String) = s.lineSequence()
+        .filterNot { val t = it.trimStart(); t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") }
+        .joinToString("\n")
+
+    private fun auth(name: String) = code(src("src/main/java/com/openminis/app/auth/$name.kt"))
+
+    private fun assertGatedBefore(file: String, exchangeCall: String) {
+        val s = auth(file)
+        val gate = s.indexOf("OAuthForegroundGate.awaitForeground(TAG)")
+        assertTrue("$file must wait for the foreground", gate >= 0)
+        val exchange = s.indexOf(exchangeCall, gate)
+        assertTrue("$file must exchange AFTER the foreground wait ($exchangeCall)", exchange > gate)
+    }
+
+    @Test
+    fun `anthropic waits for the foreground before exchanging`() =
+        assertGatedBefore("ClaudeOAuthManager", "exchangeCodeJson(code)")
+
+    @Test
+    fun `openai waits for the foreground before exchanging`() =
+        assertGatedBefore("OpenAIOAuthManager", "exchangeCodeJson(code)")
+
+    @Test
+    fun `openrouter waits for the foreground before exchanging`() =
+        assertGatedBefore("OpenRouterOAuthManager", "exchangeCode(code, verifier,")
+
+    @Test
+    fun `xai waits for the foreground before exchanging`() =
+        assertGatedBefore("XAIOAuthManager", "exchangeCodeForToken(code)")
+
+    @Test
+    fun `the base loopback flow waits too`() =
+        assertGatedBefore("OAuthManager", "exchangeCode(code)")
+
+    @Test
+    fun `anthropic retries briefly and reports network failure as such`() {
+        val exchange = auth("ClaudeOAuthManager").substringAfter("private fun exchangeCodeJson(")
+        assertTrue("retry for the lag before the block lifts", exchange.contains("for (attempt in 1..3)"))
+        assertTrue(
+            "a network failure must reach the UI as a network message, not raw UnknownHostException",
+            exchange.contains("OAuthNetworkUnreachableException(e)"),
+        )
+    }
+
+    @Test
+    fun `the browser page tells the user to go back instead of claiming completion`() {
+        val server = auth("OAuthCallbackServer")
+        assertFalse(
+            "'You can close this tab' after only receiving the code is what made this look done",
+            server.contains("You can close this tab"),
+        )
+        assertTrue(server.contains("Return to Minis to finish signing in."))
+    }
+
+
+}

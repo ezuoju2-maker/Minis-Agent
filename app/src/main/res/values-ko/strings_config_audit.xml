@@ -1,0 +1,4 @@
+<resources>
+    <string name="config_audit_detail_status">상태</string>
+    <string name="config_audit_detail_reverted">되돌림</string>
+</resources>

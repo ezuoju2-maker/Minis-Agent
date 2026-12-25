@@ -1,0 +1,4 @@
+<resources>
+    <string name="config_audit_detail_status">Durum</string>
+    <string name="config_audit_detail_reverted">Geri alındı</string>
+</resources>

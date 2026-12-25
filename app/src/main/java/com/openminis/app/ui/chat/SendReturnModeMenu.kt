@@ -1,0 +1,475 @@
+package com.openminis.app.ui.chat
+
+import com.openminis.app.ui.components.DecorativeSpinner
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardReturn
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.openminis.app.R
+import com.openminis.app.ui.settings.KEY_RETURN_KEY_BEHAVIOR
+import com.openminis.app.ui.settings.getAppearancePrefs
+import com.openminis.app.ui.theme.ChatColors
+
+object SendReturnMode {
+    const val PREF_NEWLINE = 0
+    const val PREF_SEND = 1
+
+    const val DISMISS_TAP_GUARD_MS = 350L
+
+    fun sendsFromPref(value: Int): Boolean = value == PREF_SEND
+
+    fun prefFromSends(sends: Boolean): Int = if (sends) PREF_SEND else PREF_NEWLINE
+
+    fun tapShouldSend(canActivate: Boolean, menuVisible: Boolean, msSinceMenuDismiss: Long): Boolean {
+        if (!canActivate) return false
+        if (menuVisible) return false
+        return msSinceMenuDismiss < 0 || msSinceMenuDismiss >= DISMISS_TAP_GUARD_MS
+    }
+
+    fun pivotFraction(anchorCenter: Int, popupStart: Int, popupSize: Int): Float {
+        if (popupSize <= 0) return 0.5f
+        return (anchorCenter - popupStart).toFloat() / popupSize.toFloat()
+    }
+
+    fun placement(
+        anchorLeft: Int, anchorTop: Int, anchorRight: Int, anchorBottom: Int,
+        windowWidth: Int, windowHeight: Int,
+        popupWidth: Int, popupHeight: Int,
+        gapPx: Int,
+    ): Pair<Int, Int> {
+        val x = (anchorRight - popupWidth)
+            .coerceIn(0, (windowWidth - popupWidth).coerceAtLeast(0))
+        val above = anchorTop - gapPx - popupHeight
+        val y = if (above >= 0) above else anchorBottom + gapPx
+        return x to y.coerceIn(0, (windowHeight - popupHeight).coerceAtLeast(0))
+    }
+}
+
+@Composable
+fun rememberReturnKeySendsMessage(context: Context): State<Boolean> {
+    val prefs = remember(context) { getAppearancePrefs(context) }
+    val state = remember(prefs) {
+        mutableStateOf(SendReturnMode.sendsFromPref(prefs.getInt(KEY_RETURN_KEY_BEHAVIOR, SendReturnMode.PREF_NEWLINE)))
+    }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == KEY_RETURN_KEY_BEHAVIOR) {
+                state.value = SendReturnMode.sendsFromPref(p.getInt(KEY_RETURN_KEY_BEHAVIOR, SendReturnMode.PREF_NEWLINE))
+            }
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        state.value = SendReturnMode.sendsFromPref(prefs.getInt(KEY_RETURN_KEY_BEHAVIOR, SendReturnMode.PREF_NEWLINE))
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return state
+}
+
+fun setReturnKeySendsMessage(context: Context, sends: Boolean) {
+    getAppearancePrefs(context).edit()
+        .putInt(KEY_RETURN_KEY_BEHAVIOR, SendReturnMode.prefFromSends(sends))
+        .apply()
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ComposerSendButton(
+    canActivate: Boolean,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val sendsOnReturn by rememberReturnKeySendsMessage(context)
+    var menuVisible by remember { mutableStateOf(false) }
+    var lastDismissAt by remember { mutableLongStateOf(-1L) }
+    val closeMenu = {
+        if (menuVisible) {
+            menuVisible = false
+            lastDismissAt = SystemClock.uptimeMillis()
+        }
+    }
+    val a11yLabel = stringResource(R.string.send_return_mode_a11y_action)
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .background(
+                if (canActivate && !busy) ChatColors.sendButton else ChatColors.sendButtonDisabled,
+                CircleShape,
+            )
+            .clip(CircleShape)
+            .combinedClickable(
+                onClick = {
+                    if (busy) return@combinedClickable
+                    val since = if (lastDismissAt < 0) -1L else SystemClock.uptimeMillis() - lastDismissAt
+                    if (SendReturnMode.tapShouldSend(canActivate, menuVisible, since)) onSend()
+                },
+                onLongClick = { menuVisible = true },
+            )
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction(a11yLabel) {
+                        menuVisible = true
+                        true
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy) {
+            DecorativeSpinner(
+                color = ChatColors.primaryText.copy(alpha = 0.6f),
+                modifier = Modifier.size(16.dp),
+                strokeWidth = 1.5.dp,
+            )
+        } else {
+            Icon(
+                Icons.Default.ArrowUpward,
+                contentDescription = "Send",
+                tint = if (canActivate) ChatColors.background
+                else ChatColors.primaryText.copy(alpha = 0.5f),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        SendReturnModeMenu(
+            expanded = menuVisible,
+            sendsOnReturn = sendsOnReturn,
+            onSelect = { sends ->
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                if (sends != sendsOnReturn) setReturnKeySendsMessage(context, sends)
+                closeMenu()
+            },
+            onDismissRequest = closeMenu,
+        )
+    }
+}
+
+@Composable
+private fun SendReturnModeMenu(
+    expanded: Boolean,
+    sendsOnReturn: Boolean,
+    onSelect: (Boolean) -> Unit,
+    onDismissRequest: () -> Unit,
+) {
+    ComposerChoiceMenu(
+        expanded = expanded,
+        header = stringResource(R.string.appearance_section_return_key),
+        onDismissRequest = onDismissRequest,
+    ) {
+        ReturnModeRow(
+            label = stringResource(R.string.send_return_mode_sends),
+            icon = Icons.AutoMirrored.Outlined.Send,
+            selected = sendsOnReturn,
+            onClick = { onSelect(true) },
+        )
+        ReturnModeRow(
+            label = stringResource(R.string.send_return_mode_newline),
+            icon = Icons.AutoMirrored.Outlined.KeyboardReturn,
+            selected = !sendsOnReturn,
+            onClick = { onSelect(false) },
+        )
+    }
+}
+
+@Composable
+private fun ComposerChoiceMenu(
+    expanded: Boolean,
+    header: String,
+    onDismissRequest: () -> Unit,
+    rows: @Composable () -> Unit,
+) {
+    val progress = remember { Animatable(0f) }
+    var mounted by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            mounted = true
+            progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 420f))
+        } else if (mounted) {
+            progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 900f))
+            mounted = false
+        }
+    }
+    if (!mounted) return
+
+    val gapPx = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val origin = remember { mutableStateOf(TransformOrigin(1f, 1f)) }
+    val positionProvider = remember(gapPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize,
+            ): IntOffset {
+                val (x, y) = SendReturnMode.placement(
+                    anchorBounds.left, anchorBounds.top, anchorBounds.right, anchorBounds.bottom,
+                    windowSize.width, windowSize.height,
+                    popupContentSize.width, popupContentSize.height,
+                    gapPx,
+                )
+                val o = TransformOrigin(
+                    SendReturnMode.pivotFraction(anchorBounds.center.x, x, popupContentSize.width),
+                    SendReturnMode.pivotFraction(anchorBounds.center.y, y, popupContentSize.height),
+                )
+                if (o != origin.value) origin.value = o
+                return IntOffset(x, y)
+            }
+        }
+    }
+
+    Popup(
+        popupPositionProvider = positionProvider,
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = false, dismissOnClickOutside = true),
+    ) {
+        val shape = RoundedCornerShape(20.dp)
+        val container = if (ChatColors.isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color.White
+        val border = if (ChatColors.isDark) {
+            BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+        } else {
+            BorderStroke(0.5.dp, Color.Black.copy(alpha = 0.05f))
+        }
+        Surface(
+            modifier = Modifier
+                .graphicsLayer {
+                    val p = progress.value
+                    val s = 0.35f + 0.65f * p
+                    scaleX = s
+                    scaleY = s
+                    alpha = p.coerceIn(0f, 1f)
+                    transformOrigin = origin.value
+                }
+                .width(IntrinsicSize.Max)
+                .widthIn(min = 200.dp, max = 280.dp)
+                .shadow(
+                    elevation = 24.dp,
+                    shape = shape,
+                    clip = false,
+                    ambientColor = Color.Black.copy(alpha = 0.35f),
+                    spotColor = Color.Black.copy(alpha = 0.35f),
+                ),
+            shape = shape,
+            color = container.copy(alpha = 0.97f),
+            tonalElevation = 3.dp,
+            border = border,
+        ) {
+            Column(modifier = Modifier.padding(vertical = 6.dp).selectableGroup()) {
+                Text(
+                    text = header,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp)
+                        .semantics { heading() },
+                )
+                rows()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReturnModeRow(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        if (selected) {
+            Icon(
+                Icons.Default.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        } else {
+            Spacer(modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+@Composable
+fun rememberConfirmBeforeStopping(context: Context): State<Boolean> {
+    val prefs = remember(context) { getAppearancePrefs(context) }
+    val read = { p: SharedPreferences -> p.getBoolean(StopConfirmPolicy.SETTINGS_KEY, StopConfirmPolicy.DEFAULT_ENABLED) }
+    val state = remember(prefs) { mutableStateOf(read(prefs)) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == StopConfirmPolicy.SETTINGS_KEY) state.value = read(p)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        state.value = read(prefs)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return state
+}
+
+fun setConfirmBeforeStopping(context: Context, confirm: Boolean) {
+    getAppearancePrefs(context).edit().putBoolean(StopConfirmPolicy.SETTINGS_KEY, confirm).apply()
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ComposerStopButton(
+    contentDescription: String,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
+    val confirmBeforeStopping by rememberConfirmBeforeStopping(context)
+    var menuVisible by remember { mutableStateOf(false) }
+    var lastDismissAt by remember { mutableLongStateOf(-1L) }
+    val closeMenu = {
+        if (menuVisible) {
+            menuVisible = false
+            lastDismissAt = SystemClock.uptimeMillis()
+        }
+    }
+    val a11yLabel = stringResource(R.string.stop_mode_a11y_action)
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .background(Color(0xFFFF3B30), CircleShape)
+            .clip(CircleShape)
+            .combinedClickable(
+                onClick = {
+                    val since = if (lastDismissAt < 0) -1L else SystemClock.uptimeMillis() - lastDismissAt
+                    if (SendReturnMode.tapShouldSend(canActivate = true, menuVisible = menuVisible, msSinceMenuDismiss = since)) onStop()
+                },
+                onLongClick = { menuVisible = true },
+            )
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction(a11yLabel) {
+                        menuVisible = true
+                        true
+                    },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Default.Stop,
+            contentDescription = contentDescription,
+            tint = Color.White,
+            modifier = Modifier.size(20.dp),
+        )
+        ComposerChoiceMenu(
+            expanded = menuVisible,
+            header = stringResource(R.string.stop_mode_menu_title),
+            onDismissRequest = closeMenu,
+        ) {
+            val select = { confirm: Boolean ->
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                if (confirm != confirmBeforeStopping) {
+                    setConfirmBeforeStopping(context, confirm)
+                    com.openminis.app.logging.AppLogger.info(
+                        "ChatScreen", "[StopConfirm] set from stop-button menu: ${if (confirm) "confirm" else "immediate"}",
+                    )
+                }
+                closeMenu()
+            }
+            ReturnModeRow(
+                label = stringResource(R.string.stop_mode_immediately),
+                icon = Icons.Outlined.StopCircle,
+                selected = !confirmBeforeStopping,
+                onClick = { select(false) },
+            )
+            ReturnModeRow(
+                label = stringResource(R.string.appearance_confirm_before_stopping_title),
+                icon = Icons.Outlined.HelpOutline,
+                selected = confirmBeforeStopping,
+                onClick = { select(true) },
+            )
+        }
+    }
+}

@@ -1,0 +1,4 @@
+<resources>
+    <string name="terminal_copy_all">Копировать всё</string>
+    <string name="terminal_copied_all">Скопировано</string>
+</resources>

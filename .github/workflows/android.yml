@@ -1,0 +1,196 @@
+name: build
+
+# Needed so the assemble job can publish the rolling debug build as a release asset.
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gradle/actions/wrapper-validation@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Install SDK components
+        run: |
+          SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - name: Assemble debug
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
+            -Porg.gradle.workers.max=1 \
+            assembleDebug
+      # Gate on the actual APK, not on the CMake flags: every shipped 64-bit .so (including the
+      # rclone AAR, onnxruntime and webrtc) must have 16 KB-aligned LOAD segments.
+      - name: Verify native libraries are 16 KB page compatible
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/github/debug/*.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then APK=$(ls app/build/outputs/apk/*/debug/*.apk | head -1); fi
+          python3 scripts/verify_16kb_elf.py "$APK" | tee 16kb-report.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minis-debug-apk
+          path: |
+            app/build/outputs/apk/**/*.apk
+            16kb-report.txt
+          if-no-files-found: warn
+      # Artifacts need a signed-in session to download. A rolling prerelease gives every
+      # build a plain https link the user (and the phone) can install directly.
+      - name: Publish rolling debug build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/github/debug/*.apk 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then APK=$(ls app/build/outputs/apk/*/debug/*.apk | head -1); fi
+          echo "publishing $APK"
+          NOTES="自动构建 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。debug 签名，仅用于安装体验。"
+          gh release view latest-build >/dev/null 2>&1 || \
+            gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
+          gh release edit latest-build --notes "$NOTES"
+          gh release upload latest-build "$APK" --clobber
+  unit-tests:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Install SDK components
+        run: |
+          SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
+            -Porg.gradle.workers.max=1 \
+            testDebugUnitTest
+      - name: Summarise test results
+        if: always()
+        run: python3 scripts/ci-test-summary.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/**/index.html
+            app/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: warn
+
+  evals:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+      - name: Install SDK components
+        run: |
+          SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - name: Agent behaviour evals
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace \
+            -Pkotlin.daemon.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=768m" \
+            -Porg.gradle.workers.max=1 \
+            --no-build-cache \
+            testDebugUnitTest --tests "com.openminis.app.evals.*" --tests "com.openminis.app.provider.RetryPolicyTest"
+      - name: Publish eval scorecard
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, os
+          out = os.environ.get("GITHUB_STEP_SUMMARY")
+          files = sorted(glob.glob("app/build/reports/evals/*.md"))
+          if not files:
+              print("no eval scorecard produced (tests were up-to-date/cached)")
+              raise SystemExit(0)
+          for f in files:
+              text = open(f, encoding="utf-8").read()
+              print(text)
+              if out:
+                  with open(out, "a", encoding="utf-8") as fh:
+                      fh.write(text + "\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-scorecard
+          path: app/build/reports/evals/
+          if-no-files-found: warn
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Static source audit
+        run: |
+          python3 scripts/audit-sources.py --strict | tee audit.txt
+      # The minis-* tools are shipped assets, so no Kotlin test ever runs them.
+      - name: Sandbox CLI assets
+        run: |
+          python3 scripts/check-cli-assets.py | tee cli-assets.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: source-audit
+          path: |
+            audit.txt
+            cli-assets.txt
+          if-no-files-found: warn

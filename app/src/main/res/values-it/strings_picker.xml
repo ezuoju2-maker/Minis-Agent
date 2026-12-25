@@ -1,0 +1,3 @@
+<resources>
+    <string name="picker_unavailable">Questo dispositivo non ha un selettore di file di sistema.</string>
+</resources>

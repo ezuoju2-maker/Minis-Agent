@@ -1,0 +1,4 @@
+<resources>
+    <string name="sessionlist_folder_matching_chats">Chats correspondentes: %1$d</string>
+    <string name="sessionlist_folder_matches_hidden">Resultados ocultos: %1$d</string>
+</resources>

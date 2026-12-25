@@ -1,0 +1,459 @@
+# Changelog
+
+All notable changes are recorded here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
+versions are `versionCode` (the number `Settings → About` shows) plus a readable name.
+
+## 2.2.19-security-2026-12-07 (versionCode 250)
+
+本轮是 24 个板块的收口：把"安全边界、沙盒、浏览器、设备控制、MCP、技能、配置、诊断、分发"
+逐块读过并修掉读出来的问题。
+
+- **安全边界**：每次判定带稳定规则 id（`fork_bomb` / `protected_redirect` / `warn:git_clean_force` …），
+  日志可统计；`git clean -n`、`dd of=/dev/null`、整行注释不再触发确认——预览不是执行。
+- **沙盒运行时**：`shell_execute` 补 `LANG/LC_ALL=C.UTF-8`，中文输出不再触发 Python 的 UnicodeEncodeError。
+- **浏览器**：`browser_use` 的 `fetch` 上限 24MB（更大改用 `curl -o`），base64 改分块编码；
+  抓取结果同时回 `linux_path`，不必再抓一次才能处理。
+- **MCP**：工具参数里的单引号不再把命令行截断。
+- **技能 / 配置**：描述与项目规则按"字符"截断，中文与 emoji 不会被切成半个字符。
+- **设备控制**：无障碍提示里的应用名改回 Minis（原来写着旧名，用户照着找不到开关）。
+- **更新**：自更新指向本项目仓库，"全部版本"链接由同一常量拼出；安装前比对签名证书，
+  不一致时应用内直接拒绝，而不是让系统报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。
+- **可观测性**：单个日志文件上限从 500MB 收到 64MB。
+
+## 2.2.17-audit — 2026-12-06 (versionCode 247)
+
+- **新增「兼容性自检」**（设置 → 权限 → 兼容性自检）：一次性检查 Android 版本、CPU ABI、
+  可用存储、通知权限、电池优化、WebView、Linux 根文件系统完整性、设备内存，按
+  “通过 / 建议处理 / 阻塞”三档展示，并提供跳转到对应系统设置页的入口。
+  检测只读本地状态、不上传；规则是纯函数（`diagnostics/EnvironmentCheck.kt`），10 条单测覆盖。
+  目的是把“用起来不对劲但说不清”变成可复现的条目，而不是让用户猜。
+
+## 2.2.16-audit — 2026-12-06 (versionCode 246)
+
+第五轮收尾：凭据降级、文件分享与供应链。
+
+- **凭据不再落明文、主密钥不再被删。** Keystore 打不开时，旧实现会把凭据写进
+  `*_plain_fallback.xml`，并在主密钥不可用时直接 `deleteEntry`——一次瞬时故障就会抹掉设备上
+  所有账号。现在：① 永不删除共享主密钥；② 降级只进内存（`MemoryPrefs`），进程结束即失效并
+  弹通知要求重新登录；③ 历史明文 fallback 仍会在加密库恢复后导入并删除。
+- **文件分享不再有 `file://` 回退。** 新增 `FileSharing.uriFor`：provider 拒绝时复制到
+  `cache/share` 再分享，取代 Android 7+ 会抛 `FileUriExposedException` 的 `Uri.fromFile`。
+  `FileProvider` 保持 `storage/` 作用域（挂载文件夹与 SD 卡是既有功能，契约测试
+  `MountedFileProviderRootTest` 锁定不得放宽到 `/`）。
+- **供应链门禁。** 新增 `.github/workflows/secrets.yml`（gitleaks，带开发签名白名单）、
+  `.github/dependabot.yml`（仅 Gradle 依赖，按 androidx/kotlin 分组，避免 actions 版本 PR 淹没 CI）。
+
+## 2.2.15-audit — 2026-12-06 (versionCode 245)
+
+针对真机体感问题的执行层修复。
+
+- **shell 输出不再错位/丢行。** 关闭 stdout 的条件从“状态文件出现 + 150ms”改为
+  “进程已退出并按 quiet 窗口”或“仍存活但空闲 ≥800ms”，drain 上限 2.5s；stderr 追加前强制换行
+  （`Permission denied` 不再粘到上一条命令末尾）；行回调在 EOF/异常时冲刷最后一段无换行输出。
+- **`/tmp` 与 `/root` 跨工具共享。** `PRootKernel.resolveSessionHostPath()` 现在把这两个路径解析到
+  与 shell 相同的会话目录（`minis-sessions/<id>/tmp|home`），`file_edit`/`file_read`/`apply_patch`
+  不再“看不见 shell 写的 /tmp 文件”。
+- **`android-device` 内存字段语义修正。** `total_memory_mb` 改为设备 RAM（ActivityManager），
+  JVM 堆改为 `app_heap_max_mb` / `app_heap_used_mb`，新增 `available_memory_mb`、`low_ram_device`、
+  `memory_class_mb`，不再是 44MB/512MB 这种误导值。
+
+## 2.2.14-audit — 2026-12-06 (versionCode 244)
+
+第三轮深度审计（P0-1/P0-2/P0-3、P1-2/P1-3/P1-5/P1-6）落地。
+
+- **P0-1 发布签名 fail-closed。** release 构建必须注入 `MINIS_STORE_FILE` 等环境变量，缺失时
+  `assemble*Release` 直接失败；仓库内的开发密钥只供 debug/perf，不再可能签出“官方”发布包。
+  密钥轮换需另发一个过渡版本（旧钥签、允许换签），不在本版自动完成。
+- **P0-2 rootfs 解包防穿越。** 新增 `TarSafety`：每个条目先 canonical 判定必须落在 rootfs 内，
+  符号/硬链接目标同样校验，绝对路径与 `..` 一律拒绝；单条目 512 MB、总量 8 GB、20 万条目上限；
+  任一违规中止整包。含 9 个单测（`../`、绝对路径、兄弟前缀、越界软链、链式软链、配额）。
+- **P0-3 JS 桥结果绑定 nonce。** `__minis__.resolve/reject` 必须回传本次求值的一次性 nonce，
+  页面脚本无法抢先伪造工具结果；超时/导航后 nonce 失效。
+- **P1-2 WakeLock 有超时、空闲即释放。** `acquire(10min)`，忙碌时续期，空闲立即释放；
+  完成滞留从 5 分钟降为 60 秒。
+- **P1-3 无障碍订阅收敛。** 事件类型从 `typeAllMask` 收窄为窗口状态/内容变化，通知间隔 250ms，
+  去掉 `flagRequestTouchExplorationMode`（不再与读屏抢触摸）。
+- **P1-5 命令守卫补洞。** `find /etc -type f -delete` 等“非根目录 + 破坏动作”按落点判定拦截；
+  内联解释器写文件（`python -c open(...,'w')`、`node -e writeFileSync`）升为 WARN 并要求确认。
+- **P1-6 凭据主机补全。** `accounts.google.com` 纳入 system-only + 禁明文清单。
+
+## 2.2.13-audit — 2026-12-06 (versionCode 243)
+
+应用第二轮深度审查的 20 个修复文件（沙箱守卫 / 密钥扫描 / 命令风险 / 审批 scope / 超时拆段 /
+网络安全配置 / OAuth 构建期注入 / 凭据降级告警），并把 41 项绕过回归固化为
+`SecurityBoundaryEvalSuiteTest`。
+
+- 只读沙箱：无空格与 fd 前缀重定向（`x>f`、`1>f`、`&>`）不再绕过，同时排除 `2>&1`、箭头、`awk` 比较。
+- 危险命令：`/usr/bin`、`/etc/cron.d` 等子目录与 `..` 逃逸纳入保护根；工作区删除保持可用。
+- fork bomb：换行变体被归一化后拦截。
+- 密钥扫描：占位符改为结构化判定，含 "test" 子串的真密钥不再漏放。
+- 审批：`Pending` 携带提交时的 scope，批准/拒绝记回正确 scope。
+- 注入边界：闭合标签的大小写/空格变体与伪造开标签一并转义。
+- 网络安全：用户 CA 仅在 debug-overrides 信任；GitHub 技能下载主机强制 TLS + 系统 CA；保留局域网明文以兼容自建端点。
+- Google OAuth：移除 `GOCSPX-…` 占位符，改为 `MINIS_GEMINI_OAUTH_SECRET` / `MINIS_ANTIGRAVITY_OAUTH_SECRET` 构建期注入，
+  公开构建快速失败并给出明确原因。
+- 凭据：Keystore 降级明文时发高优先级通知（三语）。
+
+## 2.2.12-audit — 2026-12-06 (versionCode 242)
+
+针对初步静态审计（F-01…F-10）的修复，全部以源码/构建产物证据为准。
+
+- **F-01 沙箱模式真正生效。** `PathAccessPolicy.evaluate()` 现在接收 `SandboxMode`：
+  `READ_ONLY` 拒绝一切写入；`WORKSPACE_WRITE` 只放行 `/var/minis/{workspace,uploads,outputs,shared,skills,memory}`、
+  `/tmp`、`/root`，其余（`/opt`、`/home`、`/usr/local`…）一律拒绝；`FULL` 仅保留系统根保护。
+  `apply_patch` 也纳入同一守卫，不再绕过 `file_write`/`file_edit` 的策略。
+- **F-04 目标路径二次校验。** `WORKSPACE_WRITE` 下解析出宿主真实路径后做 canonical 比较，
+  软链接/挂载点把落点挪出可写根时按 fail-closed 拒绝。
+- **F-02 前台服务类型纠正。** `AgentForegroundService` 由 `mediaPlayback` 改为 `specialUse`
+  （`PROPERTY_SPECIAL_USE_FGS_SUBTYPE=local_agent_session`），API 34+ 用
+  `FOREGROUND_SERVICE_TYPE_SPECIAL_USE`，29–33 走无类型路径；不再为非媒体用途借用媒体类型。
+- **F-08 分享暂存配额。** 单文件 256 MB 上限（边读边计数）、暂存总量 1 GB、空间不足先拒绝、
+  超限时按最旧文件清理，写入 `.part` 后原子改名，失败即删除残留。
+- **F-05 16 KB 证据闭环进 CI。** `scripts/verify_16kb_elf.py` 直接解包 APK，检查每个 64 位 `.so`
+  的 PT_LOAD 对齐（含 rclone `libgojni.so`、onnxruntime、webrtc）；不达标即构建失败并上传报告。
+  当前 APK 13 个 64 位库全部 ≥ 0x4000。
+
+## 2.2.11-audit — 2026-12-06 (versionCode 241)
+
+2026-12-06 全维度审计（P-02 → P-06）与 Qoder 可用性修复。
+
+- **沙盒 DNS 三件套。** 补写 `/etc/nsswitch.conf`（files dns，去掉 guest 里不存在的
+  mdns/myhostname 模块）、`/etc/hosts` 回环项，并把 `resolv.conf` 固定为
+  `timeout:2 attempts:2 single-request rotate`；无 IPv6 路由时不再把 IPv6 解析器放在前面。
+  `minis-dns doctor` 一次跑 getent / curl / urllib 并给出结论。审计里"getent 能解析、curl 与
+  urllib 报 Could not resolve host"正是这几处缺口的组合。
+- **工具链不再一组失败全盘中止。** `minis-sandbox install` 现在装完其余组、把失败组写进
+  `/var/cache/minis/failed-groups`；`ToolchainBootstrap` 只重试失败的组（最多 3 次），
+  并在网络恢复时再试，不再每次开机重跑 45 分钟全量。
+- **时区跟随设备。** 优先使用 IANA 时区（`Asia/Shanghai`），并同步 `/etc/localtime` 与
+  `/etc/timezone`，不再出现沙盒 UTC、手机 UTC+8。
+- **Qoder 模型不再"消失"。** 两个模型目录都挂掉时回退到内置 5 个模型（仍可对话）；
+  目录返回短列表时不再立刻清空已有条目；内置平台账号首次登录自动进入 agent loop，
+  `minis-model-use list` 不再 0 个。
+- **Qoder 工具调用可用。** `tool_calls` 分片按 index 累积、流末解析，工具不再拿到 `{}`；
+  兼容无信封的 SSE；`max_tokens`/温度/模型元数据真实透传；401/403 给出可操作提示；
+  修正 `Cosy-Clientip`。
+- **安全策略按落点判断。** 普通命令替换与 `eval "ls"` 不再打断；只有替换里藏着下载或
+  破坏性动词才提示。`rm -rf ../../build` 按 cwd 解析后判断：落在 workspace 内放行，
+  落到 `/` 或系统目录才 BLOCK。放开 `/etc/apt`、`/etc/pip.conf`、`/etc/hosts`、
+  `/etc/resolv.conf`、`/etc/nsswitch.conf`、`/etc/profile.d`、`/etc/ssl/certs` 等自愈目标。
+- **shell 从 workspace 起步。** agent 的 fresh / persistent shell 默认 cwd 改为
+  `/var/minis/workspace`（HOME 仍是 `/root`），生成的文件在"文件"页直接可见。
+- **16 KB 页对齐。** native `.so` 加 `-Wl,-z,max-page-size=16384`，Android 15+ 16 KB 页设备可安装。
+
+## 2.2.10-qoder — 2026-12-05 (versionCode 240)
+
+Qoder 的 `HTTP 403 code 10605` 被当成致命错误，以及第二轮真机报告里剩下的两条。
+
+- **Qoder 403 其实是排队。** 上游把 `{"code":"10605","message":"{\"isQueued\":true,
+  \"queueCount\":1,\"queueType\":\"p4\",\"retryAfterSeconds\":N}"}` 塞在 403 里，旧代码把它
+  当"上游信封错误"直接抛给用户（截图里那一墙转义 JSON）。现在识别为排队：按服务端给的
+  `retryAfterSeconds` 等待并重发，最多 4 次；已经输出过内容就不再重放，避免半截答案重复。
+- **错误信息去转义。** `readableUpstream()` 逐层剥开嵌套的 `message` 字符串，日志和弹窗里
+  不再出现 `\\\"` 这种字符。
+- **bootstrap 不再撞超时。** 真机报告里 `minis-sandbox bootstrap` 退出 124（pip 还在下
+  duckdb/polars/pyarrow）。新增 `bootstrap --background` 与 `bootstrap-status`（进度 + 日志
+  尾部 + 完成标记），调用方不必一次阻塞几十分钟。
+- **pip 有界重试。** 安装加 `--timeout 20 --retries 1`，首次失败强制切镜像再试一次，不再
+  在不可达的 pypi.org 上卡满整段时间。
+
+## 2.2.9-sandbox-truth — 2026-12-05 (versionCode 239)
+
+真机自检报告（22:11）暴露的三个"软件说好了、设备上没有"的问题。
+
+- **工具链清单在旧设备上永不升级。** `ensure_conf` 只在文件不存在时写默认值，所以设备一直
+  停在它第一次见到的那份清单：报告里 `minis-sandbox status` 只有 4 组，而发布版带 19 组；
+  `ToolchainBootstrap` 的一次性 marker 又把"再装一次"永久挡住。现在清单带 `# catalogue: N`
+  标记，版本不符就备份旧文件并重写；Kotlin 侧 marker 记录 `catalogue=N`，版本一变就重跑
+  bootstrap；两边版本号由 `ToolchainCatalogueTest` 钉住，改一边不改另一边会红。
+- **pypi.org 不可达导致 pip 组静默失败。** 报告里 `https://pypi.org/simple/` 超时（退出码
+  124），npm 和 apt 正常。装 pip 组前会先做 5 秒探测，不通就写清华镜像到 `/etc/pip.conf`
+  并说明原因，不再只留一句"安装失败"。
+- **`minis-cf whoami` 在网络抖动时直接抛 Python traceback。** 之前只捕获 `HTTPError`，
+  DNS 失败 / TLS 重置 / 代理改写都会把整段调用栈丢给 agent，于是它把网络问题读成"连不上"。
+  现在所有异常都变成结构化错误（并重试一次），whoami/doctor 明确区分"网络不可达"和
+  "凭据被拒绝"；`MINIS_CF_BASE` 可覆盖 API 根地址供离线自检。
+- **`minis-web --help` 返回 1**，调用方据此判定工具不存在；改回 0。
+- **`minis-sandbox status` 增加汇总行**（`x/19 组已就绪`）与当前 pip 源，缺多少一眼看到。
+
+CI 的 `audit` job 里新增了对 CLI 资源的**行为**测试：断网状态下跑 `cf.py whoami`/`doctor`
+必须非零退出、必须说"连不上"、且不许出现 `Traceback`；`webmd.py --help` 必须为 0。
+
+## 2.2.8-connector — 2026-12-05 (versionCode 238)
+
+Cloudflare 连接器"显示已连接、agent 却用不了"的根因修复，以及长任务审批打扰的收敛。
+
+- **根因一：`minis-cf whoami` 用错端点。** Cloudflare 的 `/user/tokens/verify` 只认 API
+  Token；设备流拿到的是 `cfoat_` 开头的 OAuth 访问令牌，即使每个真实调用都正常，这个端点
+  也会回 `code 1000 Invalid API Token`。agent 第一步就跑 `whoami`，于是把好令牌判成死令牌，
+  报"无法连接"。`whoami` 改为探测 `/accounts`（OAuth 与 API Token 都认），并按令牌前缀
+  说明凭据类型。
+- **根因二：状态是"有一条记录"而不是"令牌能用"。** 连接器卡片只要 prefs 里有行就显示已连接。
+  现在进入页面即对当前槽位做一次真实探测，区分"凭据有效 / 看不到账户 / 已过期 / 网络不可达"，
+  并把"需重新授权"直接写到卡片上。
+- **根因三：一小时过期。** 除了打开页面和冷启动，新增 15 分钟后台续期；续期后写回该槽位自己
+  的环境变量（此前只更新当前槽位，第二个账号会一直拿着过期令牌）；refresh token 被撤销时
+  标记 `dead`，不再无限重试并伪装正常。
+- **新增 `minis-cf doctor`**：一条命令输出凭据类型、来源、账户数、域名数、结论，agent 自查
+  不必再猜。
+- **审批收敛**：多行脚本不再单独触发确认（多行本身无害，破坏性形状仍逐行命中 BLOCK/WARN）；
+  新增"本会话全部放行"选项，长任务里不再每条命令都停一次，BLOCK 依然硬拦。
+- **新增 `scripts/check-cli-assets.py`** 并入 CI：所有 `minis-*` 的 Python/Shell 资源做语法
+  与引用检查、调度表一致性检查、明文凭据扫描——这类"单测全绿、手机上炸"的问题第一次被门禁
+  覆盖。
+
+## 2.2.7-audit — 2026-12-05 (versionCode 237)
+
+Whole-tree source audit: 853 files scanned mechanically for the defect classes that have
+actually hurt this app, then the confirmed findings fixed.
+
+- **Skill import could write outside the app (`zip-slip`).** A zip entry named `/data/...`,
+  `../../x`, `C:\x` or `\server\x` was joined straight onto the skill directory. Entry names
+  now go through `SkillArchivePolicy`, which rejects absolute paths, `..` segments, drive
+  letters, NULs and anything whose canonical path leaves the skill directory (including a
+  symlink planted by an earlier entry).
+- **Skill archives could exhaust the heap.** `readZipEntries` read every entry fully into
+  memory with no limits. Caps: 4 000 entries, 8 MB per entry, 64 MB uncompressed, enforced
+  while reading instead of afterwards.
+- **Blob downloads accepted bytes from any page.** `__minis__.saveBlobDownload` was reachable
+  from arbitrary JavaScript; it now has to be armed per request, mirroring `resolve`/`reject`.
+- **A provider stream could NPE on an empty body.** Anthropic/OpenAI/Gemini forced
+  `response.body!!`; an empty 200 now raises a readable IOException instead of a crash.
+- **A subprocess probe bypassed the signal mask.** `ShellTransparentNet.prootSupportsXnet`
+  called `ProcessBuilder.start()` directly; it goes through `SpawnSignalMask` now.
+- **Machine-facing numbers followed the device locale.** `android-device`/`android-photos`
+  emitted `String.format("%.1f", …)`, so a German or Arabic locale produced `1,5`; they pin
+  `Locale.US`.
+- **The log viewer read whole files before truncating.** New `TextFiles.readHead/readHeadChars`
+  stop at the cap; used by the log screen and the logger's export path.
+- **`scripts/audit-sources.py` + an `audit` CI job** scan every source file for ten defect
+  classes; `zip-slip`, direct `ProcessBuilder.start()`, `printStackTrace` and TODO markers are
+  gates (must stay at zero), the rest is reported.
+- Regression tests: `SkillArchivePolicyTest` (5 cases incl. symlink escape and zip-bomb limits)
+  and `DeepAuditContractTest` (6 source contracts + bounded-reader behaviour).
+
+## 2.2.6-toolchain — 2026-12-05 (versionCode 236)
+
+Toolchain, the way it should have shipped: complete, unpinned, and installed without the user
+having to know the command exists.
+
+- **Catalogue rewritten** (`/etc/minis/sandbox.conf` defaults): 18 groups — core (curl/wget/git/
+  jq/tar/rsync/…), search (ripgrep/fd/ag/plocate), python, docs (pandoc/tesseract + CJK),
+  media (ffmpeg/imagemagick/sox/mediainfo), node, net (dig/socat/mtr/httpie/whois), build,
+  debug (gdb/strace/lsof), archive, db (sqlite3/redis/postgres client), crypto (gnupg/openssl/
+  age), science, data (duckdb/polars/pyarrow), agent (httpx/rich/tenacity/pydantic), uv, ts,
+  plus the two authorised-target-only offsec groups.
+- **No pinned versions anywhere.** The catalogue is asserted to contain no `==`, `=x`, `@digit`
+  or distro-versioned binary names; installs take whatever the mirror serves today.
+- **The agent picks the version.** New `minis-sandbox versions <pkg>` lists what is available,
+  `add <spec>` installs with a constraint (`numpy<2`, `nodejs=18.*`, `npm:tsx@4`), and
+  `switch <pkg=ver>` moves an installed tool to an exact version (apt allows downgrades, pip
+  force-reinstalls, npm overwrites).
+- **`bootstrap` / `standard`.** `minis-sandbox bootstrap` installs the standard set (everything
+  except the offsec groups) and prints the group status; `install standard` is the same thing.
+- **First boot does it automatically.** `ToolchainBootstrap` runs `minis-sandbox bootstrap` once
+  in its own proot process — never through the shared executor, so it cannot cancel a user
+  command — and only when the active network is unmetered. Progress lands in
+  `files/toolchain-bootstrap.log`; a marker stops it from repeating.
+- APT mirror written by `mirror cn` is http, matching the v234 bootstrap fix.
+
+## 2.2.5-offload-tmp — 2026-12-05 (versionCode 235)
+
+Completes the native-bridge fix: after v234 the guest `TMPDIR` was right, yet every
+`android-*` call still ended in `cat: /tmp/.native-offload-<pid>-<seq>: No such file`.
+
+- **Replies were written to the wrong `/tmp`.** Shells bind-mount the *session's* directory over
+  guest `/tmp` (`SessionMounts`), while `NativeOffloadServer` wrote reply files into
+  `<rootfs>/tmp`. The file existed on the host and was invisible in the guest, so the client
+  polled forever. The server now takes a `replyDirProvider` and writes where the request's
+  session has `/tmp` mounted; requests without a session id keep the rootfs directory, which is
+  exactly what shells without session mounts see.
+- **Event log had the same shadowing bug.** `/root` is also a per-session mount, so
+  `<rootfs>/root/.minis/events.jsonl` was never visible from a session shell. The sink now writes
+  to `minis-sessions/<sid>/home/.minis/events.jsonl`, and each session home gets `.minis` seeded
+  so `tail -20 /root/.minis/events.jsonl` works as documented.
+- `SandboxRuntimeContractTest` gains two cases covering both paths.
+
+## 2.2.4-sandbox — 2026-12-05 (versionCode 234)
+
+Acts on the in-sandbox audit (`minis-deep-audit` / `minis-health-check`, 2026-12-05). Three
+boot-time omissions explained almost every symptom the report traced.
+
+- **Guest `TMPDIR` was Android's path.** The app process inherits
+  `TMPDIR=/data/user/0/com.openminis.app/cache`, which does not exist inside PRoot, so every
+  `mktemp` in the guest failed — `minis-review` crashed and the offload shell bridge broke.
+  Boot now pins `TMPDIR`/`TMP`/`TEMP` to `/tmp` and creates `/tmp`, `/var/tmp` and
+  `/root/.minis` inside the rootfs.
+- **CA bootstrap.** A slim image ships no `ca-certificates`, while the apt mirror was https:
+  installing the bundle needed the very bundle it would install. Boot now copies Android's
+  system roots into `/etc/ssl/certs/ca-certificates.crt` and exports `SSL_CERT_FILE`,
+  `CURL_CA_BUNDLE`, `REQUESTS_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`. APT mirrors in the picker are
+  plain http, which removes TLS from the bootstrap path entirely.
+- **`apt-get update` no longer reports a false success.** `minis-sandbox` checks the output for
+  `Failed to fetch` / `No system certificates` and requires a real `*_Packages` file before it
+  stamps the index as fresh; the stamp is what every wrapper's self-install relied on.
+- **Wrappers say what actually failed.** The 20 python-backed CLIs no longer fall through to
+  `exec: python3: not found`; a failed bootstrap prints the cause and points at
+  `minis-sandbox doctor` / `mirror cn`, exiting 127.
+- **dpkg lock warning is real.** The doctor only warns when a process actually holds
+  `/var/lib/dpkg/lock*`, instead of reacting to a leftover file.
+- `SandboxRuntimeContractTest` pins all of the above.
+
+## 2.2.3-offload — 2026-12-05 (versionCode 233)
+
+Fixes the failure where every `android-*` device-control CLI answered
+`unavailable - DeepSeek could not start its native offload service` for an entire session
+(and, once the socket did bind, a proot reply landed as
+`cat: /tmp/.native-offload-<pid>-<seq>: No such file`). The root cause was the *shell gate*,
+not the device permissions.
+
+- **No fixed availability window.** `NativeOffloadServer.awaitListening()` used to return
+  `false` for good once the first bind had failed more than 5 s earlier, and it refused to
+  wait at all on the main thread. Both bail-outs are gone: a shell now waits its full budget
+  while the background rebind keeps running, so a socket that binds late is still used
+  instead of permanently degrading to the stub.
+- **The gate can restart a bind.** New `awaitReady()` restarts the bind from the remembered
+  rootfs when no retry thread exists (for example when a shell starts before `MinisApp` got
+  to `start()`), then waits. All four shells (`FreshProcessShell`, `PRootKernel`,
+  `PersistentShell`, `TerminalSession`) gate on it.
+- **A held socket name no longer disables the feature.** Each rebind attempt tries a
+  generation-suffixed name (`native-offload-<uid>-<pid>-r<n>`), and `socketName` now reports
+  the name that actually bound, so proot is always pointed at a live socket.
+- **No dropped replies.** `writeReply()` verifies/creates the reply directory instead of
+  throwing `server not started` when it is absent, and a reply failure now still writes a
+  response before closing, so proot no longer polls for a file nobody wrote. Missing reply
+  files are logged with the server state.
+- `NativeOffloadAvailabilityTest` pins all of the above (`awaitListening` has no
+  main-thread bail and no fixed window, every gate uses `awaitReady()`, held names fall back,
+  reply directory is verified).
+
+## 2.2.2-hardening — 2026-12-05 (versionCode 232)
+
+Acts on the external audit's P0 list, verified claim by claim in this tree.
+
+- **targetSdk 35 → 36** (store requirement), `minSdk` stays 26 so Android 8 still installs.
+- **Cloud backup off** (`allowBackup=false`): chats, the extracted rootfs and logs no
+  longer ride along in backup or device transfer. The old rules only excluded prefs.
+- **Trust policy left as designed**: base-config keeps trusting a user CA because
+  self-hosted endpoints behind one are a supported case (Issue #258); the official API
+  hosts stay pinned to the system store, and `HardeningContractTest` now asserts that
+  instead of asserting a preference. Cleartext likewise stays permitted at the base
+  level: local model servers and MCP bridges are http on the LAN.
+- **Log hygiene**: `ShellExecutor` logs a command *shape* (argv0, arg count, 8-hex id),
+  never the command text; crash files redact keys, bearer headers, `export` lines and
+  private-key blocks before being written.
+- **Approval memory is scoped**: keyed by (scope, fingerprint); "allow this session"
+  no longer leaks into another session (only "always" crosses). Fingerprints keep
+  their numbers, so approving `sleep 1` no longer approves `sleep 999`.
+- **Bypass rules**: the same download-and-run trick is blocked when dressed as
+  `| python3`, `| node`, `base64 -d | bash` or `sh <(curl …)`; command substitution,
+  `eval`/`exec` and multi-line chains now ask the user first.
+- `HardeningContractTest`: 8 checks pin the above in CI.
+
+## 2.2.1-a11y — 2026-12-05 (versionCode 231)
+
+- **Fix**: the permission screens compared the enabled-accessibility list against one
+  spelling only (`pkg/full.Class`). Devices that record it as `pkg/.Class` — or with
+  stray spaces between entries — made the app report "accessibility off" while the
+  service was actually running. All three call sites now share one helper that
+  accepts both spellings; `AccessibilityServiceEnabledTest` pins it.
+- No manifest, signing or Shizuku changes in this build.
+
+## 2.2.0-audit — 2026-12-05 (versionCode 230)
+
+A scoring round: every board scored against evidence, the two weakest contracts
+pinned as tests.
+
+- **New source contract**: `LoopExitBranchOrderTest` fixes the precedence of the
+  no-tool exit branches (DSML leak → refusal → truncation → empty turn → scheduled
+  nudge → steer → normal break) and asserts what each one owes the user. This
+  exists because an audit misread that order and "fixed" an already-correct path.
+- **New eval suite** `tool-cache-safety` (4 checks): only read-only tools are
+  cacheable, presentation fields don't split the key, any write invalidates every
+  cached read, stale entries expire instead of being served.
+- **Quality bar** documented: the bar for 9.5, the evidence behind each score and
+  what was still missing. The separate scorecard doc was dropped in 2.2.19 because it
+  duplicated the README.
+
+## 2.1.1-loop — 2026-12-05 (versionCode 229)
+
+Verification round on the agent loop: no behaviour change, new guarantees.
+
+- **Found and reverted a wrong "fix"**: a `length`/`max_tokens` stop with no text
+  already has its own branch (truncation notice, `Resume` offered, loop exits
+  normally). Classifying it as an empty turn would have stacked a recovery
+  reminder on top; four existing tests caught it, the change was reverted in full.
+- **New eval suites** (`LoopInvariantEvalSuiteTest`), 25 deterministic checks:
+  `loop-invariants` (empty turn vs truncation vs refusal, one-reminder-then-give-up,
+  interrupted tail), `tool-output-budget` (head/tail/error lines survive trimming,
+  spill path is advertised), `loop-control` (no-progress escalation, per-argument
+  isolation, read-after-write ordering and wave parallelism), `tool-argument-repair`
+  (truncated tail, near-miss field name, unknown tool refused), `context-pressure`
+  (offload/compact/exhaust thresholds, in-loop stop).
+- `evals/README.md` documents the new suites; `.gitignore` ignores Kotlin scratch.
+
+## [2.1-trust] — 2026-12-05 — versionCode 228
+
+The "trust" release: it closes the gaps between a strong engineering core and a
+project others can legally use, check, and believe.
+
+### Added
+- **Apache-2.0 license.** Until now the code was legally unusable by anyone else;
+  it can be reused, with attribution, including commercially.
+- **Evaluation suite** (`evals/`, `com.openminis.app.evals`): 21 deterministic,
+  offline checks over retry decisions, the prompt-injection boundary,
+  dangerous-command blocking, MCP hint parsing and secret redaction. CI publishes a
+  scorecard (JSON + Markdown) instead of "tests passed" with no numbers.
+- **`SECURITY.md`**: private reporting channel, supported versions, what counts as a
+  vulnerability in an agent that controls a phone, and the hardening currently in place.
+- **`CONTRIBUTING.md`, `CHANGELOG.md`, issue template**: how to build, what a PR must
+  keep green, and how to sign an official build with an injected keystore.
+- **`provider/RetryPolicy`**: one place that decides whether a failure is worth
+  retrying, honouring `Retry-After` (seconds and HTTP-date), `retry-after-ms`, and
+  the gRPC `retryDelay` Gemini embeds in its error body; exponential back-off with
+  full jitter otherwise.
+- **Untrusted-content boundary**: every tool result is wrapped in
+  `<external_content tool="…">…</external_content>`, closing tags inside the payload
+  are escaped, and the system prompt instructs the model to treat that region as
+  data — direct countermeasure to indirect prompt injection through files, pages and
+  MCP servers.
+- **MCP protocol negotiation**: the client now offers `2026-07-28` and falls back to
+  `2025-06-18`/`2024-11-05` instead of pinning one dated revision, keeps the server's
+  capabilities and `instructions`, and reports the negotiated version.
+- **MCP tool annotations**: `readOnlyHint` / `destructiveHint` are parsed and shown to
+  the model (`[read-only]`, `[destructive]`), so lookups and writes are no longer
+  guessed from the tool name.
+- **Compaction state block**: context summaries now carry a machine-readable
+  `execution state` JSON block (`objective`, `plan[]`, `decisions`, `files`,
+  `errors_seen`, `next_action`) plus the newest up-to-three error strings verbatim,
+  so a compacted session resumes instead of re-investigating.
+
+### Changed
+- **Retries now cover what actually recovers**: 408, 409, 425, 429, 5xx (except 501)
+  and stream interruptions are retried, respecting the server's hint, instead of
+  only `NetworkError`/`TransientError` on a fixed 1/2/4 s ladder. Quota and auth
+  failures are still terminal — waiting cannot fix them.
+- **Provider error mapping** attaches the parsed back-off hint to
+  `RateLimited`/`TransientError`/`ProviderError` for Anthropic, OpenAI, Gemini and
+  the compatible endpoints.
+- **CI**: the unit-test job no longer carries `continue-on-error: true`; a red test
+  now fails the build, and results are summarised into the job's step summary.
+- **Release signing** moved to injected secrets (`MINIS_STORE_*`), with the bundled
+  development key as an explicit fallback; `BuildConfig.OFFICIAL_SIGNING` records
+  which one was used.
+
+### Fixed
+- Cloudflare connector: an RFC 8628 `authorization_pending` (HTTP 400 with a JSON
+  body) was thrown away as an I/O error, so the device-flow poll ended as
+  `unknown_error` before the user finished authorising. 4xx bodies are now data.
+- `github_accounts` encrypted storage was not excluded from cloud backup / device
+  transfer; OAuth tokens could travel to another device.
+- Browser download and full-screen image viewer saved 4xx error pages as files.
+- Nine screens had hard-coded Chinese strings; 30 sites now use resources.
+
+## [2.0-core] — 2026-12-05 — versionCode 227
+
+- Connectors round 2: Cloudflare device flow, token refresh on start and on the
+  connectors screen, account name from `/user`.
+- Single-agent skill pack, MCP one-step gateway, prompt-cache wiring, checkpoint and
+  event stream verification.

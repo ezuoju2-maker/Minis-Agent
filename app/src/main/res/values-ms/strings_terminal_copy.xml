@@ -1,0 +1,4 @@
+<resources>
+    <string name="terminal_copy_all">Salin Semua</string>
+    <string name="terminal_copied_all">Disalin</string>
+</resources>

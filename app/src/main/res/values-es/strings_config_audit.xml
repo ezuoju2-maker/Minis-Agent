@@ -1,0 +1,4 @@
+<resources>
+    <string name="config_audit_detail_status">Estado</string>
+    <string name="config_audit_detail_reverted">Revertido</string>
+</resources>

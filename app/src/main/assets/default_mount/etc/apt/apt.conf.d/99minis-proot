@@ -1,0 +1,12 @@
+// PRoot 没有真正的 root 与 user namespace：apt 自带的沙箱会直接失败。
+APT::Sandbox::User "root";
+APT::Sandbox::Seccomp "false";
+
+// 手机网络抖动多，多试几次比一次就报错好。
+Acquire::Retries "3";
+Acquire::http::Timeout "25";
+Acquire::https::Timeout "25";
+Acquire::ForceIPv4 "false";
+
+// 升级时保留本地配置，不弹交互框。
+Dpkg::Options { "--force-confdef"; "--force-confold"; };

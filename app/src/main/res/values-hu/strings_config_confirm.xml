@@ -1,0 +1,9 @@
+<resources>
+    <string name="config_confirm_title_one">Változás megerősítése</string>
+    <string name="config_confirm_title_many">%1$d változás megerősítése</string>
+    <string name="config_confirm_cancel">Mégse</string>
+    <string name="config_confirm_apply">Alkalmazás</string>
+    <string name="config_confirm_reject_all">Összes elutasítása</string>
+    <string name="config_confirm_risk_destructive">Ez hatással lehet a későbbi eszközhívásokra.</string>
+    <string name="config_confirm_risk_sensitive">Visszafordítható, de érdemes egy pillantást vetni rá.</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="config_audit_detail_status">Status</string>
+    <string name="config_audit_detail_reverted">Naibalik</string>
+</resources>

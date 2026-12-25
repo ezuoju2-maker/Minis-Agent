@@ -1,0 +1,5 @@
+<resources>
+    <string name="chat_search_no_results">Walang resulta</string>
+    <string name="chat_search_clear">I-clear</string>
+    <string name="chat_search_done">Tapos na</string>
+</resources>

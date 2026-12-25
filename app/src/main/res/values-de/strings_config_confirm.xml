@@ -1,0 +1,9 @@
+<resources>
+    <string name="config_confirm_title_one">Änderung bestätigen</string>
+    <string name="config_confirm_title_many">%1$d Änderungen bestätigen</string>
+    <string name="config_confirm_cancel">Abbrechen</string>
+    <string name="config_confirm_apply">Anwenden</string>
+    <string name="config_confirm_reject_all">Alle ablehnen</string>
+    <string name="config_confirm_risk_destructive">Dies kann spätere Tool-Aufrufe beeinflussen.</string>
+    <string name="config_confirm_risk_sensitive">Umkehrbar, aber einen kurzen Blick wert.</string>
+</resources>

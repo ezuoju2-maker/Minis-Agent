@@ -1,0 +1,4 @@
+<resources>
+    <string name="terminal_copy_all">Kopiraj sve</string>
+    <string name="terminal_copied_all">Kopirano</string>
+</resources>

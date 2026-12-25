@@ -1,0 +1,4 @@
+<resources>
+    <string name="config_audit_detail_status">ステータス</string>
+    <string name="config_audit_detail_reverted">元に戻しました</string>
+</resources>

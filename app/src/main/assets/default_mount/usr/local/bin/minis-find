@@ -1,0 +1,41 @@
+#!/bin/sh
+# minis-find — 三级检索：内容 grep → 符号图 → 文件名，任一级命中就停
+set -u
+pat="${1:-}"
+[ -n "$pat" ] || { echo "usage: minis-find <关键词|符号> [目录] [--files] [--limit N]" >&2; exit 2; }
+shift
+dir="."; files_only=0; limit=40
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --files) files_only=1; shift ;;
+    --limit) limit="${2:-40}"; shift 2 ;;
+    *) dir="$1"; shift ;;
+  esac
+done
+cd "$dir" 2>/dev/null || { echo "no such dir: $dir" >&2; exit 2; }
+
+if [ "$files_only" -eq 0 ]; then
+  hits=$(grep -rnI --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=dist \
+    --exclude-dir=build --exclude-dir=.gradle -m 3 -- "$pat" . 2>/dev/null | head -n "$limit")
+  if [ -n "$hits" ]; then
+    echo "== grep (content) =="
+    printf '%s\n' "$hits"
+    exit 0
+  fi
+  if command -v minis-map >/dev/null 2>&1; then
+    sym=$(minis-map query "$pat" 2>/dev/null)
+    case "$sym" in
+      ""|"no match"|"no map yet"*) : ;;
+      *) echo "== minis-map (symbol) =="; printf '%s\n' "$sym" | head -n "$limit"; exit 0 ;;
+    esac
+  fi
+fi
+
+found=$(find . -path ./.git -prune -o -path ./node_modules -prune -o -type f -iname "*${pat}*" -print 2>/dev/null | head -n "$limit")
+if [ -n "$found" ]; then
+  echo "== filename =="
+  printf '%s\n' "$found"
+  exit 0
+fi
+echo "no match for '$pat' (tried content, symbol map, filename)"
+exit 1

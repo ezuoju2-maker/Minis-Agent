@@ -1,0 +1,9 @@
+<resources>
+    <string name="config_confirm_title_one">Confirmar el cambio</string>
+    <string name="config_confirm_title_many">Confirmar %1$d cambios</string>
+    <string name="config_confirm_cancel">Cancelar</string>
+    <string name="config_confirm_apply">Aplicar</string>
+    <string name="config_confirm_reject_all">Rechazar todo</string>
+    <string name="config_confirm_risk_destructive">Esto puede afectar a las llamadas de herramientas posteriores.</string>
+    <string name="config_confirm_risk_sensitive">Es reversible, pero conviene revisarlo.</string>
+</resources>

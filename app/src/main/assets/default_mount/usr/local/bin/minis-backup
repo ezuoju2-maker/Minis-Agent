@@ -1,0 +1,55 @@
+#!/bin/sh
+# minis-backup — 单文件级可逆副作用：动手前留底，出问题一条命令还原
+set -u
+BASE="${MINIS_BACKUP_DIR:-$HOME/.minis/backups}"
+cmd="${1:-help}"
+[ $# -gt 0 ] && shift
+
+case "$cmd" in
+  take)
+    [ $# -gt 0 ] || { echo "usage: minis-backup take <文件或目录...>" >&2; exit 2; }
+    ts=$(date +%Y%m%d-%H%M%S)
+    id="$ts"
+    mkdir -p "$BASE"
+    # 同名秒级冲突时加序号
+    n=1; while [ -e "$BASE/$id.tar.gz" ]; do id="$ts-$n"; n=$((n+1)); done
+    tar -czf "$BASE/$id.tar.gz" -P "$@" 2>/dev/null || { echo "backup failed" >&2; exit 1; }
+    printf '%s\n' "$@" > "$BASE/$id.list"
+    sz=$(du -k "$BASE/$id.tar.gz" | cut -f1)
+    echo "backup $id (${sz}KB): $*"
+    echo "restore with: minis-backup restore $id"
+    ;;
+  list|ls)
+    [ -d "$BASE" ] || { echo "no backups yet"; exit 0; }
+    for f in $(ls -1t "$BASE"/*.tar.gz 2>/dev/null | head -20); do
+      id=$(basename "$f" .tar.gz)
+      sz=$(du -k "$f" | cut -f1)
+      echo "$id  ${sz}KB  $(tr '\n' ' ' < "$BASE/$id.list" 2>/dev/null)"
+    done
+    ;;
+  show)
+    [ $# -gt 0 ] || { echo "usage: minis-backup show <id>" >&2; exit 2; }
+    tar -tzf "$BASE/$1.tar.gz" | head -40
+    ;;
+  restore)
+    [ $# -gt 0 ] || { echo "usage: minis-backup restore <id> [文件...]" >&2; exit 2; }
+    id="$1"; shift
+    [ -f "$BASE/$id.tar.gz" ] || { echo "unknown backup: $id" >&2; exit 2; }
+    if [ $# -gt 0 ]; then
+      tar -xzf "$BASE/$id.tar.gz" -P "$@"
+    else
+      tar -xzf "$BASE/$id.tar.gz" -P
+    fi
+    echo "restored from $id"
+    ;;
+  prune)
+    keep="${1:-10}"
+    [ -d "$BASE" ] || exit 0
+    ls -1t "$BASE"/*.tar.gz 2>/dev/null | tail -n +$((keep+1)) | while read -r f; do
+      id=$(basename "$f" .tar.gz); rm -f "$f" "$BASE/$id.list"; echo "dropped $id"
+    done
+    ;;
+  *)
+    echo "usage: minis-backup take <文件...> | list | show <id> | restore <id> [文件...] | prune [保留数]"
+    ;;
+esac

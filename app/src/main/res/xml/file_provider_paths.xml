@@ -1,0 +1,16 @@
+<paths>
+    <cache-path name="shared" path="shared/" />
+    <cache-path name="rpc-attachments" path="rpc-attachments/" />
+    <files-path name="camera-photos" path="camera-photos/" />
+    <cache-path name="share" path="share/" />
+    <files-path name="rootfs" path="ubuntu-rootfs/" />
+    <files-path name="sessions" path="minis-sessions/" />
+    <files-path name="global" path="minis-global/" />
+    <files-path name="updates" path="updates/" />
+    <files-path name="logs" path="logs/" />
+    <files-path name="backups" path="Backups/" />
+    <!-- Mounted folders (including SD cards) are a first-class feature, so the provider must
+         span external storage. Scoped to storage/ — never root-path "/", which would expose
+         /data and /system too. See MountedFileProviderRootTest. -->
+    <root-path name="device-storage" path="storage/" />
+</paths>

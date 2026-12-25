@@ -1,0 +1,1199 @@
+package com.openminis.app.ui.chat
+
+
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
+import androidx.core.content.ContextCompat
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.VideoFile
+import androidx.compose.material.icons.automirrored.filled.Article
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.openminis.app.ui.components.FitOrWrapLine
+import com.openminis.app.ui.components.ModelActiveBadge
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AppShortcut
+import androidx.compose.material.icons.filled.ArrowCircleUp
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronLeft
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.CloseFullscreen
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.StopCircle
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import com.openminis.app.BuildConfig
+import com.openminis.app.R
+import com.openminis.app.data.FileMentionIndex
+import com.openminis.app.logging.AppLogger
+import com.openminis.app.ui.components.MinisAlertDialog
+import com.openminis.app.ui.components.MinisMenu
+import com.openminis.app.ui.components.MinisMenuDivider
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import com.openminis.app.ui.components.rememberSheetScrollGuard
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EditNote
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.ArrowCircleDown
+import androidx.compose.material.icons.filled.AccountTree
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.openminis.app.offload.OffloadPermissionManager
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import org.intellij.markdown.ast.ASTNode
+import org.intellij.markdown.ast.getTextInNode
+import com.openminis.app.data.model.LLMModel
+import com.openminis.app.data.model.ModelEntry
+import com.openminis.app.data.model.ModelGroup
+import com.openminis.app.data.model.ProviderConfig
+import com.openminis.app.data.model.ProviderType
+import com.openminis.app.data.model.RoutingStrategy
+import com.openminis.app.data.model.ThinkingLevel
+import com.openminis.app.data.repository.ChatRepository
+import com.openminis.app.data.repository.MemoryRepository
+import com.openminis.app.data.repository.ProviderRepository
+import com.openminis.app.ui.browser.BrowserSheet
+import com.openminis.app.ui.theme.ChatColors
+import com.openminis.app.ui.components.MinisTextButton
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ModelPickerSheet(
+    groups: List<ModelGroup>,
+    selectedGroupId: String?,
+    activeEntryId: String?,
+    defaultPrimaryGroupId: String?,
+    config: ProviderConfig,
+    providerRepository: ProviderRepository,
+    onSelectGroup: (String) -> Unit,
+    onSelectGroupEntry: (String, String) -> Unit,
+    onSelectEntry: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onEditGroups: (() -> Unit)? = null,
+    onEditProvider: ((instanceId: String) -> Unit)? = null,
+) {
+    val openTime = remember { System.nanoTime() }
+
+    LaunchedEffect(Unit) {
+        AppLogger.info("ModelPicker", "[ModelPicker] open triggered")
+        withFrameNanos { frameTime ->
+            val ms = (frameTime - openTime) / 1_000_000.0
+            AppLogger.info("ModelPicker", "[ModelPicker] first frame rendered: ${"%.1f".format(ms)}ms (total since trigger)")
+        }
+    }
+
+    var searchText by remember { mutableStateOf("") }
+    var expandedGroupIds by remember { mutableStateOf(setOf<String>()) }
+    val allInstanceIds = remember(config) {
+        config.instances.filter { it.isEnabled }.map { it.id }.toSet()
+    }
+    var collapsedInstanceIds by remember(allInstanceIds) {
+        mutableStateOf(allInstanceIds)
+    }
+
+    var quickTestEntry by remember { mutableStateOf<ModelEntry?>(null) }
+    var quotaSheetInstanceId by remember { mutableStateOf<String?>(null) }
+
+    val query = com.openminis.app.ui.components.rememberDebouncedQuery(searchText)
+
+    val filteredGroups = remember(groups, query) {
+        if (query.isEmpty()) groups
+        else groups.filter { com.openminis.app.ui.components.ModelSearch.score(it.name, query) > 0 }
+    }
+
+    val baseSections = remember(config) {
+        val byInstance = config.modelEntries.asSequence()
+            .filter { !it.isHidden }
+            .groupBy { it.providerInstanceId }
+        config.instances
+            .filter { it.isEnabled }
+            .map { it to (byInstance[it.id] ?: emptyList()) }
+            .filter { it.second.isNotEmpty() }
+    }
+    fun sectionLabel(instance: com.openminis.app.data.model.ProviderInstance) =
+        instance.label.ifEmpty { instance.providerType.displayName }
+
+    var searchResult by remember {
+        mutableStateOf<com.openminis.app.ui.components.ModelSearch.Result<com.openminis.app.data.model.ProviderInstance>?>(null)
+    }
+    LaunchedEffect(baseSections, query) {
+        if (query.isEmpty()) {
+            searchResult = null
+            return@LaunchedEffect
+        }
+        val t0 = System.nanoTime()
+        val r = withContext(Dispatchers.Default) {
+            com.openminis.app.ui.components.ModelSearch.search(baseSections, ::sectionLabel, query)
+        }
+        searchResult = r
+        AppLogger.info(
+            "ModelPicker",
+            "[ModelPicker] search len=${query.length} matches=${r.totalMatches} shown=${r.shown} " +
+                "${"%.1f".format((System.nanoTime() - t0) / 1_000_000.0)}ms",
+        )
+    }
+    val allInstancesWithEntries: List<Pair<com.openminis.app.data.model.ProviderInstance, List<ModelEntry>>> =
+        if (query.isEmpty()) baseSections
+        else searchResult?.sections?.map { it.key to it.entries } ?: baseSections
+    val truncatedSearch = searchResult?.takeIf { query.isNotEmpty() && it.truncated }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 4.dp),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(32.dp)
+                        .height(4.dp)
+                        .background(
+                            color = ChatColors.secondaryText.copy(alpha = 0.4f),
+                            shape = RoundedCornerShape(2.dp),
+                        ),
+                )
+            }
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.9f)
+                .navigationBarsPadding(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.weight(1f))
+                Text(
+                    stringResource(R.string.model_picker_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    MinisTextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.model_picker_done))
+                    }
+                }
+            }
+
+            val searchInteraction = remember { MutableInteractionSource() }
+            BasicTextField(
+                value = searchText,
+                onValueChange = { searchText = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .height(42.dp),
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                interactionSource = searchInteraction,
+                decorationBox = { innerTextField ->
+                    OutlinedTextFieldDefaults.DecorationBox(
+                        value = searchText,
+                        visualTransformation = androidx.compose.ui.text.input.VisualTransformation.None,
+                        innerTextField = innerTextField,
+                        placeholder = { Text(stringResource(R.string.model_picker_search_placeholder)) },
+                        label = null,
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchText.isNotEmpty()) {
+                                IconButton(onClick = { searchText = "" }) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = stringResource(R.string.model_picker_search_clear),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        enabled = true,
+                        isError = false,
+                        interactionSource = searchInteraction,
+                        colors = OutlinedTextFieldDefaults.colors(),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                        container = {
+                            OutlinedTextFieldDefaults.Container(
+                                enabled = true,
+                                isError = false,
+                                interactionSource = searchInteraction,
+                                colors = OutlinedTextFieldDefaults.colors(),
+                                shape = RoundedCornerShape(50),
+                            )
+                        },
+                    )
+                },
+            )
+
+            val pickerScrollGuard = rememberSheetScrollGuard()
+
+            val pickerListState = rememberLazyListState()
+            val pickerScope = rememberCoroutineScope()
+            var selectedGroupRowTop by remember { mutableStateOf(0) }
+            var selectedGroupRowOnScreen by remember { mutableStateOf(false) }
+            val pickerJumpTarget: Pair<Int, Int>? = run {
+                var index = 0
+                if (filteredGroups.isNotEmpty()) {
+                    if (selectedGroupId != null) {
+                        return@run if (filteredGroups.any { it.id == selectedGroupId }) 0 to selectedGroupRowTop else null
+                    }
+                    index += if (searchText.isEmpty()) 2 else 1
+                }
+                if (selectedGroupId != null) return@run null
+                for ((instance, entries) in allInstancesWithEntries) {
+                    val collapsed = collapsedInstanceIds.contains(instance.id)
+                    val at = entries.indexOfFirst { it.id == activeEntryId }
+                    if (at >= 0) return@run (if (collapsed) index else index + 1 + at) to 0
+                    index += 1 + if (collapsed) 0 else entries.size
+                }
+                null
+            }
+            val showJumpButton by remember(pickerJumpTarget, selectedGroupRowOnScreen) {
+                derivedStateOf {
+                    val target = pickerJumpTarget ?: return@derivedStateOf false
+                    if (!pickerListState.canScrollForward && !pickerListState.canScrollBackward) return@derivedStateOf false
+                    val info = pickerListState.layoutInfo
+                    val item = info.visibleItemsInfo.firstOrNull { it.index == target.first } ?: return@derivedStateOf true
+                    if (selectedGroupId != null) return@derivedStateOf !selectedGroupRowOnScreen
+                    item.offset < info.viewportStartOffset || item.offset + item.size > info.viewportEndOffset
+                }
+            }
+
+            Box(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            LazyColumn(
+                state = pickerListState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .nestedScroll(pickerScrollGuard),
+            ) {
+                if (filteredGroups.isNotEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                                .background(
+                                    MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    RoundedCornerShape(14.dp),
+                                ),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    stringResource(R.string.model_picker_groups_section),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(start = 16.dp, top = 14.dp, bottom = 6.dp),
+                                )
+                                if (onEditGroups != null) {
+                                    MinisTextButton(
+                                        onClick = onEditGroups,
+                                        modifier = Modifier.padding(end = 8.dp),
+                                    ) {
+                                        Text(stringResource(R.string.model_picker_groups_edit))
+                                    }
+                                }
+                            }
+                            filteredGroups.forEachIndexed { index, group ->
+                                val isSelected = group.id == selectedGroupId
+                                val isDefault = group.id == defaultPrimaryGroupId
+                                val isExpanded = expandedGroupIds.contains(group.id)
+                                val strategyLabel = when (group.strategy) {
+                                    RoutingStrategy.fallback -> "FB"
+                                    RoutingStrategy.loadBalance -> "LB"
+                                }
+                                val resolvedEntry = group.memberEntryIds.firstNotNullOfOrNull { entryId ->
+                                    config.modelEntries.find { it.id == entryId }
+                                        ?: com.openminis.app.data.model.SystemVoiceEntries.resolve(entryId)
+                                } ?: if (isSelected && activeEntryId != null) config.modelEntries.find { it.id == activeEntryId } else null
+                                val resolvedCount = group.memberEntryIds.count { entryId ->
+                                    config.modelEntries.any { it.id == entryId } ||
+                                        com.openminis.app.data.model.SystemVoiceEntries.resolve(entryId) != null
+                                }
+
+                                val groupShape = when {
+                                    index == filteredGroups.size - 1 -> RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
+                                    else -> RoundedCornerShape(0.dp)
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (isSelected) Modifier.onGloballyPositioned { c ->
+                                                selectedGroupRowTop = c.positionInParent().y.toInt()
+                                                selectedGroupRowOnScreen = c.boundsInWindow().height >= c.size.height * 0.9f
+                                            } else Modifier
+                                        )
+                                        .clip(groupShape)
+                                        .clickable { onSelectGroup(group.id) }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (isSelected) Color(0xFF34C759)
+                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Icon(
+                                        Icons.Default.Layers,
+                                        contentDescription = null,
+                                        tint = Color(0xFF007AFF),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                group.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier
+                                                    .background(
+                                                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                        RoundedCornerShape(8.dp),
+                                                    )
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                            ) {
+                                                Icon(
+                                                    if (group.strategy == RoutingStrategy.fallback)
+                                                        Icons.Default.ArrowCircleDown
+                                                    else Icons.Default.AccountTree,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(9.dp),
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                )
+                                                Spacer(Modifier.width(2.dp))
+                                                Text(
+                                                    strategyLabel,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                )
+                                            }
+                                        }
+                                        if (resolvedEntry != null) {
+                                            Text(
+                                                "→ ${resolvedEntry.model.displayName}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                            )
+                                        } else if (resolvedCount > 0) {
+                                            Text(
+                                                pluralStringResource(R.plurals.model_picker_models_count, resolvedCount, resolvedCount),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                            )
+                                        } else {
+                                            Text(
+                                                stringResource(R.string.model_picker_models_count_unlinked, group.memberEntryIds.size),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                            )
+                                        }
+                                    }
+
+                                    if (isDefault) {
+                                        Text(
+                                            stringResource(R.string.model_picker_default_badge),
+                                            fontSize = 9.sp,
+                                            lineHeight = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = Color(0xFF007AFF),
+                                            modifier = Modifier
+                                                .background(
+                                                    Color(0xFF007AFF).copy(alpha = 0.1f),
+                                                    RoundedCornerShape(50),
+                                                )
+                                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .background(
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                                                CircleShape,
+                                            )
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                expandedGroupIds = if (isExpanded) {
+                                                    expandedGroupIds - group.id
+                                                } else {
+                                                    expandedGroupIds + group.id
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+
+                                if (isExpanded) {
+                                    val resolvedMembers = group.memberEntryIds.mapNotNull { entryId ->
+                                        config.modelEntries.find { it.id == entryId }
+                                            ?: com.openminis.app.data.model.SystemVoiceEntries.resolve(entryId)
+                                    }
+                                    val displayMembers = resolvedMembers.ifEmpty {
+                                        if (isSelected && activeEntryId != null)
+                                            listOfNotNull(config.modelEntries.find { it.id == activeEntryId })
+                                        else emptyList()
+                                    }
+                                    if (displayMembers.isEmpty()) {
+                                        Text(
+                                            stringResource(R.string.model_picker_no_linked_models),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                            modifier = Modifier.padding(start = 48.dp, top = 4.dp, bottom = 8.dp),
+                                        )
+                                    }
+                                    displayMembers.forEachIndexed { memberIndex, entry ->
+                                            if (memberIndex > 0) {
+                                                HorizontalDivider(
+                                                    modifier = Modifier.padding(start = 72.dp, end = 16.dp),
+                                                    thickness = 0.5.dp,
+                                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                                )
+                                            }
+                                            val isActive = activeEntryId == entry.id
+                                            val instance = config.instances.find { it.id == entry.providerInstanceId }
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable { onSelectGroupEntry(group.id, entry.id) }
+                                                    .padding(start = 48.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Icon(
+                                                    if (isActive) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                                    contentDescription = null,
+                                                    tint = if (isActive) Color(0xFF007AFF)
+                                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
+                                                    modifier = Modifier.size(17.dp),
+                                                )
+                                                Spacer(Modifier.width(10.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(6.dp)
+                                                        .background(providerDotColor(instance?.providerType), CircleShape),
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    ModelNameWithActiveBadge(
+                                                        entry.model.displayName,
+                                                        showActiveBadge = isActive,
+                                                        quotaPill = if (instance != null) {
+                                                            {
+                                                                com.openminis.app.ui.quota.ModelQuotaMemberPill(
+                                                                    instanceId = entry.providerInstanceId,
+                                                                    modelId = entry.model.id,
+                                                                ) { quotaSheetInstanceId = entry.providerInstanceId }
+                                                            }
+                                                        } else {
+                                                            null
+                                                        },
+                                                    )
+                                                    Row {
+                                                        if (instance != null) {
+                                                            Text(
+                                                                instance.label.ifEmpty { instance.providerType.displayName },
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                                            )
+                                                            Text(
+                                                                " · ",
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                            )
+                                                        }
+                                                        Text(
+                                                            entry.model.id,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                        )
+                                                    }
+                                                }
+                                                QuickTestButton(onClick = { quickTestEntry = entry })
+                                            }
+                                    }
+                                }
+
+                                if (index < filteredGroups.size - 1) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 48.dp, end = 16.dp),
+                                        thickness = 0.5.dp,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (searchText.isEmpty()) {
+                        item {
+                            Text(
+                                stringResource(R.string.model_picker_groups_footer),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+                            )
+                        }
+                    }
+                }
+
+                if (allInstancesWithEntries.isNotEmpty()) {
+                    allInstancesWithEntries.forEach { (instance, entries) ->
+                        val isCollapsed = collapsedInstanceIds.contains(instance.id)
+                        item(key = "section_${instance.id}") {
+                            Column(
+                                modifier = Modifier
+                                    .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = if (isCollapsed) 6.dp else 0.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        if (isCollapsed) RoundedCornerShape(14.dp)
+                                        else RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
+                                    ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    val providerName = instance.label.ifEmpty { instance.providerType.displayName }
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            providerName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        com.openminis.app.ui.quota.QuotaSectionHeaderBadge(instance.id) {
+                                            quotaSheetInstanceId = instance.id
+                                        }
+                                    }
+                                    if (onEditProvider != null) {
+                                        val editLabel = stringResource(R.string.model_picker_edit_provider, providerName)
+                                        Text(
+                                            stringResource(R.string.model_picker_groups_edit),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier
+                                                .padding(end = 4.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable { onEditProvider(instance.id) }
+                                                .semantics { contentDescription = editLabel }
+                                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .background(
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                                                CircleShape,
+                                            )
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                collapsedInstanceIds = if (isCollapsed) {
+                                                    collapsedInstanceIds - instance.id
+                                                } else {
+                                                    collapsedInstanceIds + instance.id
+                                                }
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            if (isCollapsed) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+                                    thickness = 0.5.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                )
+
+                                if (isCollapsed) {
+                                    val selectedEntry = entries.firstOrNull { it.id == activeEntryId && selectedGroupId == null }
+                                    val displayEntry = selectedEntry ?: entries.firstOrNull()
+                                    if (displayEntry != null) {
+                                        val dotColor = providerDotColor(instance.providerType)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
+                                                .clickable { onSelectEntry(displayEntry.id) }
+                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                if (selectedEntry != null) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                                contentDescription = null,
+                                                tint = if (selectedEntry != null) Color(0xFF007AFF)
+                                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .background(dotColor, CircleShape),
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            ProviderEntryRowText(
+                                                entry = displayEntry,
+                                                showActiveBadge = selectedGroupId != null && activeEntryId == displayEntry.id,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            QuickTestButton(onClick = { quickTestEntry = displayEntry })
+                                        }
+                                        if (entries.size > 1) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+                                            thickness = 0.5.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 40.dp)
+                                                .clip(RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp))
+                                                .clickable { collapsedInstanceIds = collapsedInstanceIds - instance.id }
+                                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                Icons.Default.KeyboardArrowDown,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                                tint = Color(0xFF007AFF),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                pluralStringResource(
+                                                    R.plurals.model_picker_show_models,
+                                                    entries.size,
+                                                    entries.size,
+                                                ),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = Color(0xFF007AFF),
+                                            )
+                                        }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if (!isCollapsed) {
+                            itemsIndexed(entries, key = { _, e -> "entry_${instance.id}_${e.id}" }) { index, entry ->
+                                val isLastRow = index == entries.size - 1
+                                Column(
+                                    modifier = Modifier
+                                        .padding(start = 16.dp, end = 16.dp, bottom = if (isLastRow) 6.dp else 0.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            if (isLastRow) RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
+                                            else androidx.compose.ui.graphics.RectangleShape,
+                                        ),
+                                ) {
+                                        val isSelected = activeEntryId == entry.id && selectedGroupId == null
+                                        val dotColor = providerDotColor(instance.providerType)
+                                        val rowShape = if (index == entries.size - 1) {
+                                            RoundedCornerShape(bottomStart = 14.dp, bottomEnd = 14.dp)
+                                        } else {
+                                            RoundedCornerShape(0.dp)
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .heightIn(min = 48.dp)
+                                                .clip(rowShape)
+                                                .clickable { onSelectEntry(entry.id) }
+                                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                if (isSelected) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                                                contentDescription = null,
+                                                tint = if (isSelected) Color(0xFF007AFF)
+                                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(6.dp)
+                                                    .background(dotColor, CircleShape),
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            ProviderEntryRowText(
+                                                entry = entry,
+                                                showActiveBadge = selectedGroupId != null && activeEntryId == entry.id,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            QuickTestButton(onClick = { quickTestEntry = entry })
+                                        }
+                                        if (index < entries.size - 1) {
+                                            HorizontalDivider(
+                                                modifier = Modifier.padding(start = 52.dp, end = 16.dp),
+                                                thickness = 0.5.dp,
+                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                            )
+                                        }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                truncatedSearch?.let { r ->
+                    item(key = "__search_cap_footer__") {
+                        Text(
+                            stringResource(R.string.model_picker_search_capped, r.shown, r.totalMatches),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+
+                if (filteredGroups.isEmpty() && allInstancesWithEntries.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                if (searchText.isNotEmpty()) Icons.Default.Search else Icons.Default.Memory,
+                                contentDescription = null,
+                                modifier = Modifier.size(28.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                stringResource(if (searchText.isNotEmpty()) R.string.model_picker_no_results else R.string.model_picker_no_models),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            if (searchText.isEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    stringResource(R.string.model_picker_configure_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                    textAlign = TextAlign.Center,
+                                )
+                            } else {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    stringResource(R.string.model_picker_try_different_search),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+                val jumpTarget = pickerJumpTarget
+                if (jumpTarget != null && showJumpButton) {
+                    androidx.compose.material3.SmallFloatingActionButton(
+                        onClick = { pickerScope.launch { pickerListState.animateScrollToItem(jumpTarget.first, jumpTarget.second) } },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 20.dp, bottom = 12.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.primary,
+                    ) {
+                        Icon(
+                            Icons.Default.MyLocation,
+                            contentDescription = stringResource(R.string.model_picker_jump_current),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    quotaSheetInstanceId?.let { id ->
+        key(id) {
+            com.openminis.app.ui.quota.QuotaDetailSheet(instanceId = id, onDismiss = { quotaSheetInstanceId = null })
+        }
+    }
+
+    quickTestEntry?.let { entry ->
+        key(entry.id) {
+            com.openminis.app.ui.components.QuickTestSheet(
+                entry = entry,
+                providerRepository = providerRepository,
+                onDismiss = { quickTestEntry = null },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModelNameWithActiveBadge(
+    name: String,
+    showActiveBadge: Boolean,
+    quotaPill: (@Composable () -> Unit)? = null,
+) {
+    FitOrWrapLine(
+        lead = {
+            Text(name, style = MaterialTheme.typography.bodyMedium)
+        },
+        tags = {
+            quotaPill?.invoke()
+            if (showActiveBadge) ModelActiveBadge()
+        },
+    )
+}
+
+@Composable
+private fun ProviderEntryRowText(
+    entry: ModelEntry,
+    showActiveBadge: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val badges = com.openminis.app.ui.components.modalityBadges(entry.model)
+    Column(modifier = modifier) {
+        ModelNameWithActiveBadge(entry.model.displayName, showActiveBadge = showActiveBadge)
+        FitOrWrapLine(
+            separator = if (badges.isNotEmpty()) {
+                { com.openminis.app.ui.components.ModelRowSeparatorDot() }
+            } else {
+                null
+            },
+            lead = {
+                com.openminis.app.ui.quota.ModelQuotaHintView(
+                    instanceId = entry.providerInstanceId,
+                    modelId = entry.model.id,
+                )
+                Text(
+                    entry.model.id,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                )
+            },
+            tags = {
+                badges.forEach { badge -> com.openminis.app.ui.components.ModalityBadge(badge) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun QuickTestButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(32.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            Icons.Default.Bolt,
+            contentDescription = stringResource(R.string.model_picker_quick_test),
+            tint = Color(0xFF007AFF),
+            modifier = Modifier.size(17.dp),
+        )
+    }
+}
+
+private fun providerDotColor(providerType: ProviderType?): Color = when (providerType) {
+    ProviderType.anthropic -> Color(0xFFAB47BC)
+    ProviderType.gemini -> Color(0xFF42A5F5)
+    ProviderType.openAI -> Color(0xFF4CAF50)
+    ProviderType.openRouter -> Color(0xFF00BCD4)
+    ProviderType.xAI -> Color(0xFFFF7043)
+    ProviderType.kimiCode -> Color(0xFF5C6BC0)
+    ProviderType.githubCopilot -> Color(0xFF6E5494)
+    ProviderType.openAIResponses -> Color(0xFF4CAF50)
+    ProviderType.workBuddy -> Color(0xFF4D6BFE)
+    ProviderType.qoder -> Color(0xFF111111)
+    ProviderType.minimaxCode -> Color(0xFFE73562)
+    ProviderType.deepAi -> Color(0xFF1B1F4B)
+    ProviderType.antigravity,
+    ProviderType.unsupported -> Color(0xFF8E8E93)
+    null -> Color(0xFF8E8E93)
+}

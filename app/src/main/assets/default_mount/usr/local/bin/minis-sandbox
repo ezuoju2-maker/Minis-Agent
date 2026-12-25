@@ -1,0 +1,529 @@
+#!/bin/sh
+# minis-sandbox — Minis 沙盒工具链管理器（免 root / PRoot）
+#
+# 设计原则：清单不写死在代码里。所有组、包、检查项都从
+# /etc/minis/sandbox.conf 读取，Agent 或用户可以直接改这个文件来增删。
+# 清单格式（每行一组，用 | 分隔）：
+#   apt|<组名>|<说明>|<apt 包，空格分隔>|<检查用的命令，空格分隔>
+#   pip|<组名>|<说明>|<PyPI 包>|<检查用的命令>
+#   npm|<组名>|<说明>|<npm 包>|<检查用的命令>
+#
+# 长装在后台跑，避免调用方超时：
+#   minis-sandbox bootstrap --background   后台装标准集（不含 offsec）
+#   minis-sandbox bootstrap-status         看进度与日志尾部
+set -u
+
+CONF="${MINIS_SANDBOX_CONF:-/etc/minis/sandbox.conf}"
+STAMP_DIR=/var/cache/minis
+FAILED_FILE="$STAMP_DIR/failed-groups"
+# 清单版本：设备上已有的 sandbox.conf 不会自动升级，导致新版本加了组、老用户永远看不到。
+# 每次改 DEFAULT 段就 +1，ensure_conf 用这个标记判断"该重写并备份旧文件"。
+CONF_VERSION=6
+BOOTSTRAP_LOG=/var/minis/workspace/.sandbox-bootstrap.log
+BOOTSTRAP_MARKER="$STAMP_DIR/bootstrap.done"
+APT_STAMP="$STAMP_DIR/apt-updated"
+APT_MAX_AGE=21600   # 6 小时内的 apt 索引直接复用
+
+log()  { printf '%s\n' "$*"; }
+warn() { printf '! %s\n' "$*" >&2; }
+die()  { printf 'x %s\n' "$*" >&2; exit 1; }
+
+ensure_conf() {
+    mkdir -p "$(dirname "$CONF")" "$STAMP_DIR" 2>/dev/null || true
+    if [ -f "$CONF" ] && grep -q "^# catalogue: $CONF_VERSION$" "$CONF" 2>/dev/null; then
+        return 0
+    fi
+    if [ -f "$CONF" ]; then
+        backup="$CONF.bak.$(date +%Y%m%d%H%M%S)"
+        cp "$CONF" "$backup" 2>/dev/null && \
+            warn "工具链清单升到 v$CONF_VERSION（旧文件备份在 $backup）"
+    fi
+    cat > "$CONF" <<'DEFAULT'
+# Minis 沙盒工具链清单 —— 直接改这个文件即可增删，改完 `minis-sandbox status` 生效。
+# 格式：类型|组名|说明|包（空格分隔）|用来判断是否已装的命令
+#
+# 版本策略：这里**不写任何版本号**。apt/pip/npm 一律装发行版当前提供的版本；需要特定
+# 版本时由 Agent 按任务决定，例如 `minis-sandbox add 'numpy<2'`、`minis-sandbox add
+# nodejs=18.*`。写死版本会让新任务被迫降级，也会让镜像升级后装不上。
+# v4 说明：默认装的是"当前稳定版"——对绝大多数任务兼容面最广（Ubuntu 24.04 / noble 的
+# apt 版本 + PyPI/npm 最新稳定版）。确实需要旧版时用 switch 显式降级，用完可 switch 回来。
+apt|core|基础命令行|curl wget git gh jq yq unzip zip xz-utils tar less file tree rsync bc dos2unix nano vim-tiny bash-completion procps psmisc ca-certificates openssh-client git-lfs shellcheck bat tmux fzf pv ncdu|curl wget git gh tmux jq yq batcat
+apt|search|搜索与查找|ripgrep fd-find silversearcher-ag plocate|rg fdfind ag
+apt|modern|现代命令行（结构化处理/基准/差异）|miller gron git-delta hyperfine|mlr gron delta hyperfine
+apt|python|Python 运行时|python3 python3-pip python3-venv python3-dev python3-yaml|python3 pip3
+apt|docs|文档、OCR 与图表|poppler-utils qpdf pandoc pdfgrep antiword tesseract-ocr tesseract-ocr-chi-sim tesseract-ocr-eng fonts-noto-cjk graphviz|pdftotext pandoc tesseract dot
+apt|media|音视频与图像|ffmpeg imagemagick ghostscript mediainfo sox libimage-exiftool-perl webp yt-dlp|ffmpeg convert exiftool
+apt|node|Node 运行时|nodejs npm|node npm
+apt|net|网络诊断与下载|dnsutils netcat-openbsd socat iproute2 mtr-tiny httpie telnet whois iputils-ping traceroute aria2|dig nc socat ping aria2c
+apt|build|编译工具链|build-essential cmake pkg-config autoconf automake libtool make clang lld libssl-dev zlib1g-dev libffi-dev|gcc make cmake clang
+apt|debug|调试与追踪|gdb strace ltrace lsof|gdb strace lsof
+apt|archive|压缩与校验|p7zip-full zstd lz4 libarchive-tools|7z zstd lz4
+apt|db|数据库客户端|sqlite3 redis-tools postgresql-client mariadb-client|sqlite3 mariadb
+apt|crypto|加密与证书|gnupg openssl age|gpg openssl
+pip|science|科学计算|numpy pandas matplotlib scipy pillow openpyxl beautifulsoup4 lxml pyyaml requests pypdf pdfplumber tabulate sympy regex|py:numpy py:pandas py:matplotlib
+pip|data|数据分析加速|duckdb polars pyarrow xlsxwriter csvkit|py:duckdb
+pip|agent|Agent 常用库|httpx rich tqdm tenacity pydantic jsonschema jinja2 python-dotenv|py:httpx py:rich
+pip|dev|Python 开发工具|pytest ruff black mypy ipython|py:pytest py:ruff
+pip|uv|Python 包管理器|uv|uv
+npm|ts|TypeScript 与 tsx|typescript tsx|npm:typescript
+npm|web|前端工具|prettier eslint pnpm|npm:prettier
+npm|code|结构化代码搜索|@ast-grep/cli|npm:@ast-grep/cli
+apt|offsec|安全测试（授权靶场）|nmap sqlmap nikto hydra john hashcat gobuster ffuf whatweb proxychains4 netcat-openbsd dnsutils|nmap sqlmap ffuf
+pip|offsec-py|渗透 Python 库|impacket mitmproxy pycryptodome|py:impacket
+DEFAULT
+    printf '# catalogue: %s\n' "$CONF_VERSION" >> "$CONF"
+}
+
+# 是否已装（dpkg 层）
+apt_has() { dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q "install ok installed"; }
+
+have_cmd() { command -v "$1" >/dev/null 2>&1; }
+
+# 检查项支持三种写法：命令名 / py:模块名 / npm:包名
+have_item() {
+    case "$1" in
+        py:*)  python3 -c "import ${1#py:}" >/dev/null 2>&1 ;;
+        npm:*) [ -d "/usr/lib/node_modules/${1#npm:}" ] || [ -d "/usr/local/lib/node_modules/${1#npm:}" ] ;;
+        *)     have_cmd "$1" ;;
+    esac
+}
+
+apt_update() {
+    mkdir -p "$STAMP_DIR"
+    if [ -f "$APT_STAMP" ]; then
+        age=$(( $(date +%s) - $(date -r "$APT_STAMP" +%s 2>/dev/null || echo 0) ))
+        [ "$age" -lt "$APT_MAX_AGE" ] && return 0
+    fi
+    log "· 更新 apt 索引…"
+    # apt-get update 在"部分索引下载失败"时仍返回 0，只看退出码会把证书/镜像故障记成
+    # "索引新鲜"，之后所有 wrapper 的自安装都静默失败。这里按真正落盘的索引判定。
+    out=$(apt-get update -qq 2>&1)
+    rc=$?
+    if [ $rc -ne 0 ]; then
+        printf '%s\n' "$out" | tail -3 >&2
+        warn "apt 索引更新失败（退出码 $rc）"
+        return 1
+    fi
+    if printf '%s\n' "$out" | grep -qE 'Failed to fetch|Some index files failed|No system certificates|Certificate verification failed'; then
+        printf '%s\n' "$out" | grep -E 'Failed to fetch|Some index files|Certificate|certificates' | head -3 >&2
+        warn "apt 说成功但索引没下下来；先修证书或换 http 镜像：minis-sandbox mirror cn"
+        return 1
+    fi
+    if ! ls /var/lib/apt/lists/*_Packages >/dev/null 2>&1 && ! ls /var/lib/apt/lists/*Packages >/dev/null 2>&1; then
+        warn "apt 索引目录里没有 Packages，按失败处理"
+        return 1
+    fi
+    touch "$APT_STAMP"
+    return 0
+}
+
+apt_install() {
+    [ $# -eq 0 ] && return 0
+    missing=""
+    for p in "$@"; do apt_has "${p%%=*}" || missing="$missing $p"; done
+    [ -z "$missing" ] && return 0
+    apt_update || return 1
+    # 手机网络抖，apt 偶发失败重试三次
+    i=1
+    while [ $i -le 2 ]; do
+        # shellcheck disable=SC2086
+        if apt-get install -y -qq --no-install-recommends $missing; then
+            touch "$APT_STAMP"; return 0
+        fi
+        warn "整批安装失败，第 $i 次改逐个装…"; sleep 2; i=$((i+1))
+    done
+    # 有些包在某些镜像/架构里不存在，逐个装，能装多少装多少
+    ok=0; bad=""
+    for p in $missing; do
+        if apt-get install -y -qq --no-install-recommends "$p"; then ok=$((ok+1)); else bad="$bad $p"; fi
+    done
+    touch "$APT_STAMP"
+    [ -n "$bad" ] && warn "这些包没装上（可能该镜像没有）：$bad"
+    [ "$ok" -gt 0 ]
+}
+
+# pypi.org is unreachable on some mobile networks; without this every pip group fails
+# with a bare "安装失败" and the toolchain silently stays incomplete.
+ensure_pip_index() {
+    force="${1:-}"
+    [ "$force" != force ] && [ -f /etc/pip.conf ] && return 0
+    have_cmd curl || return 0
+    if [ "$force" != force ] && curl -sI -m 5 https://pypi.org/simple/ >/dev/null 2>&1; then return 0; fi
+    mkdir -p /etc
+    cat > /etc/pip.conf <<'PIP'
+[global]
+index-url = https://pypi.tuna.tsinghua.edu.cn/simple
+trusted-host = pypi.tuna.tsinghua.edu.cn
+PIP
+    warn "pypi.org 不可达，已改用清华镜像（/etc/pip.conf；minis-sandbox mirror intl 可还原）"
+}
+
+pip_install() {
+    [ $# -eq 0 ] && return 0
+    ensure_pip_index
+    have_cmd pip3 || apt_install python3 python3-pip || return 1
+    mkdir -p "$STAMP_DIR"
+    pip_try() {
+        pip3 install --no-cache-dir --break-system-packages -q \
+            --timeout 20 --retries 1 "$@"
+    }
+    if pip_try "$@"; then return 0; fi
+    # A slow or half-blocked pypi.org is the usual cause of a group that "just fails".
+    ensure_pip_index force
+    warn "pip 安装失败，已切镜像重试…"
+    if pip_try "$@"; then return 0; fi
+    warn "pip 仍然失败：$*"
+    return 1
+}
+
+npm_install() {
+    [ $# -eq 0 ] && return 0
+    have_cmd npm || apt_install nodejs npm || return 1
+    npm install -g --silent "$@" || return 1
+}
+
+# 取一组的字段：$1=文件行 $2=字段号
+field() { printf '%s' "$1" | cut -d'|' -f"$2"; }
+
+group_install() {
+    name="$1"
+    found=0
+    while IFS= read -r line; do
+        case "$line" in ''|'#'*) continue ;; esac
+        [ "$(field "$line" 2)" = "$name" ] || continue
+        found=1
+        type=$(field "$line" 1); desc=$(field "$line" 3); pkgs=$(field "$line" 4)
+        log "· 安装 $name（$desc）：$pkgs"
+        case "$type" in
+            apt) apt_install $pkgs || return 1 ;;
+            pip) pip_install $pkgs || return 1 ;;
+            npm) npm_install $pkgs || return 1 ;;
+            *) warn "未知类型 $type，跳过" ;;
+        esac
+    done < "$CONF"
+    [ "$found" = 1 ] || { warn "没有这个组：$name"; return 1; }
+    log "✓ $name 完成"
+}
+
+cmd_status() {
+    ensure_conf
+    printf '%s\n' "各组状态："
+    while IFS= read -r line; do
+        case "$line" in ''|'#'*) continue ;; esac
+        name=$(field "$line" 2); desc=$(field "$line" 3); bins=$(field "$line" 5)
+        total=0; ok=0
+        for b in $bins; do total=$((total+1)); have_item "$b" && ok=$((ok+1)); done
+        if [ "$total" = 0 ]; then mark="?"
+        elif [ "$ok" = "$total" ]; then mark="已就绪"
+        elif [ "$ok" = 0 ]; then mark="未安装"
+        else mark="部分 $ok/$total"; fi
+        printf '  %-8s %s · %s\n' "$name" "$desc" "$mark"
+    done < "$CONF"
+    echo
+    total_g=$(grep -vc '^#' "$CONF" 2>/dev/null || echo 0)
+    ready_g=$(grep -v '^#' "$CONF" 2>/dev/null | cut -d'|' -f5 | while read -r bins; do
+        t=0; o=0
+        for b in $bins; do t=$((t+1)); have_item "$b" && o=$((o+1)); done
+        [ "$t" -gt 0 ] && [ "$o" = "$t" ] && echo x
+    done | wc -l)
+    printf '汇总：%s/%s 组已就绪' "$ready_g" "$total_g"
+    [ "$ready_g" -lt "$total_g" ] && printf '（装全：minis-sandbox bootstrap；看缺什么：minis-sandbox status）'
+    echo
+    if [ -f "$FAILED_FILE" ]; then
+        printf '上次失败：%s（重试：minis-sandbox bootstrap）\n' "$(tr '\n' ' ' < "$FAILED_FILE")"
+    fi
+    if [ -f /etc/pip.conf ] && grep -q 'index-url' /etc/pip.conf 2>/dev/null; then
+        printf 'pip 源：%s\n' "$(grep 'index-url' /etc/pip.conf | head -1 | cut -d= -f2- | tr -d ' ')"
+    else
+        printf 'pip 源：官方 pypi.org（不可达时自动切镜像）\n'
+    fi
+    if [ -f "$CONF" ]; then echo "清单：$CONF"; fi
+}
+
+cmd_groups() { ensure_conf; cut -d'|' -f1,2,3 "$CONF" | grep -v '^#' | sed 's/|/  /g'; }
+
+cmd_install() {
+    ensure_conf
+    [ $# -eq 0 ] && { echo "用法：minis-sandbox install <组|all>"; cmd_status; return 1; }
+    case "$1" in
+        all) names=$(grep -v '^#' "$CONF" | cut -d'|' -f2) ;;
+        # 标准集：除了授权靶场用的 offsec 两组，其余全装。
+        standard|recommended|full) names=$(grep -v '^#' "$CONF" | cut -d'|' -f2 | grep -v '^offsec') ;;
+        *) names="$*" ;;
+    esac
+    # 一组失败必须继续下一组。旧实现 return 1 直接退出，于是 docs 的 pandoc 一失败，
+    # media/node/build 全部没被尝试，清单永远停在 3/19 —— 这是审计 P-03 的根因。
+    failed=""
+    for n in $names; do
+        group_install "$n" || failed="$failed $n"
+    done
+    mkdir -p "$STAMP_DIR" 2>/dev/null || true
+    if [ -n "$failed" ]; then
+        # shellcheck disable=SC2086
+        printf '%s\n' $failed > "$FAILED_FILE"
+        warn "这些组没装完：$failed（其余组已继续安装）"
+        return 1
+    fi
+    rm -f "$FAILED_FILE"
+    return 0
+}
+
+# 版本由 Agent 按任务决定：这三个命令只负责"照做"，不预设版本。
+#   add <spec>      apt 包名 / pip:包 / npm:包，spec 可带约束（numpy<2、nodejs=18.*、tsx@4）
+#   switch <spec>  强制切到指定版本（apt 允许降级、pip 强制重装、npm 覆盖安装）
+#   versions <pkg> 列出可装版本，供选择
+cmd_add() {
+    [ $# -eq 0 ] && { echo "用法：minis-sandbox add <apt 包 | pip:包 | npm:包>…（可带版本约束，如 'numpy<2'）"; return 1; }
+    for spec in "$@"; do
+        case "$spec" in
+            pip:*) pip_install "${spec#pip:}" || return 1 ;;
+            npm:*) npm_install "${spec#npm:}" || return 1 ;;
+            *)     apt_install "$spec" || return 1 ;;
+        esac
+    done
+    log "✓ add 完成"
+}
+
+cmd_switch() {
+    [ $# -eq 0 ] && { echo "用法：minis-sandbox switch <pkg=ver | pip:包==ver | npm:包@ver>"; return 1; }
+    for spec in "$@"; do
+        case "$spec" in
+            pip:*)
+                pkg="${spec#pip:}"
+                have_cmd pip3 || apt_install python3 python3-pip || return 1
+                log "· 切换 PyPI 包到 $pkg"
+                pip3 install --no-cache-dir --break-system-packages --force-reinstall "$pkg" || return 1
+                ;;
+            npm:*)
+                pkg="${spec#npm:}"
+                have_cmd npm || apt_install nodejs npm || return 1
+                log "· 切换 npm 包到 $pkg"
+                npm install -g --silent "$pkg" || return 1
+                ;;
+            *)
+                name="${spec%%=*}"; ver="${spec#*=}"
+                [ "$name" = "$spec" ] && { warn "$spec 没写版本；用 add 就行，switch 需要 pkg=ver"; return 1; }
+                log "· 切换 apt 包 $name 到 $ver"
+                apt_update || return 1
+                DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends --allow-downgrades "$name=$ver" || return 1
+                ;;
+        esac
+    done
+    log "✓ switch 完成"
+}
+
+cmd_versions() {
+    [ $# -eq 0 ] && { echo "用法：minis-sandbox versions <apt 包 | pip:包 | npm:包>"; return 1; }
+    for spec in "$@"; do
+        case "$spec" in
+            pip:*)
+                pkg="${spec#pip:}"
+                have_cmd pip3 || { warn "pip3 未装，先 minis-sandbox install python"; return 1; }
+                # pip 20+ 才有 index versions；老版本退回 PyPI 索引页提示
+                pip3 index versions "$pkg" 2>/dev/null || pip3 install "$pkg==" 2>&1 | grep -oE 'from versions:.*' || warn "列版本失败：$pkg"
+                ;;
+            npm:*)
+                pkg="${spec#npm:}"
+                have_cmd npm || { warn "npm 未装，先 minis-sandbox install node"; return 1; }
+                npm view "$pkg" versions --json 2>/dev/null || warn "列版本失败：$pkg"
+                ;;
+            *)
+                apt_update >/dev/null 2>&1 || true
+                apt-cache madison "$spec" 2>/dev/null || apt-cache policy "$spec"
+                ;;
+        esac
+    done
+}
+
+cmd_doctor() {
+    ensure_conf
+    echo "== 基础 =="
+    echo "内核：$(uname -sr)"
+    echo "用户：$(id -un)  架构：$(uname -m)"
+    echo
+    echo "== 磁盘 =="
+    df -h / 2>/dev/null | tail -n +2
+    echo
+    echo "== 网络 =="
+    if have_cmd curl; then
+        if curl -sI -m 8 https://mirrors.tuna.tsinghua.edu.cn/ >/dev/null 2>&1; then
+            echo "HTTP ✓（清华镜像可达）"
+        elif curl -sI -m 8 https://archive.ubuntu.com/ >/dev/null 2>&1; then
+            echo "HTTP ✓（官方源可达）"
+        else
+            echo "HTTP ✗ 外网不通"
+        fi
+    else
+        echo "curl 未安装，用 apt 索引判断"
+        apt_update && echo "apt 索引 ✓" || echo "apt 索引 ✗"
+    fi
+    echo "DNS："  ; grep -v '^#' /etc/resolv.conf 2>/dev/null | grep nameserver | head -3
+    echo
+    echo "== apt =="
+    if [ -f /var/lib/dpkg/lock-frontend ] || [ -f /var/lib/dpkg/lock ]; then
+        # 锁文件常在上次安装异常退出后残留；只有真有进程持锁才算问题。
+        if ls -l /proc/*/fd/* 2>/dev/null | grep -qE '/var/lib/dpkg/lock(-frontend)?$'; then
+            echo "dpkg 正被占用：有进程正持锁，稍后再装"
+        else
+            echo "dpkg 锁文件残留，但没有进程持锁（可忽略）"
+        fi
+    fi
+    if [ -f "$APT_STAMP" ]; then echo "索引更新时间：$(date -r "$APT_STAMP" 2>/dev/null)"; else echo "索引未更新过"; fi
+    echo
+    echo "== 安装概况 =="
+    cmd_status
+}
+
+cmd_mirror() {
+    case "${1:-auto}" in
+    cn)
+        mkdir -p /etc/apt/sources.list.d
+        cat > /etc/apt/sources.list.d/ubuntu.sources <<'SRC'
+Types: deb
+URIs: http://mirrors.tuna.tsinghua.edu.cn/ubuntu-ports/
+Suites: noble noble-updates noble-security
+Components: main restricted universe multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+SRC
+        # x86 机器走非 ports 路径
+        if [ "$(uname -m)" = "x86_64" ]; then
+            sed -i 's#ubuntu-ports/#ubuntu/#' /etc/apt/sources.list.d/ubuntu.sources
+        fi
+        rm -f /etc/apt/sources.list.d/ubuntu.sources.distUpgrade
+        mkdir -p /etc/pip.conf.d
+        cat > /etc/pip.conf <<'PIP'
+[global]
+index-url = https://pypi.tuna.tsinghua.edu.cn/simple
+trusted-host = pypi.tuna.tsinghua.edu.cn
+PIP
+        for f in /root/.npmrc /home/minis/.npmrc; do
+            mkdir -p "$(dirname "$f")"
+            grep -q '^registry=' "$f" 2>/dev/null || echo 'registry=https://registry.npmmirror.com' >> "$f"
+        done
+        rm -f "$APT_STAMP"
+        log "✓ 已切到国内镜像（apt/清华 · pip/清华 · npm/ npmmirror）"
+        ;;
+    intl)
+        mkdir -p /etc/apt/sources.list.d
+        cat > /etc/apt/sources.list.d/ubuntu.sources <<'SRC'
+Types: deb
+URIs: http://archive.ubuntu.com/ubuntu/
+Suites: noble noble-updates noble-security
+Components: main restricted universe multiverse
+Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+SRC
+        [ -f /etc/pip.conf ] && sed -i '/index-url/d;/trusted-host/d' /etc/pip.conf
+        rm -f "$APT_STAMP"
+        log "✓ 已切回官方源"
+        ;;
+    auto|*)
+        if curl -sI -m 6 https://mirrors.tuna.tsinghua.edu.cn/ >/dev/null 2>&1; then
+            cmd_mirror cn
+        else
+            cmd_mirror intl
+        fi
+        ;;
+    esac
+}
+
+cmd_gc() {
+    log "· 清理 apt 缓存与 pip/npm 临时文件"
+    apt-get clean 2>/dev/null || true
+    rm -rf /root/.cache/pip /root/.npm/_cacache /tmp/* 2>/dev/null || true
+    df -h / | tail -1
+}
+
+cmd_edit() {
+    ensure_conf
+    ${EDITOR:-vi} "$CONF"
+}
+
+# 给 Agent / 脚本用的快速探针：基础组齐全时退出 0，否则打印缺什么并退出 1。
+# 比 status 短，适合放在命令前当门禁：minis-sandbox ready || minis-sandbox install core search python uv
+cmd_ready() {
+    ensure_conf
+    miss=""
+    for g in core search python uv; do
+        bins=$(grep -v '^#' "$CONF" | awk -F'|' -v n="$g" '$2==n{print $5}')
+        for b in $bins; do have_item "$b" || miss="$miss $g:$b"; done
+    done
+    if [ -n "$miss" ]; then
+        echo "未就绪，缺：$miss"
+        echo "补齐：minis-sandbox install core search python uv"
+        return 1
+    fi
+    echo "基础工具链已就绪"
+    return 0
+}
+
+case "${1:-status}" in
+    status)  shift; cmd_status ;;
+    ready)   shift; cmd_ready ;;
+    groups)  shift; cmd_groups ;;
+    install) shift; cmd_install "$@" ;;
+    bootstrap)
+        shift
+        case "${1:-}" in
+            --background|-b)
+                # A full install is tens of minutes; the agent's shell call would time out at 124.
+                log="$BOOTSTRAP_LOG"
+                mkdir -p "$(dirname "$log")" "$STAMP_DIR"
+                rm -f "$BOOTSTRAP_MARKER"
+                nohup sh -c "$(command -v minis-sandbox || echo /usr/local/bin/minis-sandbox) bootstrap" \
+                    > "$log" 2>&1 &
+                echo "已在后台安装标准工具链（pid $!）。"
+                echo "日志：$log"
+                echo "进度：minis-sandbox bootstrap-status"
+                ;;
+            *)
+                cmd_install standard || { warn "标准工具链没全装上，重跑：minis-sandbox bootstrap"; exit 1; }
+                date +%s > "$BOOTSTRAP_MARKER" 2>/dev/null || true
+                cmd_status
+                ;;
+        esac
+        ;;
+    bootstrap-status)
+        shift
+        if [ -f "$BOOTSTRAP_MARKER" ]; then
+            echo "状态：已完成（$(date -r "$BOOTSTRAP_MARKER" '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo done)）"
+        elif command -v pgrep >/dev/null 2>&1 && pgrep -f "minis-sandbox bootstrap" >/dev/null 2>&1; then
+            echo "状态：正在后台安装"
+        else
+            echo "状态：未完成（没有进程在跑）"
+        fi
+        [ -f "$FAILED_FILE" ] && echo "未装完的组：$(tr '\n' ' ' < "$FAILED_FILE")"
+        [ -f "$BOOTSTRAP_LOG" ] && { echo "--- 日志尾部 ---"; tail -15 "$BOOTSTRAP_LOG"; }
+        ;;
+    add)     shift; cmd_add "$@" ;;
+    switch)  shift; cmd_switch "$@" ;;
+    versions|version) shift; cmd_versions "$@" ;;
+    apt)     shift; apt_install "$@" && log "✓ apt 完成" ;;
+    pip)     shift; pip_install "$@" && log "✓ pip 完成" ;;
+    npm)     shift; npm_install "$@" && log "✓ npm 完成" ;;
+    doctor)  shift; cmd_doctor ;;
+    mirror)  shift; cmd_mirror "${1:-auto}" ;;
+    gc)      shift; cmd_gc ;;
+    edit)    shift; cmd_edit ;;
+    -h|--help|help)
+        cat <<'HELP'
+minis-sandbox — 沙盒工具链管理
+
+  status              看每个组装没装
+  ready               基础组是否就绪（退出码 0/1，可当门禁用）
+  groups              列出所有组
+  install <组|standard|all>  安装一个组 / 标准集（不含授权靶场）/ 全部组
+  bootstrap           装标准集并打印状态（首次用这个）
+  add <spec…>         装指定包，可带版本约束：numpy<2 / nodejs=18.* / npm:tsx@4
+  switch <pkg=ver…>   强制切到指定版本（apt 允许降级、pip 重装、npm 覆盖）
+  versions <pkg>      列出可装版本，版本由 Agent 按任务挑
+  apt <包…>           临时装 apt 包
+  pip <包…>           临时装 PyPI 包
+  npm <包…>           临时装 npm 包
+  doctor              体检：磁盘、网络、DNS、apt 锁
+  mirror [cn|intl|auto]  切换软件源
+  gc                  清缓存
+  edit                编辑清单 /etc/minis/sandbox.conf
+HELP
+        ;;
+    *) die "未知命令：$1（试试 minis-sandbox help）" ;;
+esac

@@ -1,0 +1,29 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx/
+local.properties
+*.hprof
+*.keystore
+*.jks
+*.apk
+*.aab
+
+app/build/
+__pycache__/
+*.pyc
+
+# Kotlin incremental-compile scratch (local only)
+.kotlin/
+
+# local CI artifact downloads
+/repo/dl*/
+/dl*/
+
+# local build logs
+*.log

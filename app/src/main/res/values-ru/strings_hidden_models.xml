@@ -1,0 +1,4 @@
+<resources>
+    <string name="provider_detail_hidden_models_group">Скрытые модели (%1$d)</string>
+    <string name="provider_detail_delete_api_model_confirm">Удалить \"%1$s\"? Если провайдер снова вернёт эту модель, она может появиться после обновления списка моделей.</string>
+</resources>

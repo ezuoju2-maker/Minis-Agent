@@ -1,0 +1,3 @@
+<resources>
+    <string name="notif_task_paused_body">任務已暫停。開啟工作階段以繼續。</string>
+</resources>

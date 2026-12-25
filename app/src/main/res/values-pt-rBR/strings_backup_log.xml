@@ -1,0 +1,4 @@
+<resources>
+    <string name="backup_history_log_omitted">Linhas anteriores omitidas: %1$d</string>
+    <string name="backup_history_log_show_all">Mostrar tudo (%1$d linhas)</string>
+</resources>

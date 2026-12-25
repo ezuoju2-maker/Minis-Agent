@@ -1,0 +1,4 @@
+<resources>
+    <string name="terminal_copy_all">Kopírovat vše</string>
+    <string name="terminal_copied_all">Zkopírováno</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="terminal_copy_all">모두 복사</string>
+    <string name="terminal_copied_all">복사됨</string>
+</resources>

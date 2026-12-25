@@ -1,0 +1,3 @@
+<resources>
+    <string name="notif_task_paused_body">Task paused. Open the session to continue.</string>
+</resources>

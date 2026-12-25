@@ -1,0 +1,4 @@
+<resources>
+    <string name="provider_detail_hidden_models_group">Modèles masqués (%1$d)</string>
+    <string name="provider_detail_delete_api_model_confirm">Supprimer \"%1$s\" ? Si le fournisseur le propose à nouveau, l\'actualisation de la liste des modèles peut le rétablir.</string>
+</resources>

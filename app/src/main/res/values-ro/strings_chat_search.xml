@@ -1,0 +1,5 @@
+<resources>
+    <string name="chat_search_no_results">Niciun rezultat</string>
+    <string name="chat_search_clear">Golește</string>
+    <string name="chat_search_done">Gata</string>
+</resources>

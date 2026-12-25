@@ -1,0 +1,4 @@
+<resources>
+    <string name="terminal_copy_all">คัดลอกทั้งหมด</string>
+    <string name="terminal_copied_all">คัดลอกแล้ว</string>
+</resources>

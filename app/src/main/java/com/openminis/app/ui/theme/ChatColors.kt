@@ -1,0 +1,126 @@
+package com.openminis.app.ui.theme
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.Color
+
+@Immutable
+data class ChatPalette(
+    val isDark: Boolean,
+    val background: Color,
+    val secondaryBg: Color,
+    val inputBg: Color,
+    val inputIconBg: Color,
+    val inputIconBorder: Color,
+    val inputBorder: Color,
+    val primaryText: Color,
+    val secondaryText: Color,
+    val tertiaryText: Color,
+    val disabledText: Color,
+    val userBubble: Color,
+    val toolBg: Color,
+    val toolBorder: Color,
+    val toolCapsuleBg: Color,
+    val separator: Color,
+    val sendButton: Color,
+    val sendButtonDisabled: Color,
+    val codeBlockBg: Color,
+    val codeBlockText: Color,
+    val inlineCodeBg: Color,
+    val inlineCodeText: Color,
+    val link: Color,
+    val blockquoteBar: Color,
+    val thinking: Color,
+    val warningBg: Color,
+    val warningText: Color,
+    val tableBorder: Color,
+    val inputShadow: Color,
+    val toastBg: Color,
+    val thumbnailBorder: Color,
+    val sheetHeaderBg: Color,
+    val sheetHeaderBorder: Color,
+    val fabAccent: Color,
+)
+
+val LightChatPalette = ChatPalette(
+    isDark = false,
+    background = Color.White,
+    secondaryBg = Color(0xFFF2F2F7),
+    inputBg = Color.White,
+    inputIconBg = Color(0xFFF2F2F7),
+    inputIconBorder = Color.Transparent,
+    inputBorder = Color(0x4D3C3C43),
+    primaryText = Color(0xFF000000),
+    secondaryText = Color(0x993C3C43),
+    tertiaryText = Color(0x4D3C3C43),
+    disabledText = Color(0x2E3C3C43),
+    userBubble = Color(0x1E787880),
+    toolBg = Color(0xFFF2F2F7),
+    toolBorder = Color(0x14000000),
+    toolCapsuleBg = Color(0xFFF2F2F7),
+    separator = Color(0x4D3C3C43),
+    sendButton = Color(0xFF000000),
+    sendButtonDisabled = Color(0x2E3C3C43),
+    codeBlockBg = Color(0xFF000000),
+    codeBlockText = Color(0xFF34C759),
+    inlineCodeBg = Color(0xFFF2F2F7),
+    inlineCodeText = Color(0xFFFF9500),
+    link = Color(0xFF007AFF),
+    blockquoteBar = Color(0x80FF9500),
+    thinking = Color(0xFF007AFF),
+    warningBg = Color(0x14FF9500),
+    warningText = Color(0x73000000),
+    tableBorder = Color(0x1F000000),
+    inputShadow = Color.Transparent,
+    toastBg = Color(0x2E007AFF),
+    thumbnailBorder = Color(0x33808080),
+    sheetHeaderBg = Color(0xFFFFFFFF),
+    sheetHeaderBorder = Color(0x1A000000),
+    fabAccent = Color(0xFFB7AF96),
+)
+
+val DarkChatPalette = ChatPalette(
+    isDark = true,
+    background = Color(0xFF000000),
+    secondaryBg = Color(0xFF26262A),
+    inputBg = Color(0xFF2C2C30),
+    inputIconBg = Color(0xFF1C1C1E),
+    inputIconBorder = Color(0xFF595959),
+    inputBorder = Color(0x40545458),
+    primaryText = Color(0xFFFFFFFF),
+    secondaryText = Color(0x99EBEBF5),
+    tertiaryText = Color(0x4DEBEBF5),
+    disabledText = Color(0x2EEBEBF5),
+    userBubble = Color(0xFF2F3A5C),
+    toolBg = Color(0xFF3A3A3F),
+    toolBorder = Color(0x40545458),
+    toolCapsuleBg = Color(0xFF28282C),
+    separator = Color(0x99545458),
+    sendButton = Color(0xFFFFFFFF),
+    sendButtonDisabled = Color(0x2EEBEBF5),
+    codeBlockBg = Color(0xFF262626),
+    codeBlockText = Color(0xFF8CF38C),
+    inlineCodeBg = Color(0xFF34343A),
+    inlineCodeText = Color(0xFFFF9F0A),
+    link = Color(0xFF0A84FF),
+    blockquoteBar = Color(0x80FF9F0A),
+    thinking = Color(0xFF0A84FF),
+    warningBg = Color(0x14FF9F0A),
+    warningText = Color(0x73FFFFFF),
+    tableBorder = Color(0xFF38383A),
+    inputShadow = Color(0x80000000),
+    toastBg = Color(0x2E0A84FF),
+    thumbnailBorder = Color(0x20545458),
+    sheetHeaderBg = Color(0xFF2C2C2E),
+    sheetHeaderBorder = Color(0x33FFFFFF),
+    fabAccent = Color(0xFF504C42),
+)
+
+val LocalChatPalette = compositionLocalOf { LightChatPalette }
+
+val ChatColors: ChatPalette
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalChatPalette.current

@@ -1,0 +1,4 @@
+<resources>
+    <string name="terminal_copy_all">Tümünü Kopyala</string>
+    <string name="terminal_copied_all">Kopyalandı</string>
+</resources>

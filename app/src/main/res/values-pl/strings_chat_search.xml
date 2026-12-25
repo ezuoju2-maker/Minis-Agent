@@ -1,0 +1,5 @@
+<resources>
+    <string name="chat_search_no_results">Brak wyników</string>
+    <string name="chat_search_clear">Wyczyść</string>
+    <string name="chat_search_done">Gotowe</string>
+</resources>

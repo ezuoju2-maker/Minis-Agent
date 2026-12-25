@@ -1,0 +1,4 @@
+<resources>
+    <string name="config_audit_detail_status">Статус</string>
+    <string name="config_audit_detail_reverted">Изменение отменено</string>
+</resources>

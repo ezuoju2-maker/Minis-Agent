@@ -1,0 +1,4 @@
+<resources>
+    <string name="provider_detail_hidden_models_group">Ausgeblendete Modelle (%1$d)</string>
+    <string name="provider_detail_delete_api_model_confirm">\"%1$s\" löschen? Wenn der Anbieter es wieder auflistet, kann es beim Aktualisieren der Modellliste zurückkehren.</string>
+</resources>

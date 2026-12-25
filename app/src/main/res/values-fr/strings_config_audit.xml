@@ -1,0 +1,4 @@
+<resources>
+    <string name="config_audit_detail_status">Statut</string>
+    <string name="config_audit_detail_reverted">Rétabli</string>
+</resources>

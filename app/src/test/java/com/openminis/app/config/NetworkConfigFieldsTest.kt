@@ -1,0 +1,129 @@
+package com.openminis.app.config
+
+import com.openminis.app.ProductionSources
+import com.openminis.app.config.collections.ProxiesCollection
+import com.openminis.app.config.fields.NetworkConfigFields
+import com.openminis.app.config.fields.NetworkConfigRoute
+import com.openminis.app.data.repository.EnvVarRepository
+import com.openminis.app.network.ProxyServer
+import java.io.File
+import java.nio.file.Files
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class NetworkConfigFieldsTest {
+
+    private val envVars = EnvVarRepository(
+        Files.createTempDirectory("envvars").toFile(),
+        object : EnvVarRepository.ValueStore {
+            override fun get(key: String): String? = null
+            override fun put(key: String, value: String) {}
+            override fun remove(key: String) {}
+        },
+    )
+
+    private val home = ProxyServer(id = "P1", name = "Home", kind = "http", host = "10.0.0.2", port = 8080)
+    private val office = ProxyServer(id = "P2", name = "", host = "proxy.example.com", port = 1080)
+    private val proxies = listOf(home, office)
+
+    private fun str(v: ConfigValue) = (v as ConfigValue.Str).value
+
+    private fun rejected(contains: String, block: () -> Unit) {
+        try {
+            block()
+            fail("expected a rejection containing '$contains'")
+        } catch (e: ConfigError) {
+            assertTrue("message: ${e.message}", e.message.orEmpty().contains(contains))
+        }
+    }
+
+    @Test
+    fun `the paths match iOS`() {
+        val paths = NetworkConfigFields.build(envVars).map { it.path }.toSet()
+        // Tailscale was dropped from the settings surface in v179; the paths below are
+        // everything Settings › Network still exposes.
+        assertEquals(
+            setOf(
+                "network.routingEnabled", "network.defaultRoute",
+                "network.routes.shell", "network.routes.browser", "network.routes.mcp", "network.routes.backup",
+                "network.status",
+            ),
+            paths,
+        )
+        assertEquals("proxies", ProxiesCollection(envVars).basePath)
+        val providers = File(ProductionSources.mainRoot(), "config/collections/ProvidersCollection.kt").readText()
+        assertTrue(providers.contains("path = \"providers.\$id.networkRoute\""))
+        val builtins = File(ProductionSources.mainRoot(), "config/ConfigBuiltins.kt").readText()
+        assertTrue(builtins.contains("NetworkConfigFields.build(envVarRepo)") && builtins.contains("ProxiesCollection(envVarRepo)"))
+    }
+
+    @Test
+    fun `routes take keywords, a proxy id or name, and are stored as proxy id`() {
+        fun n(s: String) = str(NetworkConfigRoute.normalize(ConfigValue.Str(s), proxies))
+        assertEquals("default", n(" Follow Default "))
+        assertEquals("direct", n("DIRECT"))
+        assertEquals("tailscale", n("Tailscale"))
+        assertEquals("proxy:P1", n("proxy:P1"))
+        assertEquals("proxy:P1", n("home"))
+        assertEquals("proxy:P1", n("proxy:Home"))
+        assertEquals("proxy:P2", n("proxy.example.com:1080"))
+        assertEquals("unknown text passes through for validate", "nowhere", n("nowhere"))
+        val twins = proxies + home.copy(id = "P3")
+        assertEquals("Home", str(NetworkConfigRoute.normalize(ConfigValue.Str("Home"), twins)))
+    }
+
+    @Test
+    fun `route validation names the valid choices`() {
+        for (ok in listOf("direct", "tailscale", "proxy:P2")) NetworkConfigRoute.validate(ConfigValue.Str(ok), false, proxies)
+        NetworkConfigRoute.validate(ConfigValue.Str("default"), allowFollow = true, proxies)
+        rejected("use one of: direct, tailscale, proxy:P1 (Home)") {
+            NetworkConfigRoute.validate(ConfigValue.Str("default"), allowFollow = false, proxies)
+        }
+        rejected("unknown route 'proxy:gone'; use one of: default, direct") {
+            NetworkConfigRoute.validate(ConfigValue.Str("proxy:gone"), allowFollow = true, proxies)
+        }
+    }
+
+    @Test
+    fun `a proxy add payload fills defaults and refuses bad input`() {
+        fun obj(vararg kv: Pair<String, ConfigValue>) = ConfigValue.Obj(mapOf(*kv))
+        val p = ProxiesCollection.proxyFromPayload(
+            obj("type" to ConfigValue.Str("HTTP"), "host" to ConfigValue.Str(" 10.0.0.9 "),
+                "bypass" to ConfigValue.Str("*.lan, 192.168.0.0/16\nexample.com")),
+        )
+        assertEquals("http", p.kind)
+        assertEquals("10.0.0.9", p.host)
+        assertEquals(8080, p.port)
+        assertEquals(listOf("*.lan", "192.168.0.0/16", "example.com"), p.bypass)
+        assertEquals(1080, ProxiesCollection.proxyFromPayload(obj("host" to ConfigValue.Str("h"))).port)
+        rejected("host is required") { ProxiesCollection.proxyFromPayload(obj("type" to ConfigValue.Str("socks5"))) }
+        rejected("type must be one of") { ProxiesCollection.proxyFromPayload(obj("type" to ConfigValue.Str("ftp"), "host" to ConfigValue.Str("h"))) }
+        rejected("port must be an integer 1-65535") {
+            ProxiesCollection.proxyFromPayload(obj("host" to ConfigValue.Str("h"), "port" to ConfigValue.Int(70000)))
+        }
+        assertEquals(
+            ConfigValue.Arr(listOf(ConfigValue.Str("a"), ConfigValue.Str("b"))),
+            ProxiesCollection.normalizeBypass(ConfigValue.Arr(listOf(ConfigValue.Str(" a "), ConfigValue.Str(""), ConfigValue.Str("b")))),
+        )
+    }
+
+    @Test
+    fun `proxy passwords and the auth key are masked like API keys`() {
+        assertTrue(ConfigValue.SECRET_KEYS.containsAll(listOf("password", "authKey", "apiKey")))
+        val masked = ConfigValue.Obj(mapOf("host" to ConfigValue.Str("h"), "password" to ConfigValue.Str("s3cret"))).redactingSecrets()
+        assertFalse(masked.toString().contains("s3cret"))
+    }
+
+    @Test
+    fun `the bridge normalizes and validates a set before the confirmation dialog`() {
+        val bridge = File(ProductionSources.mainRoot(), "config/ConfigBridge.kt").readText()
+        val set = bridge.substringAfter("// [FEAT-261021-03] normalize -> schema -> field checks")
+        val block = set.substringBefore("newValue = normalized")
+        assertTrue(block.contains("field.normalize(parsedValue)"))
+        assertTrue(block.indexOf("field.valueSchema.validate(it)") < block.indexOf("field.validate(it)"))
+        assertTrue(bridge.indexOf("newValue = normalized") < bridge.indexOf("ConfigConfirmationGate", bridge.indexOf("newValue = normalized")))
+    }
+}

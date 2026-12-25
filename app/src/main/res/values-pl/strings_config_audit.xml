@@ -1,0 +1,4 @@
+<resources>
+    <string name="config_audit_detail_status">Stan</string>
+    <string name="config_audit_detail_reverted">Cofnięto</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="provider_detail_hidden_models_group">Hidden models (%1$d)</string>
+    <string name="provider_detail_delete_api_model_confirm">Delete \"%1$s\"? If the provider lists it again, refreshing the model list may bring it back.</string>
+</resources>

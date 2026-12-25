@@ -1,0 +1,12 @@
+# gitleaks config: dev signing material lives in the repo on purpose (debug/perf only);
+# release signing is injected from secrets and is not checked in.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Checked-in debug signing key and test fixtures"
+paths = [
+  '''app/build\.gradle\.kts''',
+  '''.*\.keystore''',
+  '''app/src/test/.*''',
+]

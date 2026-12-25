@@ -1,0 +1,69 @@
+#!/bin/sh
+# minis-review — 生成「冷读评审包」：改动、验收、检查点、事件，供无历史上下文的复审
+set -u
+save=0; out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --save) save=1; shift ;;
+    -o) out="${2:-}"; shift 2 ;;
+    *) shift ;;
+  esac
+done
+ts=$(date +%Y%m%d-%H%M%S)
+pkt=$(mktemp)
+{
+  echo "# 评审包 $ts"
+  echo
+  echo "工作目录: $(pwd)"
+  echo
+  echo "## 1. 改动概览"
+  if git rev-parse --git-dir >/dev/null 2>&1; then
+    git status --short 2>/dev/null | head -40
+    echo
+    git diff --stat 2>/dev/null | tail -30
+    echo
+    echo "### diff（截断 400 行）"
+    git diff 2>/dev/null | head -400
+  else
+    echo "(非 git 仓库，跳过 diff)"
+  fi
+  echo
+  echo "## 2. 验收结果"
+  if [ -f "$HOME/.minis/goals"/*/last.txt ] 2>/dev/null; then
+    for f in "$HOME"/.minis/goals/*/last.txt; do
+      [ -f "$f" ] || continue
+      echo "- $(basename "$(dirname "$f")"): $(cat "$f")"
+    done
+  else
+    echo "(没有 goal 记录 — 说明没跑可执行验收)"
+  fi
+  echo
+  echo "## 3. 检查点"
+  if command -v minis-ckpt >/dev/null 2>&1; then
+    minis-ckpt list 2>/dev/null | head -8 || true
+  fi
+  echo
+  echo "## 4. 最近的工具事件"
+  if [ -f "$HOME/.minis/events.jsonl" ]; then
+    tail -15 "$HOME/.minis/events.jsonl"
+  else
+    echo "(无事件日志)"
+  fi
+  echo
+  echo "## 5. 请评审"
+  echo "- 目标达成没有？验收命令是否真的覆盖了目标？"
+  echo "- 改动里有没有超出范围的部分（无关重构、顺手加功能）？"
+  echo "- 有没有未验证的断言、被跳过的错误、被吞掉的失败？"
+  echo "- 只给结论与必须修的点，不要重写代码。"
+} > "$pkt"
+
+if [ "$save" -eq 1 ]; then
+  out="${out:-/var/minis/reviews}"
+  mkdir -p "$out"
+  dest="$out/review-$ts.md"
+  mv "$pkt" "$dest"
+  echo "$dest"
+else
+  cat "$pkt"
+  rm -f "$pkt"
+fi

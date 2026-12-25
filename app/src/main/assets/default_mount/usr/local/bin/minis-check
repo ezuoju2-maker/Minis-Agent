@@ -1,0 +1,44 @@
+#!/bin/sh
+# minis-check — 改完自动验证：按项目类型跑 lint/test/build，只回失败摘要
+set -u
+mode="${1:-auto}"
+[ $# -gt 0 ] && shift
+cd "${1:-.}" 2>/dev/null || { echo "no such dir: ${1:-.}" >&2; exit 2; }
+run() {
+  label="$1"; shift
+  echo "▶ $label: $*"
+  out=$(timeout "${MINIS_CHECK_TIMEOUT:-240}" "$@" 2>&1); rc=$?
+  if [ $rc -eq 0 ]; then
+    echo "  ✓ ok"
+    return 0
+  fi
+  echo "  ✗ exit $rc"
+  printf '%s\n' "$out" | tail -40 | sed 's/^/    /'
+  return 1
+}
+rc=0
+if [ -f package.json ]; then
+  command -v npm >/dev/null 2>&1 || { echo "npm missing (apt install nodejs npm)"; exit 2; }
+  run "npm test" npm test --silent --if-present || rc=1
+  run "npm lint" npm run --silent lint --if-present || rc=1
+elif [ -f pyproject.toml ] || [ -f setup.py ] || [ -f requirements.txt ]; then
+  if python3 -c "import pytest" >/dev/null 2>&1; then
+    run "pytest" python3 -m pytest -q --maxfail=5 || rc=1
+  else
+    run "compileall" python3 -m compileall -q . || rc=1
+  fi
+elif [ -f go.mod ]; then
+  run "go build" go build ./... || rc=1
+  run "go test" go test ./... -count=1 || rc=1
+elif [ -f Cargo.toml ]; then
+  run "cargo check" cargo check --quiet || rc=1
+elif [ -f build.gradle ] || [ -f build.gradle.kts ]; then
+  if [ -x ./gradlew ]; then run "gradle test" ./gradlew -q test --offline || rc=1; else echo "no gradlew"; fi
+elif [ -f Makefile ]; then
+  run "make test" make test || rc=1
+else
+  echo "no known project marker (package.json / pyproject / go.mod / Cargo.toml / gradle / Makefile)"
+  exit 2
+fi
+[ $rc -eq 0 ] && echo "✓ all checks passed" || echo "✗ checks failed — fix before claiming done"
+exit $rc

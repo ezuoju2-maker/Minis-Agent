@@ -1,0 +1,4 @@
+<resources>
+    <string name="provider_detail_hidden_models_group">Modelli nascosti (%1$d)</string>
+    <string name="provider_detail_delete_api_model_confirm">Eliminare \"%1$s\"? Se il fornitore lo elenca di nuovo, l\'aggiornamento dell\'elenco dei modelli potrebbe ripristinarlo.</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="terminal_copy_all">全部复制</string>
+    <string name="terminal_copied_all">已复制</string>
+</resources>

@@ -1,0 +1,4 @@
+<resources>
+    <string name="config_audit_detail_status">สถานะ</string>
+    <string name="config_audit_detail_reverted">ย้อนกลับแล้ว</string>
+</resources>

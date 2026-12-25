@@ -1,0 +1,9 @@
+<resources>
+    <string name="config_confirm_title_one">Değişikliği onayla</string>
+    <string name="config_confirm_title_many">%1$d değişikliği onayla</string>
+    <string name="config_confirm_cancel">İptal</string>
+    <string name="config_confirm_apply">Uygula</string>
+    <string name="config_confirm_reject_all">Tümünü Reddet</string>
+    <string name="config_confirm_risk_destructive">Bu, sonraki araç çağrılarını etkileyebilir.</string>
+    <string name="config_confirm_risk_sensitive">Geri alınabilir, ama bir göz atmakta yarar var.</string>
+</resources>
