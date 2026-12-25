@@ -353,7 +353,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.json:json:20231013")
-    testImplementation("org.xerial:sqlite-jdbc:3.41.2.2")
+    testImplementation("org.xerial:sqlite-jdbc:3.55.0.0")
     testImplementation("org.robolectric:robolectric:4.17")
 
     androidTestImplementation("androidx.room:room-testing:2.6.1")
