@@ -48,12 +48,14 @@ jobs:
       - name: Publish rolling debug build
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ezuoju2-maker/Minis-Agent
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
           NOTES="v16 四云电脑平台构建 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
+          gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
