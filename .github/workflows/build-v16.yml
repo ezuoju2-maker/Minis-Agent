@@ -47,11 +47,19 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v23 debug APK
+      - name: Assemble v24 debug APK
         timeout-minutes: 45
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace -Porg.gradle.workers.max=1 assembleGithubDebug
+          set +e
+          ./gradlew --no-daemon --stacktrace -Porg.gradle.workers.max=1 assembleGithubDebug > /tmp/build.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then
+            { echo "exit=$code"; grep -nE "^e: |error:|FAILED|Execution failed|What went wrong|Caused by|OutOfMemory|Could not" /tmp/build.log | head -160; echo "---TAIL---"; tail -100 /tmp/build.log; } > /tmp/build-error.txt
+            GH_TOKEN=${{ github.token }} GH_REPO=ezuoju2-maker/Minis-Agent gh release upload latest-build /tmp/build-error.txt --clobber || true
+            exit $code
+          fi
+          tail -20 /tmp/build.log
       - name: Verify APK
         run: |
           set -euo pipefail
@@ -65,13 +73,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v23 全方面优化（内置实时联网搜索 web_search + AI 连接器 + AI 四平台云电脑 + OAuth 权限最大化）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v24 全方面优化（内置实时联网搜索 web_search + AI 连接器 + AI 四平台云电脑 + OAuth 权限最大化）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
           gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v23-apk
+          name: v24-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
