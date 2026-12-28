@@ -1,0 +1,62 @@
+name: build-v16
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/build-v16.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch current app source
+        run: |
+          set -euo pipefail
+          curl -L --retry 6 --retry-delay 5 -o /tmp/src.tar.gz "https://aka.doubaocdn.com/s/MZzCcYV87O"
+          mkdir -p /tmp/src
+          tar -xzf /tmp/src.tar.gz -C /tmp/src
+          cp -a /tmp/src/. .
+          rm -f local.properties
+      - name: Install SDK components
+        run: |
+          SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - name: Assemble v16 debug APK
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace -Porg.gradle.workers.max=1 assembleGithubDebug
+      - name: Verify APK
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
+          echo "APK=$APK"
+          ls -lh "$APK"
+      - name: Publish rolling debug build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
+          NOTES="v16 四云电脑平台构建 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
+          gh release upload latest-build "$APK" --clobber
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v16-apk
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: warn
