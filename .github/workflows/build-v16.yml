@@ -23,24 +23,23 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Fetch current app source
-        timeout-minutes: 15
+        timeout-minutes: 26
         run: |
           set -euo pipefail
           rm -f /tmp/src.tar.gz
           ok=0
-          for url in "https://aka.doubaocdn.com/s/YF4yHkdn4f"; do
-            for attempt in 1 2 3 4 5; do
-              echo "download $url attempt $attempt"
-              if curl -L -C - --connect-timeout 20 --max-time 180 --speed-time 30 --speed-limit 1024 -o /tmp/src.tar.gz "$url"; then
-                if tar -tzf /tmp/src.tar.gz >/dev/null 2>&1; then ok=1; break; fi
-              fi
-            done
-            [ "$ok" = 1 ] && break
+          for attempt in 1 2 3 4 5 6 7 8; do
+            echo "download base attempt $attempt"
+            if curl -L -C - --connect-timeout 20 --max-time 180 --speed-time 30 --speed-limit 1024 -o /tmp/src.tar.gz "https://aka.doubaocdn.com/s/zfz4h0pUPd"; then
+              if tar -tzf /tmp/src.tar.gz >/dev/null 2>&1; then ok=1; break; fi
+            fi
           done
           test "$ok" = 1
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/KQM0PimQxp"
+          tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
       - name: Install SDK components
         run: |
