@@ -38,7 +38,7 @@ jobs:
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
-          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/YH1vBRWLHh"
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/4m7ke6c4Z1"
           tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
       - name: Install SDK components
@@ -46,7 +46,7 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v26 debug APK
+      - name: Assemble v27 debug APK
         timeout-minutes: 45
         run: |
           chmod +x gradlew
@@ -72,13 +72,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v26 全面体检构建（实时秒级时钟上下文、内置联网搜索、AI 连接器、AI 云电脑、全工具接入）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v27 Cloudflare 授权修复（移除 2 个客户端不允许的 Scope，56 项实测可用 Scope）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
           gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v26-apk
+          name: v27-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
