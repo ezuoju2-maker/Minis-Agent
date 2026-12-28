@@ -23,9 +23,21 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Fetch current app source
+        timeout-minutes: 15
         run: |
           set -euo pipefail
-          curl -L --retry 8 --retry-all-errors --retry-delay 6 -o /tmp/src.tar.gz "https://aka.doubaocdn.com/s/Jwz6nohRmK"
+          rm -f /tmp/src.tar.gz
+          ok=0
+          for url in "https://aka.doubaocdn.com/s/D3GIOOHRye" "https://aka.doubaocdn.com/s/Jwz6nohRmK"; do
+            for attempt in 1 2 3 4 5; do
+              echo "download $url attempt $attempt"
+              if curl -L -C - --connect-timeout 20 --max-time 180 --speed-time 30 --speed-limit 1024 -o /tmp/src.tar.gz "$url"; then
+                if tar -tzf /tmp/src.tar.gz >/dev/null 2>&1; then ok=1; break; fi
+              fi
+            done
+            [ "$ok" = 1 ] && break
+          done
+          test "$ok" = 1
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
@@ -35,7 +47,8 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v20 debug APK
+      - name: Assemble v21 debug APK
+        timeout-minutes: 45
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace -Porg.gradle.workers.max=1 assembleGithubDebug
@@ -52,13 +65,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v20 全面体检构建（云电脑/连接器令牌加密、旧数据无损迁移、官方 API 域名安全锁定、网络错误中文化、连接器初始化修复）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v21 全面体检构建（云电脑/连接器令牌加密、旧数据无损迁移、官方 API 域名安全锁定、网络错误中文化、连接器初始化修复）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
           gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v20-apk
+          name: v21-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
