@@ -25,7 +25,7 @@ jobs:
       - name: Fetch current app source
         run: |
           set -euo pipefail
-          curl -L --retry 6 --retry-delay 5 -o /tmp/src.tar.gz "https://aka.doubaocdn.com/s/ZNtm9cH80X"
+          curl -L --retry 6 --retry-delay 5 -o /tmp/src.tar.gz "https://aka.doubaocdn.com/s/4mXA76Ydlm"
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
@@ -35,7 +35,7 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v17 debug APK
+      - name: Assemble v18 debug APK
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace -Porg.gradle.workers.max=1 assembleGithubDebug
@@ -52,13 +52,74 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v17 四云电脑平台构建（修复云电脑页面初始化闪退）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v18 全面体检构建（连接器初始化修复 + 审计）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
           gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v17-apk
+          name: v18-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch current app source
+        run: |
+          set -euo pipefail
+          curl -L --retry 6 --retry-delay 5 -o /tmp/src.tar.gz "https://aka.doubaocdn.com/s/4mXA76Ydlm"
+          mkdir -p /tmp/src
+          tar -xzf /tmp/src.tar.gz -C /tmp/src
+          cp -a /tmp/src/. .
+          rm -f local.properties
+      - name: Install SDK components
+        run: |
+          SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - name: Android lint (non-blocking)
+        run: |
+          set +e
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace -Porg.gradle.workers.max=1 lintGithubDebug > /tmp/lint.log 2>&1
+          echo "lint_exit=$?" > /tmp/audit-lint.txt
+          for f in app/build/reports/lint-results-githubDebug.txt app/build/reports/lint-results-githubDebug.xml; do
+            [ -f "$f" ] && echo "--- $f ---" >> /tmp/audit-lint.txt && head -c 300000 "$f" >> /tmp/audit-lint.txt
+          done
+          tail -80 /tmp/lint.log >> /tmp/audit-lint.txt
+      - name: Unit tests (non-blocking)
+        run: |
+          set +e
+          ./gradlew --no-daemon --stacktrace -Porg.gradle.workers.max=1 testGithubDebugUnitTest > /tmp/test.log 2>&1
+          echo "test_exit=$?" > /tmp/audit-tests.txt
+          tail -80 /tmp/test.log >> /tmp/audit-tests.txt
+          python3 - <<'PY' >> /tmp/audit-tests.txt 2>&1
+          import glob, xml.etree.ElementTree as ET
+          n=f=0
+          for p in glob.glob('app/build/test-results/testGithubDebugUnitTest/*.xml'):
+              try:
+                  r=ET.parse(p).getroot(); n+=int(r.attrib.get('tests',0)); f+=int(r.attrib.get('failures',0))+int(r.attrib.get('errors',0))
+                  if int(r.attrib.get('failures',0))+int(r.attrib.get('errors',0)):
+                      print('FAILED SUITE',p)
+                      for tc in r.iter('testcase'):
+                          for x in list(tc):
+                              if x.tag in ('failure','error'): print(' ',tc.attrib.get('classname'),tc.attrib.get('name'),(x.attrib.get('message') or '')[:200])
+              except Exception as e: print('parse err',p,e)
+          print('TOTAL',n,'FAILED',f)
+          PY
+      - name: Publish audit reports
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ezuoju2-maker/Minis-Agent
+        run: |
+          gh release upload latest-build /tmp/audit-lint.txt /tmp/audit-tests.txt --clobber || true
