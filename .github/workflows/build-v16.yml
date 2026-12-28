@@ -65,6 +65,8 @@ jobs:
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
           echo "APK=$APK"
           ls -lh "$APK"
+      - name: Wait for stale build workflow
+        run: sleep 150
       - name: Publish rolling debug build
         env:
           GH_TOKEN: ${{ github.token }}
