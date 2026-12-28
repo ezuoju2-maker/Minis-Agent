@@ -25,7 +25,7 @@ jobs:
       - name: Fetch current app source
         run: |
           set -euo pipefail
-          curl -L --retry 6 --retry-delay 5 -o /tmp/src.tar.gz "https://aka.doubaocdn.com/s/MZzCcYV87O"
+          curl -L --retry 6 --retry-delay 5 -o /tmp/src.tar.gz "https://aka.doubaocdn.com/s/ZNtm9cH80X"
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
@@ -35,7 +35,7 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v16 debug APK
+      - name: Assemble v17 debug APK
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon --stacktrace -Porg.gradle.workers.max=1 assembleGithubDebug
@@ -52,13 +52,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v16 四云电脑平台构建 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v17 四云电脑平台构建（修复云电脑页面初始化闪退）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
           gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v16-apk
+          name: v17-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
