@@ -38,16 +38,25 @@ jobs:
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
-          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/wwwQV6w1hx"
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/QTVMVfY8Yy"
           tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
+      - name: Install stable signing key
+        run: |
+          set -euo pipefail
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o "$RUNNER_TEMP/minis-stable.keystore" "https://aka.doubaocdn.com/s/2NY42xYQpI"
+          echo "3b82df53f634a7ed6b8a7c060a919bb3497b65df005bc6ea4bab993791f64336  $RUNNER_TEMP/minis-stable.keystore" | sha256sum -c -
       - name: Install SDK components
         run: |
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v33 debug APK
+      - name: Assemble v34 debug APK (stable signature)
         timeout-minutes: 45
+        env:
+          MINIS_KEYSTORE_PATH: ${{ runner.temp }}/minis-stable.keystore
+          MINIS_KEYSTORE_PASSWORD: android
+          MINIS_KEY_ALIAS: androiddebugkey
         run: |
           chmod +x gradlew
           set +e
@@ -59,12 +68,15 @@ jobs:
             exit $code
           fi
           tail -20 /tmp/build.log
-      - name: Verify APK
+      - name: Verify APK and stable signature
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
           echo "APK=$APK"
           ls -lh "$APK"
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/certs.txt
+          grep -qi "97a914\|2a0a28\|0f0888" /tmp/certs.txt && { echo "ERROR: ephemeral debug signature detected"; exit 1; } || true
+          grep -qi "FE:B3:35:16:26:FA" /tmp/certs.txt || { echo "ERROR: stable certificate mismatch"; exit 1; }
       - name: Wait for stale build workflow
         run: sleep 150
       - name: Publish rolling debug build
@@ -74,13 +86,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v33 Cloudflare Scope 修复：仅请求 Cloudflare 官方 Wrangler OAuth 客户端真实支持的 30 项 Scope + offline_access（移除 workers:edit 等非法 Scope）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v34 固定签名构建（证书 FE:B3:...:368A，versionCode 49 / 1.16-beta.11）：此后所有版本可直接覆盖安装保留数据$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
           gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v33-apk
+          name: v34-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
