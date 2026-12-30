@@ -77,8 +77,6 @@ jobs:
           "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/certs.txt
           grep -qi "97a914\|2a0a28\|0f0888" /tmp/certs.txt && { echo "ERROR: ephemeral debug signature detected"; exit 1; } || true
           grep -qi "FE:B3:35:16:26:FA" /tmp/certs.txt || { echo "ERROR: stable certificate mismatch"; exit 1; }
-      - name: Wait for stale build workflow
-        run: sleep 150
       - name: Publish rolling debug build
         env:
           GH_TOKEN: ${{ github.token }}
