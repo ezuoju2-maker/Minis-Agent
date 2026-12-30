@@ -38,7 +38,7 @@ jobs:
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
-          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/QTVMVfY8Yy"
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/kNy1KBSaUo"
           tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
       - name: Install stable signing key
@@ -51,7 +51,7 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v34 debug APK (stable signature)
+      - name: Assemble v35 debug APK (stable signature)
         timeout-minutes: 45
         env:
           MINIS_KEYSTORE_PATH: ${{ runner.temp }}/minis-stable.keystore
@@ -83,13 +83,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v34 固定签名构建（证书 feb3351626fa...，versionCode 49 / 1.16-beta.11）：此后所有版本可直接覆盖安装保留数据$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v35 固定签名构建（证书 feb3351626fa...，versionCode 50 / 1.16-beta.12）：新增腾讯元宝免费模型（应用内网页登录 · DeepSeek / 混元 / 联网搜索）$(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
           gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v34-apk
+          name: v35-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
