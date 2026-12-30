@@ -1,0 +1,101 @@
+name: build-coexist
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/build-coexist.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch current app source
+        timeout-minutes: 26
+        run: |
+          set -euo pipefail
+          rm -f /tmp/src.tar.gz
+          ok=0
+          for attempt in 1 2 3 4 5 6 7 8; do
+            echo "download base attempt $attempt"
+            if curl -L -C - --connect-timeout 20 --max-time 180 --speed-time 30 --speed-limit 1024 -o /tmp/src.tar.gz "https://aka.doubaocdn.com/s/zfz4h0pUPd"; then
+              if tar -tzf /tmp/src.tar.gz >/dev/null 2>&1; then ok=1; break; fi
+            fi
+          done
+          test "$ok" = 1
+          mkdir -p /tmp/src
+          tar -xzf /tmp/src.tar.gz -C /tmp/src
+          cp -a /tmp/src/. .
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/md5J2RpF5D"
+          tar -xzf /tmp/patch.tar.gz -C .
+          rm -f local.properties
+      - name: Install stable signing key
+        run: |
+          set -euo pipefail
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o "$RUNNER_TEMP/minis-stable.keystore" "https://aka.doubaocdn.com/s/2NY42xYQpI"
+          echo "3b82df53f634a7ed6b8a7c060a919bb3497b65df005bc6ea4bab993791f64336  $RUNNER_TEMP/minis-stable.keystore" | sha256sum -c -
+      - name: Install SDK components
+        run: |
+          SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
+          yes | "$SDKMGR" --licenses > /dev/null || true
+          "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - name: Ensure rolling coexist release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ezuoju2-maker/Minis-Agent
+        run: |
+          gh release view latest-coexist >/dev/null 2>&1 || gh release create latest-coexist --prerelease --title "共存版（debug）" --notes "Minis 共存版构建中"
+      - name: Assemble v35 coexist APK (stable signature)
+        timeout-minutes: 45
+        env:
+          MINIS_KEYSTORE_PATH: ${{ runner.temp }}/minis-stable.keystore
+          MINIS_KEYSTORE_PASSWORD: android
+          MINIS_KEY_ALIAS: androiddebugkey
+        run: |
+          chmod +x gradlew
+          set +e
+          ./gradlew --no-daemon --stacktrace -Porg.gradle.workers.max=1 assembleGithubDebug > /tmp/build.log 2>&1
+          code=$?
+          if [ $code -ne 0 ]; then
+            { echo "exit=$code"; grep -nE "^e: |error:|FAILED|Execution failed|What went wrong|Caused by|OutOfMemory|Could not" /tmp/build.log | head -160; echo "---TAIL---"; tail -100 /tmp/build.log; } > /tmp/build-error.txt
+            GH_TOKEN=${{ github.token }} GH_REPO=ezuoju2-maker/Minis-Agent gh release upload latest-coexist /tmp/build-error.txt --clobber || true
+            exit $code
+          fi
+          tail -20 /tmp/build.log
+      - name: Verify APK and stable signature
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
+          echo "APK=$APK"
+          ls -lh "$APK"
+          "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | tee /tmp/certs.txt
+          grep -qi "feb3351626fa" /tmp/certs.txt || { echo "ERROR: stable certificate mismatch"; cat /tmp/certs.txt; exit 1; }
+      - name: Publish rolling debug build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ezuoju2-maker/Minis-Agent
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
+          NOTES="Minis 共存版 v35（包名 com.openminis.app.coexist，可与旧版同时安装，数据不冲突）：含腾讯元宝免费模型，versionCode 50 / 1.16-beta.12，固定签名 feb3351626fa... $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          gh release view latest-coexist >/dev/null 2>&1 || gh release create latest-coexist --prerelease --title "共存版（debug）" --notes "$NOTES"
+          gh release upload latest-coexist "$APK" --clobber
+          gh release edit latest-coexist --notes "$NOTES"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v35-coexist-apk
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: warn
