@@ -38,7 +38,7 @@ jobs:
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
-          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/RMxzm2O5SC"
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/ac2VTmKuRh"
           tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
       - name: Install stable signing key
@@ -57,7 +57,7 @@ jobs:
           GH_REPO: ezuoju2-maker/Minis-Agent
         run: |
           gh release view latest-coexist >/dev/null 2>&1 || gh release create latest-coexist --prerelease --title "共存版（debug）" --notes "Minis 共存版构建中"
-      - name: Assemble v37 coexist APK (stable signature)
+      - name: Assemble v38 coexist APK (stable signature)
         timeout-minutes: 45
         env:
           MINIS_KEYSTORE_PATH: ${{ runner.temp }}/minis-stable.keystore
@@ -89,13 +89,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="Minis 共存版 v37（包名 com.openminis.app.coexist，可与 v33 同时安装，数据不冲突）：腾讯元宝全面修复——清理 citation/ENTRY/mark 等乱码标记（正文+思考流）、正确解析 reasoner/deep_think 推理流、对齐官方网页的模型/搜索/displayPrompt 参数，versionCode 52 / 1.16-beta.14，固定签名 feb3351626fa... $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="Minis 共存版 v38（包名 com.openminis.app.coexist，可与 v33 同时安装，数据不冲突）：腾讯元宝超长上下文修复——同一会话改用元宝服务端对话增量续聊，切换超长对话时分段导入最近历史（约 14k 字/段、最多保留最近约 8 万字），仍提示内容过长时自动缩短历史重建并重试；元宝模型上下文窗口提升至 128K；保留 v37 乱码/思考流修复，versionCode 53 / 1.16-beta.15，固定签名 feb3351626fa... $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-coexist >/dev/null 2>&1 || gh release create latest-coexist --prerelease --title "共存版（debug）" --notes "$NOTES"
           gh release upload latest-coexist "$APK" --clobber
           gh release edit latest-coexist --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v37-coexist-apk
+          name: v38-coexist-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
