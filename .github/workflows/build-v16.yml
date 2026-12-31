@@ -38,7 +38,7 @@ jobs:
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
-          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/Z313sv1hO8"
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/YDdJaBva5a"
           tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
       - name: Install stable signing key
@@ -51,7 +51,7 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v37 debug APK (stable signature)
+      - name: Assemble v38 debug APK (stable signature)
         timeout-minutes: 45
         env:
           MINIS_KEYSTORE_PATH: ${{ runner.temp }}/minis-stable.keystore
@@ -83,13 +83,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v37 固定签名构建（证书 feb3351626fa...，versionCode 52 / 1.16-beta.14）：腾讯元宝全面修复——清理 citation/ENTRY/mark 等乱码标记（正文+思考流）、正确解析 reasoner/deep_think 推理流、对齐官方网页的模型/搜索/displayPrompt 参数，versionCode 52 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v38 固定签名构建（证书 feb3351626fa...，versionCode 53 / 1.16-beta.15）：腾讯元宝超长上下文修复——同一会话改用元宝服务端对话增量续聊，切换超长对话时分段导入最近历史（约 14k 字/段、最多保留最近约 8 万字），仍提示内容过长时自动缩短历史重建并重试；元宝模型上下文窗口提升至 128K；保留 v37 乱码/思考流修复，versionCode 53 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
           gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v37-apk
+          name: v38-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
