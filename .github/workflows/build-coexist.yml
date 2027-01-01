@@ -38,7 +38,7 @@ jobs:
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
-          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/26MmUq3lUZ"
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/Y2kSwIt65j"
           tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
       - name: Install stable signing key
