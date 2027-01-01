@@ -56,7 +56,7 @@ jobs:
         env:
           MINIS_KEYSTORE_PATH: ${{ runner.temp }}/minis-stable.keystore
           MINIS_KEYSTORE_PASSWORD: android
-          MINIS_APP_KEY_ALIAS: androiddebugkey
+          MINIS_KEY_ALIAS: androiddebugkey
         run: |
           chmod +x gradlew
           set +e
