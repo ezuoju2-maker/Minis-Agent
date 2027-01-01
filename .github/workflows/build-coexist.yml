@@ -38,7 +38,7 @@ jobs:
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
-          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/Y2kSwIt65j"
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/TZaaKHrjZN"
           tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
       - name: Install stable signing key
@@ -51,7 +51,7 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v40 coexist debug APK (stable signature)
+      - name: Assemble v41 coexist debug APK (stable signature)
         timeout-minutes: 45
         env:
           MINIS_KEYSTORE_PATH: ${{ runner.temp }}/minis-stable.keystore
@@ -83,13 +83,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v40 共存版（包名 com.openminis.app.coexist，固定签名 feb3351626fa...，versionCode 55 / 1.16-beta.17）：智谱清言免费模型通道（GLM-5.3 旗舰 · 100 万 token 上下文 · 128K 输出 · 三档思考）＋ 修复智谱清言登录页纯白问题：登录 WebView 改用 PC 版 AgentMore 响应式页面并支持手机号验证码登录，增加 SSL/HTTP 错误提示、白屏自动检测与兼容模式重试；保留服务端会话增量续聊、超长历史分段导入与溢出重建。versionCode 55 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v41 共存版（包名 com.openminis.app.coexist，固定签名 feb3351626fa...，versionCode 56 / 1.16-beta.18）：智谱清言登录页白屏进一步排查与修复——WebView 加入 DOM/JS 探针与错误日志、白屏自动清理缓存重试/切换兼容模式/软件渲染回退，并把简短诊断显示在页面上；保留 GLM-5.3 免费模型通道（100 万 token 上下文 · 128K 输出 · 三档思考）与服务端会话续聊。versionCode 56 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-coexist >/dev/null 2>&1 || gh release create latest-coexist --prerelease --title "最新共存版（debug）" --notes "$NOTES"
           gh release upload latest-coexist "$APK" --clobber
           gh release edit latest-coexist --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v40-coexist-apk
+          name: v41-coexist-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
