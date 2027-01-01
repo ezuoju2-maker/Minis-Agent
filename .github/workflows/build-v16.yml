@@ -38,7 +38,7 @@ jobs:
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
-          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/QUuVfFjlTS"
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/H5WShUvfjQ"
           tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
       - name: Install stable signing key
@@ -51,7 +51,7 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v41 debug APK (stable signature)
+      - name: Assemble v42 debug APK (stable signature)
         timeout-minutes: 45
         env:
           MINIS_KEYSTORE_PATH: ${{ runner.temp }}/minis-stable.keystore
@@ -83,13 +83,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v41 固定签名构建（证书 feb3351626fa...，versionCode 56 / 1.16-beta.18）：智谱清言登录页白屏进一步排查与修复——WebView 加入 DOM/JS 探针与错误日志、白屏自动清理缓存重试/切换兼容模式/软件渲染回退，并把简短诊断显示在页面上；保留 GLM-5.3 免费模型通道（100 万 token 上下文 · 128K 输出 · 三档思考）与服务端会话续聊。versionCode 56 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v42 固定签名构建（证书 feb3351626fa...，versionCode 57 / 1.16-beta.19）：智谱清言登录改为原生手机号+短信验证码界面（不再加载会白屏的网页 SPA），仅用独立安全验证 WebView 完成滑块并调用官方 login_captcha / phone_login 接口获取真实账号令牌；保留 GLM-5.3 免费模型通道（100 万 token 上下文 · 128K 输出 · 三档思考）与服务端会话续聊。versionCode 57 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-build >/dev/null 2>&1 || gh release create latest-build --prerelease --title "最新构建（debug）" --notes "$NOTES"
           gh release upload latest-build "$APK" --clobber
           gh release edit latest-build --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v41-apk
+          name: v42-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
