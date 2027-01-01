@@ -38,7 +38,7 @@ jobs:
           mkdir -p /tmp/src
           tar -xzf /tmp/src.tar.gz -C /tmp/src
           cp -a /tmp/src/. .
-          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/2RvckZmvQh"
+          curl -L --retry 8 --retry-all-errors --retry-delay 4 -o /tmp/patch.tar.gz "https://aka.doubaocdn.com/s/Rk7mxc2F44"
           tar -xzf /tmp/patch.tar.gz -C .
           rm -f local.properties
       - name: Install stable signing key
@@ -51,7 +51,7 @@ jobs:
           SDKMGR="$(ls -d "$ANDROID_SDK_ROOT"/cmdline-tools/*/bin/sdkmanager | tail -1)"
           yes | "$SDKMGR" --licenses > /dev/null || true
           "$SDKMGR" "platforms;android-36" "build-tools;35.0.0" > /dev/null
-      - name: Assemble v42 coexist debug APK (stable signature)
+      - name: Assemble v43 coexist debug APK (stable signature)
         timeout-minutes: 45
         env:
           MINIS_KEYSTORE_PATH: ${{ runner.temp }}/minis-stable.keystore
@@ -83,13 +83,13 @@ jobs:
         run: |
           set -euo pipefail
           APK=$(ls app/build/outputs/apk/github/debug/*.apk | head -1)
-          NOTES="v42 共存版（包名 com.openminis.app.coexist，固定签名 feb3351626fa...，versionCode 57 / 1.16-beta.19）：智谱清言登录改为原生手机号+短信验证码界面（不再加载会白屏的网页 SPA），仅用独立安全验证 WebView 完成滑块并调用官方 login_captcha / phone_login 接口获取真实账号令牌；保留 GLM-5.3 免费模型通道（100 万 token 上下文 · 128K 输出 · 三档思考）与服务端会话续聊。versionCode 57 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
+          NOTES="v43 共存版（包名 com.openminis.app.coexist，固定签名 feb3351626fa...，versionCode 58 / 1.16-beta.20）：修复智谱清言安全验证滑块显示“验证成功”后卡住不返回的问题——成功回调同时走 JS 桥接、console 标记和页面标题三条通道，并用验证组件就绪信号把加载超时放宽到 45 秒；保留原生手机号+短信验证码登录、GLM-5.3 免费模型通道（100 万 token 上下文 · 128K 输出 · 三档思考）与服务端会话续聊。versionCode 58 $(date -u +%Y-%m-%dT%H:%MZ)，提交 ${GITHUB_SHA:0:7}。"
           gh release view latest-coexist >/dev/null 2>&1 || gh release create latest-coexist --prerelease --title "最新共存版（debug）" --notes "$NOTES"
           gh release upload latest-coexist "$APK" --clobber
           gh release edit latest-coexist --notes "$NOTES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v42-coexist-apk
+          name: v43-coexist-apk
           path: app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: warn
